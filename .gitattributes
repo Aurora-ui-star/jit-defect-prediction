@@ -1,0 +1,23 @@
+# 统一换行符，避免 Windows / Linux 协作时产生噪声 diff
+* text=auto eol=lf
+
+# 二进制文件不做换行转换
+*.docx binary
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.pkl binary
+*.pt binary
+*.h5 binary
+*.onnx binary
+*.parquet binary
+
+# Windows 脚本保留 CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf

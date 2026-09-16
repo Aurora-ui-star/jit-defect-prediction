@@ -1,0 +1,69 @@
+# AGENTS.md
+
+本文件为本仓库的 AI 编码助手提供项目上下文与强制约束。开始任何修改前，请先完整阅读本文件。
+
+## 项目概述
+
+**即时软件缺陷预测系统（JIT Defect Prediction）**：在每次 Git commit 的粒度上预测该提交是否引入缺陷。
+课程项目，采用 Scrum 迭代开发，并以 **OpenSpec 规范驱动开发（SDD）** 管理所有需求变更。
+
+详见 `README.md`；需求与设计分别见 `docs/产品需求文档.docx`、`docs/产品设计文档.docx`。
+
+## 上下文加载顺序
+
+1. `AGENTS.md`（本文件）
+2. `README.md`
+3. `openspec/specs/` —— 当前规范，**唯一事实来源（Single Source of Truth）**
+4. `openspec/changes/` —— 进行中的变更提案
+5. `openspec/config.yaml` —— 项目上下文与产物规则
+
+## 技术栈（Sprint 0 待评审确认）
+
+- **算法 / 数据**：Python 3.11+、pandas、PyDriller / GitPython、scikit-learn、PyTorch
+- **后端**：FastAPI、SQLAlchemy、PostgreSQL / SQLite
+- **前端**：React + TypeScript + Vite、ECharts / Ant Design
+- **工程化**：Docker Compose、GitHub Actions
+
+## 常用命令
+
+```bash
+# OpenSpec
+openspec list                     # 列出变更 / 规范
+openspec show <change>            # 查看变更
+openspec validate <change>        # 校验规范结构
+openspec archive <change> --yes   # 归档变更并更新 specs/
+
+# 后端（待脚手架建立后补充）
+pytest
+ruff check . && ruff format .
+
+# 前端（待脚手架建立后补充）
+npm run dev
+npm run lint
+npm run test
+```
+
+## 开发流程（强制）
+
+1. **任何需求变更都必须先走 OpenSpec 流程**，禁止先改代码后补规范。
+   - 起草：`/opsx-propose "<想法>"` 或 `openspec new change <kebab-case-name>`
+   - 实现：`/opsx-apply`
+   - 归档：`/opsx-archive`（归档后 `openspec/specs/` 必须与产品实际行为一致）
+2. 规范的写法：需求用 `### Requirement:` + `SHALL` / `MUST` 断言；验收标准用 `#### Scenario:` + `WHEN` / `THEN`。
+3. 一个 change = 一个分支 + 一个 PR；合并前至少 1 位非作者成员审阅。
+4. 任务的完成不等于功能合格，必须有实际运行或测试证据支撑。
+
+## 编码规范
+
+- 文档、注释、提交信息使用中文；OpenSpec 的结构化标题与 `SHALL` / `MUST` 关键字保持英文。
+- Python：遵循 PEP 8，使用 `ruff` 格式化与静态检查，公开函数需类型注解。
+- TypeScript：ESLint + Prettier，禁止 `any` 滥用。
+- 核心算法（SZZ、Kamei 14 维度量元计算）需写明设计依据与参考文献。
+- 新增功能必须同时补充测试，覆盖正常、边界与异常输入。
+
+## 禁止事项
+
+- **禁止直接向 `main` 推送**，一律通过 PR。
+- **禁止提交**大规模原始数据集、模型权重（`*.pkl` / `*.pt` / `*.h5` / `*.onnx`）、`.env` 与任何密钥。
+- 禁止为了通过测试而删除或跳过已有测试。
+- 禁止在未更新 OpenSpec 规范的情况下修改已实现的行为。

@@ -1,0 +1,59 @@
+# ===== 课程原始资料（仅本地留存，不入库）=====
+# 仓库内只保留 docs/ 下的需求文档与设计文档
+/*.pdf
+/产品需求文档 .docx
+/产品设计文档.docx
+/工作周报.docx
+
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# ===== Node / 前端 =====
+node_modules/
+dist/
+build/
+.next/
+coverage/
+*.tsbuildinfo
+
+# ===== 数据与模型产物（体积大，禁止入库）=====
+data/
+!data/.gitkeep
+artifacts/
+!artifacts/.gitkeep
+*.pkl
+*.joblib
+*.pt
+*.h5
+*.onnx
+*.parquet
+
+# ===== 环境与密钥 =====
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ===== 日志与临时文件 =====
+*.log
+logs/
+tmp/
+temp/
+
+# ===== IDE / 操作系统 =====
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
