@@ -1,0 +1,27 @@
+# CODEOWNERS —— 定义谁负责审阅哪些路径
+#
+# 语法：<路径模式>  <GitHub 用户名或 @组织/团队名>
+# 生效前提：Settings → Rules 中开启 "Require review from Code Owners"
+#
+# TODO（拉人后完成）：把下列占位符替换为真实的 GitHub 用户名，然后取消注释。
+#
+# 注意：本文件当前**保持全部注释状态**，避免规则过早生效导致组长自己的 PR
+#       无法满足「Code Owner 审阅」要求（PR 作者不能审阅自己的 PR）。
+#       组员账号就位后再逐个开启。
+
+# 后端与算法
+# /backend/app/api/          @<后端同学用户名>
+# /backend/app/algorithms/   @<算法同学用户名>
+# /backend/app/models/       @<算法同学用户名>
+# /backend/tests/            @<测试同学用户名>
+
+# 前端
+# /frontend/                 @<前端同学用户名>
+
+# 规范与需求（PO 负责）
+# /openspec/                 @<PO用户名>
+# /docs/                     @<文档同学用户名>
+
+# 工程化
+# /.github/                  @<组长用户名>
+# /docker-compose.yml        @<组长用户名>

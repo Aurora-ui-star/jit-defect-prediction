@@ -24,12 +24,12 @@
 
 ## 技术选型
 
-> 状态：**待团队评审确认**（Sprint 0）
+> 状态：**已于 Sprint 0 确认**
 
-| 层次 | 候选方案 | 用途 |
-|------|---------|------|
+| 层次 | 方案 | 用途 |
+|------|------|------|
 | 数据挖掘 / 算法 | Python 3.11+、pandas、PyDriller、GitPython、scikit-learn、PyTorch | 仓库解析、SZZ、特征工程、模型训练与评估 |
-| 后端服务 | FastAPI + SQLAlchemy + PostgreSQL / SQLite | 预测与查询 REST API |
+| 后端服务 | FastAPI + SQLAlchemy + Alembic、MySQL 8（utf8mb4；单元测试用 SQLite 内存库） | 预测与查询 REST API |
 | 前端 | React + TypeScript + Vite + ECharts / Ant Design | 风险列表与趋势看板 |
 | 部署 / 工程化 | Docker Compose、GitHub Actions | 容器化部署与 CI/CD |
 
@@ -39,12 +39,20 @@
 .
 ├── AGENTS.md                 # AI 协作约定（供编码助手读取）
 ├── README.md
-├── docs/                     # 需求文档、设计文档、用户手册
+├── CHANGELOG.md              # 版本与 tag 规范、各版本变更记录
+├── docs/                     # 需求文档、设计文档、用户故事与验收标准、用户手册
 ├── openspec/                 # OpenSpec 工作区
 │   ├── config.yaml           # 项目上下文与产物规则
 │   ├── specs/                # 当前规范（唯一事实来源）
 │   └── changes/              # 变更提案：proposal / specs delta / design / tasks
 ├── .opencode/                # OpenCode 斜杠命令与技能（openspec init 生成）
+├── .github/                  # 仓库治理
+│   ├── workflows/ci.yml      # CI 门禁：openspec validate + ruff/pytest + 前端 lint/test
+│   ├── ISSUE_TEMPLATE/       # 缺陷 / 需求 Issue 表单
+│   ├── pull_request_template.md
+│   ├── CODEOWNERS            # 按目录分配审阅责任（组员账号就位后启用）
+│   ├── labels.yml            # 标签体系声明
+│   └── release.yml           # Release Notes 分类规则
 ├── backend/                  # 后端与算法（待创建）
 ├── frontend/                 # 可视化前端（待创建）
 └── data/                     # 本地数据与模型产物（不入库）
@@ -85,16 +93,43 @@ openspec archive <change> --yes  # 归档完成的变更并更新 specs/
 - **一个 OpenSpec change = 一个分支 + 一个 PR**；合并前须至少 1 位非作者成员审阅。
 - 缺陷使用 GitHub Issues 管理，需记录现象、复现条件、优先级、处理状态与关联提交。
 
+### 仓库治理
+
+| 机制 | 位置 | 作用 |
+|------|------|------|
+| CI 门禁 | `.github/workflows/ci.yml` | 每次 push / PR 自动执行 `openspec validate --all --strict`、`ruff` + `pytest`、前端 `lint` + `test`。后端 / 前端工程初始化前自动跳过对应作业 |
+| PR 模板 | `.github/pull_request_template.md` | 强制填写关联 change、影响范围与**验证证据** |
+| Issue 表单 | `.github/ISSUE_TEMPLATE/` | 缺陷须含现象、复现条件、期望/实际、优先级、关联提交/change；需求须含 WHEN/THEN 验收标准 |
+| 标签体系 | `.github/labels.yml` | `type/*`、`priority/*`、`sprint/*`、`module/*`、`status/*`，把任务关联到 Sprint 与模块 |
+| CODEOWNERS | `.github/CODEOWNERS` | 按目录指定审阅人（组员账号就位后取消注释启用） |
+| 分支保护 | GitHub Settings → Rules | 需在 Web 界面开启：禁止直推 `main`、至少 1 人审阅、要求 CI 通过、禁止强推 |
+
+> CI 的 `openspec validate` 是硬性门禁：规范结构不合格的 PR 不允许合并。
+
+### 版本与发布
+
+- 每个 Sprint 结束打 tag（`sprint-0`、`v0.1.0`、`v0.2.0`、`v1.0.0`），作为交付增量的证据。
+- 打 tag 前须保证 `openspec validate --all --strict` 通过，且 `openspec/specs/` 与产品实际行为一致。
+- Release Notes 由 GitHub 按 `.github/release.yml` 依据 PR 标签自动分类生成。
+- 详见 `CHANGELOG.md`。
+
 ## 团队
 
-| 角色 | 姓名 | 职责 |
+| 姓名 | 角色 | 职责 |
 |------|------|------|
-| 组长 / PO / Scrum Master | 待填写 | 任务分配、组织协调、需求优先级 |
-| 成员 | 待填写 | 前端 / 后端 / 算法 / 测试 / 文档 |
+| 吴琦 | 组长 | 任务分配、组织协调、进度跟踪、对外汇报 |
+| 云泓宇 | 待定 | 待定 |
+| 苏雪燕 | 待定 | 待定 |
+| 韦东川 | 待定 | 待定 |
+
+> TODO（Sprint 0）：确定组名、PO / Scrum Master 角色归属，以及前端、后端、算法、测试、文档的具体分工后回填本表。
 
 ## 文档索引
 
 - `docs/产品需求文档.docx` —— 需求文档（Sprint 0 起持续更新）
 - `docs/产品设计文档.docx` —— 设计文档（架构、模块、API、ER 图、详细设计）
+- `docs/用户故事与验收标准.docx` —— Epic → Feature → User Story 层级、优先级与 WHEN/THEN 验收标准
+- `docs/README.md` —— 文档目录说明
+- `CHANGELOG.md` —— 版本与 tag 规范
 - `openspec/specs/` —— 当前生效的系统规范
 - `openspec/changes/` —— 需求变更提案与实现任务清单

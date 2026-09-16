@@ -17,10 +17,10 @@
 4. `openspec/changes/` —— 进行中的变更提案
 5. `openspec/config.yaml` —— 项目上下文与产物规则
 
-## 技术栈（Sprint 0 待评审确认）
+## 技术栈（Sprint 0 已确认）
 
 - **算法 / 数据**：Python 3.11+、pandas、PyDriller / GitPython、scikit-learn、PyTorch
-- **后端**：FastAPI、SQLAlchemy、PostgreSQL / SQLite
+- **后端**：FastAPI、SQLAlchemy + Alembic、MySQL 8（utf8mb4；单元测试使用 SQLite 内存库）
 - **前端**：React + TypeScript + Vite、ECharts / Ant Design
 - **工程化**：Docker Compose、GitHub Actions
 

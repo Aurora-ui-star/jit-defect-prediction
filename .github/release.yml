@@ -1,0 +1,29 @@
+# Release Notes 自动生成配置
+# 用法：创建 tag 并发布 Release 时，GitHub 会按下面的分类自动汇总已合并的 PR。
+changelog:
+  exclude:
+    labels:
+      - skip-changelog
+  categories:
+    - title: 新增功能
+      labels:
+        - type/feat
+    - title: 缺陷修复
+      labels:
+        - type/bug
+    - title: 文档
+      labels:
+        - type/docs
+    - title: 测试
+      labels:
+        - type/test
+    - title: 重构
+      labels:
+        - type/refactor
+    - title: 工程化与 CI
+      labels:
+        - type/chore
+        - type/ci
+    - title: 其他变更
+      labels:
+        - "*"
