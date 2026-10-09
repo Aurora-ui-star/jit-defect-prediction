@@ -53,9 +53,38 @@
 │   ├── CODEOWNERS            # 按目录分配审阅责任（组员账号就位后启用）
 │   ├── labels.yml            # 标签体系声明
 │   └── release.yml           # Release Notes 分类规则
-├── backend/                  # 后端与算法（待创建）
-├── frontend/                 # 可视化前端（待创建）
+├── backend/                  # 后端服务与离线分析（FastAPI + SQLAlchemy + Alembic）
+│   ├── app/                  # core 配置与错误码 / db / models / api
+│   ├── alembic/              # 数据库迁移
+│   ├── tests/                # 单元测试（SQLite 内存库）
+│   └── pyproject.toml
+├── frontend/                 # 可视化前端（React + TypeScript + Vite）
+│   ├── src/                  # api 客户端 / utils / 页面
+│   └── package.json
+├── docker-compose.yml        # 一键启动 MySQL + 后端 + 前端
+├── .env.example              # 环境变量样例（数据库、后端、前端）
 └── data/                     # 本地数据与模型产物（不入库）
+```
+
+## 快速开始
+
+```bash
+# 后端（默认 SQLite 内存库，零依赖即可运行与测试）
+cd backend
+python -m venv .venv && .venv\Scripts\activate
+pip install -e ".[dev]"
+ruff check . && pytest -q
+uvicorn app.main:app --reload --port 8000
+
+# 前端
+cd frontend
+npm install
+npm run lint && npm run test -- --run
+npm run dev                 # http://localhost:5173，/api 已代理到 8000
+
+# 容器化一键启动（需 Docker）
+copy .env.example .env
+docker compose up -d --build
 ```
 
 ## 开发流程

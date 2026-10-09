@@ -1,0 +1,54 @@
+"""model_run —— 每次模型训练与评估的记录。"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from enum import StrEnum
+from typing import TYPE_CHECKING
+
+from sqlalchemy import Boolean, DateTime, Float, Index, String, func
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db.base import Base, BigIntPK
+
+if TYPE_CHECKING:
+    from app.models.prediction import Prediction
+
+
+class ModelType(StrEnum):
+    """候选模型类型：经典机器学习 4 种 + 深度学习 4 种。"""
+
+    LOGISTIC = "logistic"
+    RANDOM_FOREST = "random_forest"
+    XGBOOST = "xgboost"
+    NAIVE_BAYES = "naive_bayes"
+    DNN = "dnn"
+    LSTM = "lstm"
+    CNN = "cnn"
+    TRANSFORMER = "transformer"
+
+
+class ModelRun(Base):
+    """一次训练产出的模型及其评估指标。"""
+
+    __tablename__ = "model_run"
+    __table_args__ = (Index("ix_model_run_trained_at", "trained_at"),)
+
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    model_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    trained_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, server_default=func.now()
+    )
+
+    auc: Mapped[float | None] = mapped_column(Float)
+    f1: Mapped[float | None] = mapped_column(Float)
+    recall_at_20pct_loc: Mapped[float | None] = mapped_column(Float)
+    popt: Mapped[float | None] = mapped_column(Float)
+
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+    predictions: Mapped[list[Prediction]] = relationship(back_populates="model_run")
+
+    def __repr__(self) -> str:
+        return f"<ModelRun {self.model_type} active={self.is_active} auc={self.auc}>"

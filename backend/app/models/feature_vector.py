@@ -1,0 +1,104 @@
+"""feature_vector —— 每个提交的 Kamei 14 维代码变更度量元。
+
+字段命名 f1_..f14_ 与《产品设计文档》「1.2 特征工程与样本构建」一致。
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import TYPE_CHECKING
+
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db.base import Base, BigIntFK, BigIntPK
+
+if TYPE_CHECKING:
+    from app.models.commit import Commit
+
+FEATURE_NAMES: tuple[str, ...] = (
+    "f1_ns",
+    "f2_nd",
+    "f3_nf",
+    "f4_entropy",
+    "f5_la",
+    "f6_ld",
+    "f7_lt",
+    "f8_fix",
+    "f9_ndev",
+    "f10_age",
+    "f11_sexp",
+    "f12_rexp",
+    "f13_exp",
+    "f14_sctr",
+)
+
+FEATURE_LABELS: dict[str, str] = {
+    "f1_ns": "NS 修改子系统数",
+    "f2_nd": "ND 修改目录数",
+    "f3_nf": "NF 修改文件数",
+    "f4_entropy": "Entropy 变更熵",
+    "f5_la": "LA 新增代码行数",
+    "f6_ld": "LD 删除代码行数",
+    "f7_lt": "LT 变更前文件行数",
+    "f8_fix": "FIX 是否为修复提交",
+    "f9_ndev": "NDEV 参与开发者数",
+    "f10_age": "AGE 文件平均年龄（天）",
+    "f11_sexp": "SEXP 子系统经验",
+    "f12_rexp": "REXP 近期经验",
+    "f13_exp": "EXP 总体经验",
+    "f14_sctr": "SCTR 子系统变更次数",
+}
+
+
+class FeatureVector(Base):
+    """与提交一对一的 14 维特征向量。"""
+
+    __tablename__ = "feature_vector"
+    __table_args__ = (UniqueConstraint("commit_id", name="uq_feature_vector_commit"),)
+
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True, autoincrement=True)
+    commit_id: Mapped[int] = mapped_column(
+        BigIntFK, ForeignKey("commit.id", ondelete="CASCADE"), nullable=False
+    )
+
+    f1_ns: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    f2_nd: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    f3_nf: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    f4_entropy: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    f5_la: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    f6_ld: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    f7_lt: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    f8_fix: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    f9_ndev: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    f10_age: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    f11_sexp: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    f12_rexp: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    f13_exp: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    f14_sctr: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    extracted_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, server_default=func.now()
+    )
+
+    commit: Mapped[Commit] = relationship(back_populates="feature_vector")
+
+    @classmethod
+    def feature_names(cls) -> tuple[str, ...]:
+        """返回 14 维特征的字段名，顺序固定。"""
+        return FEATURE_NAMES
+
+    def to_array(self) -> list[float]:
+        """按固定顺序返回特征值数组，供模型输入使用。"""
+        return [float(getattr(self, name)) for name in FEATURE_NAMES]
+
+    def __repr__(self) -> str:
+        return f"<FeatureVector commit_id={self.commit_id}>"

@@ -1,0 +1,58 @@
+"""commit —— 提交元数据与「是否引入缺陷」标签。"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import TYPE_CHECKING
+
+from sqlalchemy import (
+    CHAR,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db.base import Base, BigIntFK, BigIntPK
+
+if TYPE_CHECKING:
+    from app.models.feature_vector import FeatureVector
+    from app.models.prediction import Prediction
+    from app.models.repository import Repository
+
+
+class Commit(Base):
+    """一次代码提交。幂等键为 (repository_id, commit_hash)。"""
+
+    __tablename__ = "commit"
+    __table_args__ = (
+        UniqueConstraint("repository_id", "commit_hash", name="uq_commit_repository_hash"),
+        Index("ix_commit_committed_at", "committed_at"),
+    )
+
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True, autoincrement=True)
+    repository_id: Mapped[int] = mapped_column(
+        BigIntFK, ForeignKey("repository.id", ondelete="CASCADE"), nullable=False
+    )
+    commit_hash: Mapped[str] = mapped_column(CHAR(40), nullable=False)
+    author: Mapped[str | None] = mapped_column(String(100))
+    committed_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    lines_added: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    lines_deleted: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    files_changed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    is_defect_introducing: Mapped[bool | None] = mapped_column(Boolean)
+
+    repository: Mapped[Repository] = relationship(back_populates="commits")
+    feature_vector: Mapped[FeatureVector | None] = relationship(
+        back_populates="commit", cascade="all, delete-orphan"
+    )
+    predictions: Mapped[list[Prediction]] = relationship(
+        back_populates="commit", cascade="all, delete-orphan"
+    )
+
+    def __repr__(self) -> str:
+        return f"<Commit {self.commit_hash[:8]} defect={self.is_defect_introducing}>"
