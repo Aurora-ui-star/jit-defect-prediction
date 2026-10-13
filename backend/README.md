@@ -43,6 +43,25 @@ uvicorn app.main:app --reload --port 8000 # 启动开发服务器
 默认使用 SQLite 内存库，开箱即可运行与测试；连接 MySQL 时通过环境变量
 `JIT_DATABASE_URL`（见仓库根目录 `.env.example`）指定。
 
+## 依赖分组
+
+- 基础依赖：Web 框架、ORM、迁移、仓库解析（`PyDriller`）
+- `.[dev]`：测试与静态检查（`pytest`、`ruff`）
+- `.[ml]`：模型训练与代码语义特征（`scikit-learn`、`xgboost`、`shap`、`torch`、`transformers`）
+
+## 代码预训练模型（深层语义特征）
+
+深度语义特征依赖代码预训练模型（如 CodeBERT）。国内网络下 `huggingface.co`
+常不可达（本机 hosts 甚至将其指向 `127.0.0.1`），因此统一使用国内镜像：
+
+```powershell
+$env:HF_ENDPOINT = "https://hf-mirror.com"      # huggingface_hub 读取的是环境变量
+python -c "from huggingface_hub import hf_hub_download; hf_hub_download('microsoft/codebert-base','config.json')"
+```
+
+模型权重体积较大（数百 MB 起），且**禁止入库**（`.gitignore` 已忽略 `*.safetensors`
+与 HF 缓存目录），首次运行由脚本自动下载到用户缓存目录。
+
 ## 接口
 
 - `GET /api/v1/health` —— 健康检查，返回服务与数据库状态

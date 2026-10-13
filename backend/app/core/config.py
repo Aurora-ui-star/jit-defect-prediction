@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     page_size_default: int = 20
     page_size_max: int = 100
 
+    hf_endpoint: str = "https://hf-mirror.com"
+
 
 @lru_cache
 def get_settings() -> Settings:
