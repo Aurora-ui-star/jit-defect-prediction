@@ -114,10 +114,20 @@ openspec archive <change> --yes  # 归档完成的变更并更新 specs/
 
 **铁律：需求变更必须先改规范，再改代码。禁止只改代码而不更新 OpenSpec。**
 
+### 分支模型（三层）
+
+| 分支 | 定位 | 怎么往里合 |
+|------|------|-----------|
+| `main` | **稳定分支**：可演示、可发布，只接受来自 `dev` 的 PR | `dev` → `main`（PR） |
+| `dev` | **集成分支**：日常开发先合到这里联调，允许暂时不稳定 | 功能分支 → `dev`（PR） |
+| 功能分支 | 一个 change / 一个任务一条分支，从 `dev` 拉出（如 `feat/add-risk-list`；个人长期分支如 `Qi`） | — |
+
+流程固定为 **功能分支 → dev → main**，每一跳都走 PR，且合并前至少 1 位非作者成员审阅。
+
 ### Git 协作规范
 
-- `main` 为受保护分支，**禁止直接推送**，一律通过 Pull Request 合并。
-- 分支命名：`feat/<change-name>`、`fix/<issue>-<desc>`、`docs/<desc>`、`chore/<desc>`、`test/<desc>`。
+- **禁止直接推送 `main` 与 `dev`**，一律通过 Pull Request 合并。
+- 分支命名：`feat/<change-name>`、`fix/<issue>-<desc>`、`docs/<desc>`、`chore/<desc>`、`test/<desc>`；个人长期分支可自行命名（如 `Qi`），但只向 `dev` 提 PR。
 - 提交信息遵循 [Conventional Commits](https://www.conventionalcommits.org/)：`feat: ...`、`fix: ...`、`docs: ...`、`test: ...`、`chore: ...`。
 - **一个 OpenSpec change = 一个分支 + 一个 PR**；合并前须至少 1 位非作者成员审阅。
 - 缺陷使用 GitHub Issues 管理，需记录现象、复现条件、优先级、处理状态与关联提交。
