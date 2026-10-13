@@ -13,6 +13,8 @@ from sqlalchemy.orm import Session
 
 from app.models import (
     Commit,
+    Dataset,
+    FeatureSet,
     FeatureVector,
     ModelRun,
     Prediction,
@@ -43,7 +45,7 @@ def _make_commit(session: Session, repo: Repository, commit_hash: str = HASH_A) 
     return commit
 
 
-def test_five_tables_registered(engine) -> None:
+def test_six_tables_registered(engine) -> None:
     from app.db.base import Base
 
     assert set(Base.metadata.tables) == {
@@ -52,7 +54,50 @@ def test_five_tables_registered(engine) -> None:
         "feature_vector",
         "model_run",
         "prediction",
+        "dataset",
     }
+
+
+def test_dataset_key_must_be_unique(session: Session) -> None:
+    session.add(Dataset(dataset_key="kamei2013_activemq", name="Kamei 2013（ActiveMQ）"))
+    session.commit()
+
+    session.add(Dataset(dataset_key="kamei2013_activemq", name="重复登记"))
+    with pytest.raises(IntegrityError):
+        session.commit()
+
+
+def test_feature_set_defaults_to_kamei14(session: Session) -> None:
+    commit = _make_commit(session, _make_repository(session))
+    fv = FeatureVector(commit_id=commit.id)
+    session.add(fv)
+    session.commit()
+
+    assert fv.feature_set == FeatureSet.KAMEI14.value
+
+
+def test_semantic_vector_is_optional_but_storable(session: Session) -> None:
+    commit = _make_commit(session, _make_repository(session))
+    fv = FeatureVector(
+        commit_id=commit.id,
+        feature_set=FeatureSet.KAMEI14_SEMANTIC.value,
+        semantic_vector=[0.1, 0.2, 0.3],
+    )
+    session.add(fv)
+    session.commit()
+    session.refresh(fv)
+
+    assert fv.semantic_vector == [0.1, 0.2, 0.3]
+
+
+def test_defect_type_is_optional(session: Session) -> None:
+    commit = _make_commit(session, _make_repository(session))
+
+    assert commit.defect_type is None
+    commit.defect_type = "逻辑错误"
+    session.commit()
+    session.refresh(commit)
+    assert commit.defect_type == "逻辑错误"
 
 
 def test_repository_url_must_be_unique(session: Session) -> None:

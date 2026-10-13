@@ -1,15 +1,21 @@
-"""ORM 模型：5 张表围绕「仓库 → 提交 → 特征 → 预测」主线组织。"""
+"""ORM 模型：6 张表围绕「仓库 → 提交 → 特征 → 预测」主线组织，模型与公开数据集单独登记。"""
 
 from app.models.commit import Commit
-from app.models.feature_vector import FeatureVector
-from app.models.model_run import ModelRun
+from app.models.dataset import Dataset
+from app.models.feature_vector import FEATURE_LABELS, FEATURE_NAMES, FeatureSet, FeatureVector
+from app.models.model_run import ModelRun, ModelType
 from app.models.prediction import Prediction, RiskLevel
 from app.models.repository import Repository, TaskStatus
 
 __all__ = [
+    "FEATURE_LABELS",
+    "FEATURE_NAMES",
     "Commit",
+    "Dataset",
+    "FeatureSet",
     "FeatureVector",
     "ModelRun",
+    "ModelType",
     "Prediction",
     "Repository",
     "RiskLevel",

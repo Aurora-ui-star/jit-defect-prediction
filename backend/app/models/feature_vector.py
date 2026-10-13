@@ -6,14 +6,17 @@
 from __future__ import annotations
 
 from datetime import datetime
+from enum import StrEnum
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     DateTime,
     Float,
     ForeignKey,
     Integer,
+    String,
     UniqueConstraint,
     func,
 )
@@ -23,6 +26,14 @@ from app.db.base import Base, BigIntFK, BigIntPK
 
 if TYPE_CHECKING:
     from app.models.commit import Commit
+
+
+class FeatureSet(StrEnum):
+    """特征集类型：仅专家特征，或专家特征 + 代码语义特征。"""
+
+    KAMEI14 = "kamei14"
+    KAMEI14_SEMANTIC = "kamei14+semantic"
+
 
 FEATURE_NAMES: tuple[str, ...] = (
     "f1_ns",
@@ -88,6 +99,11 @@ class FeatureVector(Base):
     extracted_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, server_default=func.now()
     )
+
+    feature_set: Mapped[str] = mapped_column(
+        String(20), nullable=False, default=FeatureSet.KAMEI14.value
+    )
+    semantic_vector: Mapped[list[float] | None] = mapped_column(JSON)
 
     commit: Mapped[Commit] = relationship(back_populates="feature_vector")
 

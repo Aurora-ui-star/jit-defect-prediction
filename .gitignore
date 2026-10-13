@@ -26,16 +26,31 @@ coverage/
 *.tsbuildinfo
 
 # ===== 数据与模型产物（体积大，禁止入库）=====
-data/
-!data/.gitkeep
-artifacts/
-!artifacts/.gitkeep
+# 注意：以下目录用前导斜杠锚定到仓库根，避免误伤同名子目录
+# （例如 backend/app/models/ 不能被 "models/" 命中）
+/data/
+!/data/.gitkeep
+/artifacts/
+!/artifacts/.gitkeep
 *.pkl
 *.joblib
 *.pt
 *.h5
 *.onnx
 *.parquet
+
+# 代码预训练模型的权重与推理缓存（见设计决策 D10）
+*.safetensors
+*.ckpt
+*.gguf
+hf_cache/
+.cache/huggingface/
+.cache/torch/
+/model-store/
+
+# 公开缺陷数据集的原始文件（只登记元信息，不入库数据本身）
+/datasets/
+!/datasets/.gitkeep
 
 # ===== 环境与密钥 =====
 .env

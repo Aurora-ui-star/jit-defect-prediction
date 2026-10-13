@@ -18,6 +18,7 @@ EXPECTED_TABLES = {
     "feature_vector",
     "model_run",
     "prediction",
+    "dataset",
 }
 
 EXPECTED_INDEXES = {
@@ -49,10 +50,26 @@ def test_migration_creates_expected_schema(tmp_path: Path) -> None:
             found = {ix["name"] for ix in inspector.get_indexes(table)}
             assert indexes <= found, f"{table} 缺少索引 {indexes - found}"
 
-        # feature_vector 必须包含设计文档定义的 14 项特征
+        # feature_vector 必须包含设计文档定义的 14 项特征，以及特征集与语义向量
         columns = {c["name"] for c in inspector.get_columns("feature_vector")}
         assert set(FEATURE_NAMES) <= columns
-        assert {"commit_id", "extracted_at"} <= columns
+        assert {"commit_id", "extracted_at", "feature_set", "semantic_vector"} <= columns
+
+        # commit 必须包含缺陷类型（v0.2 新增）
+        commit_columns = {c["name"] for c in inspector.get_columns("commit")}
+        assert "defect_type" in commit_columns
+
+        # dataset 表字段与设计文档「（6）dataset」一致
+        dataset_columns = {c["name"] for c in inspector.get_columns("dataset")}
+        assert {
+            "dataset_key",
+            "name",
+            "source_url",
+            "label_scheme",
+            "sample_count",
+            "quality_note",
+            "imported_at",
+        } <= dataset_columns
     finally:
         engine.dispose()
 

@@ -23,6 +23,14 @@
 
 ## [Unreleased]
 
+### 变更
+
+- 依据《项目要求》（2026/10/12 更新）与两份文档 v0.2，范围扩展四项：公开缺陷数据集接入、缺陷类型标注、代码深层语义特征提取、样本集与风险清单导出。
+- 数据库由 5 张表扩展为 6 张（新增 `dataset`）；`commit` 增 `defect_type`，`feature_vector` 增 `feature_set` 与 `semantic_vector`；REST 接口由 6 个扩展为 8 个。
+- 语义特征与 Kamei 14 维拼接后建模，形成「仅专家特征」与「专家 + 语义」两类特征集的对照实验；新增 `transformers` 依赖。
+- 同步更新 OpenSpec 规范（`establish-jit-core-specs`）的 proposal / design / tasks 与 4 个能力规格。
+- 重新界定 NF-1 性能口径：语义特征提取不计入 10 分钟时限，单独计时。
+
 ### 计划中
 
 - Sprint 0：Epic / Feature / User Story 范围定义（≥20 条用户故事）

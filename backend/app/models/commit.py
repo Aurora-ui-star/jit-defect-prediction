@@ -45,6 +45,7 @@ class Commit(Base):
     lines_deleted: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     files_changed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     is_defect_introducing: Mapped[bool | None] = mapped_column(Boolean)
+    defect_type: Mapped[str | None] = mapped_column(String(40))
 
     repository: Mapped[Repository] = relationship(back_populates="commits")
     feature_vector: Mapped[FeatureVector | None] = relationship(

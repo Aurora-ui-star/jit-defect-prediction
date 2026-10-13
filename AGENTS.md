@@ -19,7 +19,7 @@
 
 ## 技术栈（Sprint 0 已确认）
 
-- **算法 / 数据**：Python 3.11+、pandas、PyDriller / GitPython、scikit-learn、PyTorch
+- **算法 / 数据**：Python 3.11+、pandas、PyDriller / GitPython、scikit-learn、PyTorch、transformers（代码预训练模型，用于深层语义特征）
 - **后端**：FastAPI、SQLAlchemy + Alembic、MySQL 8（utf8mb4；单元测试使用 SQLite 内存库）
 - **前端**：React + TypeScript + Vite、ECharts / Ant Design
 - **工程化**：Docker Compose、GitHub Actions
@@ -58,12 +58,13 @@ npm run test
 - 文档、注释、提交信息使用中文；OpenSpec 的结构化标题与 `SHALL` / `MUST` 关键字保持英文。
 - Python：遵循 PEP 8，使用 `ruff` 格式化与静态检查，公开函数需类型注解。
 - TypeScript：ESLint + Prettier，禁止 `any` 滥用。
-- 核心算法（SZZ、Kamei 14 维度量元计算）需写明设计依据与参考文献。
+- 核心算法（SZZ、Kamei 14 维度量元计算、代码深层语义特征提取）需写明设计依据与参考文献。
+- 特征集分两类（`kamei14` 与 `kamei14+semantic`），模型与特征集是两个正交维度：新增模型时必须同时在两类特征集上评估。
 - 新增功能必须同时补充测试，覆盖正常、边界与异常输入。
 
 ## 禁止事项
 
 - **禁止直接向 `main` 推送**，一律通过 PR。
-- **禁止提交**大规模原始数据集、模型权重（`*.pkl` / `*.pt` / `*.h5` / `*.onnx`）、`.env` 与任何密钥。
+- **禁止提交**大规模原始数据集（含公开缺陷数据集原始文件）、模型权重（`*.pkl` / `*.pt` / `*.h5` / `*.onnx` / `*.safetensors`）、预训练模型缓存、`.env` 与任何密钥。
 - 禁止为了通过测试而删除或跳过已有测试。
 - 禁止在未更新 OpenSpec 规范的情况下修改已实现的行为。
