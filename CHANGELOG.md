@@ -30,6 +30,8 @@
 - 语义特征与 Kamei 14 维拼接后建模，形成「仅专家特征」与「专家 + 语义」两类特征集的对照实验；新增 `transformers` 依赖。
 - 同步更新 OpenSpec 规范（`establish-jit-core-specs`）的 proposal / design / tasks 与 4 个能力规格。
 - 重新界定 NF-1 性能口径：语义特征提取不计入 10 分钟时限，单独计时。
+- 错误码表扩充至 15 条（新增 API-07/08 使用的 5 个错误码），并同步到 `backend/app/core/errors.py`。
+- **移除《用户故事与验收标准》文档**：验收标准统一以 OpenSpec 规格中的 `#### Scenario` 为唯一来源，避免多处维护口径不一致。
 
 ### 计划中
 

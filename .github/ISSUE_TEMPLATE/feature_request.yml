@@ -48,11 +48,11 @@ body:
       required: true
 
   - type: input
-    id: story
+    id: requirement
     attributes:
-      label: 关联用户故事
-      description: 对应《用户故事与验收标准》中的编号
-      placeholder: US-012
+      label: 关联需求条目
+      description: 对应 OpenSpec 规格中的能力域与 Requirement 名称
+      placeholder: feature-engineering / 样本集导出
     validations:
       required: false
 
