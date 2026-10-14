@@ -4,5 +4,5 @@ contact_links:
     url: https://github.com/Aurora-ui-star/jit-defect-prediction/tree/main/openspec
     about: 提需求前先看这里：当前规范（specs/）与进行中的变更提案（changes/）
   - name: 查看核心能力规格与验收场景
-    url: https://github.com/Aurora-ui-star/jit-defect-prediction/tree/main/openspec/specs
+    url: https://github.com/Aurora-ui-star/jit-defect-prediction/tree/main/openspec/changes
     about: 每条 Requirement 的验收场景（WHEN / THEN）都在这里

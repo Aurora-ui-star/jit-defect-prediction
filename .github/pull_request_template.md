@@ -3,7 +3,7 @@
 - OpenSpec change：`openspec/changes/<change-name>`
 - Issue：close #
 
-> 一个 change = 一个分支 + 一个 PR。若本次变更未走 OpenSpec 流程，请先补充规范再提交。
+> 一个 change 对应一组 PR（一个任务一个 PR，都指向同一 change）。若本次变更未走 OpenSpec 流程，请先补充规范再提交。
 > 合并前须至少 1 位非作者成员审阅，审阅意见须在 PR 中闭环。
 
 ## 变更类型

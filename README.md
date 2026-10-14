@@ -20,7 +20,7 @@
 | 3 | 模型训练与评估 | ≥2 类（经典机器学习 + 深度学习）共 ≥8 种模型；两类特征集对照实验；effort-aware / effort-unaware 评估指标；训练集与测试集划分 |
 | 4 | 预测与解释 | 缺陷概率与风险等级、缺陷归因与可解释性 |
 | 5 | 可视化前端 | 风险提交列表、提交详情、缺陷引入趋势看板、按模块的风险分布、风险清单导出 |
-| 6 | 工程化 | Git 分支规范 + 代码评审、CI/CD 流水线、容器化部署、插件化扩展 |
+| 6 | 工程化 | Git 分支规范 + 代码评审、CI/CD 流水线、容器化部署 |
 
 ## 技术选型
 
@@ -40,10 +40,10 @@
 ├── AGENTS.md                 # AI 协作约定（供编码助手读取）
 ├── README.md
 ├── CHANGELOG.md              # 版本与 tag 规范、各版本变更记录
-├── docs/                     # 需求文档、设计文档、新人上手指南、用户手册
+├── docs/                     # 需求文档、设计文档、新人上手指南
 ├── openspec/                 # OpenSpec 工作区
 │   ├── config.yaml           # 项目上下文与产物规则
-│   ├── specs/                # 当前规范（唯一事实来源）
+│   ├── specs/                # 当前生效规范（唯一事实来源；随 change 归档逐块生长）
 │   └── changes/              # 变更提案：proposal / specs delta / design / tasks
 ├── .opencode/                # OpenCode 斜杠命令与技能（openspec init 生成）
 ├── .github/                  # 仓库治理
@@ -54,7 +54,7 @@
 │   ├── labels.yml            # 标签体系声明
 │   └── release.yml           # Release Notes 分类规则
 ├── backend/                  # 后端服务与离线分析（FastAPI + SQLAlchemy + Alembic）
-│   ├── app/                  # core 配置与错误码 / db / models / api
+│   ├── app/                  # core 配置与错误码 / db / models / repositories / api
 │   ├── alembic/              # 数据库迁移
 │   ├── tests/                # 单元测试（SQLite 内存库）
 │   └── pyproject.toml
@@ -63,7 +63,7 @@
 │   └── package.json
 ├── docker-compose.yml        # 一键启动 MySQL + 后端 + 前端
 ├── .env.example              # 环境变量样例（数据库、后端、前端）
-└── data/                     # 本地数据与模型产物（不入库）
+└── data/                     # 本地数据与模型产物（运行时生成，不入库）
 ```
 
 ## 快速开始
@@ -103,6 +103,20 @@ docker compose up -d --build
 
 每个 Sprint 结束都必须交付**可演示、可运行**的产品增量。
 
+各 Sprint 对应的 OpenSpec change：
+
+| Sprint | 对应 change |
+|--------|-------------|
+| Sprint 0 | `establish-jit-core-specs`（工程基线 + 数据层 + `delivery-engineering` 规格） |
+| Sprint 1（MVP） | `add-repo-ingestion`、`add-kamei-features`、`add-baseline-prediction`、`add-risk-explanation`、`add-risk-console` |
+| Sprint 2（核心功能与集成） | `add-szz-labeling`、`add-semantic-features`、`add-model-suite`、`add-sample-export`、`add-incremental-and-comparison`、`add-defect-dashboard` |
+| Sprint 3（测试与验证） | `harden-delivery-and-performance` |
+| Final Release | 归档全部 change，`dev` → `main` 并打 tag |
+
+> 每个 change 的规格 delta 由**首次实现它的那个 change** 携带，归档后并入 `openspec/specs/`，逐块生长。
+>
+> **归档顺序约束**：同一 Sprint 内，先归档「**引入某能力域**」的 change，再归档「**向它追加需求**」的 change——顺序反了，追加的 delta 会落到不存在的能力上，生成带 `TBD` 占位的残缺规格。例：S1 的 `add-baseline-prediction` 先于 `add-risk-explanation`；S2 的 `add-model-suite` 先于 `add-incremental-and-comparison`。
+
 ### 规范驱动开发（OpenSpec）
 
 ```bash
@@ -122,16 +136,16 @@ openspec archive <change> --yes  # 归档完成的变更并更新 specs/
 |------|------|-----------|
 | `main` | **稳定分支**：可演示、可发布，只接受来自 `dev` 的 PR | `dev` → `main`（PR） |
 | `dev` | **集成分支**：日常开发先合到这里联调，允许暂时不稳定 | 功能分支 → `dev`（PR） |
-| 功能分支 | 一个 change / 一个任务一条分支，从 `dev` 拉出（如 `feat/add-risk-list`；个人长期分支如 `Qi`） | — |
+| 功能分支 | **一个任务一条分支**，从 `dev` 拉出（如 `feature/repo-parsing`；个人长期分支如 `Qi`） | — |
 
 流程固定为 **功能分支 → dev → main**，每一跳都走 PR，且合并前至少 1 位非作者成员审阅。
 
 ### Git 协作规范
 
 - **禁止直接推送 `main` 与 `dev`**，一律通过 Pull Request 合并。
-- 分支命名：`feat/<change-name>`、`fix/<issue>-<desc>`、`docs/<desc>`、`chore/<desc>`、`test/<desc>`；个人长期分支可自行命名（如 `Qi`），但只向 `dev` 提 PR。
+- 分支命名：`feature/<change-name>`、`fix/<issue>-<desc>`、`docs/<desc>`、`chore/<desc>`、`test/<desc>`；个人长期分支可自行命名（如 `Qi`），但只向 `dev` 提 PR。
 - 提交信息遵循 [Conventional Commits](https://www.conventionalcommits.org/)：`feat: ...`、`fix: ...`、`docs: ...`、`test: ...`、`chore: ...`。
-- **一个 OpenSpec change = 一个分支 + 一个 PR**；合并前须至少 1 位非作者成员审阅。
+- **一个 OpenSpec change 对应一组 PR**：一个任务一个 PR，都指向同一 change；合并前须至少 1 位非作者成员审阅。
 - 缺陷使用 GitHub Issues 管理，需记录现象、复现条件、优先级、处理状态与关联提交。
 
 ### 仓库治理
@@ -143,7 +157,7 @@ openspec archive <change> --yes  # 归档完成的变更并更新 specs/
 | Issue 表单 | `.github/ISSUE_TEMPLATE/` | 缺陷须含现象、复现条件、期望/实际、优先级、关联提交/change；需求须含 WHEN/THEN 验收标准 |
 | 标签体系 | `.github/labels.yml` | `type/*`、`priority/*`、`sprint/*`、`module/*`、`status/*`，把任务关联到 Sprint 与模块 |
 | CODEOWNERS | `.github/CODEOWNERS` | 按目录指定审阅人（组员账号就位后取消注释启用） |
-| 分支保护 | GitHub Settings → Rules | 需在 Web 界面开启：禁止直推 `main`、至少 1 人审阅、要求 CI 通过、禁止强推 |
+| 分支保护 | GitHub Settings → Rules | **本仓库为免费私有仓库，GitHub 不提供该功能**（实测返回 403），改用约定替代：只向 `dev` 提 PR、禁止直推 `main`/`dev`、合并前 1 人审阅、本地先跑通 CI 等价命令 |
 
 > CI 的 `openspec validate` 是硬性门禁：规范结构不合格的 PR 不允许合并。
 
@@ -172,5 +186,5 @@ openspec archive <change> --yes  # 归档完成的变更并更新 specs/
 - `docs/ONBOARDING.md` —— 新人上手指南（分工、环境、分支与 PR 流程）
 - `docs/README.md` —— 文档目录说明
 - `CHANGELOG.md` —— 版本与 tag 规范
-- `openspec/specs/` —— 当前生效的系统规范
+- `openspec/specs/` —— 当前生效的系统规范（Sprint 0 基线已归档，`delivery-engineering` 生效）
 - `openspec/changes/` —— 需求变更提案与实现任务清单

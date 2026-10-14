@@ -8,7 +8,7 @@
 | tag | 含义 | 对应阶段 |
 |-----|------|---------|
 | `v0.0.1` | 工程基线（仓库 + OpenSpec + 治理） | Sprint 0 启动 |
-| `sprint-0` | Sprint 0 交付（需求与设计定稿） | 第 1-3 周 |
+| `sprint-0` | Sprint 0 交付（工程基线 + 数据层 + 需求与设计定稿） | 第 1-3 周 |
 | `v0.1.0` | MVP 首个可用版本 | Sprint 1（第 4-6 周） |
 | `v0.2.0` | 核心功能与集成完成 | Sprint 2（第 7-9 周） |
 | `v1.0.0` | 可发布版本 | Sprint 3（第 10-14 周） |
@@ -25,19 +25,21 @@
 
 ### 变更
 
-- 依据《项目要求》（2026/10/12 更新）与两份文档 v0.2，范围扩展四项：公开缺陷数据集接入、缺陷类型标注、代码深层语义特征提取、样本集与风险清单导出。
+- 依据《项目要求》（2026/10/12 更新）与两份文档 v0.3，范围扩展四项：公开缺陷数据集接入、缺陷类型标注、代码深层语义特征提取、样本集与风险清单导出。
 - 数据库由 5 张表扩展为 6 张（新增 `dataset`）；`commit` 增 `defect_type`，`feature_vector` 增 `feature_set` 与 `semantic_vector`；REST 接口由 6 个扩展为 8 个。
 - 语义特征与 Kamei 14 维拼接后建模，形成「仅专家特征」与「专家 + 语义」两类特征集的对照实验；新增 `transformers` 依赖。
-- 同步更新 OpenSpec 规范（`establish-jit-core-specs`）的 proposal / design / tasks 与 4 个能力规格。
+- **重构 OpenSpec change 结构（按交付切片）**：原单一基线 change 拆为 **13 个 change**。`establish-jit-core-specs` 收敛为 Sprint 0 交付基线（工程脚手架 + 数据层 + `delivery-engineering` 规格），其余 5 个能力域的规格改由「首次实现它的 change」携带 delta 引入，归档后逐块并入 `openspec/specs/`。
+- **按需求文档的 MVP 口径校正 Sprint 1 边界**：S1 只交付「在线链路」——仓库接入、解析、Kamei 14 维、离线预训练模型推理、风险列表与风险因素展示；SZZ 缺陷标注、样本组装与切分、模型训练移至 Sprint 2。
 - 重新界定 NF-1 性能口径：语义特征提取不计入 10 分钟时限，单独计时。
 - 错误码表扩充至 15 条（新增 API-07/08 使用的 5 个错误码），并同步到 `backend/app/core/errors.py`。
 - **移除《用户故事与验收标准》文档**：验收标准统一以 OpenSpec 规格中的 `#### Scenario` 为唯一来源，避免多处维护口径不一致。
 
+- **Sprint 0 收尾**：将 F14 由 `SCTR` 更名为 `NUC`（迁移 `0003`）；补齐 SQLAlchemy 仓储层（`backend/app/repositories/`）；归档 `establish-jit-core-specs`，`openspec/specs/delivery-engineering/` 首次生效。
+
 ### 计划中
 
-- Sprint 0：Epic / Feature / User Story 范围定义（≥20 条用户故事）
-- Sprint 0：产品需求文档与产品设计文档定稿
-- Sprint 0：项目脚手架（backend / frontend）与技术预研 spike（SZZ + Kamei 14 维）
+- Sprint 0 收尾：打 `sprint-0` tag
+- Sprint 1：实现 `add-repo-ingestion`、`add-kamei-features`、`add-baseline-prediction`、`add-risk-explanation`、`add-risk-console`
 
 ## [v0.0.1] - 2026-09-17
 

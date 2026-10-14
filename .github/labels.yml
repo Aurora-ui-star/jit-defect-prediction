@@ -80,7 +80,7 @@
   description: 可视化前端（风险列表、趋势看板）
 - name: module/infra
   color: "ededed"
-  description: 工程化（部署、CI/CD、插件化）
+  description: 工程化（部署、CI/CD）
 
 # ---------- 处理状态 ----------
 - name: status/triage

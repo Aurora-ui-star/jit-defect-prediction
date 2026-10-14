@@ -7,14 +7,14 @@
 
 ## 0. 分工与你会用到的目录
 
-| 成员 | 主责工作线 | 起点任务（`openspec/changes/establish-jit-core-specs/tasks.md`） | 主要改动目录 |
+| 成员 | 主责工作线 | 归属 change（任务清单在各自 change 的 `tasks.md`） | 主要改动目录 |
 |---|---|---|---|
-| 苏雪燕 | 后端 · 工程化 | `2.4` → `2.5/2.6` → `3.1~3.5`、`3.8`、`3.9` → `7.1~7.9` → `9.1`、`9.4` | `backend/app/api/`、`backend/app/models/`、`backend/alembic/`、`backend/app/core/`、`docker-compose.yml`、`.github/` |
-| 吴琦（组长） | 特征工程 · 缺陷标注 | `3.6`、`3.7`、`3.10` → `4.1~4.10` | `backend/app/offline/`（待创建，见 §4.2） |
-| 云泓宇 | 模型训练 · 预测解释 | `5.1~5.9` → `6.1~6.5` | `backend/app/offline/` |
-| 韦东川 | 可视化前端 | `8.1~8.8` | `frontend/src/` |
+| 苏雪燕 | 后端 · 工程化 | `add-repo-ingestion`、`add-szz-labeling`（数据集导入 `3.9`、`7.8`）、`add-sample-export`、`add-risk-console`（接口 `7.3`/`7.4`）、`harden-delivery-and-performance` | `backend/app/api/`、`backend/app/models/`、`backend/app/repositories/`、`backend/alembic/`、`backend/app/core/`、`docker-compose.yml`、`.github/` |
+| 吴琦（组长） | 特征工程 · 缺陷标注 | `add-kamei-features`、`add-szz-labeling`（SZZ `3.6`/`3.7`/`3.10`、样本组装与切分 `4.4~4.6`）、`add-semantic-features` | `backend/app/offline/`（见 §4.2） |
+| 云泓宇 | 模型训练 · 预测解释 | `add-baseline-prediction`、`add-model-suite`、`add-risk-explanation`、`add-incremental-and-comparison` | `backend/app/offline/` |
+| 韦东川 | 可视化前端 | `add-risk-console`、`add-defect-dashboard`、`add-incremental-and-comparison`（`8.8`） | `frontend/src/` |
 
-> 任务清单是**唯一的事实来源**（配合 `openspec/specs/` 的行为契约）。做任务时把 `- [ ]` 改成 `- [x]`。
+> 你的任务清单在**你归属的那个 change** 的 `tasks.md` 里，行为契约在同目录的 `specs/`。做任务时把 `- [ ]` 改成 `- [x]`；change 归档后并入 `openspec/specs/`。
 
 ---
 
@@ -36,7 +36,7 @@ cd jit-defect-prediction
 # 永远从最新的 dev 拉分支，不要在旧分支上继续开发
 git switch dev
 git pull
-git switch -c feat/<你的任务名>        # 例如 feat/repo-parsing
+git switch -c feature/<你的任务名>        # 例如 feature/repo-parsing
 ```
 
 > 分支模型：`功能分支 → dev → main`。**禁止直接 push `main` 与 `dev`**，一律开 PR。
@@ -136,11 +136,11 @@ npm run dev                               # http://localhost:5173（/api 已代�
 
 ### 4.2 离线分析层（SZZ / 特征 / 模型）放在哪
 
-⚠️ **待确认**：目前仓库只有在线服务的代码骨架，**离线分析层（SZZ、14 维特征、语义特征、模型训练）还没有目录**。
-建议放 `backend/app/offline/`（例如 `offline/parsing.py`、`offline/szz.py`、`offline/features.py`、`offline/training.py`）。
-**开工前全组先定一个目录约定**，避免两个人各建一套。
+目前仓库只有在线服务的代码骨架，**离线分析层（SZZ、14 维特征、语义特征、模型训练）还没有目录**。
+约定：统一放 `backend/app/offline/`（例如 `offline/parsing.py`、`offline/szz.py`、`offline/features.py`、`offline/training.py`）。
+**先做的人定好骨架，后来的人 `git pull` 复用，不要各建一套。**
 
-另外：Sprint 1 的实现是"直接在 `establish-jit-core-specs` 下勾任务"，还是"另开一个 change"，也请全组先确认。
+每个功能的实现都走自己的 change：`/opsx-apply` 打开上表里你归属的 change → 做完勾 `tasks.md` → 提 PR 到 `dev` → 合并后 `/opsx-archive`。
 
 ---
 
@@ -158,7 +158,7 @@ git commit -m "feat: 实现提交历史解析"
 ### 5.2 开 PR
 
 ```bash
-git push -u origin feat/<你的任务名>
+git push -u origin feature/<你的任务名>
 ```
 
 到 GitHub 开 PR，**base 选 `dev`**（不是 main）。PR 页面自动带模板，把「关联 change / 影响范围 / 验证方式」填上。
@@ -194,8 +194,10 @@ git config --global user.email "你的GitHub注册邮箱"
 
 | 文档 | 用途 |
 |---|---|
-| `openspec/changes/establish-jit-core-specs/specs/` | **行为契约（唯一事实来源）**：38 条 Requirement、88 个 Scenario |
-| `openspec/changes/establish-jit-core-specs/tasks.md` | 任务清单（做完勾 `- [x]`） |
+| `openspec/specs/` | **当前生效的行为契约（唯一事实来源）**：随 change 归档逐块生成 |
+| `openspec/changes/<你的 change>/specs/` | 本次变更的行为契约（delta）；归档后并入 `openspec/specs/` |
+| `openspec/changes/<你的 change>/tasks.md` | 你的任务清单（做完勾 `- [x]`） |
+| `README.md` 的「各 Sprint 对应的 OpenSpec change」 | 你该在哪个 Sprint 做哪个 change |
 | `docs/产品需求文档.docx` | 需求背景、竞品、范围、非功能需求 |
 | `docs/产品设计文档.docx` | 架构、6 张表字段、8 个接口、14 维特征定义、8 种模型清单 |
 | `README.md` | 分支模型、协作规范、目录结构 |
