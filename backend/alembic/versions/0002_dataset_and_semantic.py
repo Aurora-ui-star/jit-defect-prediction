@@ -4,7 +4,7 @@ Revision ID: 0002_dataset_and_semantic
 Revises: 0001_initial_schema
 Create Date: 2026-10-13
 
-对应《产品设计文档》v0.2：数据库由 5 张表扩展为 6 张表
+对应《产品设计文档》v0.3：数据库由 5 张表扩展为 6 张表
 （新增 dataset；commit 增 defect_type；feature_vector 增 feature_set 与 semantic_vector）。
 """
 

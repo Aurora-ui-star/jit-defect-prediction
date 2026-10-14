@@ -49,7 +49,7 @@ FEATURE_NAMES: tuple[str, ...] = (
     "f11_sexp",
     "f12_rexp",
     "f13_exp",
-    "f14_sctr",
+    "f14_nuc",
 )
 
 FEATURE_LABELS: dict[str, str] = {
@@ -66,7 +66,7 @@ FEATURE_LABELS: dict[str, str] = {
     "f11_sexp": "SEXP 子系统经验",
     "f12_rexp": "REXP 近期经验",
     "f13_exp": "EXP 总体经验",
-    "f14_sctr": "SCTR 子系统变更次数",
+    "f14_nuc": "NUC 修改文件的唯一变更次数",
 }
 
 
@@ -94,7 +94,7 @@ class FeatureVector(Base):
     f11_sexp: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     f12_rexp: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     f13_exp: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
-    f14_sctr: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    f14_nuc: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
     extracted_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, server_default=func.now()

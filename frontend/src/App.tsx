@@ -26,7 +26,7 @@ export default function App() {
     <main className="page">
       <header className="header">
         <h1>即时软件缺陷预测系统</h1>
-        <p className="subtitle">JIT Defect Prediction System · Sprint 1 环境校验页</p>
+        <p className="subtitle">JIT Defect Prediction System · 工程环境校验页</p>
       </header>
 
       <section className="card">

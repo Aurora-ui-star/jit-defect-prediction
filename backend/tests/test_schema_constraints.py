@@ -166,7 +166,7 @@ def test_prediction_unique_per_commit_and_model(session: Session) -> None:
 
 def test_feature_vector_array_order_is_fixed(session: Session) -> None:
     commit = _make_commit(session, _make_repository(session))
-    fv = FeatureVector(commit_id=commit.id, f1_ns=1, f3_nf=3, f5_la=128, f14_sctr=9)
+    fv = FeatureVector(commit_id=commit.id, f1_ns=1, f3_nf=3, f5_la=128, f14_nuc=9)
     session.add(fv)
     session.commit()
 
@@ -175,7 +175,7 @@ def test_feature_vector_array_order_is_fixed(session: Session) -> None:
     assert values[0] == 1.0  # f1_ns
     assert values[2] == 3.0  # f3_nf
     assert values[4] == 128.0  # f5_la
-    assert values[13] == 9.0  # f14_sctr
+    assert values[13] == 9.0  # f14_nuc
 
 
 @pytest.mark.parametrize(

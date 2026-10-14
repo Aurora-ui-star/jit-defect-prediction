@@ -13,7 +13,7 @@
 
 1. `AGENTS.md`（本文件）
 2. `README.md`
-3. `openspec/specs/` —— 当前规范，**唯一事实来源（Single Source of Truth）**
+3. `openspec/specs/` —— 当前生效规范，**唯一事实来源（Single Source of Truth）**
 4. `openspec/changes/` —— 进行中的变更提案
 5. `openspec/config.yaml` —— 项目上下文与产物规则
 
@@ -33,11 +33,11 @@ openspec show <change>            # 查看变更
 openspec validate <change>        # 校验规范结构
 openspec archive <change> --yes   # 归档变更并更新 specs/
 
-# 后端（待脚手架建立后补充）
+# 后端（在 backend/ 下，先激活 .venv）
 pytest
 ruff check . && ruff format .
 
-# 前端（待脚手架建立后补充）
+# 前端（在 frontend/ 下）
 npm run dev
 npm run lint
 npm run test
@@ -50,7 +50,7 @@ npm run test
    - 实现：`/opsx-apply`
    - 归档：`/opsx-archive`（归档后 `openspec/specs/` 必须与产品实际行为一致）
 2. 规范的写法：需求用 `### Requirement:` + `SHALL` / `MUST` 断言；验收标准用 `#### Scenario:` + `WHEN` / `THEN`。
-3. 分支模型为三层：功能分支 → `dev`（集成分支）→ `main`（稳定分支）。**禁止直接推送 `main` 与 `dev`**，一律通过 PR；一个 change = 一个分支 + 一个 PR，合并前至少 1 位非作者成员审阅。
+3. 分支模型为三层：功能分支 → `dev`（集成分支）→ `main`（稳定分支）。**禁止直接推送 `main` 与 `dev`**，一律通过 PR；一个 change 对应一组 PR（一个任务一个 PR，都指向同一 change），合并前至少 1 位非作者成员审阅。本仓库为免费私有仓库，GitHub 分支保护不可用，上述约定靠人工遵守。
 4. 任务的完成不等于功能合格，必须有实际运行或测试证据支撑。
 
 ## 编码规范
