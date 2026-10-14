@@ -40,7 +40,7 @@
 ├── AGENTS.md                 # AI 协作约定（供编码助手读取）
 ├── README.md
 ├── CHANGELOG.md              # 版本与 tag 规范、各版本变更记录
-├── docs/                     # 需求文档、设计文档、用户故事与验收标准、用户手册
+├── docs/                     # 需求文档、设计文档、新人上手指南、用户手册
 ├── openspec/                 # OpenSpec 工作区
 │   ├── config.yaml           # 项目上下文与产物规则
 │   ├── specs/                # 当前规范（唯一事实来源）
@@ -67,6 +67,8 @@
 ```
 
 ## 快速开始
+
+> **新成员请先读 [`docs/ONBOARDING.md`](docs/ONBOARDING.md)**——里面有分工、分线路的依赖、MySQL 建库、`.env` 模板与分支/PR 操作流程。
 
 ```bash
 # 后端（默认 SQLite 内存库，零依赖即可运行与测试）
@@ -154,20 +156,20 @@ openspec archive <change> --yes  # 归档完成的变更并更新 specs/
 
 ## 团队
 
-| 姓名 | 角色 | 职责 |
-|------|------|------|
-| 吴琦 | 组长 | 任务分配、组织协调、进度跟踪、对外汇报 |
-| 云泓宇 | 待定 | 待定 |
-| 苏雪燕 | 待定 | 待定 |
-| 韦东川 | 待定 | 待定 |
+| 姓名 | 角色 | 主责工作线 |
+|------|------|-----------|
+| 吴琦 | 组长 | 特征工程 · 缺陷标注：SZZ 缺陷标注与缺陷类型、Kamei 14 维特征、代码深层语义特征、样本构建与切分 |
+| 苏雪燕 | 成员 | 后端 · 工程化：FastAPI 服务层、6 张表与迁移、8 个 REST 接口、仓库接入与提交解析、公开数据集导入、样本集与风险清单导出、Docker 与 CI |
+| 云泓宇 | 成员 | 模型训练 · 预测解释：8 种模型、Effort-aware 与 Effort-unaware 指标、SHAP 归因、风险等级与风险理由文本 |
+| 韦东川 | 成员 | 可视化前端：仓库管理 / 风险列表 / 提交详情 / 趋势看板、ECharts 趋势图与贡献图、筛选分页、按模块风险分布、集成测试 |
 
-> TODO（Sprint 0）：确定组名、PO / Scrum Master 角色归属，以及前端、后端、算法、测试、文档的具体分工后回填本表。
+> 各组员上手步骤见 `docs/ONBOARDING.md`；组长兼任任务分配与对外汇报，PO / Scrum Master 角色归属与组名待确认。
 
 ## 文档索引
 
 - `docs/产品需求文档.docx` —— 需求文档（Sprint 0 起持续更新）
 - `docs/产品设计文档.docx` —— 设计文档（架构、模块、API、ER 图、详细设计）
-- `docs/用户故事与验收标准.docx` —— Epic → Feature → User Story 层级、优先级与 WHEN/THEN 验收标准
+- `docs/ONBOARDING.md` —— 新人上手指南（分工、环境、分支与 PR 流程）
 - `docs/README.md` —— 文档目录说明
 - `CHANGELOG.md` —— 版本与 tag 规范
 - `openspec/specs/` —— 当前生效的系统规范
