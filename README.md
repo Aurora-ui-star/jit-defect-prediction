@@ -115,7 +115,18 @@ docker compose up -d --build
 
 > 每个 change 的规格 delta 由**首次实现它的那个 change** 携带，归档后并入 `openspec/specs/`，逐块生长。
 >
-> **归档顺序约束**：同一 Sprint 内，先归档「**引入某能力域**」的 change，再归档「**向它追加需求**」的 change——顺序反了，追加的 delta 会落到不存在的能力上，生成带 `TBD` 占位的残缺规格。例：S1 的 `add-baseline-prediction` 先于 `add-risk-explanation`；S2 的 `add-model-suite` 先于 `add-incremental-and-comparison`。
+> **归档顺序约束（全局，跨 Sprint 同样成立）**：先归档「**引入某能力域**」的 change，再归档「**向它追加需求**」的 change——顺序反了，追加的 delta 会落到不存在的能力上，主规格会缺失 `## Purpose`（官方塞 `TBD` 占位），`openspec validate --all --strict` 直接报错、CI 变红。
+>
+> 本项目的「能力域引入 → 追加」关系（**左边必须先归档**）：
+>
+> | 能力域 | 引入 | 追加 |
+> |---|---|---|
+> | `repository-analysis` | `add-repo-ingestion`(S1) | `add-szz-labeling`(S2)、`harden-delivery-and-performance`(S3) |
+> | `feature-engineering` | `add-kamei-features`(S1，已归档) | `add-szz-labeling`(S2)、`add-semantic-features`(S2)、`add-sample-export`(S2) |
+> | `prediction-explanation` | `add-baseline-prediction`(S1) | `add-risk-explanation`(S1) |
+> | `model-training` | `add-model-suite`(S2) | `add-incremental-and-comparison`(S2) |
+> | `web-console` | `add-risk-console`(S1) | `add-defect-dashboard`(S2)、`harden-delivery-and-performance`(S3) |
+> | `delivery-engineering` | `establish-jit-core-specs`(S0，已归档) | `harden-delivery-and-performance`(S3) |
 
 ### 规范驱动开发（OpenSpec）
 
