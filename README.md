@@ -186,5 +186,5 @@ openspec archive <change> --yes  # 归档完成的变更并更新 specs/
 - `docs/ONBOARDING.md` —— 新人上手指南（分工、环境、分支与 PR 流程）
 - `docs/README.md` —— 文档目录说明
 - `CHANGELOG.md` —— 版本与 tag 规范
-- `openspec/specs/` —— 当前生效的系统规范（Sprint 0 基线已归档，`delivery-engineering` 生效）
+- `openspec/specs/` —— 当前生效的系统规范（随 change 归档逐块生长）
 - `openspec/changes/` —— 需求变更提案与实现任务清单
