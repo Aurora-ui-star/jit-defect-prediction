@@ -1,9 +1,17 @@
 """离线分析层：只读本地仓库、只写数据库，与在线服务以数据库为唯一交界面。
 
-当前提供仓库访问、Kamei 14 维特征计算、特征幂等落库、SZZ 缺陷标注与样本组装切分；
-模型训练在后续变更中接入同一层。
+当前提供仓库访问、Kamei 14 维特征计算与特征幂等落库、SZZ 缺陷标注与缺陷类型、
+公开数据集导入、样本组装与按时间切分、代码语义特征提取，以及模型评估指标、
+8 种缺陷预测模型的统一接口与训练流水线。
 """
 
+from app.offline.classic_models import (
+    CLASSIC_MODELS,
+    LogisticRegressionModel,
+    NaiveBayesModel,
+    RandomForestModel,
+    XGBoostModel,
+)
 from app.offline.datasets import (
     CsvDatasetLoader,
     CsvLayout,
@@ -18,6 +26,13 @@ from app.offline.datasets import (
     register_csv_dataset,
     register_loader,
     supported_keys,
+)
+from app.offline.deep_models import (
+    DEEP_MODELS,
+    CNNModel,
+    DNNModel,
+    LSTMModel,
+    TransformerModel,
 )
 from app.offline.features import (
     ALL_FEATURES,
@@ -35,6 +50,16 @@ from app.offline.features import (
     size_and_diffusion,
     subsystem_of,
 )
+from app.offline.metrics import (
+    LOC_FRACTION,
+    EffortUnawareMetrics,
+    effort_unaware_metrics,
+    matthews_correlation,
+    popt,
+    recall_at_effort,
+    roc_auc,
+)
+from app.offline.models import DefectModel, ModelRegistry, default_registry
 from app.offline.persist import feature_vector_kwargs, save_features
 from app.offline.repo import CommitInfo, FileChange, GitRepo
 from app.offline.samples import (
@@ -67,44 +92,69 @@ from app.offline.szz import (
     label_defect_types,
     suspect_commits,
 )
+from app.offline.training import (
+    TrainingOutcome,
+    TrainingReport,
+    TrainingStatus,
+    train_all,
+)
 
 __all__ = [
     "ALL_FEATURES",
     "BUGFIX_KEYWORDS",
+    "CLASSIC_MODELS",
     "DEFAULT_EMBEDDING_DIM",
     "DEFAULT_MAX_TOKENS",
     "DEFAULT_MODEL_NAME",
+    "DEEP_MODELS",
     "DEFECT_TYPE_KEYWORDS",
     "FEATURE_TO_COLUMN",
     "HISTORY_FEATURES",
+    "LOC_FRACTION",
     "MIN_SAMPLES",
     "REXP_WINDOW_DAYS",
     "SIZE_FEATURES",
     "TRAIN_RATIO",
+    "CNNModel",
     "CodeEncoder",
     "CommitInfo",
     "CommitRecord",
     "CsvDatasetLoader",
     "CsvLayout",
+    "DNNModel",
     "DatasetLoader",
     "DatasetSample",
     "DatasetSpec",
+    "DefectModel",
+    "EffortUnawareMetrics",
     "EncodedText",
     "FileChange",
     "GitRepo",
     "ImportReport",
     "ImportResult",
     "InsufficientSamplesError",
+    "LSTMModel",
+    "LogisticRegressionModel",
+    "ModelRegistry",
+    "NaiveBayesModel",
+    "RandomForestModel",
     "Sample",
     "SemanticBatch",
+    "TrainingOutcome",
+    "TrainingReport",
+    "TrainingStatus",
+    "TransformerModel",
     "TransformersCodeEncoder",
+    "XGBoostModel",
     "assemble_samples",
     "classify_defect_type",
     "clear_registry",
     "commit_features",
     "commit_size_and_diffusion",
+    "default_registry",
     "defect_introducing_commits",
     "dirname_of",
+    "effort_unaware_metrics",
     "entropy",
     "extract_semantic_vector",
     "extract_semantic_vectors",
@@ -117,12 +167,17 @@ __all__ = [
     "is_bugfix",
     "label_defect_introducing",
     "label_defect_types",
+    "matthews_correlation",
+    "popt",
+    "recall_at_effort",
     "register_csv_dataset",
     "register_loader",
+    "roc_auc",
     "save_features",
     "size_and_diffusion",
     "split_by_time",
     "subsystem_of",
     "supported_keys",
     "suspect_commits",
+    "train_all",
 ]
