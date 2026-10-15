@@ -1,0 +1,92 @@
+"""SZZ 缺陷标注：由修复型提交回溯定位引入缺陷的提交，并标注缺陷类型。
+
+口径见本变更 design.md 的 D18 / D19。
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Sequence
+
+from app.offline.features import is_bugfix
+from app.offline.repo import CommitInfo, GitRepo
+
+DEFECT_TYPE_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("空指针", ("null", "npe", "nil", "nullpointer", "空指针")),
+    ("并发", ("race", "deadlock", "concurrent", "thread", "lock", "并发", "死锁")),
+    ("资源泄漏", ("leak", "resource", "usestrictly", "泄漏")),
+    ("边界条件", ("boundary", "overflow", "underflow", "off-by-one", "range", "边界")),
+    ("性能", ("performance", "slow", "timeout", "latency", "性能")),
+    ("接口契约", ("api", "contract", "signature", "interface", "接口")),
+    ("配置", ("config", "property", "setting", "environment", "配置")),
+    ("逻辑错误", ("logic", "incorrect", "wrong", "invalid", "逻辑")),
+)
+
+
+def classify_defect_type(message: str) -> str | None:
+    """按提交信息判定缺陷类型；无法判定时返回 None，不臆测（3.10）。"""
+    lowered = message.lower()
+    for defect_type, keywords in DEFECT_TYPE_KEYWORDS:
+        if any(_mentions(lowered, keyword) for keyword in keywords):
+            return defect_type
+    return None
+
+
+def fix_commits(history: Sequence[CommitInfo]) -> list[CommitInfo]:
+    """按提交时间升序返回修复型提交（D18）。"""
+    return [commit for commit in history if is_bugfix(commit.message)]
+
+
+def suspect_commits(repo: GitRepo, fix_hash: str) -> set[str]:
+    """回溯一次修复型提交，返回候选的「引入缺陷」提交集合（D19 步骤 1~3）。"""
+    parent = repo.parent(fix_hash)
+    if parent is None:
+        return set()
+    suspects: set[str] = set()
+    for path, ranges in repo.changed_line_ranges(fix_hash).items():
+        for start, count in ranges:
+            suspects |= repo.blame(parent, path, start, count)
+    return suspects
+
+
+def defect_introducing_commits(repo: GitRepo) -> set[str]:
+    """返回被判为「引入缺陷」的提交集合（D19 步骤 4~5）。"""
+    history = repo.timeline()
+    fixes = fix_commits(history)
+    fix_hashes = {commit.hash for commit in fixes}
+    introduced: set[str] = set()
+    for fix in fixes:
+        for candidate in suspect_commits(repo, fix.hash):
+            if candidate not in fix_hashes:
+                introduced.add(candidate)
+    return introduced
+
+
+def label_defect_introducing(repo: GitRepo) -> dict[str, bool]:
+    """为分析范围内（时间线内）的每个提交给出缺陷引入标签（D19）。
+
+    分析范围之外、尚未标注的提交不在结果中，由调用方保持其为空。
+    """
+    introduced = defect_introducing_commits(repo)
+    return {commit.hash: commit.hash in introduced for commit in repo.timeline()}
+
+
+def label_defect_types(repo: GitRepo) -> dict[str, str]:
+    """为被标为引入缺陷的提交给出缺陷类型；无法判定者不出现在结果中（3.10）。"""
+    by_hash = {commit.hash: commit for commit in repo.timeline()}
+    labels = label_defect_introducing(repo)
+    types: dict[str, str] = {}
+    for commit_hash, is_introducing in labels.items():
+        if not is_introducing:
+            continue
+        defect_type = classify_defect_type(by_hash[commit_hash].message)
+        if defect_type is not None:
+            types[commit_hash] = defect_type
+    return types
+
+
+def _mentions(lowered: str, keyword: str) -> bool:
+    """ASCII 关键词按词边界匹配，中日韩关键词按包含匹配。"""
+    if keyword.isascii():
+        return re.search(rf"(?<![a-z0-9]){re.escape(keyword)}(?![a-z0-9])", lowered) is not None
+    return keyword in lowered

@@ -1,0 +1,79 @@
+"""API-07 导入公开数据集测试（任务 7.8）。
+
+覆盖成功导入与非法数据集标识。
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from app.offline import DatasetSpec, clear_registry, register_csv_dataset
+
+KEY = "kamei2013_api"
+
+
+def _register(path: Path, key: str) -> None:
+    register_csv_dataset(
+        DatasetSpec(
+            key=key,
+            name="API 数据集",
+            source_url="https://example.com/api.csv",
+            label_scheme="binary",
+            data_path=path,
+        )
+    )
+
+
+@pytest.fixture()
+def csv_dataset(tmp_path: Path):
+    clear_registry()
+    path = tmp_path / "api.csv"
+    path.write_text("commit_hash,is_buggy\naaa,1\nbbb,0\n", encoding="utf-8")
+    _register(path, KEY)
+    yield
+    clear_registry()
+
+
+def test_import_dataset_endpoint_success(client, csv_dataset) -> None:
+    response = client.post("/api/v1/datasets/import", json={"dataset_key": KEY})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["code"] == 0
+    assert body["data"]["dataset_key"] == KEY
+    assert body["data"]["sample_count"] == 2
+    assert body["data"]["label_scheme"] == "binary"
+    assert body["data"]["imported_at"]
+
+
+def test_import_dataset_endpoint_unknown_key(client, csv_dataset) -> None:
+    response = client.post("/api/v1/datasets/import", json={"dataset_key": "not_registered"})
+
+    assert response.status_code == 404
+    body = response.json()
+    assert body["code"] == "DATASET_NOT_FOUND"
+    assert body["data"] is None
+
+
+def test_import_dataset_endpoint_duplicate(client, csv_dataset) -> None:
+    client.post("/api/v1/datasets/import", json={"dataset_key": KEY})
+
+    response = client.post("/api/v1/datasets/import", json={"dataset_key": KEY})
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "DATASET_ALREADY_IMPORTED"
+
+
+def test_import_dataset_endpoint_quality_failure(client, tmp_path: Path) -> None:
+    clear_registry()
+    path = tmp_path / "bad.csv"
+    path.write_text("sha,label\nx,1\n", encoding="utf-8")
+    _register(path, "bad")
+
+    response = client.post("/api/v1/datasets/import", json={"dataset_key": "bad"})
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "DATASET_QUALITY_CHECK_FAILED"
+    clear_registry()
