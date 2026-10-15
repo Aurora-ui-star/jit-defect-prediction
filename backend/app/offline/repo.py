@@ -142,6 +142,13 @@ class GitRepo:
             match.group(1) for line in output.splitlines() if (match := _BLAME_HEADER.match(line))
         }
 
+    def diff_text(self, commit_hash: str) -> str:
+        """返回一次提交的完整补丁文本，供语义特征编码使用（见 D10）。"""
+        try:
+            return self._git("show", "--patch", "--format=", commit_hash)
+        except subprocess.CalledProcessError:
+            return ""
+
     def history_before(self, commit_hash: str) -> list[CommitInfo]:
         """返回该提交在 first-parent 线性历史中的全部祖先（升序，不含自身）。"""
         try:
