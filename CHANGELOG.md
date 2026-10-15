@@ -35,6 +35,7 @@
 - **移除《用户故事与验收标准》文档**：验收标准统一以 OpenSpec 规格中的 `#### Scenario` 为唯一来源，避免多处维护口径不一致。
 
 - **Sprint 0 收尾**：将 F14 由 `SCTR` 更名为 `NUC`（迁移 `0003`）；补齐 SQLAlchemy 仓储层（`backend/app/repositories/`）；归档 `establish-jit-core-specs`，`openspec/specs/delivery-engineering/` 首次生效。
+- **Sprint 1 首项**：实现离线分析层 `backend/app/offline/`（Kamei 14 维特征计算 + 幂等落库），新增 20 个单测；归档 `add-kamei-features`，`openspec/specs/feature-engineering/` 生效。
 
 ### 计划中
 
