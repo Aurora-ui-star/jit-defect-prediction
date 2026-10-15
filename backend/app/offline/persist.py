@@ -5,13 +5,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 from sqlalchemy import Boolean, Integer
 from sqlalchemy.orm import Session
 
 from app.models.feature_vector import FeatureVector
 from app.offline.features import FEATURE_TO_COLUMN
+from app.offline.semantic import feature_set_for
 from app.repositories import FeatureVectorRepo
 
 
@@ -37,9 +38,19 @@ def save_features(
     session: Session,
     commit_id: int,
     features: Mapping[str, float],
+    *,
+    semantic_vector: Sequence[float] | None = None,
+    feature_set: str | None = None,
 ) -> FeatureVector:
-    """幂等写入某提交的特征向量：重复计算只覆盖既有行，不产生重复。"""
-    entity = FeatureVector(commit_id=commit_id, **feature_vector_kwargs(features))
+    """幂等写入某提交的特征向量，并显式写入特征集标识（4.9 / D22）。
+
+    有语义向量时落 `kamei14+semantic`，否则落 `kamei14`——不依赖列默认值。
+    """
+    kwargs = feature_vector_kwargs(features)
+    kwargs["feature_set"] = feature_set or feature_set_for(semantic_vector).value
+    if semantic_vector is not None:
+        kwargs["semantic_vector"] = list(semantic_vector)
+    entity = FeatureVector(commit_id=commit_id, **kwargs)
     persisted = FeatureVectorRepo(session).upsert(entity)
     session.commit()
     return persisted
