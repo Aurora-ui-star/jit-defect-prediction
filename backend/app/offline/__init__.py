@@ -1,9 +1,24 @@
 """离线分析层：只读本地仓库、只写数据库，与在线服务以数据库为唯一交界面。
 
-当前提供仓库访问、Kamei 14 维特征计算与特征幂等落库；
-缺陷标注（SZZ）与模型训练在后续变更中接入同一层。
+当前提供仓库访问、Kamei 14 维特征计算、特征幂等落库、SZZ 缺陷标注与样本组装切分；
+模型训练在后续变更中接入同一层。
 """
 
+from app.offline.datasets import (
+    CsvDatasetLoader,
+    CsvLayout,
+    DatasetLoader,
+    DatasetSample,
+    DatasetSpec,
+    ImportReport,
+    ImportResult,
+    clear_registry,
+    get_loader,
+    import_dataset,
+    register_csv_dataset,
+    register_loader,
+    supported_keys,
+)
 from app.offline.features import (
     ALL_FEATURES,
     BUGFIX_KEYWORDS,
@@ -22,25 +37,70 @@ from app.offline.features import (
 )
 from app.offline.persist import feature_vector_kwargs, save_features
 from app.offline.repo import CommitInfo, FileChange, GitRepo
+from app.offline.samples import (
+    MIN_SAMPLES,
+    TRAIN_RATIO,
+    CommitRecord,
+    InsufficientSamplesError,
+    Sample,
+    assemble_samples,
+    split_by_time,
+)
+from app.offline.szz import (
+    DEFECT_TYPE_KEYWORDS,
+    classify_defect_type,
+    defect_introducing_commits,
+    fix_commits,
+    label_defect_introducing,
+    label_defect_types,
+    suspect_commits,
+)
 
 __all__ = [
     "ALL_FEATURES",
     "BUGFIX_KEYWORDS",
+    "DEFECT_TYPE_KEYWORDS",
     "FEATURE_TO_COLUMN",
     "HISTORY_FEATURES",
+    "MIN_SAMPLES",
     "REXP_WINDOW_DAYS",
     "SIZE_FEATURES",
+    "TRAIN_RATIO",
     "CommitInfo",
+    "CommitRecord",
+    "CsvDatasetLoader",
+    "CsvLayout",
+    "DatasetLoader",
+    "DatasetSample",
+    "DatasetSpec",
     "FileChange",
     "GitRepo",
+    "ImportReport",
+    "ImportResult",
+    "InsufficientSamplesError",
+    "Sample",
+    "assemble_samples",
+    "classify_defect_type",
+    "clear_registry",
     "commit_features",
     "commit_size_and_diffusion",
+    "defect_introducing_commits",
     "dirname_of",
     "entropy",
     "feature_vector_kwargs",
+    "fix_commits",
+    "get_loader",
     "history_features",
+    "import_dataset",
     "is_bugfix",
+    "label_defect_introducing",
+    "label_defect_types",
+    "register_csv_dataset",
+    "register_loader",
     "save_features",
     "size_and_diffusion",
+    "split_by_time",
     "subsystem_of",
+    "supported_keys",
+    "suspect_commits",
 ]

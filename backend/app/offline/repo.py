@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import re
 import subprocess
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -12,6 +13,8 @@ from pathlib import Path
 
 UNIT = "\x1f"
 INFO_FORMAT = f"%H{UNIT}%an{UNIT}%ae{UNIT}%at{UNIT}%s"
+_HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+_BLAME_HEADER = re.compile(r"^([0-9a-f]{40}) ")
 
 
 @dataclass(frozen=True)
@@ -105,6 +108,39 @@ class GitRepo:
             )
             self._timeline = _parse_timeline(raw)
         return self._timeline
+
+    def changed_line_ranges(self, commit_hash: str) -> dict[str, list[tuple[int, int]]]:
+        """返回父提交侧的变更行范围：文件 → [(起始行, 行数)]。
+
+        纯新增的 hunk 在旧侧行数为 0，不参与 SZZ 回溯（见 D19）。
+        """
+        parent = self.parent(commit_hash)
+        if parent is None:
+            return {}
+        output = self._git("diff", "--unified=0", parent, commit_hash)
+        ranges: dict[str, list[tuple[int, int]]] = {}
+        current: str | None = None
+        for line in output.splitlines():
+            if line.startswith("+++ "):
+                target = line[4:].strip()
+                current = None if target == "/dev/null" else target.removeprefix("b/")
+            elif current is not None and (hunk := _HUNK.match(line)):
+                count = int(hunk.group(2)) if hunk.group(2) else 1
+                if count > 0:
+                    ranges.setdefault(current, []).append((int(hunk.group(1)), count))
+        return ranges
+
+    def blame(self, rev: str, path: str, start: int, count: int) -> set[str]:
+        """返回指定 rev 下某文件 [start, start + count) 行的归属提交哈希集合。"""
+        if count <= 0:
+            return set()
+        try:
+            output = self._git("blame", "--line-porcelain", f"-L{start},+{count}", rev, "--", path)
+        except subprocess.CalledProcessError:
+            return set()
+        return {
+            match.group(1) for line in output.splitlines() if (match := _BLAME_HEADER.match(line))
+        }
 
     def history_before(self, commit_hash: str) -> list[CommitInfo]:
         """返回该提交在 first-parent 线性历史中的全部祖先（升序，不含自身）。"""
