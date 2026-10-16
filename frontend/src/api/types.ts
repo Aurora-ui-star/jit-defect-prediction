@@ -35,6 +35,35 @@ export interface RiskListQuery {
   size?: number;
 }
 
+/** 离线分析任务状态，取值与后端 `TaskStatus` 一致。 */
+export type RepoStatus = "QUEUED" | "RUNNING" | "DONE" | "FAILED";
+
+/** 仓库实体，字段与 `repository` 表一致。 */
+export interface Repository {
+  id: number;
+  url: string;
+  default_branch: string | null;
+  max_commits: number;
+  status: RepoStatus;
+  created_at: string;
+  last_analyzed_at: string | null;
+}
+
+/** API-02 的分页响应数据。 */
+export interface RepositoryPage {
+  total: number;
+  page: number;
+  size: number;
+  items: Repository[];
+}
+
+/** API-01 的请求体。 */
+export interface CreateRepositoryRequest {
+  url: string;
+  /** 省略时由后端使用默认值 2000 */
+  max_commits?: number;
+}
+
 /** API-04 中的单条风险因素（由后端把 top_factors 的 JSON 转为带说明的列表）。 */
 export interface RiskFactor {
   /** 特征名称，如「NF 修改文件数」 */

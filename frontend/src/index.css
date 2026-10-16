@@ -43,6 +43,8 @@ body {
   background: #fff;
   border: 1px solid var(--line);
   border-radius: 8px;
+  /* 表格列较多时，窄屏下允许卡片内部横向滚动，避免列被挤到换行 */
+  overflow-x: auto;
 }
 
 .card h2 {
@@ -81,6 +83,8 @@ body {
   color: var(--muted);
   font-weight: 600;
   background: var(--bg);
+  /* 表头文字不换行：「提交数上限」曾被折成两行 */
+  white-space: nowrap;
 }
 
 .tag {
@@ -90,6 +94,8 @@ body {
   border-radius: 4px;
   text-align: center;
   font-size: 12px;
+  /* 标签文字不换行：窄屏下「已完成」曾被折成两行 */
+  white-space: nowrap;
 }
 
 .tag-high {
@@ -149,6 +155,8 @@ button {
   color: #1f2329;
   font-size: 14px;
   cursor: pointer;
+  /* 按钮文字不换行，避免窄屏下折成两三行 */
+  white-space: nowrap;
 }
 
 button:hover:not(:disabled) {
@@ -211,6 +219,12 @@ button:disabled {
 
 .table .num {
   text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 时间列不换行：日期与时分被折成两行会严重影响扫读 */
+.table .time-cell {
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
@@ -352,4 +366,64 @@ button:disabled {
 
 .feature-name {
   font-size: 14px;
+}
+
+.tag-queued {
+  color: var(--muted);
+  background: #eef1f5;
+}
+
+.repo-form {
+  padding: 16px;
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.repo-form-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.repo-form-url {
+  flex: 1 1 320px;
+}
+
+.repo-form-url input {
+  flex: 1;
+  min-width: 200px;
+}
+
+.form-hint {
+  margin: 12px 0 0;
+  font-size: 13px;
+}
+
+.field-error {
+  margin: 10px 0 0;
+  color: var(--high);
+  font-size: 13px;
+}
+
+.repo-id {
+  width: 56px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.repo-url-cell {
+  word-break: break-all;
+  font-size: 13px;
+}
+
+.repo-branch {
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 12px;
+  /* 分支标签不换行，避免与地址一起折成两行 */
+  white-space: nowrap;
 }

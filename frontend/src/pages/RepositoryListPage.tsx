@@ -1,0 +1,165 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { asApiError } from "../api/client";
+import { ERROR_CODES } from "../api/errors";
+import { createRepository, fetchRepositories } from "../api/repositories";
+import type { Repository } from "../api/types";
+import { RepositoryForm } from "../components/RepositoryForm";
+import { RepositoryTable } from "../components/RepositoryTable";
+import { StateHint } from "../components/StateHint";
+import {
+  POLL_INTERVAL_MS,
+  hasPendingRepositories,
+  isFormValid,
+  parseMaxCommits,
+  validateRepositoryForm,
+} from "../utils/repositories";
+import type { RepositoryFormErrors } from "../utils/repositories";
+
+interface RepositoryListPageProps {
+  /** 点击已完成的仓库时回调，进入其风险列表 */
+  onOpenRiskList: (repositoryId: number) => void;
+}
+
+/** 把后端错误码映射为表单字段级提示；无对应字段时返回空对象。 */
+function toFieldErrors(code: string, message: string): RepositoryFormErrors {
+  switch (code) {
+    case ERROR_CODES.INVALID_URL:
+      return { url: message };
+    case ERROR_CODES.MAX_COMMITS_OUT_OF_RANGE:
+      return { max_commits: message };
+    default:
+      return {};
+  }
+}
+
+/**
+ * 仓库管理页（任务 8.1）。
+ *
+ * 提供仓库接入表单与仓库列表，并在存在未完成仓库时轮询进度——
+ * 让评审员能看到解析从 QUEUED 经 RUNNING 走到 DONE，而不是刷新页面等结果。
+ */
+export function RepositoryListPage({ onOpenRiskList }: RepositoryListPageProps) {
+  const [items, setItems] = useState<Repository[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [submitting, setSubmitting] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<RepositoryFormErrors>({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  /** 记住组件是否已卸载，避免轮询在卸载后回写状态。 */
+  const aliveRef = useRef(true);
+
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+    };
+  }, []);
+
+  /** 拉取一次列表；silent 为 true 时不显示加载态（轮询用）。 */
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
+    try {
+      const page = await fetchRepositories();
+      if (!aliveRef.current) return;
+      setItems(page.items);
+      setLoadError(null);
+    } catch (cause: unknown) {
+      if (!aliveRef.current) return;
+      setLoadError(asApiError(cause).message);
+    } finally {
+      if (aliveRef.current && !silent) setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // 进度轮询：有未完成仓库时定时刷新，全部进入终态后自动停止。
+  // 依赖 items 本身，状态变化会重建定时器；用 silent 拉取避免轮询期间闪烁加载态。
+  useEffect(() => {
+    if (!hasPendingRepositories(items)) return;
+
+    const timer = window.setInterval(() => {
+      void load(true);
+    }, POLL_INTERVAL_MS);
+
+    return () => window.clearInterval(timer);
+  }, [items, load]);
+
+  const handleSubmit = async (input: { url: string; maxCommits: string }) => {
+    setSubmitError(null);
+
+    const errors = validateRepositoryForm(input);
+    setFieldErrors(errors);
+    if (!isFormValid(errors)) return;
+
+    setSubmitting(true);
+    try {
+      await createRepository({
+        url: input.url.trim(),
+        max_commits: parseMaxCommits(input.maxCommits),
+      });
+      if (!aliveRef.current) return;
+      // 不把新仓库插入本地列表，直接重新拉取以拿到后端的初始状态
+      await load();
+    } catch (cause: unknown) {
+      if (!aliveRef.current) return;
+      const apiError = asApiError(cause);
+      const mapped = toFieldErrors(String(apiError.code), apiError.message);
+      if (Object.keys(mapped).length > 0) {
+        setFieldErrors(mapped);
+      } else {
+        setSubmitError(apiError.message);
+      }
+    } finally {
+      if (aliveRef.current) setSubmitting(false);
+    }
+  };
+
+  const pendingCount = items.filter((repo) => repo.status === "QUEUED" || repo.status === "RUNNING").length;
+
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h2>仓库管理</h2>
+        {pendingCount > 0 && (
+          <span className="muted" role="status">
+            正在解析 {pendingCount} 个仓库，每 {POLL_INTERVAL_MS / 1000} 秒自动刷新…
+          </span>
+        )}
+      </div>
+
+      <RepositoryForm
+        submitting={submitting}
+        onSubmit={(input) => {
+          void handleSubmit(input);
+        }}
+        serverErrors={fieldErrors}
+        errorMessage={submitError}
+      />
+
+      <h3 className="section-title">已接入仓库</h3>
+
+      {loading && <StateHint kind="loading" message="正在加载仓库列表…" />}
+
+      {!loading && loadError && (
+        <StateHint kind="error" message={`加载失败：${loadError}`} />
+      )}
+
+      {!loading && !loadError && items.length === 0 && (
+        <StateHint
+          kind="empty"
+          message="还没有接入任何仓库。在上方填写公开仓库地址，即可开始首次分析。"
+        />
+      )}
+
+      {!loading && !loadError && items.length > 0 && (
+        <RepositoryTable items={items} onOpenRiskList={onOpenRiskList} />
+      )}
+    </section>
+  );
+}

@@ -168,7 +168,7 @@ export function RiskListPage({ repositoryId, onSelectCommit }: RiskListPageProps
                     )}
                   </td>
                   <td>{formatAuthor(item.author)}</td>
-                  <td>{formatDateTime(item.committed_at)}</td>
+                  <td className="time-cell">{formatDateTime(item.committed_at)}</td>
                   <td className="num">{formatProbability(item.risk_probability)}</td>
                   <td>
                     <RiskLevelTag level={item.risk_level} />
