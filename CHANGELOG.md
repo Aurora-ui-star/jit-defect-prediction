@@ -36,6 +36,7 @@
 - **《项目要求》四项可选附加功能全部纳入本期范围**：公开缺陷数据集导入（`add-szz-labeling` 3.9）、代码语义特征提取（`add-semantic-features`，已归档）此前已纳入；本次新增两项并立 change——行级缺陷可视化定位（`add-defect-localization`，U21）与缺陷修复建议（`add-fix-suggestion`，U22），用户故事由 20 条增至 22 条。
 - **修订 `add-risk-explanation` 的既有决策**：其 design 原写「不做缺陷自动修复建议的生成」，与上述 U22 的范围扩展冲突，改为「修复建议由 `add-fix-suggestion` 单独引入，不属本变更范围」，消除规格与范围的不一致。
 - **对齐前端技术栈表述**：`README.md` 与《产品设计文档》原写「React + TypeScript + Vite + ECharts / Ant Design」，但 `frontend/package.json` 仅安装 react / react-dom；表述改为「ECharts / Ant Design 计划于 Sprint 2 引入」，使文档与仓库实际一致。
+- **`docs/` 交付文档同步至飞书主本 v0.4**：两份 docx 由飞书导出覆盖（需求文档补「可选附加功能的取舍」小节与功能说明 22 项；设计文档接口清单 6→9 个、补模块划分与页面接口对应关系、修订前端技术栈表述），并同步更新 `docs/README.md` 的版本与内容说明（原写「功能说明 20 项」「8 个 REST 接口」已过时；「用户调研结论」与需求范围明细表已补齐，从待办中移除）。
 
 - **Sprint 0 收尾**：将 F14 由 `SCTR` 更名为 `NUC`（迁移 `0003`）；补齐 SQLAlchemy 仓储层（`backend/app/repositories/`）；归档 `establish-jit-core-specs`，`openspec/specs/delivery-engineering/` 首次生效。
 - **Sprint 1 首项**：实现离线分析层 `backend/app/offline/`（Kamei 14 维特征计算 + 幂等落库），新增 20 个单测；归档 `add-kamei-features`，`openspec/specs/feature-engineering/` 生效。
