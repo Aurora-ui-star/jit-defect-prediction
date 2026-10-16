@@ -1,0 +1,94 @@
+"""API-01 创建仓库分析任务 / API-02 查询仓库列表（任务 7.1 / 7.2）。
+
+见《产品设计文档》2.3 / 2.4。
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, Query, status
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.core.errors import success
+from app.db.session import get_db
+from app.models.repository import Repository, TaskStatus
+from app.services.repository import commit_count, list_repositories, register_repository
+
+router = APIRouter(tags=["repositories"])
+
+DbSession = Annotated[Session, Depends(get_db)]
+
+TaskStatusLiteral = Literal["QUEUED", "RUNNING", "DONE", "FAILED"]
+
+
+class CreateRepositoryRequest(BaseModel):
+    """API-01 请求体（见《产品设计文档》2.3）。"""
+
+    url: str = Field(min_length=1, max_length=255)
+    max_commits: int | None = Field(default=None)
+
+
+def _repository_payload(repo: Repository, *, commits: int = 0) -> dict:
+    """把仓库实体序列化为 API 响应体。"""
+    return {
+        "id": repo.id,
+        "url": repo.url,
+        "default_branch": repo.default_branch,
+        "max_commits": repo.max_commits,
+        "status": repo.status,
+        "commits": commits,
+        "created_at": _iso(repo.created_at),
+        "last_analyzed_at": _iso(repo.last_analyzed_at),
+    }
+
+
+def _iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value else None
+
+
+@router.post(
+    "/repositories",
+    summary="创建仓库分析任务",
+    status_code=status.HTTP_201_CREATED,
+)
+def create_repository(payload: CreateRepositoryRequest, db: DbSession) -> dict:
+    """接入一个公开 Git 仓库并发起离线分析任务（API-01）。
+
+    校验地址与提交数上限；已接入的仓库复用既有记录并重新排队。
+    """
+    result = register_repository(db, payload.url, max_commits=payload.max_commits)
+    return success(_repository_payload(result.repository))
+
+
+@router.get("/repositories", summary="查询仓库列表")
+def list_repository(
+    db: DbSession,
+    page: Annotated[int, Query(ge=1)] = 1,
+    size: Annotated[int | None, Query(ge=1)] = None,
+    status_filter: Annotated[TaskStatusLiteral | None, Query(alias="status")] = None,
+) -> dict:
+    """按创建时间倒序分页返回仓库列表，可按任务状态过滤（API-02）。"""
+    settings = get_settings()
+    page_size = settings.page_size_default if size is None else min(size, settings.page_size_max)
+    items, total = list_repositories(db, page=page, size=size, status=status_filter)
+    return success(
+        {
+            "total": total,
+            "page": page,
+            "size": page_size,
+            "items": [
+                _repository_payload(repo, commits=commit_count(db, repo.id)) for repo in items
+            ],
+        }
+    )
+
+
+__all__ = [
+    "CreateRepositoryRequest",
+    "TaskStatus",
+    "router",
+]

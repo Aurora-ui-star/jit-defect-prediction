@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.models.commit import Commit
 from app.repositories.base import BaseRepo
@@ -30,6 +30,11 @@ class CommitRepo(BaseRepo[Commit]):
             Commit.commit_hash == commit_hash,
         )
         return self.session.scalar(stmt)
+
+    def count_by_repository(self, repository_id: int) -> int:
+        """返回某仓库已解析的提交数。"""
+        stmt = select(func.count()).select_from(Commit).where(Commit.repository_id == repository_id)
+        return int(self.session.scalar(stmt) or 0)
 
     def list_by_repository(self, repository_id: int) -> list[Commit]:
         """按提交时间升序返回某仓库的全部提交。"""
