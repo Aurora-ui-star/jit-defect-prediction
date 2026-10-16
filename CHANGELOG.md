@@ -33,6 +33,9 @@
 - 重新界定 NF-1 性能口径：语义特征提取不计入 10 分钟时限，单独计时。
 - 错误码表扩充至 15 条（新增 API-07/08 使用的 5 个错误码），并同步到 `backend/app/core/errors.py`。
 - **移除《用户故事与验收标准》文档**：验收标准统一以 OpenSpec 规格中的 `#### Scenario` 为唯一来源，避免多处维护口径不一致。
+- **《项目要求》四项可选附加功能全部纳入本期范围**：公开缺陷数据集导入（`add-szz-labeling` 3.9）、代码语义特征提取（`add-semantic-features`，已归档）此前已纳入；本次新增两项并立 change——行级缺陷可视化定位（`add-defect-localization`，U21）与缺陷修复建议（`add-fix-suggestion`，U22），用户故事由 20 条增至 22 条。
+- **修订 `add-risk-explanation` 的既有决策**：其 design 原写「不做缺陷自动修复建议的生成」，与上述 U22 的范围扩展冲突，改为「修复建议由 `add-fix-suggestion` 单独引入，不属本变更范围」，消除规格与范围的不一致。
+- **对齐前端技术栈表述**：`README.md` 与《产品设计文档》原写「React + TypeScript + Vite + ECharts / Ant Design」，但 `frontend/package.json` 仅安装 react / react-dom；表述改为「ECharts / Ant Design 计划于 Sprint 2 引入」，使文档与仓库实际一致。
 
 - **Sprint 0 收尾**：将 F14 由 `SCTR` 更名为 `NUC`（迁移 `0003`）；补齐 SQLAlchemy 仓储层（`backend/app/repositories/`）；归档 `establish-jit-core-specs`，`openspec/specs/delivery-engineering/` 首次生效。
 - **Sprint 1 首项**：实现离线分析层 `backend/app/offline/`（Kamei 14 维特征计算 + 幂等落库），新增 20 个单测；归档 `add-kamei-features`，`openspec/specs/feature-engineering/` 生效。

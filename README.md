@@ -18,8 +18,8 @@
 | 1 | 数据采集与仓库解析 | Git 仓库克隆与解析、公开缺陷数据集导入与质量校验、缺陷提交识别、SZZ 算法与缺陷类型标注、数据持久化 |
 | 2 | 特征工程与样本构建 | Kamei 14 维代码变更度量元、代码深层语义特征（预训练模型）、两类特征集、样本构造与导出 |
 | 3 | 模型训练与评估 | ≥2 类（经典机器学习 + 深度学习）共 ≥8 种模型；两类特征集对照实验；effort-aware / effort-unaware 评估指标；训练集与测试集划分 |
-| 4 | 预测与解释 | 缺陷概率与风险等级、缺陷归因与可解释性 |
-| 5 | 可视化前端 | 风险提交列表、提交详情、缺陷引入趋势看板、按模块的风险分布、风险清单导出 |
+| 4 | 预测与解释 | 缺陷概率与风险等级、缺陷归因与可解释性、缺陷修复建议 |
+| 5 | 可视化前端 | 风险提交列表、提交详情、可疑代码行定位、缺陷引入趋势看板、按模块的风险分布、风险清单导出 |
 | 6 | 工程化 | Git 分支规范 + 代码评审、CI/CD 流水线、容器化部署 |
 
 ## 技术选型
@@ -30,7 +30,7 @@
 |------|------|------|
 | 数据挖掘 / 算法 | Python 3.11+、pandas、PyDriller、GitPython、scikit-learn、PyTorch、transformers（代码预训练模型） | 仓库解析、SZZ、专家与语义特征、模型训练与评估 |
 | 后端服务 | FastAPI + SQLAlchemy + Alembic、MySQL 8（utf8mb4；单元测试用 SQLite 内存库） | 预测与查询 REST API |
-| 前端 | React + TypeScript + Vite + ECharts / Ant Design | 风险列表与趋势看板 |
+| 前端 | React + TypeScript + Vite（ECharts / Ant Design 计划于 Sprint 2 引入） | 风险列表与趋势看板 |
 | 部署 / 工程化 | Docker Compose、GitHub Actions | 容器化部署与 CI/CD |
 
 ## 目录结构
@@ -110,7 +110,7 @@ docker compose up -d --build
 | Sprint 0 | `establish-jit-core-specs`（工程基线 + 数据层 + `delivery-engineering` 规格） |
 | Sprint 1（MVP） | `add-repo-ingestion`、`add-kamei-features`、`add-baseline-prediction`、`add-risk-explanation`、`add-risk-console` |
 | Sprint 2（核心功能与集成） | `add-szz-labeling`、`add-semantic-features`、`add-model-suite`、`add-sample-export`、`add-incremental-and-comparison`、`add-defect-dashboard` |
-| Sprint 3（测试与验证） | `harden-delivery-and-performance` |
+| Sprint 3（测试与验证） | `harden-delivery-and-performance`、`add-defect-localization`、`add-fix-suggestion` |
 | Final Release | 归档全部 change，`dev` → `main` 并打 tag |
 
 > 每个 change 的规格 delta 由**首次实现它的那个 change** 携带，归档后并入 `openspec/specs/`，逐块生长。
@@ -123,9 +123,9 @@ docker compose up -d --build
 > |---|---|---|
 > | `repository-analysis` | `add-repo-ingestion`(S1) | `add-szz-labeling`(S2)、`harden-delivery-and-performance`(S3) |
 > | `feature-engineering` | `add-kamei-features`(S1，已归档) | `add-szz-labeling`(S2)、`add-semantic-features`(S2)、`add-sample-export`(S2) |
-> | `prediction-explanation` | `add-baseline-prediction`(S1) | `add-risk-explanation`(S1) |
+> | `prediction-explanation` | `add-baseline-prediction`(S1) | `add-risk-explanation`(S1)、`add-fix-suggestion`(S3) |
 > | `model-training` | `add-model-suite`(S2) | `add-incremental-and-comparison`(S2) |
-> | `web-console` | `add-risk-console`(S1) | `add-defect-dashboard`(S2)、`harden-delivery-and-performance`(S3) |
+> | `web-console` | `add-risk-console`(S1) | `add-defect-dashboard`(S2)、`add-defect-localization`(S3)、`harden-delivery-and-performance`(S3) |
 > | `delivery-engineering` | `establish-jit-core-specs`(S0，已归档) | `harden-delivery-and-performance`(S3) |
 
 ### 规范驱动开发（OpenSpec）
@@ -186,7 +186,7 @@ openspec archive <change> --yes  # 归档完成的变更并更新 specs/
 | 吴琦 | 组长 | 特征工程 · 缺陷标注：SZZ 缺陷标注与缺陷类型、Kamei 14 维特征、代码深层语义特征、样本构建与切分 |
 | 苏雪燕 | 成员 | 后端 · 工程化：FastAPI 服务层、6 张表与迁移、8 个 REST 接口、仓库接入与提交解析、公开数据集导入、样本集与风险清单导出、Docker 与 CI |
 | 云泓宇 | 成员 | 模型训练 · 预测解释：8 种模型、Effort-aware 与 Effort-unaware 指标、SHAP 归因、风险等级与风险理由文本 |
-| 韦东川 | 成员 | 可视化前端：仓库管理 / 风险列表 / 提交详情 / 趋势看板、ECharts 趋势图与贡献图、筛选分页、按模块风险分布、集成测试 |
+| 韦东川 | 成员 | 可视化前端：仓库管理 / 风险列表 / 提交详情 / 趋势看板、趋势图与贡献图（ECharts，Sprint 2 引入）、筛选分页、按模块风险分布、行级可疑代码定位、修复建议展示、集成测试 |
 
 > 各组员上手步骤见 `docs/ONBOARDING.md`；组长兼任任务分配与对外汇报，PO / Scrum Master 角色归属与组名待确认。
 
