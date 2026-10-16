@@ -93,10 +93,13 @@ from app.offline.szz import (
     suspect_commits,
 )
 from app.offline.training import (
+    TrainingData,
     TrainingOutcome,
     TrainingReport,
     TrainingStatus,
     train_all,
+    train_samples,
+    training_data_from_samples,
 )
 
 __all__ = [
@@ -140,6 +143,7 @@ __all__ = [
     "RandomForestModel",
     "Sample",
     "SemanticBatch",
+    "TrainingData",
     "TrainingOutcome",
     "TrainingReport",
     "TrainingStatus",
@@ -180,4 +184,6 @@ __all__ = [
     "supported_keys",
     "suspect_commits",
     "train_all",
+    "train_samples",
+    "training_data_from_samples",
 ]

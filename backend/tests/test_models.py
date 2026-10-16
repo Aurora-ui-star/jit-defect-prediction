@@ -1,21 +1,32 @@
-"""离线分析层测试：8 种模型的统一接口、注册表与训练失败隔离。
+"""离线分析层测试：8 种模型的统一接口、注册表、样本适配与训练失败隔离。
 
-验证方式对应任务 5.1（经典机器学习 4 种）、5.2（深度学习 4 种）与 5.6（失败隔离）。
+验证方式对应任务 5.1（经典机器学习 4 种）、5.2（深度学习 4 种）与 5.6（失败隔离），
+并覆盖 `add-szz-labeling` 产出的 ``Sample`` 到模型输入矩阵的衔接。
 
-依赖策略：本模块顶层不导入 numpy / scikit-learn / torch，因此注册表与接口相关的
-用例在只装 ``.[dev]`` 的环境（CI 即如此）也能运行；真正训练模型的用例按需
+依赖策略：本模块顶层不导入 numpy / scikit-learn / torch，因此注册表、接口与样本适配
+相关的用例在只装 ``.[dev]`` 的环境（CI 即如此）也能运行；真正训练模型的用例按需
 ``importorskip``，缺少机器学习依赖时跳过。
 """
 
 from __future__ import annotations
+
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from app.models.model_run import ModelType
 from app.offline.classic_models import CLASSIC_MODELS
 from app.offline.deep_models import DEEP_MODELS
+from app.offline.features import ALL_FEATURES
 from app.offline.models import DefectModel, ModelRegistry, default_registry
-from app.offline.training import TrainingStatus, train_all
+from app.offline.samples import Sample
+from app.offline.training import (
+    TrainingStatus,
+    train_all,
+    train_samples,
+    training_data_from_samples,
+)
 
 SEED = 20261015
 DIMS = 14
@@ -48,6 +59,41 @@ def _accuracy(probabilities: list[float], labels: list[int]) -> float:
         for probability, label in zip(probabilities, labels, strict=True)
     )
     return correct / len(labels)
+
+
+def _sample(index: int, label: bool = True, *, reversed_keys: bool = False) -> Sample:
+    """构造一条样本：第 k 项特征的值就是 k，便于校验适配层是否遵守列序。"""
+    pairs = [(name, float(position)) for position, name in enumerate(ALL_FEATURES)]
+    if reversed_keys:
+        pairs.reverse()
+    return Sample(
+        commit_hash=f"{index:040x}",
+        committed_at=datetime(2026, 1, 1, tzinfo=UTC) + timedelta(days=index),
+        features=dict(pairs),
+        label=label,
+    )
+
+
+def _separable_samples(count: int = 40) -> list[Sample]:
+    """构造线性可分的合成样本（``Sample`` 形式），用于端到端串联验证。"""
+    numpy = pytest.importorskip("numpy", reason='需要机器学习依赖：pip install -e ".[ml]"')
+    rng = numpy.random.default_rng(SEED)
+    samples: list[Sample] = []
+    for index in range(count):
+        label = index % 2 == 0
+        centre = 1.0 if label else -1.0
+        values = rng.normal(loc=centre, scale=0.6, size=len(ALL_FEATURES))
+        samples.append(
+            Sample(
+                commit_hash=f"{index:040x}",
+                committed_at=datetime(2026, 1, 1, tzinfo=UTC) + timedelta(days=index),
+                features={
+                    name: float(value) for name, value in zip(ALL_FEATURES, values, strict=True)
+                },
+                label=label,
+            )
+        )
+    return samples
 
 
 # --------------------------------------------------------------------------- 接口与注册表
@@ -192,3 +238,63 @@ def test_train_all_trains_every_registered_model() -> None:
     assert report.failed_types == [], report.outcomes
     assert len(report.succeeded_types) == 8
     assert set(report.models) == set(default_registry().types())
+
+
+# -------------------------------------------------------------- 样本 → 模型输入的衔接
+
+
+@pytest.mark.parametrize("reversed_keys", [False, True])
+def test_feature_columns_follow_the_declared_order(reversed_keys: bool) -> None:
+    """列序由 ALL_FEATURES 决定，与特征字典自身的键序无关。
+
+    若改按字典键序取值，同一批样本的列含义会随键出现次序漂移：模型照常训练、
+    指标看似正常，但「第 3 列是 NF」已不成立——不报错的静默劣化。
+    """
+    data = training_data_from_samples([_sample(0, reversed_keys=reversed_keys)])
+
+    assert data.features == [[float(position) for position in range(len(ALL_FEATURES))]]
+    assert len(data.features[0]) == DIMS
+
+
+def test_missing_feature_is_reported_instead_of_filled_with_zero() -> None:
+    """特征缺失必须报错并点名，不能补 0 把问题埋进训练集。"""
+    sample = _sample(0)
+    trimmed = {name: value for name, value in sample.features.items() if name not in {"NF", "REXP"}}
+
+    with pytest.raises(ValueError, match="NF"):
+        training_data_from_samples([replace(sample, features=trimmed)])
+
+
+def test_rows_labels_and_hashes_stay_aligned() -> None:
+    """矩阵的行、标签与提交哈希三者逐行对应。"""
+    samples = [_sample(index, label=index % 2 == 0) for index in range(4)]
+
+    data = training_data_from_samples(samples)
+
+    assert len(data) == 4
+    assert len(data.features) == 4
+    assert data.labels == [1, 0, 1, 0]
+    assert data.commit_hashes == [sample.commit_hash for sample in samples]
+
+
+def test_feature_names_can_be_narrowed() -> None:
+    """可只取部分特征列，为语义特征集等后续扩展预留。"""
+    data = training_data_from_samples([_sample(0)], feature_names=("NF", "LA"))
+
+    # NF 在 ALL_FEATURES 中下标 2、LA 下标 4，而特征值即下标
+    assert data.features == [[2.0, 4.0]]
+
+
+def test_train_samples_composes_adapter_and_training_pipeline() -> None:
+    """样本 → 矩阵 → 训练 → 概率：整条链路串联可用。"""
+    pytest.importorskip("sklearn", reason='需要机器学习依赖：pip install -e ".[ml]"')
+    samples = _separable_samples()
+    registry = ModelRegistry()
+    registry.register(ModelType.LOGISTIC.value, CLASSIC_MODELS[ModelType.LOGISTIC.value])
+
+    report = train_samples(samples, registry=registry)
+
+    assert report.failed_types == []
+    model = report.models[ModelType.LOGISTIC.value]
+    probabilities = model.predict_proba(training_data_from_samples(samples).features)
+    assert _accuracy(probabilities, [int(sample.label) for sample in samples]) > 0.9
