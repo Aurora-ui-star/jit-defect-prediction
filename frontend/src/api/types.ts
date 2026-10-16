@@ -34,3 +34,29 @@ export interface RiskListQuery {
   page?: number;
   size?: number;
 }
+
+/** API-04 中的单条风险因素（由后端把 top_factors 的 JSON 转为带说明的列表）。 */
+export interface RiskFactor {
+  /** 特征名称，如「NF 修改文件数」 */
+  feature: string;
+  /** 该特征在本次提交上的取值 */
+  value: number | string | boolean;
+  /** 贡献度，数值越大影响越大 */
+  contribution: number;
+  /** 自然语言说明 */
+  description: string;
+}
+
+/**
+ * API-04 的响应数据。
+ *
+ * `features` 为「特征字段名 → 取值」的映射。按设计文档正文应含 Kamei 14 维，
+ * 但示例只列了 3 项，故此处按部分返回处理，渲染时按 14 维标准顺序补齐。
+ */
+export interface CommitDetail {
+  commit_hash: string;
+  risk_probability: number;
+  risk_level: RiskLevel;
+  features: Record<string, number | string | boolean | null>;
+  top_factors: RiskFactor[];
+}

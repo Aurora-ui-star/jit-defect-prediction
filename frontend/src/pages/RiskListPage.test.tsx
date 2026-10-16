@@ -128,6 +128,38 @@ describe("RiskListPage —— 筛选与排序", () => {
   });
 });
 
+describe("RiskListPage —— 进入详情", () => {
+  it("点击提交哈希回调对应的提交", async () => {
+    const onSelectCommit = vi.fn();
+    stubFetch(riskPage());
+    render(<RiskListPage repositoryId={1} onSelectCommit={onSelectCommit} />);
+    await screen.findByText("aaa111");
+
+    fireEvent.click(screen.getByText("aaa111"));
+    expect(onSelectCommit).toHaveBeenCalledWith("aaa111");
+  });
+
+  it("点击整行也回调提交，且不会因冒泡触发两次", async () => {
+    const onSelectCommit = vi.fn();
+    stubFetch(riskPage());
+    render(<RiskListPage repositoryId={1} onSelectCommit={onSelectCommit} />);
+    await screen.findByText("bbb222");
+
+    // 点击哈希所在的按钮，事件冒泡到行上不应造成重复回调
+    fireEvent.click(screen.getByText("bbb222"));
+    expect(onSelectCommit).toHaveBeenCalledTimes(1);
+  });
+
+  it("未提供回调时列表保持只读，哈希不是按钮", async () => {
+    stubFetch(riskPage());
+    const { container } = render(<RiskListPage repositoryId={1} />);
+    await screen.findByText("aaa111");
+
+    expect(screen.queryByRole("button", { name: "aaa111" })).toBeNull();
+    expect(container.querySelectorAll(".row-clickable")).toHaveLength(0);
+  });
+});
+
 describe("RiskListPage —— 分页", () => {
   it("按总数展示分页信息", async () => {
     stubFetch(riskPage({ total: 40 }));

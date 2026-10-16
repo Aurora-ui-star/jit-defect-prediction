@@ -1,0 +1,161 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { CommitDetailPage } from "./CommitDetailPage";
+import { FEATURE_META } from "../utils/features";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+interface StubOptions {
+  ok?: boolean;
+  status?: number;
+}
+
+function stubFetch(payload: unknown, options: StubOptions = {}): string[] {
+  const calls: string[] = [];
+  vi.stubGlobal("fetch", (url: string) => {
+    calls.push(String(url));
+    const response = {
+      ok: options.ok ?? true,
+      status: options.status ?? 200,
+      json: () => Promise.resolve(payload),
+    };
+    return Promise.resolve(response as unknown as Response);
+  });
+  return calls;
+}
+
+/** 造一个正常的 API-04 响应，特征按设计文档示例只给 3 项。 */
+function detailEnvelope(overrides: Record<string, unknown> = {}): unknown {
+  return {
+    code: 0,
+    message: "ok",
+    traceId: "t",
+    data: {
+      commit_hash: "a1b2c3d",
+      risk_probability: 0.92,
+      risk_level: "HIGH",
+      features: { f3_nf: 3, f6_ld: 46, f4_entropy: 0.77 },
+      top_factors: [
+        {
+          feature: "NF 修改文件数",
+          value: 3,
+          contribution: 0.82,
+          description: "修改文件数偏多，缺陷引入可能性上升",
+        },
+      ],
+      ...overrides,
+    },
+  };
+}
+
+describe("CommitDetailPage —— 正常展示", () => {
+  it("请求 API-04 并展示提交哈希、概率与等级", async () => {
+    const calls = stubFetch(detailEnvelope());
+    render(<CommitDetailPage commitHash="a1b2c3d" onBack={() => {}} />);
+
+    expect(await screen.findByText("a1b2c3d")).toBeTruthy();
+    expect(calls[0]).toBe("/api/v1/commits/a1b2c3d");
+    expect(screen.getByText("92.0%")).toBeTruthy();
+    expect(screen.getByText("高")).toBeTruthy();
+  });
+
+  it("特征明细始终展示 14 行，后端只返回 3 项时其余补占位符", async () => {
+    stubFetch(detailEnvelope());
+    render(<CommitDetailPage commitHash="a1b2c3d" onBack={() => {}} />);
+    await screen.findByText("a1b2c3d");
+
+    const rows = screen.getAllByRole("row");
+    // 1 行表头 + 14 行特征
+    expect(rows).toHaveLength(15);
+
+    // 已返回的三项有真实取值
+    expect(screen.getByText("3")).toBeTruthy();
+    expect(screen.getByText("46")).toBeTruthy();
+    expect(screen.getByText("0.77")).toBeTruthy();
+    // 未返回的项显示占位符，且行数不减
+    expect(FEATURE_META).toHaveLength(14);
+    expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(11);
+  });
+
+  it("展示 14 维的编号与名称，便于对照设计文档", async () => {
+    stubFetch(detailEnvelope());
+    render(<CommitDetailPage commitHash="a1b2c3d" onBack={() => {}} />);
+    await screen.findByText("a1b2c3d");
+
+    expect(screen.getByText("F1")).toBeTruthy();
+    expect(screen.getByText("F14")).toBeTruthy();
+    expect(screen.getByText("NS")).toBeTruthy();
+    expect(screen.getAllByText("修改子系统数").length).toBeGreaterThan(0);
+  });
+
+  it("展示风险因素的自然语言说明（任务 8.3 的核心验收点）", async () => {
+    stubFetch(detailEnvelope());
+    render(<CommitDetailPage commitHash="a1b2c3d" onBack={() => {}} />);
+    expect(await screen.findByText("修改文件数偏多，缺陷引入可能性上升")).toBeTruthy();
+  });
+
+  it("归因数据为空时给出说明而非空白", async () => {
+    stubFetch(detailEnvelope({ top_factors: [] }));
+    render(<CommitDetailPage commitHash="a1b2c3d" onBack={() => {}} />);
+    expect(await screen.findByText(/暂无可用的风险因素归因数据/)).toBeTruthy();
+  });
+
+  it("加载过程中提示加载中", () => {
+    vi.stubGlobal("fetch", () => new Promise(() => {}));
+    render(<CommitDetailPage commitHash="abc" onBack={() => {}} />);
+    expect(screen.getByText(/正在加载提交详情/)).toBeTruthy();
+  });
+});
+
+describe("CommitDetailPage —— 错误处理", () => {
+  it("提交不存在时给出带 COMMIT_NOT_FOUND 的专用提示", async () => {
+    stubFetch(
+      { code: "COMMIT_NOT_FOUND", message: "提交不存在", data: null, traceId: "t" },
+      { ok: false, status: 404 },
+    );
+    render(<CommitDetailPage commitHash="deadbeef" onBack={() => {}} />);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("COMMIT_NOT_FOUND");
+    expect(alert.textContent).toContain("未找到该提交");
+  });
+
+  it("其它错误按通用失败提示展示", async () => {
+    stubFetch(
+      { code: "INTERNAL_ERROR", message: "服务异常", data: null, traceId: "t" },
+      { ok: false, status: 500 },
+    );
+    render(<CommitDetailPage commitHash="abc" onBack={() => {}} />);
+    expect(await screen.findByText(/加载失败：服务异常/)).toBeTruthy();
+  });
+
+  it("网络异常时不白屏", async () => {
+    vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
+    render(<CommitDetailPage commitHash="abc" onBack={() => {}} />);
+    expect(await screen.findByText(/加载失败：Failed to fetch/)).toBeTruthy();
+  });
+});
+
+describe("CommitDetailPage —— 导航", () => {
+  it("提供返回按钮并触发回调", async () => {
+    const onBack = vi.fn();
+    stubFetch(detailEnvelope());
+    render(<CommitDetailPage commitHash="a1b2c3d" onBack={onBack} />);
+    await screen.findByText("a1b2c3d");
+
+    fireEvent.click(screen.getByText("返回风险列表"));
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("提交哈希会做 URL 编码，避免特殊字符破坏路径", async () => {
+    const calls = stubFetch(detailEnvelope());
+    render(<CommitDetailPage commitHash="a b/c" onBack={() => {}} />);
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]).toBe("/api/v1/commits/a%20b%2Fc");
+  });
+});

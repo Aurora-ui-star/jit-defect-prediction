@@ -14,6 +14,8 @@ import { DEFAULT_RISK_SORT, EMPTY_MESSAGES, emptyKindOf } from "../utils/riskLis
 
 interface RiskListPageProps {
   repositoryId: number;
+  /** 点击某条提交时回调；未提供时列表保持只读。 */
+  onSelectCommit?: (commitHash: string) => void;
 }
 
 interface ListError {
@@ -30,7 +32,7 @@ interface ListError {
  * 切换仓库时请由父组件用 `key={repositoryId}` 重新挂载本组件——这样筛选与页码
  * 会随之重置，且不会先带着上一个仓库的条件多发一次请求。
  */
-export function RiskListPage({ repositoryId }: RiskListPageProps) {
+export function RiskListPage({ repositoryId, onSelectCommit }: RiskListPageProps) {
   const [level, setLevel] = useState<RiskLevel | null>(null);
   const [sort, setSort] = useState<RiskSort>(DEFAULT_RISK_SORT);
   const [page, setPage] = useState(1);
@@ -143,9 +145,27 @@ export function RiskListPage({ repositoryId }: RiskListPageProps) {
             </thead>
             <tbody>
               {data.items.map((item) => (
-                <tr key={item.commit_hash}>
+                <tr
+                  key={item.commit_hash}
+                  className={onSelectCommit ? "row-clickable" : undefined}
+                  onClick={() => onSelectCommit?.(item.commit_hash)}
+                >
                   <td>
-                    <code>{item.commit_hash}</code>
+                    {onSelectCommit ? (
+                      <button
+                        type="button"
+                        className="link"
+                        onClick={(event) => {
+                          // 行本身也响应点击，这里阻止冒泡避免触发两次
+                          event.stopPropagation();
+                          onSelectCommit(item.commit_hash);
+                        }}
+                      >
+                        <code>{item.commit_hash}</code>
+                      </button>
+                    ) : (
+                      <code>{item.commit_hash}</code>
+                    )}
                   </td>
                   <td>{formatAuthor(item.author)}</td>
                   <td>{formatDateTime(item.committed_at)}</td>
