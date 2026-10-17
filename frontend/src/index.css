@@ -43,6 +43,8 @@ body {
   background: #fff;
   border: 1px solid var(--line);
   border-radius: 8px;
+  /* 表格列较多时，窄屏下允许卡片内部横向滚动，避免列被挤到换行 */
+  overflow-x: auto;
 }
 
 .card h2 {
@@ -81,6 +83,8 @@ body {
   color: var(--muted);
   font-weight: 600;
   background: var(--bg);
+  /* 表头文字不换行：「提交数上限」曾被折成两行 */
+  white-space: nowrap;
 }
 
 .tag {
@@ -90,6 +94,8 @@ body {
   border-radius: 4px;
   text-align: center;
   font-size: 12px;
+  /* 标签文字不换行：窄屏下「已完成」曾被折成两行 */
+  white-space: nowrap;
 }
 
 .tag-high {
@@ -105,4 +111,319 @@ body {
 .tag-low {
   color: var(--low);
   background: #e8f7ee;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 24px;
+  flex-wrap: wrap;
+}
+
+.filter-bar {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.filter-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.filter-item select,
+.filter-item input {
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  color: #1f2329;
+  font-size: 14px;
+}
+
+button {
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  color: #1f2329;
+  font-size: 14px;
+  cursor: pointer;
+  /* 按钮文字不换行，避免窄屏下折成两三行 */
+  white-space: nowrap;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+button:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.card-head h2 {
+  margin: 0;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.pager-info {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.hint {
+  margin: 0;
+  padding: 16px;
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.hint p {
+  margin: 0;
+}
+
+.hint button {
+  margin-top: 12px;
+}
+
+.hint-error {
+  background: #fdecec;
+  color: var(--high);
+}
+
+.table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 时间列不换行：日期与时分被折成两行会严重影响扫读 */
+.table .time-cell {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.table code {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 13px;
+}
+
+.row-clickable {
+  cursor: pointer;
+}
+
+.row-clickable:hover {
+  background: var(--bg);
+}
+
+.link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--primary);
+  cursor: pointer;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  margin: 0 0 8px;
+  padding: 16px;
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.detail-meta-item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.detail-meta dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.detail-meta dd {
+  margin: 0;
+  font-size: 15px;
+}
+
+.section-title {
+  margin: 24px 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.contrib {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.contrib-item + .contrib-item {
+  margin-top: 14px;
+}
+
+.contrib-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.contrib-name {
+  font-size: 14px;
+}
+
+.contrib-score {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.contrib-score.is-pos {
+  color: var(--high);
+}
+
+.contrib-score.is-neg {
+  color: var(--low);
+}
+
+.contrib-track {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.contrib-fill {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  min-width: 2px;
+}
+
+.contrib-fill.is-pos {
+  background: var(--high);
+}
+
+.contrib-fill.is-neg {
+  background: var(--low);
+}
+
+.contrib-desc {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.feature-table .feature-no {
+  width: 56px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.feature-short {
+  display: inline-block;
+  min-width: 62px;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 13px;
+  color: var(--primary);
+}
+
+.feature-name {
+  font-size: 14px;
+}
+
+.tag-queued {
+  color: var(--muted);
+  background: #eef1f5;
+}
+
+.repo-form {
+  padding: 16px;
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.repo-form-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.repo-form-url {
+  flex: 1 1 320px;
+}
+
+.repo-form-url input {
+  flex: 1;
+  min-width: 200px;
+}
+
+.form-hint {
+  margin: 12px 0 0;
+  font-size: 13px;
+}
+
+.field-error {
+  margin: 10px 0 0;
+  color: var(--high);
+  font-size: 13px;
+}
+
+.repo-id {
+  width: 56px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.repo-url-cell {
+  word-break: break-all;
+  font-size: 13px;
+}
+
+.repo-branch {
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 12px;
+  /* 分支标签不换行，避免与地址一起折成两行 */
+  white-space: nowrap;
 }

@@ -20,3 +20,8 @@ export function riskLevelOf(
   if (probability >= medium) return "MEDIUM";
   return "LOW";
 }
+
+/** 把下拉框的值解析成风险等级；空值或非法值表示不筛选。 */
+export function parseRiskLevel(value: string): RiskLevel | null {
+  return value === "HIGH" || value === "MEDIUM" || value === "LOW" ? value : null;
+}

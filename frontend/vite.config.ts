@@ -9,13 +9,17 @@ export default defineConfig({
     port: 5173,
     proxy: {
       "/api": {
-        target: "http://localhost:8000",
+        // 用 127.0.0.1 而非 localhost：Node 会把 localhost 优先解析为 IPv6(::1)，
+        // 而 uvicorn 默认绑定的是 IPv4 的 127.0.0.1，用 localhost 会代理失败。
+        target: "http://127.0.0.1:8000",
         changeOrigin: true,
       },
     },
   },
   test: {
+    // 默认 node 环境跑纯逻辑单测；需要 DOM 的组件测试在文件头用
+    // `// @vitest-environment jsdom` 单独声明，避免整体变慢。
     environment: "node",
-    include: ["src/**/*.test.ts"],
+    include: ["src/**/*.test.{ts,tsx}"],
   },
 });

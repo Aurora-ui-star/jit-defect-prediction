@@ -1,0 +1,72 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { RepositoryForm } from "./RepositoryForm";
+
+afterEach(cleanup);
+
+describe("RepositoryForm", () => {
+  it("渲染地址与提交数上限两个输入框", () => {
+    render(<RepositoryForm submitting={false} onSubmit={() => {}} />);
+    expect(screen.getByLabelText("仓库地址")).toBeTruthy();
+    expect(screen.getByLabelText("提交数上限")).toBeTruthy();
+  });
+
+  it("提交时把输入值原样回调给父组件", () => {
+    const onSubmit = vi.fn();
+    render(<RepositoryForm submitting={false} onSubmit={onSubmit} />);
+
+    fireEvent.change(screen.getByLabelText("仓库地址"), {
+      target: { value: "https://github.com/a/b" },
+    });
+    fireEvent.change(screen.getByLabelText("提交数上限"), { target: { value: "500" } });
+    fireEvent.click(screen.getByText("开始分析"));
+
+    expect(onSubmit).toHaveBeenCalledWith({
+      url: "https://github.com/a/b",
+      maxCommits: "500",
+    });
+  });
+
+  it("提交中禁用按钮并改文案，避免重复提交", () => {
+    render(<RepositoryForm submitting onSubmit={() => {}} />);
+    const button = screen.getByText("提交中…");
+    expect(button.hasAttribute("disabled")).toBe(true);
+  });
+
+  it("展示字段级错误", () => {
+    render(
+      <RepositoryForm
+        submitting={false}
+        onSubmit={() => {}}
+        serverErrors={{ url: "仓库地址格式非法" }}
+      />,
+    );
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toBe("仓库地址格式非法");
+  });
+
+  it("同时展示两个字段的错误", () => {
+    render(
+      <RepositoryForm
+        submitting={false}
+        onSubmit={() => {}}
+        serverErrors={{ url: "地址错", max_commits: "上限错" }}
+      />,
+    );
+    expect(screen.getAllByRole("alert")).toHaveLength(2);
+  });
+
+  it("展示整体错误提示", () => {
+    render(
+      <RepositoryForm submitting={false} onSubmit={() => {}} errorMessage="网络连接失败" />,
+    );
+    expect(screen.getByText("网络连接失败")).toBeTruthy();
+  });
+
+  it("提示默认提交数上限，避免用户猜", () => {
+    render(<RepositoryForm submitting={false} onSubmit={() => {}} />);
+    expect(screen.getByText(/默认 2000/)).toBeTruthy();
+  });
+});
