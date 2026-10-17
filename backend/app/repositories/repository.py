@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.models.repository import Repository, TaskStatus
 from app.repositories.base import BaseRepo
@@ -21,6 +21,37 @@ class RepositoryRepo(BaseRepo[Repository]):
         """按任务状态过滤，主键升序。"""
         stmt = select(Repository).where(Repository.status == status).order_by(Repository.id)
         return list(self.session.scalars(stmt))
+
+    def page_recent(
+        self,
+        *,
+        status: str | None = None,
+        offset: int = 0,
+        limit: int = 20,
+    ) -> tuple[list[Repository], int]:
+        """按创建时间倒序分页返回仓库，可选按任务状态过滤。
+
+        返回 (当前页记录, 过滤后的总记录数)，供 API-02 使用。
+        """
+        conditions = []
+        if status:
+            conditions.append(Repository.status == status)
+
+        count_stmt = select(func.count()).select_from(Repository)
+        page_stmt = select(Repository)
+        for condition in conditions:
+            count_stmt = count_stmt.where(condition)
+            page_stmt = page_stmt.where(condition)
+
+        total = int(self.session.scalar(count_stmt) or 0)
+        rows = list(
+            self.session.scalars(
+                page_stmt.order_by(Repository.created_at.desc(), Repository.id.desc())
+                .offset(offset)
+                .limit(limit)
+            )
+        )
+        return rows, total
 
     def upsert(
         self,
