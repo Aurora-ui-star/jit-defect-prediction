@@ -47,6 +47,8 @@ export interface Repository {
   status: RepoStatus;
   /** 该仓库已解析入库的提交数（由 API-02 附带返回，非 repository 表字段） */
   commits: number;
+  /** 该仓库被评为高风险的提交数（由 API-02 附带返回，非 repository 表字段） */
+  high_risk_commits: number;
   created_at: string;
   last_analyzed_at: string | null;
 }

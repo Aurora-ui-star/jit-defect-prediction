@@ -1,9 +1,11 @@
+import { Card } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { asApiError } from "../api/client";
 import { ERROR_CODES } from "../api/errors";
 import { createRepository, fetchRepositories } from "../api/repositories";
 import type { Repository } from "../api/types";
+import { PageHeading } from "../components/PageHeading";
 import { RepositoryForm } from "../components/RepositoryForm";
 import { RepositoryTable } from "../components/RepositoryTable";
 import { StateHint } from "../components/StateHint";
@@ -123,43 +125,46 @@ export function RepositoryListPage({ onOpenRiskList }: RepositoryListPageProps) 
   const pendingCount = items.filter((repo) => repo.status === "QUEUED" || repo.status === "RUNNING").length;
 
   return (
-    <section className="card">
-      <div className="card-head">
-        <h2>仓库管理</h2>
-        {pendingCount > 0 && (
-          <span className="muted" role="status">
-            正在解析 {pendingCount} 个仓库，每 {POLL_INTERVAL_MS / 1000} 秒自动刷新…
-          </span>
-        )}
-      </div>
-
-      <RepositoryForm
-        submitting={submitting}
-        onSubmit={(input) => {
-          void handleSubmit(input);
-        }}
-        serverErrors={fieldErrors}
-        errorMessage={submitError}
+    <>
+      <PageHeading
+        title="仓库管理"
+        description="接入公开 Git 仓库，系统将自动解析提交历史并评估每次提交的缺陷引入风险"
+        extra={
+          pendingCount > 0 ? (
+            <span role="status">
+              正在解析 {pendingCount} 个仓库，每 {POLL_INTERVAL_MS / 1000} 秒自动刷新…
+            </span>
+          ) : undefined
+        }
       />
 
-      <h3 className="section-title">已接入仓库</h3>
-
-      {loading && <StateHint kind="loading" message="正在加载仓库列表…" />}
-
-      {!loading && loadError && (
-        <StateHint kind="error" message={`加载失败：${loadError}`} />
-      )}
-
-      {!loading && !loadError && items.length === 0 && (
-        <StateHint
-          kind="empty"
-          message="还没有接入任何仓库。在上方填写公开仓库地址，即可开始首次分析。"
+      <Card className="repo-form-card" styles={{ body: { paddingBottom: 8 } }}>
+        <RepositoryForm
+          submitting={submitting}
+          onSubmit={(input) => {
+            void handleSubmit(input);
+          }}
+          serverErrors={fieldErrors}
+          errorMessage={submitError}
         />
-      )}
+      </Card>
 
-      {!loading && !loadError && items.length > 0 && (
-        <RepositoryTable items={items} onOpenRiskList={onOpenRiskList} />
-      )}
-    </section>
+      <Card title="已接入仓库" style={{ marginTop: 16 }}>
+        {loading && <StateHint kind="loading" message="正在加载仓库列表…" />}
+
+        {!loading && loadError && <StateHint kind="error" message={`加载失败：${loadError}`} />}
+
+        {!loading && !loadError && items.length === 0 && (
+          <StateHint
+            kind="empty"
+            message="还没有接入任何仓库。在上方填写公开仓库地址，即可开始首次分析。"
+          />
+        )}
+
+        {!loading && !loadError && items.length > 0 && (
+          <RepositoryTable items={items} onOpenRiskList={onOpenRiskList} />
+        )}
+      </Card>
+    </>
   );
 }

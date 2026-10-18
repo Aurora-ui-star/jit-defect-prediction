@@ -1,5 +1,4 @@
-import { useState } from "react";
-import type { FormEvent } from "react";
+import { Button, Form, Input } from "antd";
 
 import { MAX_COMMITS_RANGE } from "../utils/repositories";
 import type { RepositoryFormErrors } from "../utils/repositories";
@@ -14,71 +13,72 @@ interface RepositoryFormProps {
   errorMessage?: string | null;
 }
 
-/** 仓库接入表单：填写公开仓库地址与可选的提交数上限。 */
+/**
+ * 仓库接入表单（Figma 画框 1 顶部）。
+ *
+ * 一行式布局：仓库地址（占满剩余宽度）+ 提交数上限（定宽）+ 主按钮，
+ * 下方一行说明。字段级错误由 `validateStatus` / `help` 直接标在输入框上。
+ */
 export function RepositoryForm({
   submitting,
   onSubmit,
   serverErrors,
   errorMessage,
 }: RepositoryFormProps) {
-  const [url, setUrl] = useState("");
-  const [maxCommits, setMaxCommits] = useState("");
-
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    onSubmit({ url, maxCommits });
-  };
+  const [form] = Form.useForm<{ url: string; maxCommits: string }>();
 
   return (
-    <form className="repo-form" onSubmit={handleSubmit} noValidate>
-      <div className="repo-form-row">
-        <label className="filter-item repo-form-url" htmlFor="repo-url">
-          <span>仓库地址</span>
-          <input
-            id="repo-url"
-            value={url}
-            placeholder="https://github.com/owner/repo"
-            onChange={(event) => setUrl(event.target.value)}
-          />
-        </label>
+    <Form
+      form={form}
+      layout="inline"
+      requiredMark={false}
+      initialValues={{ url: "", maxCommits: "" }}
+      onFinish={(values) =>
+        onSubmit({ url: values.url ?? "", maxCommits: values.maxCommits ?? "" })
+      }
+      className="repo-form"
+    >
+      <Form.Item
+        label="仓库地址"
+        name="url"
+        validateStatus={serverErrors?.url ? "error" : undefined}
+        help={serverErrors?.url ? <span role="alert">{serverErrors.url}</span> : undefined}
+        className="repo-form-url-item"
+      >
+        <Input placeholder="https://github.com/owner/repo" allowClear />
+      </Form.Item>
 
-        <label className="filter-item" htmlFor="repo-max-commits">
-          <span>提交数上限</span>
-          <input
-            id="repo-max-commits"
-            value={maxCommits}
-            inputMode="numeric"
-            size={8}
-            placeholder={String(MAX_COMMITS_RANGE.defaultValue)}
-            onChange={(event) => setMaxCommits(event.target.value)}
-          />
-        </label>
+      <Form.Item
+        label="提交数上限"
+        name="maxCommits"
+        validateStatus={serverErrors?.max_commits ? "error" : undefined}
+        help={
+          serverErrors?.max_commits ? <span role="alert">{serverErrors.max_commits}</span> : undefined
+        }
+      >
+        <Input
+          style={{ width: 96 }}
+          placeholder={String(MAX_COMMITS_RANGE.defaultValue)}
+          allowClear
+        />
+      </Form.Item>
 
-        <button type="submit" disabled={submitting}>
+      <Form.Item>
+        <Button type="primary" htmlType="submit" loading={submitting} disabled={submitting}>
           {submitting ? "提交中…" : "开始分析"}
-        </button>
-      </div>
+        </Button>
+      </Form.Item>
 
-      {serverErrors?.url && (
-        <p className="field-error" role="alert">
-          {serverErrors.url}
-        </p>
-      )}
-      {serverErrors?.max_commits && (
-        <p className="field-error" role="alert">
-          {serverErrors.max_commits}
-        </p>
-      )}
       {errorMessage && (
-        <p className="field-error" role="alert">
+        <div className="repo-form-error" role="alert">
           {errorMessage}
-        </p>
+        </div>
       )}
 
-      <p className="muted form-hint">
+      <p className="form-hint">
         仅支持公开仓库；提交数上限可留空，默认 {MAX_COMMITS_RANGE.defaultValue}（
         {MAX_COMMITS_RANGE.min}–{MAX_COMMITS_RANGE.max}）。
       </p>
-    </form>
+    </Form>
   );
 }

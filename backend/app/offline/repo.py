@@ -68,6 +68,16 @@ class GitRepo:
         except subprocess.CalledProcessError:
             return None
 
+    def current_branch(self) -> str | None:
+        """返回当前检出的分支名；处于游离 HEAD 或读取失败时返回 None。
+
+        克隆后即为远端默认分支，因此这里的结果可直接作为仓库的默认分支落库。
+        """
+        try:
+            return self._git("symbolic-ref", "--short", "HEAD").strip() or None
+        except subprocess.CalledProcessError:
+            return None
+
     def changed_files(self, commit_hash: str) -> list[FileChange]:
         """返回一次提交的文件级增删行，按路径升序。"""
         output = self._git("show", "--numstat", "--format=", commit_hash)

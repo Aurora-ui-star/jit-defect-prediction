@@ -141,6 +141,22 @@ def test_run_ingestion_transitions_to_done(session: Session, git_repo: Path) -> 
     assert CommitRepo(session).count_by_repository(repository.id) == 3
 
 
+def test_run_ingestion_records_branch_and_analyzed_at(
+    session: Session, git_repo: Path
+) -> None:
+    """解析完成要回填默认分支与最近分析时间（此前两者恒为空）。"""
+    repository = _seed_repository(session)
+    assert repository.default_branch is None
+    assert repository.last_analyzed_at is None
+
+    run_ingestion(session, repository, git_repo)
+
+    assert repository.default_branch
+    assert repository.last_analyzed_at is not None
+    # 与 commit.committed_at 同口径：UTC 且无时区信息
+    assert repository.last_analyzed_at.tzinfo is None
+
+
 def test_run_ingestion_marks_failed_on_error(session: Session, git_repo: Path) -> None:
     repository = _seed_repository(session)
 
@@ -148,6 +164,8 @@ def test_run_ingestion_marks_failed_on_error(session: Session, git_repo: Path) -
         run_ingestion(session, repository, git_repo / "does-not-exist")
 
     assert repository.status == TaskStatus.FAILED.value
+    # 失败不应留下「已同步时间」
+    assert repository.last_analyzed_at is None
 
 
 def test_clone_error_is_raised(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

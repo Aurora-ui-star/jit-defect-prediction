@@ -1,65 +1,137 @@
-import type { Repository } from "../api/types";
+import { Button, Table } from "antd";
+import type { ColumnsType } from "antd/es/table";
+
+import type { Repository, RepoStatus } from "../api/types";
+import { STATUS_COLOR } from "../theme/tokens";
 import { formatDateTime } from "../utils/format";
-import {
-  REPO_STATUS_CLASS,
-  REPO_STATUS_LABELS,
-  isPendingStatus,
-} from "../utils/repositories";
+import { REPO_STATUS_LABELS } from "../utils/repositories";
 
 interface RepositoryTableProps {
   items: Repository[];
-  /** 点击「查看风险提交」时回调；仅对已完成的仓库可用 */
+  /** 点击「查看提交」时回调；仅对已完成的仓库可用 */
   onOpenRiskList: (repositoryId: number) => void;
+  /** 触发一次重新分析（同步）；未提供时不展示该操作 */
+  onResync?: (repositoryId: number) => void;
 }
 
-/** 仓库列表，展示解析状态并作为进入风险列表的入口。 */
-export function RepositoryTable({ items, onOpenRiskList }: RepositoryTableProps) {
+/** 从仓库地址里取出 `owner/name`，作为主名称显示。 */
+function repoSlug(url: string): string {
+  const trimmed = url.replace(/\/+$/, "").replace(/\.git$/, "");
+  const parts = trimmed.split("/");
+  return parts.length >= 2 ? `${parts[parts.length - 2]}/${parts[parts.length - 1]}` : trimmed;
+}
+
+/** 状态列：圆点 + 文案，颜色与 Figma 一致。 */
+function StatusCell({ status }: { status: RepoStatus }) {
   return (
-    <table className="table">
-      <thead>
-        <tr>
-          <th className="repo-id">ID</th>
-          <th>仓库地址</th>
-          <th className="num">已解析提交</th>
-          <th>状态</th>
-          <th>接入时间</th>
-          <th>操作</th>
-        </tr>
-      </thead>
-      <tbody>
-        {items.map((repo) => {
-          const pending = isPendingStatus(repo.status);
-          return (
-            <tr key={repo.id}>
-              <td className="repo-id">{repo.id}</td>
-              <td className="repo-url-cell">
-                {repo.url}
-                {repo.default_branch && <span className="repo-branch">{repo.default_branch}</span>}
-              </td>
-              <td className="num commits-cell" title={`提交数上限 ${repo.max_commits}`}>
-                {repo.commits}
-                <span className="repo-limit"> / {repo.max_commits}</span>
-              </td>
-              <td>
-                <span className={`tag ${REPO_STATUS_CLASS[repo.status]}`}>
-                  {REPO_STATUS_LABELS[repo.status]}
-                </span>
-              </td>
-              <td className="time-cell">{formatDateTime(repo.created_at)}</td>
-              <td>
-                <button
-                  type="button"
-                  disabled={repo.status !== "DONE"}
-                  title={pending ? "解析尚未完成" : undefined}
-                  onClick={() => onOpenRiskList(repo.id)}
-                >
-                  查看风险提交
-                </button>
-              </td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
+    <span className="status-dot" style={{ color: STATUS_COLOR[status] }}>
+      {REPO_STATUS_LABELS[status]}
+    </span>
+  );
+}
+
+/**
+ * 仓库列表（Figma 画框 1）。
+ *
+ * 列：ID / 仓库（名称+路径双行）/ 默认分支 / 已采集提交 / 高风险提交 /
+ * 最近同步 / 分析状态 / 操作。高风险数与最近同步时间由 API-02 提供。
+ */
+export function RepositoryTable({ items, onOpenRiskList, onResync }: RepositoryTableProps) {
+  const columns: ColumnsType<Repository> = [
+    {
+      title: "ID",
+      dataIndex: "id",
+      width: 64,
+      className: "num-cell",
+      render: (id: number) => <span className="muted">#{id}</span>,
+    },
+    {
+      title: "仓库",
+      dataIndex: "url",
+      render: (url: string) => (
+        <div className="cell-stack">
+          <span className="cell-stack-main">{repoSlug(url)}</span>
+          <span className="cell-stack-sub">{url}</span>
+        </div>
+      ),
+    },
+    {
+      title: "默认分支",
+      dataIndex: "default_branch",
+      width: 120,
+      render: (branch: string | null) =>
+        branch ? <span className="branch-pill">{branch}</span> : <span className="muted">—</span>,
+    },
+    {
+      title: "已采集提交",
+      dataIndex: "commits",
+      width: 110,
+      align: "right",
+      className: "num-cell",
+      render: (commits: number) => commits,
+    },
+    {
+      title: "高风险提交",
+      dataIndex: "high_risk_commits",
+      width: 110,
+      align: "right",
+      className: "num-cell",
+      render: (count: number) =>
+        count > 0 ? <span className="text-danger">{count}</span> : <span className="muted">0</span>,
+    },
+    {
+      title: "最近同步",
+      dataIndex: "last_analyzed_at",
+      width: 168,
+      className: "time-cell",
+      render: (value: string | null) =>
+        value ? formatDateTime(value) : <span className="muted">尚未同步</span>,
+    },
+    {
+      title: "分析状态",
+      dataIndex: "status",
+      width: 110,
+      render: (status: RepoStatus) => <StatusCell status={status} />,
+    },
+    {
+      title: "操作",
+      key: "actions",
+      width: 180,
+      render: (_, repo) => (
+        <div className="row-actions">
+          <Button
+            type="link"
+            size="small"
+            disabled={repo.status !== "DONE"}
+            title={repo.status !== "DONE" ? "解析尚未完成" : undefined}
+            onClick={() => onOpenRiskList(repo.id)}
+          >
+            查看提交
+          </Button>
+          <Button
+            type="link"
+            size="small"
+            disabled={!onResync}
+            onClick={() => onResync?.(repo.id)}
+          >
+            同步
+          </Button>
+          <Button type="link" size="small" disabled onClick={() => undefined}>
+            移除
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <Table<Repository>
+      rowKey="id"
+      columns={columns}
+      dataSource={items}
+      pagination={false}
+      size="middle"
+      scroll={{ x: 1040 }}
+    />
   );
 }

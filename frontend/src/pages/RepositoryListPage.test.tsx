@@ -49,6 +49,7 @@ function repo(id: number, status: RepoStatus, overrides: Record<string, unknown>
     max_commits: 2000,
     status,
     commits: status === "DONE" ? 3 : 0,
+    high_risk_commits: status === "DONE" ? 2 : 0,
     created_at: "2026-10-16T10:00:00+08:00",
     last_analyzed_at: null,
     ...overrides,
@@ -122,10 +123,10 @@ describe("RepositoryListPage —— 列表展示", () => {
     await screen.findByText("https://github.com/owner/repo1");
 
     const rows = screen.getAllByRole("row").slice(1);
-    const doneButton = within(rows[0]).getByText("查看风险提交");
-    const queuedButton = within(rows[1]).getByText("查看风险提交");
-    expect(doneButton.hasAttribute("disabled")).toBe(false);
-    expect(queuedButton.hasAttribute("disabled")).toBe(true);
+    const doneButton = within(rows[0]).getByText("查看提交").closest("button");
+    const queuedButton = within(rows[1]).getByText("查看提交").closest("button");
+    expect(doneButton?.hasAttribute("disabled")).toBe(false);
+    expect(queuedButton?.hasAttribute("disabled")).toBe(true);
   });
 
   it("点击已完成仓库触发回调", async () => {
@@ -134,7 +135,7 @@ describe("RepositoryListPage —— 列表展示", () => {
     render(<RepositoryListPage onOpenRiskList={onOpen} />);
     await screen.findByText("https://github.com/owner/repo7");
 
-    fireEvent.click(screen.getByText("查看风险提交"));
+    fireEvent.click(screen.getByText("查看提交"));
     expect(onOpen).toHaveBeenCalledWith(7);
   });
 });

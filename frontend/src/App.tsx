@@ -1,9 +1,15 @@
+import { App as AntApp, ConfigProvider } from "antd";
+import zhCN from "antd/locale/zh_CN";
 import { useEffect, useState } from "react";
 
 import { apiGet } from "./api/client";
+import { AppLayout } from "./components/AppLayout";
+import type { PageKey } from "./components/AppLayout";
 import { CommitDetailPage } from "./pages/CommitDetailPage";
+import { DashboardPage } from "./pages/DashboardPage";
 import { RepositoryListPage } from "./pages/RepositoryListPage";
 import { RiskListPage } from "./pages/RiskListPage";
+import { BRAND } from "./theme/tokens";
 
 interface HealthData {
   status: string;
@@ -16,25 +22,31 @@ function currentParams(): URLSearchParams {
   return new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
 }
 
-/** 从 URL 的 repoId 参数取仓库 ID；缺失或非法时返回 null，表示停在仓库管理页。 */
+/** 从 URL 取仓库 ID；缺失或非法时返回 null。 */
 function initialRepositoryId(): number | null {
   const parsed = Number(currentParams().get("repoId"));
   return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
-/** 从 URL 的 commit 参数取初始提交哈希，便于直接分享详情链接。 */
+/** 从 URL 取提交哈希，便于直接分享详情链接。 */
 function initialCommitHash(): string | null {
   const raw = currentParams().get("commit");
   return raw && raw.trim() ? raw.trim() : null;
 }
 
-/**
- * 把当前视图写回地址栏，刷新或分享链接时能回到同一视图。
- * 无仓库时清空查询串，回到仓库管理页。
- */
-function syncUrl(repositoryId: number | null, commitHash: string | null): void {
+/** 从 URL 取当前页签（repositories / risks / dashboard）。 */
+function initialPage(): PageKey {
+  if (initialCommitHash()) return "detail";
+  if (currentParams().get("view") === "dashboard") return "dashboard";
+  if (initialRepositoryId() !== null) return "risks";
+  return "repositories";
+}
+
+/** 把视图写回地址栏，刷新或分享链接时能回到同一视图。 */
+function syncUrl(page: PageKey, repositoryId: number | null, commitHash: string | null): void {
   if (typeof window === "undefined") return;
   const params = new URLSearchParams();
+  if (page === "dashboard") params.set("view", "dashboard");
   if (repositoryId !== null) params.set("repoId", String(repositoryId));
   if (repositoryId !== null && commitHash) params.set("commit", commitHash);
   const search = params.toString();
@@ -46,6 +58,7 @@ function syncUrl(repositoryId: number | null, commitHash: string | null): void {
 }
 
 export default function App() {
+  const [page, setPage] = useState<PageKey>(initialPage);
   const [repositoryId, setRepositoryId] = useState<number | null>(initialRepositoryId);
   const [selectedCommit, setSelectedCommit] = useState<string | null>(initialCommitHash);
   const [health, setHealth] = useState<HealthData | null>(null);
@@ -56,68 +69,94 @@ export default function App() {
       .catch(() => setHealth(null));
   }, []);
 
+  const navigate = (key: PageKey) => {
+    if (key === "repositories") {
+      setRepositoryId(null);
+      setSelectedCommit(null);
+      setPage("repositories");
+      syncUrl("repositories", null, null);
+      return;
+    }
+    if (key === "dashboard") {
+      setSelectedCommit(null);
+      setPage("dashboard");
+      syncUrl("dashboard", repositoryId, null);
+      return;
+    }
+    // 风险提交：尚未选择仓库时退回仓库管理页，避免空白页
+    if (repositoryId === null) {
+      setPage("repositories");
+      syncUrl("repositories", null, null);
+      return;
+    }
+    setSelectedCommit(null);
+    setPage("risks");
+    syncUrl("risks", repositoryId, null);
+  };
+
   const openRiskList = (id: number) => {
     setRepositoryId(id);
     setSelectedCommit(null);
-    syncUrl(id, null);
+    setPage("risks");
+    syncUrl("risks", id, null);
   };
 
-  const openDetail = (commitHash: string) => {
-    setSelectedCommit(commitHash);
-    syncUrl(repositoryId, commitHash);
+  const openDetail = (hash: string) => {
+    setSelectedCommit(hash);
+    setPage("detail");
+    syncUrl("detail", repositoryId, hash);
   };
 
   const backToRiskList = () => {
     setSelectedCommit(null);
-    syncUrl(repositoryId, null);
+    setPage("risks");
+    syncUrl("risks", repositoryId, null);
   };
-
-  const backToRepositories = () => {
-    setRepositoryId(null);
-    setSelectedCommit(null);
-    syncUrl(null, null);
-  };
-
-  const view =
-    selectedCommit !== null ? "提交详情" : repositoryId !== null ? "风险提交列表" : "仓库管理";
 
   return (
-    <main className="page">
-      <header className="header">
-        <h1>即时软件缺陷预测系统</h1>
-        <p className="subtitle">
-          JIT Defect Prediction System · {view}
-          {health && (
-            <span className="muted">
-              {" "}
-              · 后端 {health.status} / 数据库 {health.database}
-            </span>
+    <ConfigProvider
+      locale={zhCN}
+      theme={{
+        token: {
+          colorPrimary: BRAND,
+          borderRadius: 6,
+          fontSize: 14,
+          colorText: "#1f2329",
+          colorTextSecondary: "#8c8c8c",
+        },
+        components: {
+          Table: { headerBg: "#fafafa", headerColor: "#8c8c8c" },
+          Card: { borderRadiusLG: 8 },
+        },
+      }}
+    >
+      <AntApp>
+        <AppLayout
+          active={page}
+          context={repositoryId !== null ? `仓库 #${repositoryId}` : null}
+          onNavigate={navigate}
+        >
+          {page === "repositories" && <RepositoryListPage onOpenRiskList={openRiskList} />}
+
+          {page === "risks" && repositoryId !== null && (
+            <RiskListPage
+              key={repositoryId}
+              repositoryId={repositoryId}
+              onSelectCommit={openDetail}
+            />
           )}
-        </p>
-      </header>
 
-      {repositoryId === null && <RepositoryListPage onOpenRiskList={openRiskList} />}
+          {page === "detail" && selectedCommit !== null && (
+            <CommitDetailPage commitHash={selectedCommit} onBack={backToRiskList} />
+          )}
 
-      {repositoryId !== null && selectedCommit === null && (
-        <>
-          <div className="toolbar">
-            <button type="button" onClick={backToRepositories}>
-              ← 返回仓库列表
-            </button>
-            <span className="muted">仓库 #{repositoryId}</span>
-          </div>
-          {/* 用 key 强制重建，切换仓库时自动重置筛选与页码 */}
-          <RiskListPage
-            key={repositoryId}
-            repositoryId={repositoryId}
-            onSelectCommit={openDetail}
-          />
-        </>
-      )}
+          {page === "dashboard" && <DashboardPage />}
 
-      {repositoryId !== null && selectedCommit !== null && (
-        <CommitDetailPage commitHash={selectedCommit} onBack={backToRiskList} />
-      )}
-    </main>
+          {health && health.database !== "ok" && (
+            <p className="form-hint">后端数据库状态：{health.database}</p>
+          )}
+        </AppLayout>
+      </AntApp>
+    </ConfigProvider>
   );
 }

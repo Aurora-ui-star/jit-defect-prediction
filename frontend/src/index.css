@@ -440,3 +440,296 @@ button:disabled {
   /* 按内容撑开列宽，否则 2 / 2000 会被相邻列压到一起 */
   width: 1%;
 }
+
+/* ==========================================================================
+   以下为按 Figma 设计稿（file HAiTgUG9SwkuRPitwjfDO2）引入的全局框架样式。
+   分步实施第 1 步：先立起深色顶栏与内容区，页面内部随后逐步替换为 antd 组件。
+   ========================================================================== */
+
+:root {
+  /* 与 Figma 一致的品牌与语义色 */
+  --brand: #1677ff;
+  --header-bg: #1e1e1e;
+  --page-bg: #f5f6f8;
+}
+
+body {
+  background: var(--page-bg);
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------- 框架 ---------- */
+.app-shell {
+  min-height: 100vh;
+  background: var(--page-bg);
+}
+
+/* ---------- 深色顶栏（内容居中，限宽 1440） ---------- */
+.app-header {
+  height: 56px;
+  line-height: 56px;
+  padding: 0;
+  background: var(--header-bg) !important;
+}
+
+.app-header-inner {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  max-width: 1440px;
+  height: 56px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.app-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+}
+
+.app-brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  background: var(--brand);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+
+.app-brand-name {
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* 顶栏导航：antd Menu 覆盖为深底反白，选中项用品牌色下划线 */
+.app-nav {
+  flex: 1 1 auto;
+  min-width: 0;
+  /* 导航在剩余空间内居中，logo 贴左、用户菜单贴右 */
+  justify-content: center;
+  background: transparent !important;
+  border-bottom: none !important;
+}
+
+.app-nav.ant-menu-horizontal > .ant-menu-item {
+  color: rgba(255, 255, 255, 0.65) !important;
+}
+
+.app-nav.ant-menu-horizontal > .ant-menu-item:hover,
+.app-nav.ant-menu-horizontal > .ant-menu-item-selected {
+  color: #fff !important;
+}
+
+.app-nav.ant-menu-horizontal > .ant-menu-item-selected::after,
+.app-nav.ant-menu-horizontal > .ant-menu-item::after {
+  border-bottom-color: var(--brand) !important;
+}
+
+.app-user {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.app-user:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.app-user-name {
+  white-space: nowrap;
+}
+
+/* ---------- 内容区 ---------- */
+.app-content {
+  background: var(--page-bg);
+}
+
+.app-content-inner {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 20px 24px 40px;
+}
+
+/* ---------- 页面标题区 ---------- */
+.page-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.page-heading-title {
+  margin: 0 0 4px;
+  color: #1f2329;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.page-heading-desc {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.page-heading-extra {
+  flex: 0 0 auto;
+  padding-top: 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* ---------- 表格内通用排版 ---------- */
+.num-cell {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 仓库名称 + 路径双行 */
+.cell-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cell-stack-main {
+  color: var(--brand);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cell-stack-sub {
+  color: var(--muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 危险数值（如高风险提交数） */
+.text-danger {
+  color: var(--high);
+  font-weight: 500;
+}
+
+/* 状态：圆点 + 文字 */
+.status-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.status-dot::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* 表格内操作链接组 */
+.row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* ---------- antd 细节校正 ---------- */
+.ant-table-wrapper .ant-table-thead > tr > th {
+  background: #fafafa;
+  color: var(--muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.ant-card .ant-card-head {
+  min-height: 48px;
+  padding: 0 20px;
+}
+
+.ant-card .ant-card-head-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* ---------- 仓库管理页（Figma 画框 1） ---------- */
+/* 接入表单：浅灰卡 + 一行式，表单说明占据整行 */
+.repo-form-card {
+  background: #fafafa;
+}
+
+.repo-form {
+  row-gap: 4px;
+}
+
+.repo-form .repo-form-url-item {
+  flex: 1 1 420px;
+  margin-inline-end: 16px;
+}
+
+.repo-form .repo-form-url-item .ant-form-item-control {
+  min-width: 240px;
+}
+
+.repo-form .ant-form-item {
+  margin-bottom: 8px;
+}
+
+/* 表单说明与整体错误占满整行 */
+.repo-form .form-hint,
+.repo-form .repo-form-error {
+  flex: 1 1 100%;
+}
+
+.repo-form-error {
+  margin: 0 0 8px;
+  color: #f5222d;
+  font-size: 13px;
+}
+
+/* 默认分支的胶囊标签 */
+.branch-pill {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 4px;
+  background: #f0f2f5;
+  color: #595959;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* 时间列不换行 */
+.time-cell {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 数字列右对齐：antd 的 align 只作用于单元格，表头需单独校正 */
+.ant-table-thead > tr > th.ant-table-cell-align-right,
+.ant-table-thead > tr > th[style*="text-align: right"] {
+  text-align: right;
+}
