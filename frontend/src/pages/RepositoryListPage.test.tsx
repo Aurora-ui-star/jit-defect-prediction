@@ -48,6 +48,7 @@ function repo(id: number, status: RepoStatus, overrides: Record<string, unknown>
     default_branch: "main",
     max_commits: 2000,
     status,
+    commits: status === "DONE" ? 3 : 0,
     created_at: "2026-10-16T10:00:00+08:00",
     last_analyzed_at: null,
     ...overrides,

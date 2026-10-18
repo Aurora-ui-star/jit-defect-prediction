@@ -45,6 +45,8 @@ export interface Repository {
   default_branch: string | null;
   max_commits: number;
   status: RepoStatus;
+  /** 该仓库已解析入库的提交数（由 API-02 附带返回，非 repository 表字段） */
+  commits: number;
   created_at: string;
   last_analyzed_at: string | null;
 }

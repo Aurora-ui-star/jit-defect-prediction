@@ -427,3 +427,16 @@ button:disabled {
   /* 分支标签不换行，避免与地址一起折成两行 */
   white-space: nowrap;
 }
+
+/* 已解析/上限 的分母部分弱化显示 */
+.repo-limit {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* 「已解析提交」列：数字与上限不可被挤断或折行 */
+.table .commits-cell {
+  white-space: nowrap;
+  /* 按内容撑开列宽，否则 2 / 2000 会被相邻列压到一起 */
+  width: 1%;
+}

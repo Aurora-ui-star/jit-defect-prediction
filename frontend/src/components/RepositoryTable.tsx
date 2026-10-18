@@ -20,7 +20,7 @@ export function RepositoryTable({ items, onOpenRiskList }: RepositoryTableProps)
         <tr>
           <th className="repo-id">ID</th>
           <th>仓库地址</th>
-          <th className="num">提交数上限</th>
+          <th className="num">已解析提交</th>
           <th>状态</th>
           <th>接入时间</th>
           <th>操作</th>
@@ -36,7 +36,10 @@ export function RepositoryTable({ items, onOpenRiskList }: RepositoryTableProps)
                 {repo.url}
                 {repo.default_branch && <span className="repo-branch">{repo.default_branch}</span>}
               </td>
-              <td className="num">{repo.max_commits}</td>
+              <td className="num commits-cell" title={`提交数上限 ${repo.max_commits}`}>
+                {repo.commits}
+                <span className="repo-limit"> / {repo.max_commits}</span>
+              </td>
               <td>
                 <span className={`tag ${REPO_STATUS_CLASS[repo.status]}`}>
                   {REPO_STATUS_LABELS[repo.status]}
