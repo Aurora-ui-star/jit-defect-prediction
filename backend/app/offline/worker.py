@@ -1,7 +1,7 @@
-"""离线分析 worker：轮询 QUEUED 任务并执行解析（3.11 / 3.12）。
+"""离线分析 worker：轮询 QUEUED 任务并执行解析（3.11 / 3.12 / 3.13）。
 
-口径见本变更 design.md 的 D23：单进程轮询、按主键先后领取、
-克隆目录落在仓库根的 `data/repos/<仓库ID>`。
+口径见 design.md 的 D23 / D24：单进程轮询、按主键先后领取、
+克隆目录落在仓库根的 `data/repos/<仓库ID>`，启动时复位残留的 `RUNNING` 任务。
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.db.session import SessionLocal
@@ -42,6 +42,23 @@ class WorkerResult:
     def ok(self) -> bool:
         """任务是否成功完成。"""
         return self.status == TaskStatus.DONE.value
+
+
+def recover_interrupted_tasks(session: Session) -> int:
+    """把残留的 `RUNNING` 任务复位为 `QUEUED`（D24：单 worker 部署假设）。
+
+    返回复位条数；没有中断任务时返回 0。
+    """
+    result = session.execute(
+        update(Repository)
+        .where(Repository.status == TaskStatus.RUNNING.value)
+        .values(status=TaskStatus.QUEUED.value)
+    )
+    session.commit()
+    recovered = int(result.rowcount or 0)
+    if recovered:
+        logger.info("复位 %d 个中断的分析任务", recovered)
+    return recovered
 
 
 def _claim(session: Session) -> Repository | None:
@@ -139,6 +156,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+
+    with SessionLocal() as session:
+        recover_interrupted_tasks(session)
 
     if not args.once:
         run_forever(work_dir=args.work_dir, poll_seconds=args.poll)
