@@ -13,7 +13,7 @@ import pytest
 from sqlalchemy.orm import Session
 
 from app.models.repository import TaskStatus
-from app.offline.worker import run_once
+from app.offline.worker import recover_interrupted_tasks, run_once
 from app.repositories import CommitRepo, RepositoryRepo
 
 T1 = "2026-01-01T10:00:00+00:00"
@@ -134,3 +134,59 @@ def test_run_once_ignores_non_queued_repositories(
     session.commit()
 
     assert run_once(session, work_dir=tmp_path / "work") is None
+
+
+def test_recover_resets_running_tasks(session: Session, source_repo: Path) -> None:
+    repository = RepositoryRepo(session).upsert(
+        str(source_repo), max_commits=200, status=TaskStatus.RUNNING.value
+    )
+    session.commit()
+
+    assert recover_interrupted_tasks(session) == 1
+
+    session.refresh(repository)
+    assert repository.status == TaskStatus.QUEUED.value
+
+
+def test_recover_is_noop_without_running_tasks(session: Session) -> None:
+    assert recover_interrupted_tasks(session) == 0
+
+
+def test_recovered_task_is_executed_and_stays_idempotent(
+    session: Session, source_repo: Path, tmp_path: Path
+) -> None:
+    repository = RepositoryRepo(session).upsert(
+        str(source_repo), max_commits=200, status=TaskStatus.RUNNING.value
+    )
+    session.commit()
+
+    recover_interrupted_tasks(session)
+    result = run_once(session, work_dir=tmp_path / "work")
+
+    assert result is not None
+    assert result.status == TaskStatus.DONE.value
+    assert result.commits == 2
+
+    session.refresh(repository)
+    assert repository.status == TaskStatus.DONE.value
+    # 复位后重新执行，幂等键保证不产生重复提交
+    assert CommitRepo(session).count_by_repository(repository.id) == 2
+
+
+def test_recover_resets_multiple_stuck_tasks(
+    session: Session, source_repo: Path, tmp_path: Path
+) -> None:
+    first = RepositoryRepo(session).upsert(
+        str(source_repo), max_commits=200, status=TaskStatus.RUNNING.value
+    )
+    other = RepositoryRepo(session).upsert(
+        str(tmp_path / "other"), max_commits=200, status=TaskStatus.RUNNING.value
+    )
+    session.commit()
+
+    assert recover_interrupted_tasks(session) == 2
+
+    session.refresh(first)
+    session.refresh(other)
+    assert first.status == TaskStatus.QUEUED.value
+    assert other.status == TaskStatus.QUEUED.value
