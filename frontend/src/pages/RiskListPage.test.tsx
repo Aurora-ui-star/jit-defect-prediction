@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RiskListPage } from "./RiskListPage";
@@ -90,9 +91,9 @@ describe("RiskListPage —— 列表展示", () => {
     expect(within(table).getByText("aaa111")).toBeTruthy();
     expect(within(table).getByText("zhangsan")).toBeTruthy();
     expect(within(table).getByText("2026-09-18 10:24")).toBeTruthy();
-    expect(within(table).getByText("92.0%")).toBeTruthy();
-    expect(within(table).getByText("高")).toBeTruthy();
-    expect(within(table).getByText("中")).toBeTruthy();
+    expect(within(table).getByText("92%")).toBeTruthy();
+    expect(within(table).getByText("高风险")).toBeTruthy();
+    expect(within(table).getByText("中风险")).toBeTruthy();
   });
 
   it("加载过程中显示加载提示", () => {
@@ -113,8 +114,14 @@ describe("RiskListPage —— 筛选与排序", () => {
     await waitFor(() => expect(lastCall(calls)).toContain("page=2"));
 
     // 再改筛选，页码应回到 1
-    fireEvent.change(screen.getByLabelText("风险等级"), { target: { value: "HIGH" } });
-    await waitFor(() => expect(lastCall(calls)).toContain("risk_level=HIGH"));
+    // antd Select 的交互用 user-event 驱动（fireEvent 无法触发其内部状态更新）
+    const user = userEvent.setup();
+    await user.click(screen.getAllByRole("combobox")[1]);
+    const levelOptions = await screen.findAllByText("高风险");
+    await user.click(levelOptions[levelOptions.length - 1]);
+    await waitFor(() => expect(lastCall(calls)).toContain("risk_level=HIGH"), {
+      timeout: 3000,
+    });
     expect(lastCall(calls)).toContain("page=1");
   });
 
@@ -123,8 +130,13 @@ describe("RiskListPage —— 筛选与排序", () => {
     render(<RiskListPage repositoryId={1} />);
     await screen.findAllByRole("row");
 
-    fireEvent.change(screen.getByLabelText("排序"), { target: { value: "time_desc" } });
-    await waitFor(() => expect(lastCall(calls)).toContain("sort=time_desc"));
+    const user = userEvent.setup();
+    await user.click(screen.getAllByRole("combobox")[0]);
+    const sortOptions = await screen.findAllByText("提交时间降序");
+    await user.click(sortOptions[sortOptions.length - 1]);
+    await waitFor(() => expect(lastCall(calls)).toContain("sort=time_desc"), {
+      timeout: 3000,
+    });
   });
 });
 
@@ -180,7 +192,10 @@ describe("RiskListPage —— 三种空状态（规格要求区分）", () => {
     render(<RiskListPage repositoryId={1} />);
     await screen.findByText(/该仓库暂无预测结果/);
 
-    fireEvent.change(screen.getByLabelText("风险等级"), { target: { value: "LOW" } });
+    const user = userEvent.setup();
+    await user.click(screen.getAllByRole("combobox")[1]);
+    const levelOptions = await screen.findAllByText("低风险");
+    await user.click(levelOptions[levelOptions.length - 1]);
     expect(await screen.findByText(/没有符合当前筛选条件/)).toBeTruthy();
   });
 

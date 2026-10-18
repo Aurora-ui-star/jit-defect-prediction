@@ -16,6 +16,8 @@ export interface FeatureMeta {
   short: string;
   /** 中文名称 */
   name: string;
+  /** 一句话解释该特征衡量什么，供详情页「含义」列使用 */
+  desc: string;
   kind: FeatureKind;
 }
 
@@ -23,20 +25,20 @@ export interface FeatureMeta {
 export const MISSING_TEXT = "—";
 
 export const FEATURE_META: readonly FeatureMeta[] = [
-  { key: "f1_ns", short: "NS", name: "修改子系统数", kind: "count" },
-  { key: "f2_nd", short: "ND", name: "修改目录数", kind: "count" },
-  { key: "f3_nf", short: "NF", name: "修改文件数", kind: "count" },
-  { key: "f4_entropy", short: "Entropy", name: "变更熵", kind: "float" },
-  { key: "f5_la", short: "LA", name: "新增代码行数", kind: "count" },
-  { key: "f6_ld", short: "LD", name: "删除代码行数", kind: "count" },
-  { key: "f7_lt", short: "LT", name: "变更前文件行数", kind: "count" },
-  { key: "f8_fix", short: "FIX", name: "是否为修复提交", kind: "bool" },
-  { key: "f9_ndev", short: "NDEV", name: "参与开发者数", kind: "count" },
-  { key: "f10_age", short: "AGE", name: "文件平均年龄（天）", kind: "days" },
-  { key: "f11_sexp", short: "SEXP", name: "子系统经验", kind: "float" },
-  { key: "f12_rexp", short: "REXP", name: "近期经验", kind: "float" },
-  { key: "f13_exp", short: "EXP", name: "总体经验", kind: "float" },
-  { key: "f14_nuc", short: "NUC", name: "修改文件的唯一变更次数", kind: "count" },
+  { key: "f1_ns", short: "NS", name: "修改子系统数", desc: "本次改动涉及的子系统个数，越大说明跨模块越分散", kind: "count" },
+  { key: "f2_nd", short: "ND", name: "修改目录数", desc: "本次改动涉及的目录个数", kind: "count" },
+  { key: "f3_nf", short: "NF", name: "修改文件数", desc: "本次改动涉及的文件个数，改动面越大风险通常越高", kind: "count" },
+  { key: "f4_entropy", short: "Entropy", name: "变更熵", desc: "改动在各文件间的分散程度，熵越高说明越零散", kind: "float" },
+  { key: "f5_la", short: "LA", name: "新增代码行数", desc: "本次新增的代码行数", kind: "count" },
+  { key: "f6_ld", short: "LD", name: "删除代码行数", desc: "本次删除的代码行数", kind: "count" },
+  { key: "f7_lt", short: "LT", name: "变更前文件行数", desc: "改动前被修改文件的总行数", kind: "count" },
+  { key: "f8_fix", short: "FIX", name: "是否为修复提交", desc: "提交说明是否表明这是一次缺陷修复", kind: "bool" },
+  { key: "f9_ndev", short: "NDEV", name: "参与开发者数", desc: "近期改动由多少位开发者共同参与", kind: "count" },
+  { key: "f10_age", short: "AGE", name: "文件平均年龄（天）", desc: "被修改文件的平均存在时长", kind: "days" },
+  { key: "f11_sexp", short: "SEXP", name: "子系统经验", desc: "作者在该子系统历史上的提交次数", kind: "float" },
+  { key: "f12_rexp", short: "REXP", name: "近期经验", desc: "作者近期的提交频率", kind: "float" },
+  { key: "f13_exp", short: "EXP", name: "总体经验", desc: "作者在本仓库的累计提交次数", kind: "float" },
+  { key: "f14_nuc", short: "NUC", name: "修改文件的唯一变更次数", desc: "被修改文件历史上的唯一变更次数", kind: "count" },
 ];
 
 /** 去掉定点小数的尾随零：0.770 → 0.77，12.0 → 12。 */

@@ -5,9 +5,9 @@ export type RiskLevel = "HIGH" | "MEDIUM" | "LOW";
 export const RISK_THRESHOLDS = { high: 0.7, medium: 0.3 } as const;
 
 export const RISK_LABELS: Record<RiskLevel, string> = {
-  HIGH: "高",
-  MEDIUM: "中",
-  LOW: "低",
+  HIGH: "高风险",
+  MEDIUM: "中风险",
+  LOW: "低风险",
 };
 
 /** 按缺陷概率映射风险等级；边界值归入较高等级。 */

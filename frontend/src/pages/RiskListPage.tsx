@@ -1,16 +1,26 @@
+import { Button, Card, Select, Space, Table } from "antd";
+import type { ColumnsType } from "antd/es/table";
 import { useEffect, useState } from "react";
 
 import { asApiError } from "../api/client";
 import { ERROR_CODES } from "../api/errors";
 import { DEFAULT_PAGE_SIZE, fetchRiskPredictions } from "../api/predictions";
-import type { RiskPredictionPage, RiskSort } from "../api/types";
+import type { RiskPredictionItem, RiskPredictionPage, RiskSort } from "../api/types";
+import { PageHeading } from "../components/PageHeading";
 import { Pagination } from "../components/Pagination";
-import { RiskFilterBar } from "../components/RiskFilterBar";
+import { ProbabilityBar } from "../components/ProbabilityBar";
 import { RiskLevelTag } from "../components/RiskLevelTag";
 import { StateHint } from "../components/StateHint";
-import { formatAuthor, formatDateTime, formatProbability } from "../utils/format";
+import { formatAuthor, formatDateTime } from "../utils/format";
+import { parseRiskLevel } from "../utils/risk";
 import type { RiskLevel } from "../utils/risk";
-import { DEFAULT_RISK_SORT, EMPTY_MESSAGES, emptyKindOf } from "../utils/riskList";
+import {
+  DEFAULT_RISK_SORT,
+  EMPTY_MESSAGES,
+  RISK_LEVEL_OPTIONS,
+  RISK_SORT_OPTIONS,
+  emptyKindOf,
+} from "../utils/riskList";
 
 interface RiskListPageProps {
   repositoryId: number;
@@ -85,107 +95,155 @@ export function RiskListPage({ repositoryId, onSelectCommit }: RiskListPageProps
     ? emptyKindOf({ total: data.total, itemCount: data.items.length, filterLevel: level })
     : "none";
 
-  return (
-    <section className="card">
-      <div className="card-head">
-        <h2>风险提交列表</h2>
-        {data && (
-          <span className="muted">
-            当前生效模型 #{data.model_run_id} · 共 {data.total} 条
-          </span>
-        )}
-      </div>
+  const columns: ColumnsType<RiskPredictionItem> = [
+    {
+      title: "提交哈希",
+      dataIndex: "commit_hash",
+      width: 130,
+      render: (hash: string) => <code className="commit-hash">{hash.slice(0, 7)}</code>,
+    },
+    {
+      title: "作者",
+      dataIndex: "author",
+      width: 140,
+      render: (author: string | null) => formatAuthor(author),
+    },
+    {
+      title: "提交时间",
+      dataIndex: "committed_at",
+      width: 170,
+      className: "time-cell",
+      render: (value: string) => formatDateTime(value),
+    },
+    {
+      title: "缺陷概率",
+      dataIndex: "risk_probability",
+      width: 190,
+      render: (value: number, record) => (
+        <ProbabilityBar value={value} level={record.risk_level} />
+      ),
+    },
+    {
+      title: "风险等级",
+      dataIndex: "risk_level",
+      width: 110,
+      render: (level_: RiskLevel) => <RiskLevelTag level={level_} />,
+    },
+  ];
 
-      <RiskFilterBar
-        level={level}
-        sort={sort}
-        disabled={loading}
-        onChangeLevel={changeLevel}
-        onChangeSort={changeSort}
+  return (
+    <>
+      <PageHeading
+        title="风险提交"
+        description={`仓库 #${repositoryId} 的提交按缺陷引入概率排序，供评审员优先复核高风险改动`}
+        extra={data ? `当前生效模型 #${data.model_run_id}` : undefined}
       />
 
-      {loading && <StateHint kind="loading" message="正在加载风险提交…" />}
+      <div className="risk-layout">
+        {/* 左侧筛选卡（Figma 画框 2 左栏） */}
+        <Card title="筛选条件" className="risk-filter-card" size="small">
+          <Space direction="vertical" size={12} style={{ width: "100%" }}>
+            <div className="filter-block">
+              <span className="filter-label">排序</span>
+              <Select
+                value={sort}
+                onChange={(value) => changeSort(value)}
+                style={{ width: "100%" }}
+                options={RISK_SORT_OPTIONS.map((option) => ({
+                  value: option.value,
+                  label: option.label,
+                }))}
+              />
+            </div>
 
-      {!loading && error && (
-        <StateHint
-          kind="error"
-          message={
-            notReady
-              ? `${error.message}（${error.code}）该仓库的离线分析尚未完成，完成后即可查看风险提交。`
-              : `加载失败：${error.message}`
+            <div className="filter-block">
+              <span className="filter-label">风险等级</span>
+              <Select
+                value={level ?? ""}
+                onChange={(value) => changeLevel(parseRiskLevel(value))}
+                style={{ width: "100%" }}
+                options={RISK_LEVEL_OPTIONS.map((option) => ({
+                  value: option.value ?? "",
+                  label: option.label,
+                }))}
+              />
+            </div>
+
+            <Button
+              block
+              onClick={() => {
+                changeLevel(null);
+                changeSort(DEFAULT_RISK_SORT);
+              }}
+            >
+              重置
+            </Button>
+
+            <p className="form-hint">
+              风险等级按缺陷概率划分：≥70% 为高风险，30%–70% 为中风险，&lt;30% 为低风险。
+            </p>
+          </Space>
+        </Card>
+
+        {/* 右侧结果卡（Figma 画框 2 右栏） */}
+        <Card
+          title="提交列表"
+          className="risk-result-card"
+          extra={
+            data ? <span className="muted">共 {data.total} 条</span> : undefined
           }
-        />
-      )}
+        >
+          {loading && <StateHint kind="loading" message="正在加载风险提交…" />}
 
-      {!loading && !error && data && emptyKind !== "none" && (
-        <StateHint
-          kind="empty"
-          message={EMPTY_MESSAGES[emptyKind]}
-          action={
-            emptyKind === "page-out-of-range" ? (
-              <button type="button" onClick={() => setPage(1)}>
-                返回第一页
-              </button>
-            ) : undefined
-          }
-        />
-      )}
+          {!loading && error && (
+            <StateHint
+              kind="error"
+              message={
+                notReady
+                  ? `${error.message}（${error.code}）该仓库的离线分析尚未完成，完成后即可查看风险提交。`
+                  : `加载失败：${error.message}`
+              }
+            />
+          )}
 
-      {!loading && !error && data && emptyKind === "none" && (
-        <>
-          <table className="table">
-            <thead>
-              <tr>
-                <th>提交哈希</th>
-                <th>作者</th>
-                <th>提交时间</th>
-                <th className="num">缺陷概率</th>
-                <th>风险等级</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.items.map((item) => (
-                <tr
-                  key={item.commit_hash}
-                  className={onSelectCommit ? "row-clickable" : undefined}
-                  onClick={() => onSelectCommit?.(item.commit_hash)}
-                >
-                  <td>
-                    {onSelectCommit ? (
-                      <button
-                        type="button"
-                        className="link"
-                        onClick={(event) => {
-                          // 行本身也响应点击，这里阻止冒泡避免触发两次
-                          event.stopPropagation();
-                          onSelectCommit(item.commit_hash);
-                        }}
-                      >
-                        <code>{item.commit_hash}</code>
-                      </button>
-                    ) : (
-                      <code>{item.commit_hash}</code>
-                    )}
-                  </td>
-                  <td>{formatAuthor(item.author)}</td>
-                  <td className="time-cell">{formatDateTime(item.committed_at)}</td>
-                  <td className="num">{formatProbability(item.risk_probability)}</td>
-                  <td>
-                    <RiskLevelTag level={item.risk_level} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          {!loading && !error && data && emptyKind !== "none" && (
+            <StateHint
+              kind="empty"
+              message={EMPTY_MESSAGES[emptyKind]}
+              action={
+                emptyKind === "page-out-of-range" ? (
+                  <Button type="primary" onClick={() => setPage(1)}>
+                    返回第一页
+                  </Button>
+                ) : undefined
+              }
+            />
+          )}
 
-          <Pagination
-            page={page}
-            size={DEFAULT_PAGE_SIZE}
-            total={data.total}
-            onChange={setPage}
-          />
-        </>
-      )}
-    </section>
+          {!loading && !error && data && emptyKind === "none" && (
+            <>
+              <Table<RiskPredictionItem>
+                rowKey="commit_hash"
+                dataSource={data.items}
+                columns={columns}
+                pagination={false}
+                size="middle"
+                scroll={{ x: 720 }}
+                onRow={(record) => ({
+                  className: onSelectCommit ? "row-clickable" : undefined,
+                  onClick: () => onSelectCommit?.(record.commit_hash),
+                })}
+              />
+              <Pagination
+                page={page}
+                size={DEFAULT_PAGE_SIZE}
+                total={data.total}
+                onChange={setPage}
+              />
+            </>
+          )}
+        </Card>
+      </div>
+    </>
   );
 }

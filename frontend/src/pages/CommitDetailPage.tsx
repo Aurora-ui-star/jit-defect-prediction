@@ -1,14 +1,18 @@
+import { Alert, Button, Card, Descriptions, Progress, Space, Table } from "antd";
+import type { ColumnsType } from "antd/es/table";
 import { useEffect, useState } from "react";
 
 import { asApiError } from "../api/client";
 import { fetchCommitDetail } from "../api/commits";
 import { ERROR_CODES } from "../api/errors";
 import type { CommitDetail } from "../api/types";
-import { ContributionBar } from "../components/ContributionBar";
+import { PageHeading } from "../components/PageHeading";
 import { RiskLevelTag } from "../components/RiskLevelTag";
+import { ShapChart } from "../components/ShapChart";
 import { StateHint } from "../components/StateHint";
+import { RISK_COLOR } from "../theme/tokens";
 import { formatProbability } from "../utils/format";
-import { toFeatureRows } from "../utils/features";
+import { FEATURE_META, formatFeatureValue } from "../utils/features";
 
 interface CommitDetailPageProps {
   commitHash: string;
@@ -57,22 +61,47 @@ export function CommitDetailPage({ commitHash, onBack }: CommitDetailPageProps) 
   }, [commitHash]);
 
   const notFound = error?.code === ERROR_CODES.COMMIT_NOT_FOUND;
-  const rows = toFeatureRows(detail?.features);
+
+  /** Kamei 14 维表：特征 / 含义 / 本次取值（与 Figma 画框 3 一致） */
+  const featureColumns: ColumnsType<(typeof FEATURE_META)[number]> = [
+    {
+      title: "特征",
+      dataIndex: "short",
+      width: 110,
+      render: (short: string, meta) => (
+        <span>
+          <span className="feature-short">{short}</span>
+          <span className="feature-cn">{meta.name}</span>
+        </span>
+      ),
+    },
+    { title: "含义", dataIndex: "desc" },
+    {
+      title: "本次取值",
+      key: "value",
+      width: 140,
+      align: "right",
+      className: "num-cell",
+      render: (_, meta) => formatFeatureValue(detail?.features?.[meta.key], meta.kind),
+    },
+  ];
 
   return (
-    <section className="card">
-      <div className="card-head">
-        <h2>提交详情</h2>
-        <button type="button" onClick={onBack}>
-          返回风险列表
-        </button>
-      </div>
+    <>
+      <PageHeading
+        title="提交详情"
+        description="单次提交的缺陷风险判断依据：14 维特征与归因说明"
+        extra={
+          <Button onClick={onBack}>返回列表</Button>
+        }
+      />
 
       {loading && <StateHint kind="loading" message="正在加载提交详情…" />}
 
       {!loading && error && (
-        <StateHint
-          kind="error"
+        <Alert
+          type="error"
+          showIcon
           message={
             notFound
               ? `未找到该提交（${error.code}）：${error.message}`
@@ -82,53 +111,62 @@ export function CommitDetailPage({ commitHash, onBack }: CommitDetailPageProps) 
       )}
 
       {!loading && !error && detail && (
-        <>
-          <dl className="detail-meta">
-            <div className="detail-meta-item">
-              <dt>提交哈希</dt>
-              <dd>
-                <code>{detail.commit_hash}</code>
-              </dd>
-            </div>
-            <div className="detail-meta-item">
-              <dt>缺陷概率</dt>
-              <dd className="num">{formatProbability(detail.risk_probability)}</dd>
-            </div>
-            <div className="detail-meta-item">
-              <dt>风险等级</dt>
-              <dd>
+        <Space direction="vertical" size={16} style={{ width: "100%" }}>
+          <Card title="提交信息" size="small">
+            <Descriptions column={3} size="small" colon={false}>
+              <Descriptions.Item label="提交哈希">
+                <code className="commit-hash">{detail.commit_hash}</code>
+              </Descriptions.Item>
+              <Descriptions.Item label="缺陷概率">
+                <span style={{ color: RISK_COLOR[detail.risk_level], fontWeight: 600 }}>
+                  {formatProbability(detail.risk_probability)}
+                </span>
+              </Descriptions.Item>
+              <Descriptions.Item label="风险等级">
                 <RiskLevelTag level={detail.risk_level} />
-              </dd>
+              </Descriptions.Item>
+            </Descriptions>
+          </Card>
+
+          <Card title="风险结论" size="small">
+            <div className="verdict">
+              <div className="verdict-score" style={{ color: RISK_COLOR[detail.risk_level] }}>
+                {(detail.risk_probability * 100).toFixed(0)}
+                <span className="verdict-unit">%</span>
+              </div>
+              <div className="verdict-body">
+                <div className="verdict-level">
+                  <RiskLevelTag level={detail.risk_level} />
+                  <span className="muted">该提交引入缺陷的概率</span>
+                </div>
+                <Progress
+                  percent={Math.round(detail.risk_probability * 100)}
+                  strokeColor={RISK_COLOR[detail.risk_level]}
+                  showInfo={false}
+                  size={["100%", 10]}
+                />
+                <p className="form-hint">
+                  判定阈值：≥70% 为高风险，30%–70% 为中风险，&lt;30% 为低风险。
+                </p>
+              </div>
             </div>
-          </dl>
+          </Card>
 
-          <h3 className="section-title">风险因素与说明</h3>
-          <ContributionBar factors={detail.top_factors} />
+          <Card title="风险因素归因（SHAP）" size="small">
+            <ShapChart factors={detail.top_factors} />
+          </Card>
 
-          <h3 className="section-title">Kamei 14 维特征明细</h3>
-          <table className="table feature-table">
-            <thead>
-              <tr>
-                <th className="feature-no">编号</th>
-                <th>特征</th>
-                <th className="num">取值</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row, index) => (
-                <tr key={row.meta.key}>
-                  <td className="feature-no">F{index + 1}</td>
-                  <td>
-                    <span className="feature-short">{row.meta.short}</span>
-                    <span className="feature-name">{row.meta.name}</span>
-                  </td>
-                  <td className="num">{row.text}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </>
+          <Card title="Kamei 14 维特征明细" size="small">
+            <Table
+              rowKey="key"
+              columns={featureColumns}
+              dataSource={[...FEATURE_META]}
+              pagination={false}
+              size="small"
+            />
+          </Card>
+        </Space>
       )}
-    </section>
+    </>
   );
 }

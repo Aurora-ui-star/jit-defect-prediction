@@ -733,3 +733,198 @@ body {
 .ant-table-thead > tr > th[style*="text-align: right"] {
   text-align: right;
 }
+
+/* ---------- 风险提交页（Figma 画框 2）：左筛选栏 + 右结果表 ---------- */
+.risk-layout {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .risk-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.filter-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.filter-label {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* 概率条：细条 + 百分数 */
+.prob-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.prob-track {
+  flex: 1 1 auto;
+  height: 6px;
+  border-radius: 3px;
+  background: #f0f0f0;
+  overflow: hidden;
+}
+
+.prob-fill {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+}
+
+.prob-value {
+  flex: 0 0 auto;
+  min-width: 40px;
+  text-align: right;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 提交哈希等宽显示 */
+.commit-hash {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 13px;
+}
+
+/* 整行可点击进入详情 */
+.ant-table-tbody > tr.row-clickable {
+  cursor: pointer;
+}
+
+.ant-table-tbody > tr.row-clickable:hover > td {
+  background: #f5f9ff !important;
+}
+
+/* ---------- 提交详情页（Figma 画框 3） ---------- */
+/* 风险结论：左侧大号概率 + 右侧等级与进度条 */
+.verdict {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+
+.verdict-score {
+  flex: 0 0 auto;
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.verdict-unit {
+  margin-left: 2px;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.verdict-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.verdict-level {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 13px;
+}
+
+/* SHAP 归因图：零轴居中，正负条对称 */
+.shap-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.shap-row {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr) 64px;
+  align-items: center;
+  gap: 12px;
+}
+
+.shap-label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.shap-name {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 12px;
+  color: var(--brand);
+}
+
+.shap-meaning {
+  color: var(--muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shap-axis {
+  position: relative;
+  height: 14px;
+  border-radius: 3px;
+  background: #fafafa;
+}
+
+.shap-zero {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  left: 50%;
+  width: 1px;
+  background: #d9d9d9;
+}
+
+.shap-bar {
+  position: absolute;
+  top: 3px;
+  height: 8px;
+  border-radius: 2px;
+  /* Figma 用中性蓝灰，不区分正负颜色，靠方向表达 */
+  background: #4c78a8;
+}
+
+.shap-value {
+  text-align: right;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: #595959;
+}
+
+.shap-legend {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  padding-left: 232px;
+  padding-right: 76px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* 14 维表：短名 + 中文名并排 */
+.feature-short {
+  display: inline-block;
+  min-width: 68px;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 12px;
+  color: var(--brand);
+}
+
+.feature-cn {
+  color: #595959;
+  font-size: 13px;
+}
