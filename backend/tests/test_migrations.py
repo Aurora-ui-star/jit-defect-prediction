@@ -70,6 +70,12 @@ def test_migration_creates_expected_schema(tmp_path: Path) -> None:
             "quality_note",
             "imported_at",
         } <= dataset_columns
+
+        # model_run 必须能承载 effort-unaware 四项指标与「模型 × 特征集」的区分（v0.3 补列）
+        model_run_columns = {c["name"] for c in inspector.get_columns("model_run")}
+        assert {"auc", "f1", "precision", "mcc"} <= model_run_columns
+        assert {"recall_at_20pct_loc", "popt"} <= model_run_columns
+        assert "feature_set" in model_run_columns
     finally:
         engine.dispose()
 
