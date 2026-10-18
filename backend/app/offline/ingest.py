@@ -36,8 +36,9 @@ class ParseResult:
 
 
 def clone_repository(url: str, dest: str | Path, *, timeout: int = 600) -> Path:
-    """浅克隆到目标目录；已存在则直接复用。
+    """完整克隆到目标目录；已存在则直接复用。
 
+    不使用 `--depth` 浅克隆：SZZ 回溯与年龄/经验类特征都需要完整历史。
     仅用于离线分析，失败抛 CloneError，由调用方置任务为 FAILED。
     """
     target = Path(dest)
