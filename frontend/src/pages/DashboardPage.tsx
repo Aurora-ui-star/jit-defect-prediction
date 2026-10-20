@@ -75,6 +75,13 @@ export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPag
   const summary = trend?.summary;
   const points = useMemo(() => trend?.points ?? [], [trend]);
   const hasData = points.some((point) => point.commits > 0);
+  /**
+   * 整个观察周期内一条缺陷引入都没有。
+   *
+   * 这时折线会贴在 0% 轴上——视觉上与"图表没渲染出来"无法区分，
+   * 用户会以为是 bug。所以改为显式说明，而不是画一条看不见的线。
+   */
+  const noDefect = hasData && points.every((point) => point.defect_commits === 0);
 
   return (
     <>
@@ -199,6 +206,15 @@ export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPag
           <Card title="缺陷引入比例趋势" size="small">
             {loading ? (
               <Skeleton active paragraph={{ rows: 4 }} />
+            ) : noDefect ? (
+              <div className="chart-empty">
+                <p className="chart-empty-title">该观察周期内没有标注为缺陷引入的提交</p>
+                <p className="chart-empty-desc">
+                  {summary?.total_commits ?? 0} 条提交均未命中缺陷引入标注，因此比例恒为
+                  0%。这通常意味着 SZZ 标注尚未覆盖这些提交，而非代码质量提升；
+                  下方的提交量分布仍可参考。
+                </p>
+              </div>
             ) : hasData ? (
               <DefectRateChart points={points} />
             ) : (

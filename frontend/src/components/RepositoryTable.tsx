@@ -41,16 +41,16 @@ export function RepositoryTable({ items, onOpenRiskList, onResync }: RepositoryT
     {
       title: "ID",
       dataIndex: "id",
-      width: 64,
+      width: 60,
       className: "num-cell",
       render: (id: number) => <span className="muted">#{id}</span>,
     },
     {
       title: "仓库",
       dataIndex: "url",
-      // 固定宽度而非让它吸收剩余空间：否则名称列会吃掉大半个表宽，
-      // 右侧的时间、状态、操作全被挤到边缘，看起来像"散架"。
-      width: 300,
+      // 不设 width：配 tableLayout="fixed" 时，本列吸收剩余空间。
+      // 它是唯一有双行内容、最长可达 owner/repo + 完整地址的列，
+      // 让余量落在这一列最自然，而不是落在操作列上形成一大片空白。
       ellipsis: true,
       render: (url: string) => (
         <div className="cell-stack">
@@ -62,14 +62,15 @@ export function RepositoryTable({ items, onOpenRiskList, onResync }: RepositoryT
     {
       title: "默认分支",
       dataIndex: "default_branch",
-      width: 120,
+      width: 108,
       render: (branch: string | null) =>
         branch ? <span className="branch-pill">{branch}</span> : <span className="muted">—</span>,
     },
     {
       title: "已采集提交",
       dataIndex: "commits",
-      width: 110,
+      // 5 个字 + 左右内边距 28px + 与邻列的呼吸位；110 会让表头向左溢出
+      width: 124,
       align: "right",
       className: "num-cell",
       render: (commits: number) => commits,
@@ -77,7 +78,7 @@ export function RepositoryTable({ items, onOpenRiskList, onResync }: RepositoryT
     {
       title: "高风险提交",
       dataIndex: "high_risk_commits",
-      width: 110,
+      width: 124,
       align: "right",
       className: "num-cell",
       render: (count: number) =>
@@ -86,7 +87,7 @@ export function RepositoryTable({ items, onOpenRiskList, onResync }: RepositoryT
     {
       title: "最近同步",
       dataIndex: "last_analyzed_at",
-      width: 168,
+      width: 172,
       className: "time-cell",
       render: (value: string | null) =>
         value ? formatDateTime(value) : <span className="muted">尚未同步</span>,
@@ -94,13 +95,15 @@ export function RepositoryTable({ items, onOpenRiskList, onResync }: RepositoryT
     {
       title: "分析状态",
       dataIndex: "status",
-      width: 110,
+      width: 116,
       render: (status: RepoStatus) => <StatusCell status={status} />,
     },
     {
       title: "操作",
       key: "actions",
-      // 不设 width：让这一列吸收剩余宽度，表格因此铺满容器又不挤压其他列
+      // 固定宽度：三个链接文字的总宽 + 间距。给足即可，
+      // 不要再让它吸收余量——那会让右侧空出一大片。
+      width: 196,
       align: "right",
       render: (_, repo) => (
         <div className="row-actions">
@@ -137,7 +140,12 @@ export function RepositoryTable({ items, onOpenRiskList, onResync }: RepositoryT
       dataSource={items}
       pagination={false}
       size="middle"
-      scroll={{ x: 1040 }}
+      // fixed：宽度按声明的列宽分配，弹性列吸收余量。
+      // auto 会让浏览器按内容猜宽度，长路径与短文本混在一起时列宽忽宽忽窄。
+      tableLayout="fixed"
+      // 960：低于此宽度改为横向滚动，而不是继续压缩「仓库」列
+      // （列宽合计 900 + 仓库列至少 60 才不至于把 owner/repo 折成两行）
+      scroll={{ x: 960 }}
     />
   );
 }

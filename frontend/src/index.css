@@ -221,7 +221,12 @@ body {
   align-items: center;
   gap: 28px;
   height: 100%;
-  padding: 0 clamp(20px, 2.4vw, 44px);
+  /* 与 .app-content-inner 用同一组宽度参数：内容区有 max-width 居中后，
+     顶栏若仍全宽拉伸，logo 会与下方标题错开 */
+  width: 100%;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 0 clamp(20px, 2.4vw, 36px);
 }
 
 /* ---------- 品牌区 ---------- */
@@ -373,9 +378,14 @@ body {
 }
 
 .app-content-inner {
-  /* 不限宽 1440：宽屏下卡片与表格撑满，避免两侧大片留白 */
+  /* 给个宽度上限再居中：表格有 8 列，撑满 1600px 会让其中一列虚胖
+     （余量全落在「仓库」列，右侧空出几百像素）。
+     上限取 1400 量级——与设计稿画框同数量级，宽屏下两侧留白是刻意的，
+     不是"填不满"：页面白底、卡片是唯一视觉块，居中后整体更稳。 */
   width: 100%;
-  padding: 28px clamp(20px, 2.4vw, 44px) 56px;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 28px clamp(20px, 2.4vw, 36px) 56px;
 }
 
 /* ==========================================================================
@@ -512,7 +522,11 @@ body {
   background: var(--brand-soft);
 }
 
-/* 数字列表头也右对齐（antd 的 align 只作用于单元格） */
+/* 数字列表头也右对齐。
+   antd 的 align="right" 只作用于单元格，表头需要这些类名兜底——
+   `.ant-table-cell-align-right` 是 antd 5 实际加在 th 上的类，
+   漏掉它会造成「表头左对齐、数值右对齐」的错位感。 */
+.ant-table-wrapper .ant-table-thead > tr > th.ant-table-cell-align-right,
 .ant-table-wrapper .ant-table-thead > tr > th.text-right,
 .ant-table-wrapper .ant-table-thead > tr > th[style*="text-align: right"] {
   text-align: right;
@@ -1170,4 +1184,32 @@ body {
 /* 风险结论：百分比与进度条的间距收一点，不要把条推到很远处 */
 .verdict {
   gap: 24px;
+}
+
+/* ---------- 图表空状态：解释"为什么是一条平线" ---------- */
+/* 缺陷引入全为 0 时，折线会贴在 0% 轴上，和"图表坏了"无法区分，
+   所以换成一段明确说明 + 保留卡片结构 */
+.chart-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 28px 24px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.68);
+  border: 1px dashed #dfe2e8;
+}
+
+.chart-empty-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.chart-empty-desc {
+  margin: 0;
+  max-width: 76ch;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.7;
 }

@@ -80,7 +80,7 @@ export function DefectRateChart({ points }: TrendChartsProps) {
 export function CommitVolumeChart({ points }: TrendChartsProps) {
   const option = useMemo(
     () => ({
-      grid: { left: 48, right: 24, top: 24, bottom: 32 },
+      grid: { left: 48, right: 24, top: 32, bottom: 32 },
       tooltip: { trigger: "axis" },
       xAxis: {
         type: "category",
@@ -101,6 +101,15 @@ export function CommitVolumeChart({ points }: TrendChartsProps) {
           barMaxWidth: 28,
           data: points.map((point) => point.commits),
           itemStyle: { color: BRAND, borderRadius: [3, 3, 0, 0] },
+          // 提交量月度差异很大（例如某月 43、邻月 1），仅靠高度无法读出具体值，
+          // 直接标在柱顶；0 不标，避免一排「0」显得杂乱
+          label: {
+            show: true,
+            position: "top",
+            color: "#838994",
+            fontSize: 11,
+            formatter: ({ value }: { value: number }) => (value > 0 ? String(value) : ""),
+          },
         },
       ],
     }),

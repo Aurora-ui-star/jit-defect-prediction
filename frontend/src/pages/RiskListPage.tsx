@@ -325,7 +325,10 @@ export function RiskListPage({
                 columns={columns}
                 pagination={false}
                 size="middle"
-                scroll={{ x: 720 }}
+                // 与仓库表一致用 fixed：列宽声明了就按声明分配，
+                // auto 会按内容猜，翻页后行内容变化会引起列宽跳动
+                tableLayout="fixed"
+                scroll={{ x: 840 }}
                 onRow={(record) => ({
                   className: onSelectCommit ? "row-clickable" : undefined,
                   onClick: () => onSelectCommit?.(record.commit_hash),

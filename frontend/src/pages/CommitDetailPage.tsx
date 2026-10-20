@@ -11,7 +11,6 @@ import { RiskLevelTag } from "../components/RiskLevelTag";
 import { ShapChart } from "../components/ShapChart";
 import { StateHint } from "../components/StateHint";
 import { RISK_COLOR } from "../theme/tokens";
-import { formatProbability } from "../utils/format";
 import { FEATURE_META, formatFeatureValue } from "../utils/features";
 
 interface CommitDetailPageProps {
@@ -126,7 +125,10 @@ export function CommitDetailPage({ commitHash, onBack }: CommitDetailPageProps) 
                   className="commit-meta-value"
                   style={{ color: RISK_COLOR[detail.risk_level] }}
                 >
-                  {formatProbability(detail.risk_probability)}
+                  {/* 与下方「风险结论」的大号数字保持同一精度：
+                      原先这里用 formatProbability 保留一位小数（67.5%），
+                      下方取整（68%），同一页出现两个数值很容易被当成数据不一致 */}
+                  {Math.round(detail.risk_probability * 100)}%
                 </span>
               </div>
               <div className="commit-meta-item">
