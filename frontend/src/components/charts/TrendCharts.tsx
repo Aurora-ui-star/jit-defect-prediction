@@ -12,11 +12,13 @@ interface TrendChartsProps {
 /**
  * ECharts 的公共渲染参数。
  *
- * `lazyUpdate` + 显式 `notMerge`：图表随页面首次挂载时容器可能尚未完成布局，
- * 立即同步初始化会按 0 宽高测量，导致柱状图完全不渲染、折线贴底。
- * 延迟到下一帧绘制并用 `opts.height/width` 兜底，可稳定显示。
+ * 只给 `height` 不给 `width`：`width: "100%"` 在图表挂载的瞬间容器还没完成布局，
+ * echarts 会按 0 宽初始化，结果是**坐标轴画得出来但折线与柱条完全不渲染**。
+ * 让 echarts 自己取容器的 clientWidth（配合外层容器撑满）比写死百分比可靠。
+ *
+ * `lazyUpdate` 让绘制推迟到下一帧，避开首次挂载的 0 尺寸测量。
  */
-const CHART_STYLE = { height: 260, width: "100%" };
+const CHART_STYLE = { height: 260 };
 const CHART_OPTS = { renderer: "canvas" as const, height: 260 };
 
 /** 把 2026-05 显示为 5月，减少横轴拥挤。 */

@@ -1110,3 +1110,10 @@ body {
 .ant-descriptions-item-label {
   white-space: nowrap;
 }
+
+/* 趋势看板图表：确保 echarts 能取到非 0 的宽度
+   （否则坐标轴渲染但数据图形不出现） */
+.metric-grid + .ant-card .ant-card-body > div,
+.ant-card .ant-card-body .echarts-for-react {
+  width: 100%;
+}
