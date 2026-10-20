@@ -102,3 +102,66 @@ def test_list_repositories_page_beyond_total_is_empty(client) -> None:
 
     assert body["items"] == []
     assert body["total"] == 1
+
+
+def test_list_repositories_includes_high_risk_commit_count(client, session) -> None:
+    """API-02 返回各仓库的高风险提交数（任务 7.9）。"""
+    from datetime import datetime
+
+    from app.models.commit import Commit
+    from app.models.model_run import ModelRun
+    from app.models.prediction import Prediction
+    from app.repositories import CommitRepo, RepositoryRepo
+
+    repository = RepositoryRepo(session).upsert(URL)
+    session.commit()
+
+    model_run = ModelRun(
+        name="logistic_regression",
+        model_type="classic_ml",
+        auc=0.81,
+        is_active=True,
+    )
+    session.add(model_run)
+    session.commit()
+
+    commit_repo = CommitRepo(session)
+    levels = ["HIGH", "HIGH", "LOW"]
+    commit_ids: list[int] = []
+    for index in range(len(levels)):
+        commit = commit_repo.upsert(
+            Commit(
+                repository_id=repository.id,
+                commit_hash=f"{index:040d}",
+                author="tester",
+                committed_at=datetime(2026, 1, index + 1),
+            )
+        )
+        commit_ids.append(commit.id)
+    session.commit()
+
+    for commit_id, level in zip(commit_ids, levels, strict=True):
+        session.add(
+            Prediction(
+                commit_id=commit_id,
+                model_run_id=model_run.id,
+                risk_probability=0.9 if level == "HIGH" else 0.1,
+                risk_level=level,
+            )
+        )
+    session.commit()
+
+    body = client.get("/api/v1/repositories").json()["data"]
+    item = next(row for row in body["items"] if row["url"] == URL)
+
+    assert item["commits"] == 3
+    assert item["high_risk_commits"] == 2
+
+
+def test_list_repositories_high_risk_is_zero_without_predictions(client) -> None:
+    """尚无预测结果时 high_risk_commits 为 0，不把未预测误算成低风险。"""
+    _create(client)
+
+    body = client.get("/api/v1/repositories").json()["data"]
+
+    assert body["items"][0]["high_risk_commits"] == 0

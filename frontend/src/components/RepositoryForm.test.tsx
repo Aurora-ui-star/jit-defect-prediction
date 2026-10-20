@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RepositoryForm } from "./RepositoryForm";
@@ -13,7 +13,7 @@ describe("RepositoryForm", () => {
     expect(screen.getByLabelText("提交数上限")).toBeTruthy();
   });
 
-  it("提交时把输入值原样回调给父组件", () => {
+  it("提交时把输入值原样回调给父组件", async () => {
     const onSubmit = vi.fn();
     render(<RepositoryForm submitting={false} onSubmit={onSubmit} />);
 
@@ -23,16 +23,20 @@ describe("RepositoryForm", () => {
     fireEvent.change(screen.getByLabelText("提交数上限"), { target: { value: "500" } });
     fireEvent.click(screen.getByText("开始分析"));
 
-    expect(onSubmit).toHaveBeenCalledWith({
-      url: "https://github.com/a/b",
-      maxCommits: "500",
-    });
+    // antd Form 的 onFinish 在异步校验后触发，需等待
+    await waitFor(() =>
+      expect(onSubmit).toHaveBeenCalledWith({
+        url: "https://github.com/a/b",
+        maxCommits: "500",
+      }),
+    );
   });
 
   it("提交中禁用按钮并改文案，避免重复提交", () => {
     render(<RepositoryForm submitting onSubmit={() => {}} />);
-    const button = screen.getByText("提交中…");
-    expect(button.hasAttribute("disabled")).toBe(true);
+    // antd Button 把文案放在内层 span，禁用属性在外层 button 上
+    const button = screen.getByText("提交中…").closest("button");
+    expect(button?.hasAttribute("disabled")).toBe(true);
   });
 
   it("展示字段级错误", () => {

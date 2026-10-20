@@ -49,9 +49,9 @@ export const EMPTY_MESSAGES: Record<Exclude<EmptyKind, "none">, string> = {
 /** 风险等级筛选项：null 表示不筛选。 */
 export const RISK_LEVEL_OPTIONS: ReadonlyArray<{ value: RiskLevel | null; label: string }> = [
   { value: null, label: "全部等级" },
-  { value: "HIGH", label: "高" },
-  { value: "MEDIUM", label: "中" },
-  { value: "LOW", label: "低" },
+  { value: "HIGH", label: "高风险" },
+  { value: "MEDIUM", label: "中风险" },
+  { value: "LOW", label: "低风险" },
 ];
 
 /** 排序选项，默认按缺陷概率降序（见规格「按概率降序展示」）。 */

@@ -1,19 +1,38 @@
+import { Button, Card, Select, Space, Table } from "antd";
+import type { ColumnsType } from "antd/es/table";
 import { useEffect, useState } from "react";
 
 import { asApiError } from "../api/client";
 import { ERROR_CODES } from "../api/errors";
 import { DEFAULT_PAGE_SIZE, fetchRiskPredictions } from "../api/predictions";
-import type { RiskPredictionPage, RiskSort } from "../api/types";
-import { Pagination } from "../components/Pagination";
-import { RiskFilterBar } from "../components/RiskFilterBar";
+import { fetchRepositories } from "../api/repositories";
+import type {
+  Repository,
+  RiskPredictionItem,
+  RiskPredictionPage,
+  RiskSort,
+} from "../api/types";
+import { PageHeading } from "../components/PageHeading";
+import { TablePagination } from "../components/TablePagination";
+import { ProbabilityBar } from "../components/ProbabilityBar";
 import { RiskLevelTag } from "../components/RiskLevelTag";
 import { StateHint } from "../components/StateHint";
-import { formatAuthor, formatDateTime, formatProbability } from "../utils/format";
+import { formatAuthor, formatDateTime } from "../utils/format";
+import { parseRiskLevel } from "../utils/risk";
 import type { RiskLevel } from "../utils/risk";
-import { DEFAULT_RISK_SORT, EMPTY_MESSAGES, emptyKindOf } from "../utils/riskList";
+import {
+  DEFAULT_RISK_SORT,
+  EMPTY_MESSAGES,
+  RISK_LEVEL_OPTIONS,
+  RISK_SORT_OPTIONS,
+  emptyKindOf,
+} from "../utils/riskList";
 
 interface RiskListPageProps {
-  repositoryId: number;
+  /** 初始选中的仓库；为 null 时由本页自动挑第一个已完成的仓库 */
+  initialRepositoryId: number | null;
+  /** 用户在本页切换仓库时通知外部（用于同步 URL） */
+  onRepositoryChange: (repositoryId: number) => void;
   /** 点击某条提交时回调；未提供时列表保持只读。 */
   onSelectCommit?: (commitHash: string) => void;
 }
@@ -26,22 +45,60 @@ interface ListError {
 /**
  * 风险提交列表页（任务 8.2）。
  *
+ * 与 Figma 一致，**仓库是左侧筛选栏的第一项**——本页自己持有仓库选择，
+ * 不依赖外部先替用户选好。这样从「仓库管理」直接点导航也能进来，
+ * 不会因为「还没选仓库」被退回上一页。
+ *
  * 默认按缺陷概率降序展示，支持按风险等级筛选、按概率或时间排序、分页，
  * 并区分「尚无预测结果」「筛选为空」「分页越界」三种空状态。
- *
- * 切换仓库时请由父组件用 `key={repositoryId}` 重新挂载本组件——这样筛选与页码
- * 会随之重置，且不会先带着上一个仓库的条件多发一次请求。
  */
-export function RiskListPage({ repositoryId, onSelectCommit }: RiskListPageProps) {
+export function RiskListPage({
+  initialRepositoryId,
+  onRepositoryChange,
+  onSelectCommit,
+}: RiskListPageProps) {
   const [level, setLevel] = useState<RiskLevel | null>(null);
   const [sort, setSort] = useState<RiskSort>(DEFAULT_RISK_SORT);
   const [page, setPage] = useState(1);
+  const [size, setSize] = useState<number>(DEFAULT_PAGE_SIZE);
 
   const [data, setData] = useState<RiskPredictionPage | null>(null);
   const [error, setError] = useState<ListError | null>(null);
   const [loading, setLoading] = useState(true);
 
+  // 仓库选择由本页持有：仓库是筛选栏第一项，不该要求外部先选好
+  const [repositories, setRepositories] = useState<Repository[]>([]);
+  const [repositoryId, setRepositoryId] = useState<number | null>(initialRepositoryId);
+
   useEffect(() => {
+    let cancelled = false;
+    fetchRepositories(1, 100)
+      .then((page) => {
+        if (cancelled) return;
+        setRepositories(page.items);
+        if (initialRepositoryId === null) {
+          // 未指定时优先落在已完成的仓库——只有它才可能有预测结果
+          const done = page.items.find((repo) => repo.status === "DONE") ?? page.items[0];
+          if (done) {
+            setRepositoryId(done.id);
+            onRepositoryChange(done.id);
+          }
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setRepositories([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialRepositoryId, onRepositoryChange]);
+
+  useEffect(() => {
+    // 还没有可用仓库时不要发预测请求，否则会打到一个不存在的 id 上
+    if (repositoryId === null) {
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
     setLoading(true);
     setError(null);
@@ -50,7 +107,7 @@ export function RiskListPage({ repositoryId, onSelectCommit }: RiskListPageProps
       sort,
       risk_level: level ?? undefined,
       page,
-      size: DEFAULT_PAGE_SIZE,
+      size,
     })
       .then((result) => {
         if (!cancelled) setData(result);
@@ -68,7 +125,7 @@ export function RiskListPage({ repositoryId, onSelectCommit }: RiskListPageProps
     return () => {
       cancelled = true;
     };
-  }, [repositoryId, sort, level, page]);
+  }, [repositoryId, sort, level, page, size]);
 
   // 改筛选或排序后回到第一页，避免停在一个不再存在的页码上
   const changeLevel = (next: RiskLevel | null) => {
@@ -79,113 +136,215 @@ export function RiskListPage({ repositoryId, onSelectCommit }: RiskListPageProps
     setSort(next);
     setPage(1);
   };
+  const changeRepository = (next: number) => {
+    setRepositoryId(next);
+    // 换仓库后旧页码没有意义，回到第一页
+    setPage(1);
+    onRepositoryChange(next);
+  };
 
   const notReady = error?.code === ERROR_CODES.PREDICTION_NOT_READY;
   const emptyKind = data
     ? emptyKindOf({ total: data.total, itemCount: data.items.length, filterLevel: level })
     : "none";
 
-  return (
-    <section className="card">
-      <div className="card-head">
-        <h2>风险提交列表</h2>
-        {data && (
-          <span className="muted">
-            当前生效模型 #{data.model_run_id} · 共 {data.total} 条
-          </span>
-        )}
-      </div>
+  const columns: ColumnsType<RiskPredictionItem> = [
+    {
+      title: "提交哈希",
+      dataIndex: "commit_hash",
+      width: 130,
+      render: (hash: string) => <code className="commit-hash">{hash.slice(0, 7)}</code>,
+    },
+    {
+      title: "作者",
+      dataIndex: "author",
+      width: 140,
+      render: (author: string | null) => formatAuthor(author),
+    },
+    {
+      title: "提交时间",
+      dataIndex: "committed_at",
+      width: 170,
+      className: "time-cell",
+      render: (value: string) => formatDateTime(value),
+    },
+    {
+      title: "缺陷概率",
+      dataIndex: "risk_probability",
+      width: 190,
+      render: (value: number, record) => (
+        <ProbabilityBar value={value} level={record.risk_level} />
+      ),
+    },
+    {
+      title: "风险等级",
+      dataIndex: "risk_level",
+      width: 110,
+      render: (level_: RiskLevel) => <RiskLevelTag level={level_} />,
+    },
+    {
+      title: "操作",
+      key: "actions",
+      width: 96,
+      render: (_, record) => (
+        <Button
+          type="link"
+          size="small"
+          disabled={!onSelectCommit}
+          onClick={(event) => {
+            // 整行也可点击，这里阻止冒泡避免触发两次
+            event.stopPropagation();
+            onSelectCommit?.(record.commit_hash);
+          }}
+        >
+          查看详情
+        </Button>
+      ),
+    },
+  ];
 
-      <RiskFilterBar
-        level={level}
-        sort={sort}
-        disabled={loading}
-        onChangeLevel={changeLevel}
-        onChangeSort={changeSort}
+  return (
+    <>
+      <PageHeading
+        title="风险提交列表"
+        description="按提交级别识别潜在缺陷，优先关注高风险变更"
+        extra={data ? `模型：当前生效版本 #${data.model_run_id}` : undefined}
       />
 
-      {loading && <StateHint kind="loading" message="正在加载风险提交…" />}
+      <div className="risk-layout">
+        {/* 左侧筛选卡（Figma 画框 2 左栏） */}
+        <Card title="筛选条件" className="risk-filter-card" size="small">
+          <Space direction="vertical" size={12} style={{ width: "100%" }}>
+            <div className="filter-block">
+              <span className="filter-label">仓库</span>
+              <Select
+                value={repositoryId ?? undefined}
+                placeholder="选择仓库"
+                style={{ width: "100%" }}
+                onChange={changeRepository}
+                options={repositories.map((repo) => ({
+                  value: repo.id,
+                  label: repo.url.replace(/^https?:\/\/github\.com\//, ""),
+                }))}
+              />
+            </div>
 
-      {!loading && error && (
-        <StateHint
-          kind="error"
-          message={
-            notReady
-              ? `${error.message}（${error.code}）该仓库的离线分析尚未完成，完成后即可查看风险提交。`
-              : `加载失败：${error.message}`
+            <div className="filter-block">
+              <span className="filter-label">排序</span>
+              <Select
+                value={sort}
+                onChange={(value) => changeSort(value)}
+                style={{ width: "100%" }}
+                options={RISK_SORT_OPTIONS.map((option) => ({
+                  value: option.value,
+                  label: option.label,
+                }))}
+              />
+            </div>
+
+            <div className="filter-block">
+              <span className="filter-label">风险等级</span>
+              <Select
+                value={level ?? ""}
+                onChange={(value) => changeLevel(parseRiskLevel(value))}
+                style={{ width: "100%" }}
+                options={RISK_LEVEL_OPTIONS.map((option) => ({
+                  value: option.value ?? "",
+                  label: option.label,
+                }))}
+              />
+            </div>
+
+            <Button
+              block
+              onClick={() => {
+                changeLevel(null);
+                changeSort(DEFAULT_RISK_SORT);
+              }}
+            >
+              重置
+            </Button>
+
+            <p className="form-hint">
+              风险等级按缺陷概率划分：≥70% 为高风险，30%–70% 为中风险，&lt;30% 为低风险。
+            </p>
+          </Space>
+        </Card>
+
+        {/* 右侧结果卡（Figma 画框 2 右栏） */}
+        <Card
+          title="提交列表"
+          className="risk-result-card"
+          extra={
+            data ? <span className="muted">共 {data.total} 条</span> : undefined
           }
-        />
-      )}
-
-      {!loading && !error && data && emptyKind !== "none" && (
-        <StateHint
-          kind="empty"
-          message={EMPTY_MESSAGES[emptyKind]}
-          action={
-            emptyKind === "page-out-of-range" ? (
-              <button type="button" onClick={() => setPage(1)}>
-                返回第一页
-              </button>
-            ) : undefined
-          }
-        />
-      )}
-
-      {!loading && !error && data && emptyKind === "none" && (
-        <>
-          <table className="table">
-            <thead>
-              <tr>
-                <th>提交哈希</th>
-                <th>作者</th>
-                <th>提交时间</th>
-                <th className="num">缺陷概率</th>
-                <th>风险等级</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.items.map((item) => (
-                <tr
-                  key={item.commit_hash}
-                  className={onSelectCommit ? "row-clickable" : undefined}
-                  onClick={() => onSelectCommit?.(item.commit_hash)}
-                >
-                  <td>
-                    {onSelectCommit ? (
-                      <button
-                        type="button"
-                        className="link"
-                        onClick={(event) => {
-                          // 行本身也响应点击，这里阻止冒泡避免触发两次
-                          event.stopPropagation();
-                          onSelectCommit(item.commit_hash);
-                        }}
-                      >
-                        <code>{item.commit_hash}</code>
-                      </button>
-                    ) : (
-                      <code>{item.commit_hash}</code>
-                    )}
-                  </td>
-                  <td>{formatAuthor(item.author)}</td>
-                  <td className="time-cell">{formatDateTime(item.committed_at)}</td>
-                  <td className="num">{formatProbability(item.risk_probability)}</td>
-                  <td>
-                    <RiskLevelTag level={item.risk_level} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-
-          <Pagination
-            page={page}
-            size={DEFAULT_PAGE_SIZE}
-            total={data.total}
-            onChange={setPage}
+        >
+          {repositoryId === null && (
+        <Card>
+          <StateHint
+            kind="empty"
+            message="还没有可分析的仓库。请先在「仓库管理」接入仓库并完成解析，再回来查看风险提交。"
           />
-        </>
+        </Card>
       )}
-    </section>
+
+      {repositoryId !== null && loading && (
+        <StateHint kind="loading" message="正在加载风险提交…" />
+      )}
+
+          {repositoryId !== null && !loading && error && (
+            <StateHint
+              kind="error"
+              message={
+                notReady
+                  ? `${error.message}（${error.code}）该仓库的离线分析尚未完成，完成后即可查看风险提交。`
+                  : `加载失败：${error.message}`
+              }
+            />
+          )}
+
+          {repositoryId !== null && !loading && !error && data && emptyKind !== "none" && (
+            <StateHint
+              kind="empty"
+              message={EMPTY_MESSAGES[emptyKind]}
+              action={
+                emptyKind === "page-out-of-range" ? (
+                  <Button type="primary" onClick={() => setPage(1)}>
+                    返回第一页
+                  </Button>
+                ) : undefined
+              }
+            />
+          )}
+
+          {repositoryId !== null && !loading && !error && data && emptyKind === "none" && (
+            <>
+              <Table<RiskPredictionItem>
+                rowKey="commit_hash"
+                dataSource={data.items}
+                columns={columns}
+                pagination={false}
+                size="middle"
+                scroll={{ x: 720 }}
+                onRow={(record) => ({
+                  className: onSelectCommit ? "row-clickable" : undefined,
+                  onClick: () => onSelectCommit?.(record.commit_hash),
+                })}
+              />
+              <TablePagination
+                page={page}
+                size={size}
+                total={data.total}
+                onChangePage={setPage}
+                onChangeSize={(next) => {
+                  setSize(next);
+                  setPage(1);
+                }}
+              />
+            </>
+          )}
+        </Card>
+      </div>
+    </>
   );
 }

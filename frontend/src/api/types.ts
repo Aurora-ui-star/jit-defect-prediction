@@ -45,6 +45,10 @@ export interface Repository {
   default_branch: string | null;
   max_commits: number;
   status: RepoStatus;
+  /** 该仓库已解析入库的提交数（由 API-02 附带返回，非 repository 表字段） */
+  commits: number;
+  /** 该仓库被评为高风险的提交数（由 API-02 附带返回，非 repository 表字段） */
+  high_risk_commits: number;
   created_at: string;
   last_analyzed_at: string | null;
 }
@@ -88,4 +92,36 @@ export interface CommitDetail {
   risk_level: RiskLevel;
   features: Record<string, number | string | boolean | null>;
   top_factors: RiskFactor[];
+}
+
+/** 趋势看板按月的一个数据点（API-05）。 */
+export interface TrendPoint {
+  /** 月份，形如 2026-05 */
+  period: string;
+  commits: number;
+  defect_commits: number;
+  /** 缺陷引入比例，0~1；当月无提交时为 0 */
+  defect_rate: number;
+  high_risk_commits: number;
+}
+
+/** 趋势看板的整体汇总（API-05）。 */
+export interface TrendSummary {
+  total_commits: number;
+  defect_commits: number;
+  /** 整体缺陷引入比例，0~1 */
+  defect_rate: number;
+  high_risk_commits: number;
+  /** 高风险提交占比，0~1 */
+  high_risk_share: number;
+  /** 最近一个月相对上月的比例变化；不足两个月时为 null */
+  defect_rate_delta: number | null;
+}
+
+/** API-05 的响应数据。 */
+export interface TrendResponse {
+  repository_id: number;
+  months: number;
+  points: TrendPoint[];
+  summary: TrendSummary;
 }

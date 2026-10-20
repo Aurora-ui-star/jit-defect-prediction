@@ -48,6 +48,8 @@ function repo(id: number, status: RepoStatus, overrides: Record<string, unknown>
     default_branch: "main",
     max_commits: 2000,
     status,
+    commits: status === "DONE" ? 3 : 0,
+    high_risk_commits: status === "DONE" ? 2 : 0,
     created_at: "2026-10-16T10:00:00+08:00",
     last_analyzed_at: null,
     ...overrides,
@@ -121,10 +123,10 @@ describe("RepositoryListPage —— 列表展示", () => {
     await screen.findByText("https://github.com/owner/repo1");
 
     const rows = screen.getAllByRole("row").slice(1);
-    const doneButton = within(rows[0]).getByText("查看风险提交");
-    const queuedButton = within(rows[1]).getByText("查看风险提交");
-    expect(doneButton.hasAttribute("disabled")).toBe(false);
-    expect(queuedButton.hasAttribute("disabled")).toBe(true);
+    const doneButton = within(rows[0]).getByText("查看提交").closest("button");
+    const queuedButton = within(rows[1]).getByText("查看提交").closest("button");
+    expect(doneButton?.hasAttribute("disabled")).toBe(false);
+    expect(queuedButton?.hasAttribute("disabled")).toBe(true);
   });
 
   it("点击已完成仓库触发回调", async () => {
@@ -133,7 +135,7 @@ describe("RepositoryListPage —— 列表展示", () => {
     render(<RepositoryListPage onOpenRiskList={onOpen} />);
     await screen.findByText("https://github.com/owner/repo7");
 
-    fireEvent.click(screen.getByText("查看风险提交"));
+    fireEvent.click(screen.getByText("查看提交"));
     expect(onOpen).toHaveBeenCalledWith(7);
   });
 });
@@ -150,7 +152,7 @@ describe("RepositoryListPage —— 进度轮询（任务 8.1 的核心验收点
 
     // 首次加载：QUEUED，并注册了轮询
     expect(await screen.findByText("排队中")).toBeTruthy();
-    expect(screen.getByText(/正在解析 1 个仓库/)).toBeTruthy();
+    expect(screen.getByText(/1 个解析中/)).toBeTruthy();
     expect(callbacks).toHaveLength(1);
 
     // 触发一轮：RUNNING，仍继续轮询

@@ -17,8 +17,8 @@ describe("riskLevelOf", () => {
   });
 
   it("每个等级都有中文标签", () => {
-    expect(RISK_LABELS.HIGH).toBe("高");
-    expect(RISK_LABELS.MEDIUM).toBe("中");
-    expect(RISK_LABELS.LOW).toBe("低");
+    expect(RISK_LABELS.HIGH).toBe("高风险");
+    expect(RISK_LABELS.MEDIUM).toBe("中风险");
+    expect(RISK_LABELS.LOW).toBe("低风险");
   });
 });

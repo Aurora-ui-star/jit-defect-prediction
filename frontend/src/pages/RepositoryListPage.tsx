@@ -1,9 +1,11 @@
+import { Card } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { asApiError } from "../api/client";
 import { ERROR_CODES } from "../api/errors";
 import { createRepository, fetchRepositories } from "../api/repositories";
 import type { Repository } from "../api/types";
+import { PageHeading } from "../components/PageHeading";
 import { RepositoryForm } from "../components/RepositoryForm";
 import { RepositoryTable } from "../components/RepositoryTable";
 import { StateHint } from "../components/StateHint";
@@ -120,46 +122,82 @@ export function RepositoryListPage({ onOpenRiskList }: RepositoryListPageProps) 
     }
   };
 
-  const pendingCount = items.filter((repo) => repo.status === "QUEUED" || repo.status === "RUNNING").length;
+  /**
+   * 重新分析某个仓库。
+   *
+   * 复用 API-01：后端对「已存在且非运行中」的仓库是复用记录并重新排队
+   * （reused=True），语义正好等于「同步 / 重新连接」，无需新增接口。
+   * 运行中的仓库后端会返回 REPO_ALREADY_ANALYZING，这里静默忽略即可——
+   * 它本来就已经在队列里了。
+   */
+  const handleResync = async (repositoryId: number) => {
+    const target = items.find((repo) => repo.id === repositoryId);
+    if (!target) return;
+    try {
+      await createRepository({ url: target.url, max_commits: target.max_commits });
+      await load(true);
+    } catch (cause) {
+      const apiError = asApiError(cause);
+      if (apiError.code === ERROR_CODES.REPO_ALREADY_ANALYZING) return;
+      setSubmitError(apiError.message);
+    }
+  };
+
+  const pendingCount = items.filter(
+    (repo) => repo.status === "QUEUED" || repo.status === "RUNNING",
+  ).length;
+  const readyCount = items.filter((repo) => repo.status === "DONE").length;
 
   return (
-    <section className="card">
-      <div className="card-head">
-        <h2>仓库管理</h2>
-        {pendingCount > 0 && (
-          <span className="muted" role="status">
-            正在解析 {pendingCount} 个仓库，每 {POLL_INTERVAL_MS / 1000} 秒自动刷新…
-          </span>
-        )}
-      </div>
-
-      <RepositoryForm
-        submitting={submitting}
-        onSubmit={(input) => {
-          void handleSubmit(input);
-        }}
-        serverErrors={fieldErrors}
-        errorMessage={submitError}
+    <>
+      <PageHeading
+        title="仓库管理"
+        description="接入公开 Git 仓库，系统将自动解析提交历史并评估每次提交的缺陷引入风险"
+        extra={
+          items.length > 0 ? (
+            <span role="status">
+              已接入 {items.length} 个仓库 · {readyCount} 个就绪
+              {pendingCount > 0
+                ? `（${pendingCount} 个解析中，每 ${POLL_INTERVAL_MS / 1000} 秒自动刷新）`
+                : ""}
+            </span>
+          ) : undefined
+        }
       />
 
-      <h3 className="section-title">已接入仓库</h3>
-
-      {loading && <StateHint kind="loading" message="正在加载仓库列表…" />}
-
-      {!loading && loadError && (
-        <StateHint kind="error" message={`加载失败：${loadError}`} />
-      )}
-
-      {!loading && !loadError && items.length === 0 && (
-        <StateHint
-          kind="empty"
-          message="还没有接入任何仓库。在上方填写公开仓库地址，即可开始首次分析。"
+      <Card className="repo-form-card" styles={{ body: { paddingBottom: 8 } }}>
+        <RepositoryForm
+          submitting={submitting}
+          onSubmit={(input) => {
+            void handleSubmit(input);
+          }}
+          serverErrors={fieldErrors}
+          errorMessage={submitError}
         />
-      )}
+      </Card>
 
-      {!loading && !loadError && items.length > 0 && (
-        <RepositoryTable items={items} onOpenRiskList={onOpenRiskList} />
-      )}
-    </section>
+      <Card title="已接入仓库" style={{ marginTop: 16 }}>
+        {loading && <StateHint kind="loading" message="正在加载仓库列表…" />}
+
+        {!loading && loadError && <StateHint kind="error" message={`加载失败：${loadError}`} />}
+
+        {!loading && !loadError && items.length === 0 && (
+          <StateHint
+            kind="empty"
+            message="还没有接入任何仓库。在上方填写公开仓库地址，即可开始首次分析。"
+          />
+        )}
+
+        {!loading && !loadError && items.length > 0 && (
+          <RepositoryTable
+            items={items}
+            onOpenRiskList={onOpenRiskList}
+            onResync={(id) => {
+              void handleResync(id);
+            }}
+          />
+        )}
+      </Card>
+    </>
   );
 }
