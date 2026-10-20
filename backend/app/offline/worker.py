@@ -1,163 +1,177 @@
-"""离线分析 worker：消费 QUEUED 任务并驱动状态流转（任务 3.11）。
+"""离线分析 worker：轮询 QUEUED 任务并执行解析（3.11 / 3.12 / 3.13）。
 
-设计依据见 `establish-jit-core-specs` 的 design D1：在线服务与离线分析通过数据库
-解耦，用「数据库任务状态 + 独立进程轮询」替代消息队列。本模块就是这个独立进程。
-
-职责边界：
-- 只读写数据库与本地文件系统，不对外提供 HTTP 服务；
-- 拾取 QUEUED 的仓库，克隆后调用 `run_ingestion` 落库并把状态推进到 DONE / FAILED；
-- 不在本进程内做特征计算与模型训练（由后续离线流水线接管）。
-
-用法::
-
-    python -m app.offline.worker                # 常驻轮询
-    python -m app.offline.worker --once         # 只跑一轮，便于调试与测试
-    python -m app.offline.worker --interval 5   # 自定义轮询间隔（秒）
+口径见 design.md 的 D23 / D24：单进程轮询、按主键先后领取、
+克隆目录落在仓库根的 `data/repos/<仓库ID>`，启动时复位残留的 `RUNNING` 任务。
 """
 
 from __future__ import annotations
 
 import argparse
 import logging
-import shutil
-import sys
 import time
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
-from app.db.base import Base
-from app.db.session import SessionLocal, engine
+from app.db.session import SessionLocal
 from app.models.repository import Repository, TaskStatus
-from app.offline.ingest import CloneError, ParseResult, clone_repository, run_ingestion
-from app.repositories import RepositoryRepo
+from app.offline.ingest import CloneError, clone_repository, run_ingestion
+from app.repositories import CommitRepo
 
-logger = logging.getLogger("app.offline.worker")
+logger = logging.getLogger(__name__)
 
-#: 克隆下来的仓库放在哪（相对 backend/ 运行目录）。
-DEFAULT_WORKSPACE = Path("var/repos")
-
-
-def ensure_schema() -> None:
-    """SQLite 本地库直接建表；MySQL 由 Alembic 负责，此处不越权。"""
-    if engine.dialect.name == "sqlite":
-        Base.metadata.create_all(bind=engine)
-        logger.info("SQLite 本地库已确认表结构（%d 张）", len(Base.metadata.tables))
+#: 默认克隆目录：仓库根的 `data/repos/<仓库ID>`（`.gitignore` 已忽略 `/data/`）。
+DEFAULT_WORK_DIR = Path(__file__).resolve().parents[3] / "data" / "repos"
+DEFAULT_POLL_SECONDS = 5.0
+LOG_EVERY = 200
 
 
-def repo_dir_for(workspace: Path, repository: Repository) -> Path:
-    """给每个仓库分配一个稳定的克隆目录，重试时复用已克隆内容。"""
-    return workspace / f"repo-{repository.id}"
+@dataclass(frozen=True)
+class WorkerResult:
+    """一次任务执行的结果。"""
+
+    repository_id: int
+    status: str
+    commits: int
+
+    @property
+    def ok(self) -> bool:
+        """任务是否成功完成。"""
+        return self.status == TaskStatus.DONE.value
+
+
+def recover_interrupted_tasks(session: Session) -> int:
+    """把残留的 `RUNNING` 任务复位为 `QUEUED`（D24：单 worker 部署假设）。
+
+    返回复位条数；没有中断任务时返回 0。
+    """
+    result = session.execute(
+        update(Repository)
+        .where(Repository.status == TaskStatus.RUNNING.value)
+        .values(status=TaskStatus.QUEUED.value)
+    )
+    session.commit()
+    recovered = int(result.rowcount or 0)
+    if recovered:
+        logger.info("复位 %d 个中断的分析任务", recovered)
+    return recovered
+
+
+def _claim(session: Session) -> Repository | None:
+    """领取最早的 QUEUED 任务并置为 RUNNING（D23：单进程，无需加锁）。"""
+    stmt = (
+        select(Repository)
+        .where(Repository.status == TaskStatus.QUEUED.value)
+        .order_by(Repository.id)
+    )
+    repository = session.scalar(stmt)
+    if repository is None:
+        return None
+    repository.status = TaskStatus.RUNNING.value
+    session.commit()
+    return repository
+
+
+def _progress_logger(repository_id: int) -> Callable[[int, int], None]:
+    """构造解析进度回调；对外进度以 API-02 的 commits 计数为准。"""
+
+    def report(done: int, total: int) -> None:
+        if total and (done == total or done % LOG_EVERY == 0):
+            logger.info("仓库 %s 解析进度 %s/%s", repository_id, done, total)
+
+    return report
 
 
 def _mark_failed(session: Session, repository: Repository) -> None:
-    """把任务置为 FAILED 并提交，供克隆失败等前置错误使用。"""
+    session.rollback()
     repository.status = TaskStatus.FAILED.value
     session.commit()
-
-
-def process_repository(
-    session: Session,
-    repository: Repository,
-    *,
-    workspace: Path = DEFAULT_WORKSPACE,
-) -> ParseResult | None:
-    """处理单个仓库：克隆 -> 解析落库 -> 状态推进。
-
-    克隆失败置 FAILED 并返回 None；解析阶段的异常由 `run_ingestion` 自行置 FAILED
-    后向上抛出，这里捕获并记录，避免一个仓库的失败拖垮整个 worker。
-    """
-    target = repo_dir_for(workspace, repository)
-    try:
-        clone_repository(repository.url, target)
-    except CloneError as exc:
-        logger.warning("仓库 #%s 克隆失败：%s", repository.id, exc)
-        _mark_failed(session, repository)
-        return None
-
-    try:
-        result = run_ingestion(session, repository, target)
-    except Exception:
-        # run_ingestion 已把状态置为 FAILED 并提交，这里只记录日志
-        logger.exception("仓库 #%s 解析失败", repository.id)
-        return None
-
-    logger.info(
-        "仓库 #%s 解析完成：%d/%d 条提交%s",
-        repository.id,
-        result.parsed,
-        result.total_available,
-        "（已按上限截断）" if result.truncated else "",
-    )
-    return result
 
 
 def run_once(
     session: Session,
     *,
-    workspace: Path = DEFAULT_WORKSPACE,
-) -> int:
-    """拾取并处理当前所有 QUEUED 任务，返回处理的仓库数。"""
-    pending = RepositoryRepo(session).list_by_status(TaskStatus.QUEUED.value)
-    if not pending:
-        return 0
+    work_dir: Path | str = DEFAULT_WORK_DIR,
+) -> WorkerResult | None:
+    """领取并执行一个任务；没有待处理任务时返回 None。"""
+    repository = _claim(session)
+    if repository is None:
+        return None
 
-    logger.info("发现 %d 个排队任务", len(pending))
-    handled = 0
-    for repository in pending:
-        process_repository(session, repository, workspace=workspace)
-        handled += 1
-    return handled
+    target = Path(work_dir) / str(repository.id)
+    try:
+        clone_repository(repository.url, target)
+        run_ingestion(
+            session,
+            repository,
+            target,
+            progress=_progress_logger(repository.id),
+        )
+    except CloneError:
+        logger.exception("仓库 %s 克隆失败", repository.id)
+        _mark_failed(session, repository)
+        return WorkerResult(repository.id, TaskStatus.FAILED.value, 0)
+    except Exception:  # noqa: BLE001 - worker 不能因单个任务失败而退出
+        logger.exception("仓库 %s 分析失败", repository.id)
+        _mark_failed(session, repository)
+        return WorkerResult(repository.id, TaskStatus.FAILED.value, 0)
+
+    repository.last_analyzed_at = datetime.now()
+    session.commit()
+    commits = CommitRepo(session).count_by_repository(repository.id)
+    logger.info("仓库 %s 分析完成：%d 条提交", repository.id, commits)
+    return WorkerResult(repository.id, repository.status, commits)
 
 
-def main(argv: list[str] | None = None) -> int:
-    """worker 入口：常驻轮询或单轮执行。"""
-    parser = argparse.ArgumentParser(description="JIT 缺陷预测系统 —— 离线分析 worker")
-    parser.add_argument("--once", action="store_true", help="只执行一轮后退出")
-    parser.add_argument("--interval", type=float, default=2.0, help="轮询间隔秒数，默认 2")
-    parser.add_argument("--workspace", type=Path, default=DEFAULT_WORKSPACE, help="仓库克隆目录")
-    parser.add_argument("--clean", action="store_true", help="启动前清空克隆目录")
+def run_forever(
+    *,
+    work_dir: Path | str = DEFAULT_WORK_DIR,
+    poll_seconds: float = DEFAULT_POLL_SECONDS,
+) -> None:
+    """持续轮询并执行任务；空闲时休眠。"""
+    logger.info("离线 worker 启动：work_dir=%s，轮询间隔=%.1fs", work_dir, poll_seconds)
+    while True:
+        try:
+            with SessionLocal() as session:
+                result = run_once(session, work_dir=work_dir)
+        except Exception:  # noqa: BLE001 - 保持进程存活
+            logger.exception("worker 轮询异常")
+            result = None
+        if result is None:
+            time.sleep(poll_seconds)
+        else:
+            logger.info("任务结果：%s", result)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """命令行入口：`python -m app.offline.worker [--once]`。"""
+    parser = argparse.ArgumentParser(description="离线分析 worker（轮询 QUEUED 任务）")
+    parser.add_argument("--once", action="store_true", help="只执行一个任务后退出")
+    parser.add_argument("--work-dir", default=str(DEFAULT_WORK_DIR), help="克隆根目录")
+    parser.add_argument("--poll", type=float, default=DEFAULT_POLL_SECONDS, help="轮询间隔（秒）")
     args = parser.parse_args(argv)
 
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-    )
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-    settings = get_settings()
-    ensure_schema()
-    args.workspace.mkdir(parents=True, exist_ok=True)
-    if args.clean and args.workspace.exists():
-        shutil.rmtree(args.workspace, ignore_errors=True)
-        args.workspace.mkdir(parents=True, exist_ok=True)
+    with SessionLocal() as session:
+        recover_interrupted_tasks(session)
 
-    logger.info(
-        "worker 启动：database=%s, workspace=%s, interval=%ss, once=%s",
-        settings.database_url,
-        args.workspace,
-        args.interval,
-        args.once,
-    )
-
-    factory: sessionmaker[Session] = SessionLocal
-
-    if args.once:
-        with factory() as session:
-            handled = run_once(session, workspace=args.workspace)
-        logger.info("单轮执行结束，处理 %d 个任务", handled)
+    if not args.once:
+        run_forever(work_dir=args.work_dir, poll_seconds=args.poll)
         return 0
 
-    try:
-        while True:
-            with factory() as session:
-                handled = run_once(session, workspace=args.workspace)
-            # 没有任务时多睡一会，避免空转把 CPU 打满
-            time.sleep(args.interval if handled else max(args.interval, 2.0))
-    except KeyboardInterrupt:
-        logger.info("收到中断信号，worker 退出")
-        return 0
+    with SessionLocal() as session:
+        result = run_once(session, work_dir=args.work_dir)
+    if result is None:
+        logger.info("没有待处理任务")
+        return 1
+    print(f"repository={result.repository_id} status={result.status} commits={result.commits}")
+    return 0 if result.ok else 2
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())

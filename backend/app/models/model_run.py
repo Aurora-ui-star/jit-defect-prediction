@@ -10,6 +10,7 @@ from sqlalchemy import Boolean, DateTime, Float, Index, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, BigIntPK
+from app.models.feature_vector import FeatureSet
 
 if TYPE_CHECKING:
     from app.models.prediction import Prediction
@@ -37,12 +38,20 @@ class ModelRun(Base):
     id: Mapped[int] = mapped_column(BigIntPK, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(80), nullable=False)
     model_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    feature_set: Mapped[str] = mapped_column(
+        String(20), nullable=False, default=FeatureSet.KAMEI14.value
+    )
     trained_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, server_default=func.now()
     )
 
+    # effort-unaware 指标（见 OpenSpec `model-training`）
     auc: Mapped[float | None] = mapped_column(Float)
     f1: Mapped[float | None] = mapped_column(Float)
+    precision: Mapped[float | None] = mapped_column(Float)
+    mcc: Mapped[float | None] = mapped_column(Float)
+
+    # effort-aware 指标
     recall_at_20pct_loc: Mapped[float | None] = mapped_column(Float)
     popt: Mapped[float | None] = mapped_column(Float)
 
