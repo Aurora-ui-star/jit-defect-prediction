@@ -10,6 +10,12 @@ from app.repositories.base import BaseRepo
 
 UPDATABLE_FIELDS: tuple[str, ...] = ("risk_probability", "risk_level", "top_factors")
 
+#: 列表排序方式到排序字段的映射（与 API-03 的 sort 取值一致）。
+_SORT_COLUMNS = {
+    "risk_desc": Prediction.risk_probability.desc(),
+    "time_desc": Commit.committed_at.desc(),
+}
+
 
 class PredictionRepo(BaseRepo[Prediction]):
     """预测结果仓储。"""
@@ -42,6 +48,57 @@ class PredictionRepo(BaseRepo[Prediction]):
             stmt = stmt.where(Prediction.model_run_id == model_run_id)
         stmt = stmt.order_by(Prediction.risk_probability.desc()).offset(offset).limit(limit)
         return list(self.session.scalars(stmt))
+
+    def _filtered_stmt(self, repository_id: int, *, model_run_id: int, risk_level: str | None):
+        """构造「某仓库 + 某模型」的过滤条件，可选按风险等级筛选。"""
+        stmt = (
+            select(Prediction)
+            .join(Commit, Prediction.commit_id == Commit.id)
+            .where(
+                Commit.repository_id == repository_id,
+                Prediction.model_run_id == model_run_id,
+            )
+        )
+        if risk_level is not None:
+            stmt = stmt.where(Prediction.risk_level == risk_level)
+        return stmt
+
+    def count_by_repository(
+        self,
+        repository_id: int,
+        *,
+        model_run_id: int,
+        risk_level: str | None = None,
+    ) -> int:
+        """统计某仓库在某模型下的预测条数，可按风险等级筛选（API-03 分页总数）。"""
+        base = self._filtered_stmt(repository_id, model_run_id=model_run_id, risk_level=risk_level)
+        stmt = select(func.count()).select_from(base.subquery())
+        return int(self.session.scalar(stmt) or 0)
+
+    def page_by_repository(
+        self,
+        repository_id: int,
+        *,
+        model_run_id: int,
+        sort: str = "risk_desc",
+        risk_level: str | None = None,
+        offset: int = 0,
+        limit: int = 20,
+    ) -> list[tuple[Prediction, Commit]]:
+        """分页返回某仓库的预测及其提交，按 sort 排序（API-03）。
+
+        返回 (预测, 提交) 二元组，避免调用方二次查询。
+        """
+        order = _SORT_COLUMNS.get(sort, _SORT_COLUMNS["risk_desc"])
+        stmt = self._filtered_stmt(repository_id, model_run_id=model_run_id, risk_level=risk_level)
+        # 以 (主排序, 提交时间, id) 兜底，保证稳定顺序、分页不跳条。
+        stmt = (
+            stmt.add_columns(Commit)
+            .order_by(order, Commit.committed_at.desc(), Prediction.id.desc())
+            .offset(offset)
+            .limit(limit)
+        )
+        return [(row[0], row[1]) for row in self.session.execute(stmt).all()]
 
     def count_by_risk_level(self, repository_id: int, risk_level: str) -> int:
         """统计某仓库指定风险等级的预测条数（API-02 的 high_risk_commits 用）。
