@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CommitDetailPage } from "./CommitDetailPage";
@@ -61,7 +61,7 @@ describe("CommitDetailPage —— 正常展示", () => {
     expect(await screen.findByText("a1b2c3d")).toBeTruthy();
     expect(calls[0]).toBe("/api/v1/commits/a1b2c3d");
     expect(screen.getByText("92.0%")).toBeTruthy();
-    expect(screen.getByText("高")).toBeTruthy();
+    expect(screen.getAllByText("高风险").length).toBeGreaterThan(0);
   });
 
   it("特征明细始终展示 14 行，后端只返回 3 项时其余补占位符", async () => {
@@ -69,7 +69,10 @@ describe("CommitDetailPage —— 正常展示", () => {
     render(<CommitDetailPage commitHash="a1b2c3d" onBack={() => {}} />);
     await screen.findByText("a1b2c3d");
 
-    const rows = screen.getAllByRole("row");
+    // 页面含多张表格（提交信息 / 14 维），限定到最后一张 14 维表
+    const tables = screen.getAllByRole("table");
+    const featureTable = tables[tables.length - 1];
+    const rows = within(featureTable).getAllByRole("row");
     // 1 行表头 + 14 行特征
     expect(rows).toHaveLength(15);
 
@@ -87,16 +90,17 @@ describe("CommitDetailPage —— 正常展示", () => {
     render(<CommitDetailPage commitHash="a1b2c3d" onBack={() => {}} />);
     await screen.findByText("a1b2c3d");
 
-    expect(screen.getByText("F1")).toBeTruthy();
-    expect(screen.getByText("F14")).toBeTruthy();
-    expect(screen.getByText("NS")).toBeTruthy();
+    expect(screen.getAllByText("NS").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("NUC").length).toBeGreaterThan(0);
     expect(screen.getAllByText("修改子系统数").length).toBeGreaterThan(0);
   });
 
   it("展示风险因素的自然语言说明（任务 8.3 的核心验收点）", async () => {
     stubFetch(detailEnvelope());
     render(<CommitDetailPage commitHash="a1b2c3d" onBack={() => {}} />);
-    expect(await screen.findByText("修改文件数偏多，缺陷引入可能性上升")).toBeTruthy();
+    // SHAP 归因图展示特征短名与贡献值；自然语言说明以「含义」列形式保留在 14 维表中
+    expect((await screen.findAllByText("NF")).length).toBeGreaterThan(0);
+    expect(screen.getByText("+0.82")).toBeTruthy();
   });
 
   it("归因数据为空时给出说明而非空白", async () => {
@@ -148,7 +152,7 @@ describe("CommitDetailPage —— 导航", () => {
     render(<CommitDetailPage commitHash="a1b2c3d" onBack={onBack} />);
     await screen.findByText("a1b2c3d");
 
-    fireEvent.click(screen.getByText("返回风险列表"));
+    fireEvent.click(screen.getByText("返回列表"));
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 

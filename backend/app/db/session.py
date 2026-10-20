@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from pathlib import Path
 
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
@@ -20,10 +21,24 @@ def build_engine(settings: Settings | None = None) -> Engine:
     settings = settings or get_settings()
     url = settings.database_url
     kwargs: dict[str, object] = {"echo": settings.database_echo, "future": True}
-    if url.startswith("sqlite") and ":memory:" in url:
-        kwargs["connect_args"] = {"check_same_thread": False}
-        kwargs["poolclass"] = StaticPool
+    if url.startswith("sqlite"):
+        if ":memory:" in url:
+            kwargs["connect_args"] = {"check_same_thread": False}
+            kwargs["poolclass"] = StaticPool
+        else:
+            # 文件型 SQLite：确保库文件所在目录存在，否则连接时报 unable to open database file
+            _ensure_sqlite_parent_dir(url)
     return create_engine(url, **kwargs)
+
+
+def _ensure_sqlite_parent_dir(url: str) -> None:
+    """为文件型 SQLite 的库文件创建父目录（内存库与相对文件名无需处理）。"""
+    path = url.split("///", 1)[-1].split("?", 1)[0]
+    if not path or path.startswith(":memory:"):
+        return
+    candidate = Path(path)
+    if candidate.name and str(candidate.parent) not in ("", "."):
+        candidate.parent.mkdir(parents=True, exist_ok=True)
 
 
 engine: Engine = build_engine()

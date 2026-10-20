@@ -100,6 +100,19 @@ class PredictionRepo(BaseRepo[Prediction]):
         )
         return [(row[0], row[1]) for row in self.session.execute(stmt).all()]
 
+    def count_by_risk_level(self, repository_id: int, risk_level: str) -> int:
+        """统计某仓库指定风险等级的预测条数（API-02 的 high_risk_commits 用）。
+
+        只统计有预测结果的提交；尚无预测时返回 0，不把「未预测」误算成低风险。
+        """
+        stmt = (
+            select(func.count())
+            .select_from(Prediction)
+            .join(Commit, Prediction.commit_id == Commit.id)
+            .where(Commit.repository_id == repository_id, Prediction.risk_level == risk_level)
+        )
+        return int(self.session.scalar(stmt) or 0)
+
     def upsert(self, prediction: Prediction) -> Prediction:
         """按「提交 + 模型」幂等写入：重复预测更新既有结果，不产生重复行。"""
         existing = self.get_by_commit_model(prediction.commit_id, prediction.model_run_id)

@@ -21,5 +21,7 @@ export default defineConfig({
     // `// @vitest-environment jsdom` 单独声明，避免整体变慢。
     environment: "node",
     include: ["src/**/*.test.{ts,tsx}"],
+    // antd 依赖 matchMedia / ResizeObserver，jsdom 未实现，需在 setup 里补齐
+    setupFiles: ["./src/test-setup.ts"],
   },
 });

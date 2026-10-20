@@ -129,6 +129,13 @@ pytest -q                                 # 单元测试
 alembic upgrade head                      # 应用数据库迁移
 uvicorn app.main:app --reload --port 8000 # 启动服务，浏览器打开 /docs
 
+# 离线分析 worker（在另一个终端，同样在 backend/ 下）
+# 联调「接入仓库 → 看到状态变成已完成」必须起它，否则状态会一直停在排队中。
+# 注意：backend/.env 里的数据库必须是**文件型** SQLite 或 MySQL，
+# 内存库在进程间不共享，worker 看不到接口写入的任务。
+python -m app.offline.worker --interval 2
+python -m app.offline.worker --once       # 只跑一轮，便于调试
+
 # 前端（在 frontend/ 下）
 npm run lint
 npm run dev                               # http://localhost:5173（/api 已代理到 8000）

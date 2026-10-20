@@ -66,6 +66,10 @@ logs/
 tmp/
 temp/
 
+# ===== 本地运行产物（离线 worker 与本地 SQLite）=====
+# worker 会把接入的仓库克隆到 backend/var/repos/，本地开发库也放在 backend/var/
+backend/var/
+
 # ===== IDE / 操作系统 =====
 .idea/
 .vscode/
@@ -73,3 +77,6 @@ temp/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# 本地一次性脚本（生成演示数据等），不随产品提交
+scripts/local/

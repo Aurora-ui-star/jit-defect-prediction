@@ -15,7 +15,9 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.errors import success
 from app.db.session import get_db
+from app.models.prediction import RiskLevel
 from app.models.repository import Repository, TaskStatus
+from app.repositories import PredictionRepo
 from app.services.repository import commit_count, list_repositories, register_repository
 
 router = APIRouter(tags=["repositories"])
@@ -32,8 +34,12 @@ class CreateRepositoryRequest(BaseModel):
     max_commits: int | None = Field(default=None)
 
 
-def _repository_payload(repo: Repository, *, commits: int = 0) -> dict:
-    """把仓库实体序列化为 API 响应体。"""
+def _repository_payload(repo: Repository, *, commits: int = 0, high_risk_commits: int = 0) -> dict:
+    """把仓库实体序列化为 API 响应体。
+
+    `commits` 与 `high_risk_commits` 不是 repository 表的列，由调用方统计后传入，
+    供仓库列表展示解析规模与高风险规模。
+    """
     return {
         "id": repo.id,
         "url": repo.url,
@@ -41,6 +47,7 @@ def _repository_payload(repo: Repository, *, commits: int = 0) -> dict:
         "max_commits": repo.max_commits,
         "status": repo.status,
         "commits": commits,
+        "high_risk_commits": high_risk_commits,
         "created_at": _iso(repo.created_at),
         "last_analyzed_at": _iso(repo.last_analyzed_at),
     }
@@ -75,13 +82,21 @@ def list_repository(
     settings = get_settings()
     page_size = settings.page_size_default if size is None else min(size, settings.page_size_max)
     items, total = list_repositories(db, page=page, size=size, status=status_filter)
+    predictions = PredictionRepo(db)
     return success(
         {
             "total": total,
             "page": page,
             "size": page_size,
             "items": [
-                _repository_payload(repo, commits=commit_count(db, repo.id)) for repo in items
+                _repository_payload(
+                    repo,
+                    commits=commit_count(db, repo.id),
+                    high_risk_commits=predictions.count_by_risk_level(
+                        repo.id, RiskLevel.HIGH.value
+                    ),
+                )
+                for repo in items
             ],
         }
     )

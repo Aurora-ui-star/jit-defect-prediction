@@ -11,7 +11,7 @@ import logging
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 from sqlalchemy import select, update
@@ -120,7 +120,10 @@ def run_once(
         _mark_failed(session, repository)
         return WorkerResult(repository.id, TaskStatus.FAILED.value, 0)
 
-    repository.last_analyzed_at = datetime.now()
+    # 与 commit.committed_at 同口径：UTC 且去掉时区信息。
+    # 原先用 datetime.now() 存本地时间，在东八区会比提交时间晚 8 小时，
+    # 前端把两者并排显示时会出现「同步时间晚于最新提交」的错觉。
+    repository.last_analyzed_at = datetime.now(UTC).replace(tzinfo=None)
     session.commit()
     commits = CommitRepo(session).count_by_repository(repository.id)
     logger.info("仓库 %s 分析完成：%d 条提交", repository.id, commits)

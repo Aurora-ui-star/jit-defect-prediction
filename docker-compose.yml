@@ -31,6 +31,21 @@ services:
     ports:
       - "8000:8000"
 
+  # 离线分析 worker（见 design D1：数据库任务状态 + 独立进程轮询）
+  # 与 backend 用同一镜像，只是入口换成 worker；它消费 QUEUED 任务并把状态推到 DONE/FAILED。
+  worker:
+    build:
+      context: ./backend
+    environment:
+      JIT_DATABASE_URL: mysql+pymysql://${MYSQL_USER}:${MYSQL_PASSWORD}@mysql:3306/${MYSQL_DATABASE}?charset=utf8mb4
+    command: ["sh", "-c", "alembic upgrade head && python -m app.offline.worker"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+    # 克隆下来的仓库留在卷里，容器重启后重试可复用，不必重新克隆
+    volumes:
+      - worker_repos:/app/var
+
   frontend:
     build:
       context: ./frontend
@@ -41,3 +56,4 @@ services:
 
 volumes:
   mysql_data:
+  worker_repos:
