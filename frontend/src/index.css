@@ -522,15 +522,11 @@ body {
   background: var(--brand-soft);
 }
 
-/* 数字列表头也右对齐。
-   antd 的 align="right" 只作用于单元格，表头需要这些类名兜底——
-   `.ant-table-cell-align-right` 是 antd 5 实际加在 th 上的类，
-   漏掉它会造成「表头左对齐、数值右对齐」的错位感。 */
-.ant-table-wrapper .ant-table-thead > tr > th.ant-table-cell-align-right,
-.ant-table-wrapper .ant-table-thead > tr > th.text-right,
-.ant-table-wrapper .ant-table-thead > tr > th[style*="text-align: right"] {
-  text-align: right;
-}
+/* 对齐说明：
+   rc-table 对 column.align 的处理是给 th 与 td **都**写内联样式
+   `style="text-align: right"`（见 rc-table/es/Cell/index.js）。
+   内联样式优先级高于本文件任何选择器，因此这里不需要、也不应该再写
+   表头对齐的兜底规则——已实测确认 th 自带该内联样式。 */
 
 /* ==========================================================================
    六、控件（按钮 / 输入 / 下拉）

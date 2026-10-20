@@ -69,17 +69,20 @@ export function RepositoryTable({ items, onOpenRiskList, onResync }: RepositoryT
     {
       title: "已采集提交",
       dataIndex: "commits",
-      // 5 个字 + 左右内边距 28px + 与邻列的呼吸位；110 会让表头向左溢出
-      width: 124,
-      align: "right",
+      // 5 个字（约 63px）+ 左右内边距 28px + 与相邻 5 字表头的留白。
+      // 124 时两列表头只隔 28px，读起来像一整串「已采集提交 高风险提交」，
+      // 各给 16px 后组间才有明确分界
+      width: 140,
+      // 不设 align（统一左对齐）：数值右对齐虽是通用规范，但本表数值仅 0–600，
+      // 右对齐带来的比较优势有限，却让表头一行出现三种对齐方式——
+      // 而 5 字表头右对齐后会紧贴相邻列的表头，读起来像一整串文字。
       className: "num-cell",
       render: (commits: number) => commits,
     },
     {
       title: "高风险提交",
       dataIndex: "high_risk_commits",
-      width: 124,
-      align: "right",
+      width: 140,
       className: "num-cell",
       render: (count: number) =>
         count > 0 ? <span className="text-danger">{count}</span> : <span className="muted">0</span>,
