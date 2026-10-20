@@ -114,7 +114,8 @@ export function RepositoryTable({ items, onOpenRiskList, onResync }: RepositoryT
             disabled={!onResync}
             onClick={() => onResync?.(repo.id)}
           >
-            同步
+            {/* Figma：失败的行显示「重新连接」，其余显示「同步」 */}
+            {repo.status === "FAILED" ? "重新连接" : "同步"}
           </Button>
           <Button type="link" size="small" disabled onClick={() => undefined}>
             移除

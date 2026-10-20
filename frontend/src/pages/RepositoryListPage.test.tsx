@@ -152,7 +152,7 @@ describe("RepositoryListPage —— 进度轮询（任务 8.1 的核心验收点
 
     // 首次加载：QUEUED，并注册了轮询
     expect(await screen.findByText("排队中")).toBeTruthy();
-    expect(screen.getByText(/正在解析 1 个仓库/)).toBeTruthy();
+    expect(screen.getByText(/1 个解析中/)).toBeTruthy();
     expect(callbacks).toHaveLength(1);
 
     // 触发一轮：RUNNING，仍继续轮询

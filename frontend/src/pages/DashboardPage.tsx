@@ -134,11 +134,14 @@ export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPag
               {loading && !summary ? (
                 <Skeleton active paragraph={{ rows: 1 }} title={false} />
               ) : (
-                <Statistic
-                  title="已分析提交总数"
-                  value={summary?.total_commits ?? 0}
-                  suffix="次"
-                />
+                <>
+                  <Statistic
+                    title="已分析提交总数"
+                    value={summary?.total_commits ?? 0}
+                    suffix="次"
+                  />
+                  <p className="metric-note muted">统计周期内已完成特征提取与预测的提交</p>
+                </>
               )}
             </Card>
 
@@ -184,7 +187,7 @@ export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPag
                     suffix="次"
                   />
                   <p className="metric-note muted">
-                    占全部提交 {percent(summary?.high_risk_share ?? 0)}
+                    占全部提交 {percent(summary?.high_risk_share ?? 0)}，建议优先审查
                   </p>
                 </>
               )}

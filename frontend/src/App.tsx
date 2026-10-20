@@ -88,12 +88,8 @@ export default function App() {
       syncUrl("dashboard", repositoryId, null);
       return;
     }
-    // 风险提交：尚未选择仓库时退回仓库管理页，避免空白页
-    if (repositoryId === null) {
-      setPage("repositories");
-      syncUrl("repositories", null, null);
-      return;
-    }
+    // 风险提交：仓库由该页自己的筛选栏选择，这里不再以「没选仓库」为由拒绝进入。
+    // 原先直接退回仓库管理页，导致从仓库管理点导航像「点了没反应」。
     setSelectedCommit(null);
     setPage("risks");
     syncUrl("risks", repositoryId, null);
@@ -149,10 +145,10 @@ export default function App() {
         >
           {page === "repositories" && <RepositoryListPage onOpenRiskList={openRiskList} />}
 
-          {page === "risks" && repositoryId !== null && (
+          {page === "risks" && (
             <RiskListPage
-              key={repositoryId}
-              repositoryId={repositoryId}
+              initialRepositoryId={repositoryId}
+              onRepositoryChange={selectRepository}
               onSelectCommit={openDetail}
             />
           )}

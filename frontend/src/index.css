@@ -3,7 +3,7 @@
   --high: #e5484d;
   --medium: #ff7d00;
   --low: #2ba471;
-  --line: #d6deea;
+  --line: #e9ebf0;
   --muted: #646a73;
   --bg: #f5f7fa;
 
@@ -947,4 +947,149 @@ body {
   margin: 8px 0 0;
   font-size: 12px;
   line-height: 1.5;
+}
+
+/* ==========================================================================
+   视觉对齐 Figma（2026-10-20）——按 4 个画框实测的尺寸与配色统一
+   ========================================================================== */
+
+/* ---------- 表格：紧凑行高 + 无竖线 + 表头无底色 ---------- */
+.ant-table-wrapper .ant-table {
+  /* Figma 行高约 38px，比 antd 默认（middle≈55px）紧得多 */
+  font-size: 13px;
+}
+
+.ant-table-wrapper .ant-table-thead > tr > th {
+  /* Figma 表头只有底部一条细线，不加灰底 */
+  background: transparent;
+  border-bottom: 1px solid var(--line);
+  color: #646a73;
+  font-size: 12px;
+  font-weight: 400;
+  padding: 10px 12px;
+}
+
+.ant-table-wrapper .ant-table-tbody > tr > td {
+  padding: 10px 12px;
+  border-bottom: 1px solid #f2f3f5;
+}
+
+.ant-table-wrapper .ant-table-tbody > tr:last-child > td {
+  border-bottom: none;
+}
+
+/* 去掉 antd 的竖向分隔线与最后一行横线残留 */
+.ant-table-wrapper .ant-table-tbody > tr > td::before {
+  display: none !important;
+}
+
+/* ---------- 提交哈希：可点击的蓝色，与 Figma 一致 ---------- */
+.commit-hash {
+  color: var(--brand);
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 12px;
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+/* ---------- 概率条：更细、圆头、数字靠右 ---------- */
+.prob-cell {
+  gap: 8px;
+}
+
+.prob-track {
+  height: 5px;
+  border-radius: 3px;
+  background: #f0f0f0;
+}
+
+.prob-fill {
+  border-radius: 3px;
+}
+
+.prob-value {
+  min-width: 36px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* ---------- 风险等级标签：浅底无边框胶囊 ---------- */
+.tag.tag-high,
+.tag.tag-medium,
+.tag.tag-low {
+  border: none !important;
+  font-size: 12px;
+  line-height: 18px;
+  padding: 1px 8px;
+}
+
+/* ---------- 卡片：更克制的阴影与圆角 ---------- */
+.ant-card {
+  border: 1px solid #eef0f3;
+  box-shadow: none;
+}
+
+.ant-card .ant-card-head {
+  min-height: 44px;
+  padding: 0 16px;
+}
+
+.ant-card .ant-card-head-title {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.ant-card .ant-card-body {
+  padding: 16px;
+}
+
+/* ---------- 页面标题：Figma 字号更克制 ---------- */
+.page-heading-title {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.page-heading-desc {
+  font-size: 12px;
+  color: #8f959e;
+}
+
+/* ---------- 筛选栏：标签小一号、控件紧凑 ---------- */
+.filter-label {
+  font-size: 12px;
+  color: #646a73;
+}
+
+.risk-filter-card .ant-card-body {
+  padding: 14px 16px;
+}
+
+/* ---------- 分页条 ---------- */
+.table-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0 0;
+  flex-wrap: wrap;
+}
+
+.table-pagination-summary {
+  color: #8f959e;
+  font-size: 12px;
+}
+
+.table-pagination-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* ---------- 右侧操作列：链接按钮更紧凑 ---------- */
+.row-actions .ant-btn-link,
+.ant-table .ant-btn-link {
+  padding: 0;
+  height: auto;
+  font-size: 13px;
 }

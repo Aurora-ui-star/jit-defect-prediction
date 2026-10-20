@@ -122,7 +122,31 @@ export function RepositoryListPage({ onOpenRiskList }: RepositoryListPageProps) 
     }
   };
 
-  const pendingCount = items.filter((repo) => repo.status === "QUEUED" || repo.status === "RUNNING").length;
+  /**
+   * 重新分析某个仓库。
+   *
+   * 复用 API-01：后端对「已存在且非运行中」的仓库是复用记录并重新排队
+   * （reused=True），语义正好等于「同步 / 重新连接」，无需新增接口。
+   * 运行中的仓库后端会返回 REPO_ALREADY_ANALYZING，这里静默忽略即可——
+   * 它本来就已经在队列里了。
+   */
+  const handleResync = async (repositoryId: number) => {
+    const target = items.find((repo) => repo.id === repositoryId);
+    if (!target) return;
+    try {
+      await createRepository({ url: target.url, max_commits: target.max_commits });
+      await load(true);
+    } catch (cause) {
+      const apiError = asApiError(cause);
+      if (apiError.code === ERROR_CODES.REPO_ALREADY_ANALYZING) return;
+      setSubmitError(apiError.message);
+    }
+  };
+
+  const pendingCount = items.filter(
+    (repo) => repo.status === "QUEUED" || repo.status === "RUNNING",
+  ).length;
+  const readyCount = items.filter((repo) => repo.status === "DONE").length;
 
   return (
     <>
@@ -130,9 +154,12 @@ export function RepositoryListPage({ onOpenRiskList }: RepositoryListPageProps) 
         title="仓库管理"
         description="接入公开 Git 仓库，系统将自动解析提交历史并评估每次提交的缺陷引入风险"
         extra={
-          pendingCount > 0 ? (
+          items.length > 0 ? (
             <span role="status">
-              正在解析 {pendingCount} 个仓库，每 {POLL_INTERVAL_MS / 1000} 秒自动刷新…
+              已接入 {items.length} 个仓库 · {readyCount} 个就绪
+              {pendingCount > 0
+                ? `（${pendingCount} 个解析中，每 ${POLL_INTERVAL_MS / 1000} 秒自动刷新）`
+                : ""}
             </span>
           ) : undefined
         }
@@ -162,7 +189,13 @@ export function RepositoryListPage({ onOpenRiskList }: RepositoryListPageProps) 
         )}
 
         {!loading && !loadError && items.length > 0 && (
-          <RepositoryTable items={items} onOpenRiskList={onOpenRiskList} />
+          <RepositoryTable
+            items={items}
+            onOpenRiskList={onOpenRiskList}
+            onResync={(id) => {
+              void handleResync(id);
+            }}
+          />
         )}
       </Card>
     </>
