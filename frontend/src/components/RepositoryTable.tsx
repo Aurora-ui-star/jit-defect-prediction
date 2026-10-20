@@ -48,6 +48,10 @@ export function RepositoryTable({ items, onOpenRiskList, onResync }: RepositoryT
     {
       title: "仓库",
       dataIndex: "url",
+      // 固定宽度而非让它吸收剩余空间：否则名称列会吃掉大半个表宽，
+      // 右侧的时间、状态、操作全被挤到边缘，看起来像"散架"。
+      width: 300,
+      ellipsis: true,
       render: (url: string) => (
         <div className="cell-stack">
           <span className="cell-stack-main">{repoSlug(url)}</span>
@@ -96,7 +100,8 @@ export function RepositoryTable({ items, onOpenRiskList, onResync }: RepositoryT
     {
       title: "操作",
       key: "actions",
-      width: 180,
+      // 不设 width：让这一列吸收剩余宽度，表格因此铺满容器又不挤压其他列
+      align: "right",
       render: (_, repo) => (
         <div className="row-actions">
           <Button

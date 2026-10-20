@@ -8,7 +8,18 @@ import type { PageKey } from "./components/AppLayout";
 import { CommitDetailPage } from "./pages/CommitDetailPage";
 import { RepositoryListPage } from "./pages/RepositoryListPage";
 import { RiskListPage } from "./pages/RiskListPage";
-import { BRAND } from "./theme/tokens";
+import {
+  BORDER,
+  BRAND,
+  CARD_BG,
+  CARD_RADIUS,
+  DIVIDER,
+  FONT_STACK,
+  SURFACE,
+  TEXT,
+  TEXT_MUTED,
+  TEXT_SECONDARY,
+} from "./theme/tokens";
 
 // 看板依赖 ECharts（约 940 kB），而多数访问先落在仓库管理页。
 // 拆成独立 chunk 按需加载，避免首屏为一张图表付出整包体积。
@@ -126,14 +137,34 @@ export default function App() {
       theme={{
         token: {
           colorPrimary: BRAND,
-          borderRadius: 6,
-          fontSize: 14,
-          colorText: "#1f2329",
-          colorTextSecondary: "#8c8c8c",
+          colorText: TEXT,
+          colorTextSecondary: TEXT_SECONDARY,
+          colorBorder: BORDER,
+          colorBgContainer: SURFACE,
+          colorBgLayout: SURFACE,
+          borderRadius: 10,
+          borderRadiusLG: CARD_RADIUS,
+          fontSize: 15,
+          fontFamily: FONT_STACK,
+          // 卡片与表格的分隔靠描边而非阴影，与「无阴影」的设计口径一致
+          boxShadow: "none",
+          boxShadowSecondary:
+            "0 8px 24px rgba(16, 17, 20, 0.08), 0 2px 6px rgba(16, 17, 20, 0.04)",
         },
         components: {
-          Table: { headerBg: "#fafafa", headerColor: "#8c8c8c" },
-          Card: { borderRadiusLG: 8 },
+          Table: {
+            headerBg: "transparent",
+            headerColor: TEXT_MUTED,
+            rowHoverBg: "rgba(255, 255, 255, 0.82)",
+            borderColor: DIVIDER,
+            cellPaddingBlock: 13,
+          },
+          Card: {
+            colorBgContainer: CARD_BG,
+            borderRadiusLG: CARD_RADIUS,
+            paddingLG: 22,
+          },
+          Button: { primaryShadow: "0 1px 2px rgba(37, 99, 235, 0.24)" },
         },
       }}
     >

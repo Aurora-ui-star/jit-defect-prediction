@@ -3,6 +3,16 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { ProbabilityBar } from "./ProbabilityBar";
+import { RISK_COLOR } from "../theme/tokens";
+
+/** #d92d20 → rgb(217, 45, 32)：jsdom 会把内联色值归一化为 rgb 形式。 */
+function hexToRgb(hex: string): string {
+  const value = hex.replace("#", "");
+  const r = parseInt(value.slice(0, 2), 16);
+  const g = parseInt(value.slice(2, 4), 16);
+  const b = parseInt(value.slice(4, 6), 16);
+  return `rgb(${r}, ${g}, ${b})`;
+}
 
 afterEach(cleanup);
 
@@ -21,8 +31,8 @@ describe("ProbabilityBar", () => {
   it("条形与数字按风险等级着色", () => {
     const { container } = render(<ProbabilityBar value={0.8} level="HIGH" />);
     const fill = container.querySelector(".prob-fill") as HTMLElement;
-    // 高风险红
-    expect(fill.style.background).toBe("rgb(245, 34, 45)");
+    // 高风险用设计令牌里的红，不在测试里写死色值——换主题时不必改测试
+    expect(fill.style.background).toBe(hexToRgb(RISK_COLOR.HIGH));
   });
 
   it("超出 0~1 的取值被夹紧，不画出超长条", () => {

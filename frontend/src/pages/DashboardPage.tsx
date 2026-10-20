@@ -1,4 +1,4 @@
-import { Alert, Card, Select, Skeleton, Space, Statistic } from "antd";
+import { Alert, Card, Select, Skeleton, Statistic } from "antd";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { asApiError } from "../api/client";
@@ -82,11 +82,12 @@ export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPag
         title="缺陷引入趋势"
         description="按时间观察缺陷引入比例与提交量变化，判断代码质量走向"
         extra={
-          <Space size={8}>
+          <div className="heading-controls">
             <Select
               value={repositoryId ?? undefined}
               placeholder="选择仓库"
-              style={{ width: 220 }}
+              popupMatchSelectWidth={false}
+              className="heading-select heading-select-repo"
               onChange={onSelectRepository}
               options={repositories.map((repo) => ({
                 value: repo.id,
@@ -95,14 +96,15 @@ export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPag
             />
             <Select
               value={months}
-              style={{ width: 120 }}
+              popupMatchSelectWidth={false}
+              className="heading-select heading-select-months"
               onChange={setMonths}
               options={TREND_MONTH_OPTIONS.map((value) => ({
                 value,
                 label: `近 ${value} 个月`,
               }))}
             />
-          </Space>
+          </div>
         }
       />
 
@@ -110,7 +112,7 @@ export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPag
         <Alert
           type="error"
           showIcon
-          style={{ marginBottom: 16 }}
+          className="dashboard-alert"
           message={
             error.code === "REPOSITORY_NOT_FOUND"
               ? `仓库不存在（${error.code}）：${error.message}`
@@ -128,7 +130,7 @@ export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPag
       )}
 
       {repositoryId !== null && (
-        <Space direction="vertical" size={16} style={{ width: "100%" }}>
+        <div className="page-stack">
           <div className="metric-grid">
             <Card size="small">
               {loading && !summary ? (
@@ -222,7 +224,7 @@ export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPag
             提交数与缺陷引入量按月聚合；缺陷引入依据 SZZ 标注结果，尚未标注的提交不计入
             缺陷引入。高风险提交指模型判定为高风险的提交。
           </p>
-        </Space>
+        </div>
       )}
     </>
   );

@@ -1,4 +1,4 @@
-import { Alert, Button, Card, Descriptions, Progress, Space, Table } from "antd";
+import { Alert, Button, Card, Progress, Table } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useEffect, useState } from "react";
 
@@ -67,7 +67,8 @@ export function CommitDetailPage({ commitHash, onBack }: CommitDetailPageProps) 
     {
       title: "特征",
       dataIndex: "short",
-      width: 110,
+      // 要容下「短名(78px) + 中文名」，110px 会把中文名挤到下一行
+      width: 190,
       render: (short: string, meta) => (
         <span>
           <span className="feature-short">{short}</span>
@@ -111,21 +112,28 @@ export function CommitDetailPage({ commitHash, onBack }: CommitDetailPageProps) 
       )}
 
       {!loading && !error && detail && (
-        <Space direction="vertical" size={16} style={{ width: "100%" }}>
+        <div className="page-stack">
           <Card title="提交信息" size="small">
-            <Descriptions column={3} size="small" colon={false}>
-              <Descriptions.Item label="提交哈希">
+            {/* 不用 Descriptions 的等分列：哈希很长，等分会把概率与等级推到很远处 */}
+            <div className="commit-meta">
+              <div className="commit-meta-item">
+                <span className="commit-meta-label">提交哈希</span>
                 <code className="commit-hash">{detail.commit_hash}</code>
-              </Descriptions.Item>
-              <Descriptions.Item label="缺陷概率">
-                <span style={{ color: RISK_COLOR[detail.risk_level], fontWeight: 600 }}>
+              </div>
+              <div className="commit-meta-item">
+                <span className="commit-meta-label">缺陷概率</span>
+                <span
+                  className="commit-meta-value"
+                  style={{ color: RISK_COLOR[detail.risk_level] }}
+                >
                   {formatProbability(detail.risk_probability)}
                 </span>
-              </Descriptions.Item>
-              <Descriptions.Item label="风险等级">
+              </div>
+              <div className="commit-meta-item">
+                <span className="commit-meta-label">风险等级</span>
                 <RiskLevelTag level={detail.risk_level} />
-              </Descriptions.Item>
-            </Descriptions>
+              </div>
+            </div>
           </Card>
 
           <Card title="风险结论" size="small">
@@ -165,7 +173,7 @@ export function CommitDetailPage({ commitHash, onBack }: CommitDetailPageProps) 
               size="small"
             />
           </Card>
-        </Space>
+        </div>
       )}
     </>
   );
