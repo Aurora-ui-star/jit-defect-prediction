@@ -46,7 +46,41 @@ check_backend() {
   step "ruff check" "$py" -m ruff check .
   # CI 的独立步骤；漏跑这一步是 PR #21 被拦的原因
   step "ruff format --check" "$py" -m ruff format --check .
-  step "pytest -q" "$py" -m pytest -q
+
+  # 用 JUnit 报告判断结果，而不是退出码：
+  # 本机沙箱会在 pytest 清理临时目录时拦截批量删除并返回非 0，
+  # 此时测试其实全部通过——直接看退出码会误报失败。
+  local xml="$REPO_ROOT/.pytest-report.xml"
+  rm -f "$xml"
+  ( cd "$REPO_ROOT/backend" && "$py" -m pytest -q -p no:cacheprovider --junitxml="$xml" >/tmp/ci-pytest.log 2>&1 )
+  local summary
+  summary=$("$py" - "$xml" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+
+try:
+    root = ET.parse(sys.argv[1]).getroot()
+except Exception:
+    print("NO_REPORT")
+    raise SystemExit(0)
+suite = root if root.tag == "testsuite" else root.find("testsuite")
+a = suite.attrib
+print(
+    f"tests={a.get('tests')} failures={a.get('failures')} "
+    f"errors={a.get('errors')} skipped={a.get('skipped')}"
+)
+PY
+)
+  if [ "$summary" = "NO_REPORT" ]; then
+    fail "pytest（未生成报告）"
+    tail -20 /tmp/ci-pytest.log
+  elif echo "$summary" | grep -qE "failures=0( |$)" && echo "$summary" | grep -qE "errors=0( |$)"; then
+    pass "pytest -q  ($summary)"
+  else
+    fail "pytest -q  ($summary)"
+    tail -30 /tmp/ci-pytest.log
+  fi
+  rm -f "$xml"
 }
 
 check_frontend() {

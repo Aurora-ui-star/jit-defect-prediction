@@ -1093,3 +1093,20 @@ body {
   height: auto;
   font-size: 13px;
 }
+
+/* 14 维表「特征」列：短名与中文名并排不换行（原先被挤成两行） */
+.feature-short {
+  /* 固定宽度而非 min-width：inline-block 在窄列里仍会被压窄而换行 */
+  display: inline-block;
+  width: 74px;
+  min-width: 74px;
+}
+
+.feature-cn {
+  white-space: nowrap;
+}
+
+/* 详情页「提交信息」的 Descriptions：标签与值保持一行 */
+.ant-descriptions-item-label {
+  white-space: nowrap;
+}
