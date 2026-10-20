@@ -141,9 +141,7 @@ def test_run_ingestion_transitions_to_done(session: Session, git_repo: Path) -> 
     assert CommitRepo(session).count_by_repository(repository.id) == 3
 
 
-def test_run_ingestion_records_branch_and_analyzed_at(
-    session: Session, git_repo: Path
-) -> None:
+def test_run_ingestion_records_branch_and_analyzed_at(session: Session, git_repo: Path) -> None:
     """解析完成要回填默认分支与最近分析时间（此前两者恒为空）。"""
     repository = _seed_repository(session)
     assert repository.default_branch is None

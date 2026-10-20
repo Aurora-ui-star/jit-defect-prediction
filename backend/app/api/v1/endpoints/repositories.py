@@ -34,9 +34,7 @@ class CreateRepositoryRequest(BaseModel):
     max_commits: int | None = Field(default=None)
 
 
-def _repository_payload(
-    repo: Repository, *, commits: int = 0, high_risk_commits: int = 0
-) -> dict:
+def _repository_payload(repo: Repository, *, commits: int = 0, high_risk_commits: int = 0) -> dict:
     """把仓库实体序列化为 API 响应体。
 
     `commits` 与 `high_risk_commits` 不是 repository 表的列，由调用方统计后传入，

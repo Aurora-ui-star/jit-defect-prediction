@@ -126,14 +126,14 @@ def test_trend_counts_high_risk_commits(client, session: Session) -> None:
 def test_trend_summary_totals_match_points(client, session: Session) -> None:
     repo = _seed(session)
     for index, month in enumerate([1, 1, 2, 5], start=1):
-        _add_commit(session, repo, month=month, day=index, is_defect=index % 2 == 0, hash_seed=index)
+        _add_commit(
+            session, repo, month=month, day=index, is_defect=index % 2 == 0, hash_seed=index
+        )
 
     body = client.get(f"/api/v1/repositories/{repo.id}/trend").json()["data"]
 
     assert body["summary"]["total_commits"] == sum(p["commits"] for p in body["points"])
-    assert body["summary"]["defect_commits"] == sum(
-        p["defect_commits"] for p in body["points"]
-    )
+    assert body["summary"]["defect_commits"] == sum(p["defect_commits"] for p in body["points"])
 
 
 def test_trend_respects_months_window(client, session: Session) -> None:
@@ -141,9 +141,7 @@ def test_trend_respects_months_window(client, session: Session) -> None:
     for month in (1, 2, 3, 4):
         _add_commit(session, repo, month=month, day=1, is_defect=False, hash_seed=month)
 
-    body = client.get(
-        f"/api/v1/repositories/{repo.id}/trend", params={"months": 2}
-    ).json()["data"]
+    body = client.get(f"/api/v1/repositories/{repo.id}/trend", params={"months": 2}).json()["data"]
 
     assert [point["period"] for point in body["points"]] == ["2026-03", "2026-04"]
 
@@ -191,9 +189,7 @@ def test_commits_without_defect_label_count_as_not_defect(client, session: Sessi
     assert body["points"][0]["defect_commits"] == 0
 
 
-def test_trend_window_is_calendar_months_not_months_with_commits(
-    client, session: Session
-) -> None:
+def test_trend_window_is_calendar_months_not_months_with_commits(client, session: Session) -> None:
     """months=3 表示「最近 3 个自然月」，不能因为中间空月就返回更多点。
 
     若按「最近 N 个有提交的月」切窗口，2025-01 与 2026-12 这种跨年空档
@@ -204,9 +200,7 @@ def test_trend_window_is_calendar_months_not_months_with_commits(
     _add_commit(session, repo, year=2026, month=11, day=5, is_defect=True, hash_seed=2)
     _add_commit(session, repo, year=2026, month=12, day=5, is_defect=False, hash_seed=3)
 
-    body = client.get(
-        f"/api/v1/repositories/{repo.id}/trend", params={"months": 3}
-    ).json()["data"]
+    body = client.get(f"/api/v1/repositories/{repo.id}/trend", params={"months": 3}).json()["data"]
 
     assert [point["period"] for point in body["points"]] == [
         "2026-10",
@@ -225,8 +219,6 @@ def test_trend_window_starts_at_first_commit_when_history_is_short(
     _add_commit(session, repo, month=3, day=1, is_defect=False, hash_seed=1)
     _add_commit(session, repo, month=4, day=1, is_defect=False, hash_seed=2)
 
-    body = client.get(
-        f"/api/v1/repositories/{repo.id}/trend", params={"months": 12}
-    ).json()["data"]
+    body = client.get(f"/api/v1/repositories/{repo.id}/trend", params={"months": 12}).json()["data"]
 
     assert [point["period"] for point in body["points"]] == ["2026-03", "2026-04"]
