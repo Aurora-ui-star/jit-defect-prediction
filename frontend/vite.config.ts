@@ -23,5 +23,8 @@ export default defineConfig({
     include: ["src/**/*.test.{ts,tsx}"],
     // antd 依赖 matchMedia / ResizeObserver，jsdom 未实现，需在 setup 里补齐
     setupFiles: ["./src/test-setup.ts"],
+    // 默认 5s 对驱动 antd 下拉的交互用例不够：CI 机器比本地慢，
+    // 一次「翻页 + 切换筛选」的用例实测会超 5s 而超时失败（断言本身是对的）。
+    testTimeout: 20000,
   },
 });
