@@ -184,10 +184,9 @@ body {
   flex: 0 0 auto;
 }
 
+/* 表格行内操作按钮组（布局细节见文件末尾「操作列」一节） */
 .row-actions {
-  display: flex;
   align-items: center;
-  gap: 4px;
   flex-wrap: nowrap;
 }
 
@@ -221,12 +220,9 @@ body {
   align-items: center;
   gap: 28px;
   height: 100%;
-  /* 与 .app-content-inner 用同一组宽度参数：内容区有 max-width 居中后，
-     顶栏若仍全宽拉伸，logo 会与下方标题错开 */
+  /* 与 .app-content-inner 保持同一组内边距，logo 才能与下方标题左对齐 */
   width: 100%;
-  max-width: 1400px;
-  margin: 0 auto;
-  padding: 0 clamp(20px, 2.4vw, 36px);
+  padding: 0 clamp(20px, 2.4vw, 40px);
 }
 
 /* ---------- 品牌区 ---------- */
@@ -378,14 +374,12 @@ body {
 }
 
 .app-content-inner {
-  /* 给个宽度上限再居中：表格有 8 列，撑满 1600px 会让其中一列虚胖
-     （余量全落在「仓库」列，右侧空出几百像素）。
-     上限取 1400 量级——与设计稿画框同数量级，宽屏下两侧留白是刻意的，
-     不是"填不满"：页面白底、卡片是唯一视觉块，居中后整体更稳。 */
+  /* 全宽铺满视口，不设 max-width。
+     曾试过限宽 1400px 居中来解决「某一列虚胖」，但那等于把两侧留白
+     重新加回来——用户要的是铺满。余量改为摊到各列（见列宽注释），
+     而不是靠牺牲屏宽换取紧凑。 */
   width: 100%;
-  max-width: 1400px;
-  margin: 0 auto;
-  padding: 28px clamp(20px, 2.4vw, 36px) 56px;
+  padding: 28px clamp(20px, 2.4vw, 40px) 56px;
 }
 
 /* ==========================================================================
@@ -1119,20 +1113,36 @@ body {
   gap: 10px;
 }
 
+/* 标题右侧的选择器：宽度随内容自适应。
+   不要用 min-width 硬撑——内容比它窄时，标签靠左、箭头贴右，
+   中间会空出一截，看起来像没对齐。 */
+.ant-select.heading-select {
+  width: auto;
+  min-width: 0;
+  /* antd 在 popupMatchSelectWidth={false} 时不会给箭头预留位置，
+     需在此显式留出箭头宽度，否则最后几个字符会被箭头压掉 */
+  padding-inline-end: 26px;
+}
+
 .heading-select .ant-select-selector {
   border-radius: 999px !important;
   padding-inline: 14px !important;
+  padding-inline-end: 28px !important;
   background: var(--card-bg) !important;
   border-color: var(--border) !important;
   font-size: 13px;
+  width: auto;
 }
 
-.heading-select-repo .ant-select-selector {
-  min-width: 220px;
+.heading-select .ant-select-arrow {
+  /* 箭头贴右，与胶囊右内边距对齐 */
+  inset-inline-end: 12px;
 }
 
-.heading-select-months .ant-select-selector {
-  min-width: 108px;
+/* 内容与右端箭头之间不给额外弹性空间，避免出现空白段 */
+.heading-select .ant-select-selection-item {
+  padding-inline-end: 2px !important;
+  white-space: nowrap;
 }
 
 .dashboard-alert {
@@ -1140,9 +1150,23 @@ body {
   border-radius: 12px;
 }
 
-/* 操作列右对齐：按钮贴住表格右缘，与"吸收剩余宽度"的排版配合 */
+/* 操作列也左对齐（全表统一）。
+   三个链接里「同步 / 重新连接」宽度差约 27px，会把后面的「移除」顶得
+   每行位置不同。用网格给每个链接固定的列宽，三列起点因此在所有行一致。
+   不靠按钮自身的 min-width——antd Button 的盒模型受内部 span 影响，
+   实测加 min-width 并不能稳定撑开占位。 */
 .row-actions {
-  justify-content: flex-end;
+  display: grid;
+  grid-template-columns: 60px 62px 32px;
+  gap: 10px;
+  align-items: center;
+  justify-content: start;
+}
+
+.row-actions .ant-btn {
+  /* 文字在固定列内左对齐，避免短文案居中看起来像右移 */
+  text-align: left;
+  padding: 0;
 }
 
 /* 仓库名称列超长时省略，不撑破列宽 */
