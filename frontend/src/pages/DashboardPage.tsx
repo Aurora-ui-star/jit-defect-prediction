@@ -1,29 +1,226 @@
-import { Card, Empty } from "antd";
+import { Alert, Card, Select, Skeleton, Space, Statistic } from "antd";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { asApiError } from "../api/client";
+import { fetchRepositories } from "../api/repositories";
+import { DEFAULT_TREND_MONTHS, TREND_MONTH_OPTIONS, fetchTrend } from "../api/trend";
+import type { Repository, TrendResponse } from "../api/types";
 import { PageHeading } from "../components/PageHeading";
+import { CommitVolumeChart, DefectRateChart } from "../components/charts/TrendCharts";
+import { RISK_COLOR } from "../theme/tokens";
+
+interface DashboardPageProps {
+  /** 当前选中的仓库；为 null 时本页自动挑第一个已完成的仓库 */
+  repositoryId: number | null;
+  onSelectRepository: (repositoryId: number) => void;
+}
+
+interface LoadError {
+  /** 后端错误码既可能是业务字符串，也可能是 HTTP 状态数字 */
+  code: string | number;
+  message: string;
+}
+
+/** 百分比展示：0.1667 → 16.7% */
+function percent(value: number): string {
+  return `${(value * 100).toFixed(1)}%`;
+}
 
 /**
- * 趋势看板（Figma 画框 4）—— 分步实施第 4 步实现。
+ * 趋势看板（Figma 画框 4）。
  *
- * 依赖 `API-05 查询缺陷引入趋势`，该接口尚未实现（后端 router 中仅有占位注释），
- * 因此本页先占位，第 4 步会连同后端聚合接口一起做。
+ * 上部：仓库与观察窗口选择；
+ * 中部：三个指标卡（提交总数 / 缺陷引入比例与环比 / 高风险提交与占比）；
+ * 下部：缺陷引入比例折线图 + 各月提交量柱状图。
  */
-export function DashboardPage() {
+export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPageProps) {
+  const [repositories, setRepositories] = useState<Repository[]>([]);
+  const [months, setMonths] = useState<number>(DEFAULT_TREND_MONTHS);
+  const [trend, setTrend] = useState<TrendResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<LoadError | null>(null);
+
+  useEffect(() => {
+    fetchRepositories(1, 100)
+      .then((page) => {
+        setRepositories(page.items);
+        // 未指定仓库时优先落在已完成的仓库上——只有它才有趋势可看
+        if (repositoryId === null) {
+          const done = page.items.find((repo) => repo.status === "DONE") ?? page.items[0];
+          if (done) onSelectRepository(done.id);
+        }
+      })
+      .catch(() => setRepositories([]));
+  }, [repositoryId, onSelectRepository]);
+
+  const loadTrend = useCallback(async (id: number, window: number) => {
+    setLoading(true);
+    setError(null);
+    try {
+      setTrend(await fetchTrend(id, window));
+    } catch (caught) {
+      const apiError = asApiError(caught);
+      setTrend(null);
+      setError({ code: apiError.code, message: apiError.message });
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (repositoryId === null) return;
+    void loadTrend(repositoryId, months);
+  }, [repositoryId, months, loadTrend]);
+
+  const summary = trend?.summary;
+  const points = useMemo(() => trend?.points ?? [], [trend]);
+  const hasData = points.some((point) => point.commits > 0);
+
   return (
     <>
       <PageHeading
         title="缺陷引入趋势"
-        description="按时间观察缺陷引入比例与提交量变化"
+        description="按时间观察缺陷引入比例与提交量变化，判断代码质量走向"
+        extra={
+          <Space size={8}>
+            <Select
+              value={repositoryId ?? undefined}
+              placeholder="选择仓库"
+              style={{ width: 220 }}
+              onChange={onSelectRepository}
+              options={repositories.map((repo) => ({
+                value: repo.id,
+                label: `#${repo.id} ${repo.url.replace(/^https?:\/\/github\.com\//, "")}`,
+              }))}
+            />
+            <Select
+              value={months}
+              style={{ width: 120 }}
+              onChange={setMonths}
+              options={TREND_MONTH_OPTIONS.map((value) => ({
+                value,
+                label: `近 ${value} 个月`,
+              }))}
+            />
+          </Space>
+        }
       />
-      <Card>
-        <Empty
-          description={
-            <span className="muted">
-              该页面依赖 API-05（缺陷引入趋势），后端接口尚未实现，将在第 4 步一并补上。
-            </span>
+
+      {error && (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message={
+            error.code === "REPOSITORY_NOT_FOUND"
+              ? `仓库不存在（${error.code}）：${error.message}`
+              : `加载趋势失败：${error.message}`
           }
         />
-      </Card>
+      )}
+
+      {repositoryId === null && !error && (
+        <Card>
+          <p className="muted" style={{ margin: 0 }}>
+            还没有可分析的仓库。请先在「仓库管理」接入并完成解析，再回来看趋势。
+          </p>
+        </Card>
+      )}
+
+      {repositoryId !== null && (
+        <Space direction="vertical" size={16} style={{ width: "100%" }}>
+          <div className="metric-grid">
+            <Card size="small">
+              {loading && !summary ? (
+                <Skeleton active paragraph={{ rows: 1 }} title={false} />
+              ) : (
+                <Statistic
+                  title="已分析提交总数"
+                  value={summary?.total_commits ?? 0}
+                  suffix="次"
+                />
+              )}
+            </Card>
+
+            <Card size="small">
+              {loading && !summary ? (
+                <Skeleton active paragraph={{ rows: 1 }} title={false} />
+              ) : (
+                <>
+                  <Statistic
+                    title="缺陷引入比例"
+                    value={((summary?.defect_rate ?? 0) * 100).toFixed(1)}
+                    suffix="%"
+                    valueStyle={{ color: RISK_COLOR.HIGH }}
+                  />
+                  <p className="metric-note">
+                    {summary === undefined || summary.defect_rate_delta === null ? (
+                      <span className="muted">数据不足两个月，暂无环比</span>
+                    ) : (
+                      <span
+                        style={{
+                          color:
+                            summary.defect_rate_delta > 0 ? RISK_COLOR.HIGH : RISK_COLOR.LOW,
+                        }}
+                      >
+                        {summary.defect_rate_delta > 0 ? "↑" : "↓"}{" "}
+                        {Math.abs(summary.defect_rate_delta * 100).toFixed(1)} 个百分点
+                        <span className="muted"> 较上月</span>
+                      </span>
+                    )}
+                  </p>
+                </>
+              )}
+            </Card>
+
+            <Card size="small">
+              {loading && !summary ? (
+                <Skeleton active paragraph={{ rows: 1 }} title={false} />
+              ) : (
+                <>
+                  <Statistic
+                    title="高风险提交"
+                    value={summary?.high_risk_commits ?? 0}
+                    suffix="次"
+                  />
+                  <p className="metric-note muted">
+                    占全部提交 {percent(summary?.high_risk_share ?? 0)}
+                  </p>
+                </>
+              )}
+            </Card>
+          </div>
+
+          <Card title="缺陷引入比例趋势" size="small">
+            {loading ? (
+              <Skeleton active paragraph={{ rows: 4 }} />
+            ) : hasData ? (
+              <DefectRateChart points={points} />
+            ) : (
+              <p className="muted" style={{ margin: 0 }}>
+                该仓库暂无提交数据，无法绘制趋势。
+              </p>
+            )}
+          </Card>
+
+          <Card title="各月提交总数" size="small">
+            {loading ? (
+              <Skeleton active paragraph={{ rows: 4 }} />
+            ) : hasData ? (
+              <CommitVolumeChart points={points} />
+            ) : (
+              <p className="muted" style={{ margin: 0 }}>
+                该仓库暂无提交数据，无法绘制分布。
+              </p>
+            )}
+          </Card>
+
+          <p className="form-hint">
+            提交数与缺陷引入量按月聚合；缺陷引入依据 SZZ 标注结果，尚未标注的提交不计入
+            缺陷引入。高风险提交指模型判定为高风险的提交。
+          </p>
+        </Space>
+      )}
     </>
   );
 }

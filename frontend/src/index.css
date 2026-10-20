@@ -928,3 +928,23 @@ body {
   color: #595959;
   font-size: 13px;
 }
+
+/* ---------- 趋势看板（Figma 画框 4） ---------- */
+/* 三个指标卡等宽排布，窄屏自动换行 */
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 900px) {
+  .metric-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.metric-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+}

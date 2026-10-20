@@ -1,15 +1,20 @@
-import { App as AntApp, ConfigProvider } from "antd";
+import { App as AntApp, ConfigProvider, Skeleton } from "antd";
 import zhCN from "antd/locale/zh_CN";
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 
 import { apiGet } from "./api/client";
 import { AppLayout } from "./components/AppLayout";
 import type { PageKey } from "./components/AppLayout";
 import { CommitDetailPage } from "./pages/CommitDetailPage";
-import { DashboardPage } from "./pages/DashboardPage";
 import { RepositoryListPage } from "./pages/RepositoryListPage";
 import { RiskListPage } from "./pages/RiskListPage";
 import { BRAND } from "./theme/tokens";
+
+// 看板依赖 ECharts（约 940 kB），而多数访问先落在仓库管理页。
+// 拆成独立 chunk 按需加载，避免首屏为一张图表付出整包体积。
+const DashboardPage = lazy(() =>
+  import("./pages/DashboardPage").then((module) => ({ default: module.DashboardPage })),
+);
 
 interface HealthData {
   status: string;
@@ -101,6 +106,12 @@ export default function App() {
     syncUrl("risks", id, null);
   };
 
+  /** 仅切换看板正在看的仓库，不离开当前页 */
+  const selectRepository = (id: number) => {
+    setRepositoryId(id);
+    syncUrl(page, id, null);
+  };
+
   const openDetail = (hash: string) => {
     setSelectedCommit(hash);
     setPage("detail");
@@ -150,7 +161,14 @@ export default function App() {
             <CommitDetailPage commitHash={selectedCommit} onBack={backToRiskList} />
           )}
 
-          {page === "dashboard" && <DashboardPage />}
+          {page === "dashboard" && (
+            <Suspense fallback={<Skeleton active paragraph={{ rows: 8 }} />}>
+              <DashboardPage
+                repositoryId={repositoryId}
+                onSelectRepository={selectRepository}
+              />
+            </Suspense>
+          )}
 
           {health && health.database !== "ok" && (
             <p className="form-hint">后端数据库状态：{health.database}</p>

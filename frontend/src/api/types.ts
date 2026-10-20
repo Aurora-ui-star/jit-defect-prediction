@@ -93,3 +93,35 @@ export interface CommitDetail {
   features: Record<string, number | string | boolean | null>;
   top_factors: RiskFactor[];
 }
+
+/** 趋势看板按月的一个数据点（API-05）。 */
+export interface TrendPoint {
+  /** 月份，形如 2026-05 */
+  period: string;
+  commits: number;
+  defect_commits: number;
+  /** 缺陷引入比例，0~1；当月无提交时为 0 */
+  defect_rate: number;
+  high_risk_commits: number;
+}
+
+/** 趋势看板的整体汇总（API-05）。 */
+export interface TrendSummary {
+  total_commits: number;
+  defect_commits: number;
+  /** 整体缺陷引入比例，0~1 */
+  defect_rate: number;
+  high_risk_commits: number;
+  /** 高风险提交占比，0~1 */
+  high_risk_share: number;
+  /** 最近一个月相对上月的比例变化；不足两个月时为 null */
+  defect_rate_delta: number | null;
+}
+
+/** API-05 的响应数据。 */
+export interface TrendResponse {
+  repository_id: number;
+  months: number;
+  points: TrendPoint[];
+  summary: TrendSummary;
+}
