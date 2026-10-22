@@ -1,611 +1,124 @@
-:root {
-  --primary: #3370ff;
-  --high: #e5484d;
-  --medium: #ff7d00;
-  --low: #2ba471;
-  --line: #e9ebf0;
-  --muted: #646a73;
-  --bg: #f5f7fa;
+/* ==========================================================================
+   代码缺陷预测 · 全局样式
+   --------------------------------------------------------------------------
+   设计口径（2026-10-20 重做）：
+     · 页面白底、卡片浅灰 —— 靠明度差分层，不用阴影，界面更"平"更现代
+     · 大圆角（16px 卡片 / 10px 控件 / 999px 标签），接近 app 观感
+     · 白底顶栏 + 药丸式导航
+     · 基准字号 15px，全宽布局（不再限死 1440px）
+   颜色与字体以 theme/tokens.ts 为准，这里做 CSS 变量映射，避免两处各写一套。
+   ========================================================================== */
 
-  font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
-  color: #1f2329;
-  background: var(--bg);
+:root {
+  /* 品牌 */
+  --brand: #2563eb;
+  --brand-deep: #1d4ed8;
+  --brand-soft: #eef4ff;
+
+  /* 层次 */
+  --surface: #ffffff;
+  --card-bg: #f6f7f9;
+  --border: #ecedf1;
+  --divider: #e8eaef;
+
+  /* 文字 */
+  --text: #101114;
+  --text-2: #5c6270;
+  --muted: #9aa0ad;
+
+  /* 风险三色 */
+  --high: #d92d20;
+  --medium: #c26a00;
+  --low: #0e8a52;
+
+  /* 兼容旧变量名：仍有组件按这些名字取值 */
+  --primary: var(--brand);
+  --line: var(--divider);
+  --bg: var(--surface);
+
+  /* 字体：Inter 负责拉丁与数字，中文回落雅黑 UI / 苹方 */
+  --font: "Inter Variable", Inter, -apple-system, "Segoe UI", "Microsoft YaHei UI",
+    "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", "JetBrains Mono", Consolas, "SF Mono", monospace;
+
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--text);
+  background: var(--surface);
+
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  /* 数字等宽，表格里数值才能上下对齐 */
+  font-variant-numeric: tabular-nums;
+  text-rendering: optimizeLegibility;
 }
 
 * {
   box-sizing: border-box;
 }
 
+html,
+body,
+#root {
+  height: 100%;
+}
+
 body {
   margin: 0;
+  background: var(--surface);
+  color: var(--text);
 }
 
-.page {
-  max-width: 900px;
-  margin: 0 auto;
-  padding: 48px 24px;
+::selection {
+  background: var(--brand-soft);
+  color: var(--brand-deep);
 }
 
-.header h1 {
-  margin: 0;
-  font-size: 28px;
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-radius: 6px;
 }
 
-.subtitle {
-  margin: 8px 0 0;
-  color: var(--muted);
-  font-size: 14px;
-}
-
-.card {
-  margin-top: 24px;
-  padding: 24px;
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  /* 表格列较多时，窄屏下允许卡片内部横向滚动，避免列被挤到换行 */
-  overflow-x: auto;
-}
-
-.card h2 {
-  margin: 0 0 16px;
-  font-size: 18px;
-}
-
-.facts {
-  margin: 0;
-  padding-left: 20px;
-  line-height: 1.9;
-}
+/* ==========================================================================
+   一、通用排版与工具类
+   ========================================================================== */
 
 .muted {
   color: var(--muted);
 }
 
-.error {
+.text-danger {
   color: var(--high);
-}
-
-.table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 14px;
-}
-
-.table th,
-.table td {
-  padding: 10px 12px;
-  text-align: left;
-  border-bottom: 1px solid var(--line);
-}
-
-.table th {
-  color: var(--muted);
   font-weight: 600;
-  background: var(--bg);
-  /* 表头文字不换行：「提交数上限」曾被折成两行 */
-  white-space: nowrap;
-}
-
-.tag {
-  display: inline-block;
-  min-width: 32px;
-  padding: 2px 8px;
-  border-radius: 4px;
-  text-align: center;
-  font-size: 12px;
-  /* 标签文字不换行：窄屏下「已完成」曾被折成两行 */
-  white-space: nowrap;
-}
-
-.tag-high {
-  color: var(--high);
-  background: #fdecec;
-}
-
-.tag-medium {
-  color: var(--medium);
-  background: #fff3e6;
-}
-
-.tag-low {
-  color: var(--low);
-  background: #e8f7ee;
-}
-
-.toolbar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 24px;
-  flex-wrap: wrap;
-}
-
-.filter-bar {
-  display: flex;
-  gap: 20px;
-  align-items: center;
-  flex-wrap: wrap;
-  margin-bottom: 16px;
-}
-
-.filter-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-  color: var(--muted);
-}
-
-.filter-item select,
-.filter-item input {
-  padding: 6px 8px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: #fff;
-  color: #1f2329;
-  font-size: 14px;
-}
-
-button {
-  padding: 6px 14px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: #fff;
-  color: #1f2329;
-  font-size: 14px;
-  cursor: pointer;
-  /* 按钮文字不换行，避免窄屏下折成两三行 */
-  white-space: nowrap;
-}
-
-button:hover:not(:disabled) {
-  border-color: var(--primary);
-  color: var(--primary);
-}
-
-button:disabled {
-  color: var(--muted);
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
-.card-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 16px;
-}
-
-.card-head h2 {
-  margin: 0;
-}
-
-.pager {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 16px;
-}
-
-.pager-info {
-  color: var(--muted);
-  font-size: 14px;
-}
-
-.hint {
-  margin: 0;
-  padding: 16px;
-  border-radius: 8px;
-  background: var(--bg);
-  color: var(--muted);
-  font-size: 14px;
-}
-
-.hint p {
-  margin: 0;
-}
-
-.hint button {
-  margin-top: 12px;
-}
-
-.hint-error {
-  background: #fdecec;
-  color: var(--high);
-}
-
-.table .num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-/* 时间列不换行：日期与时分被折成两行会严重影响扫读 */
-.table .time-cell {
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.table code {
-  font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 13px;
-}
-
-.row-clickable {
-  cursor: pointer;
-}
-
-.row-clickable:hover {
-  background: var(--bg);
-}
-
-.link {
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--primary);
-  cursor: pointer;
-}
-
-.link:hover {
-  text-decoration: underline;
-}
-
-.detail-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 32px;
-  margin: 0 0 8px;
-  padding: 16px;
-  border-radius: 8px;
-  background: var(--bg);
-}
-
-.detail-meta-item {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.detail-meta dt {
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.detail-meta dd {
-  margin: 0;
-  font-size: 15px;
-}
-
-.section-title {
-  margin: 24px 0 12px;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.contrib {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.contrib-item + .contrib-item {
-  margin-top: 14px;
-}
-
-.contrib-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 6px;
-}
-
-.contrib-name {
-  font-size: 14px;
-}
-
-.contrib-score {
-  font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-
-.contrib-score.is-pos {
-  color: var(--high);
-}
-
-.contrib-score.is-neg {
-  color: var(--low);
-}
-
-.contrib-track {
-  height: 8px;
-  border-radius: 4px;
-  background: var(--bg);
-  overflow: hidden;
-}
-
-.contrib-fill {
-  display: block;
-  height: 100%;
-  border-radius: 4px;
-  min-width: 2px;
-}
-
-.contrib-fill.is-pos {
-  background: var(--high);
-}
-
-.contrib-fill.is-neg {
-  background: var(--low);
-}
-
-.contrib-desc {
-  margin: 6px 0 0;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.6;
-}
-
-.feature-table .feature-no {
-  width: 56px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.feature-short {
-  display: inline-block;
-  min-width: 62px;
-  font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 13px;
-  color: var(--primary);
-}
-
-.feature-name {
-  font-size: 14px;
-}
-
-.tag-queued {
-  color: var(--muted);
-  background: #eef1f5;
-}
-
-.repo-form {
-  padding: 16px;
-  border-radius: 8px;
-  background: var(--bg);
-}
-
-.repo-form-row {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-.repo-form-url {
-  flex: 1 1 320px;
-}
-
-.repo-form-url input {
-  flex: 1;
-  min-width: 200px;
 }
 
 .form-hint {
-  margin: 12px 0 0;
+  margin: 8px 0 0;
+  color: var(--muted);
   font-size: 13px;
+  line-height: 1.65;
 }
 
-.field-error {
-  margin: 10px 0 0;
+.repo-form-error {
+  margin: 4px 0 8px;
+  flex: 1 1 100%;
   color: var(--high);
   font-size: 13px;
 }
 
-.repo-id {
-  width: 56px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.repo-url-cell {
-  word-break: break-all;
-  font-size: 13px;
-}
-
-.repo-branch {
-  margin-left: 8px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--bg);
-  color: var(--muted);
-  font-size: 12px;
-  /* 分支标签不换行，避免与地址一起折成两行 */
-  white-space: nowrap;
-}
-
-/* 已解析/上限 的分母部分弱化显示 */
-.repo-limit {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-/* 「已解析提交」列：数字与上限不可被挤断或折行 */
-.table .commits-cell {
-  white-space: nowrap;
-  /* 按内容撑开列宽，否则 2 / 2000 会被相邻列压到一起 */
-  width: 1%;
-}
-
-/* ==========================================================================
-   以下为按 Figma 设计稿（file HAiTgUG9SwkuRPitwjfDO2）引入的全局框架样式。
-   分步实施第 1 步：先立起深色顶栏与内容区，页面内部随后逐步替换为 antd 组件。
-   ========================================================================== */
-
-:root {
-  /* 与 Figma 一致的品牌与语义色 */
-  --brand: #1677ff;
-  --header-bg: #1e1e1e;
-  --page-bg: #f5f6f8;
-}
-
-body {
-  background: var(--page-bg);
-  font-family:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB",
-    "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
-  -webkit-font-smoothing: antialiased;
-}
-
-/* ---------- 框架 ---------- */
-.app-shell {
-  min-height: 100vh;
-  background: var(--page-bg);
-}
-
-/* ---------- 深色顶栏（内容居中，限宽 1440） ---------- */
-.app-header {
-  height: 56px;
-  line-height: 56px;
-  padding: 0;
-  background: var(--header-bg) !important;
-}
-
-.app-header-inner {
-  display: flex;
-  align-items: center;
-  gap: 32px;
-  max-width: 1440px;
-  height: 56px;
-  margin: 0 auto;
-  padding: 0 24px;
-}
-
-.app-brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: 0 0 auto;
-}
-
-.app-brand-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 6px;
-  background: var(--brand);
-  color: #fff;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.5px;
-}
-
-.app-brand-name {
-  color: #fff;
-  font-size: 15px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-/* 顶栏导航：antd Menu 覆盖为深底反白，选中项用品牌色下划线 */
-.app-nav {
-  flex: 1 1 auto;
-  min-width: 0;
-  /* 导航在剩余空间内居中，logo 贴左、用户菜单贴右 */
-  justify-content: center;
-  background: transparent !important;
-  border-bottom: none !important;
-}
-
-.app-nav.ant-menu-horizontal > .ant-menu-item {
-  color: rgba(255, 255, 255, 0.65) !important;
-}
-
-.app-nav.ant-menu-horizontal > .ant-menu-item:hover,
-.app-nav.ant-menu-horizontal > .ant-menu-item-selected {
-  color: #fff !important;
-}
-
-.app-nav.ant-menu-horizontal > .ant-menu-item-selected::after,
-.app-nav.ant-menu-horizontal > .ant-menu-item::after {
-  border-bottom-color: var(--brand) !important;
-}
-
-.app-user {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex: 0 0 auto;
-  padding: 4px 8px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: rgba(255, 255, 255, 0.85);
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.app-user:hover {
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.app-user-name {
-  white-space: nowrap;
-}
-
-/* ---------- 内容区 ---------- */
-.app-content {
-  background: var(--page-bg);
-}
-
-.app-content-inner {
-  max-width: 1440px;
-  margin: 0 auto;
-  padding: 20px 24px 40px;
-}
-
-/* ---------- 页面标题区 ---------- */
-.page-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 16px;
-}
-
-.page-heading-title {
-  margin: 0 0 4px;
-  color: #1f2329;
-  font-size: 20px;
-  font-weight: 600;
-  line-height: 1.4;
-}
-
-.page-heading-desc {
-  margin: 0;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.page-heading-extra {
-  flex: 0 0 auto;
-  padding-top: 4px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-/* ---------- 表格内通用排版 ---------- */
 .num-cell {
   font-variant-numeric: tabular-nums;
 }
 
-/* 仓库名称 + 路径双行 */
+.time-cell {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+
+/* 双行单元格：主名 + 次级说明（如 仓库名 / 完整地址） */
 .cell-stack {
   display: flex;
   flex-direction: column;
@@ -614,152 +127,590 @@ body {
 }
 
 .cell-stack-main {
-  color: var(--brand);
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-weight: 550;
+  color: var(--text);
+  line-height: 1.4;
 }
 
 .cell-stack-sub {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 12.5px;
+  line-height: 1.4;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* 危险数值（如高风险提交数） */
-.text-danger {
-  color: var(--high);
+/* 提交哈希：等宽、主色、浅底胶囊 */
+.commit-hash {
+  font-family: var(--font-mono);
+  font-size: 13px;
   font-weight: 500;
+  color: var(--brand);
+  background: var(--brand-soft);
+  border-radius: 6px;
+  padding: 2px 7px;
+  letter-spacing: 0.01em;
 }
 
-/* 状态：圆点 + 文字 */
+.branch-pill {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* 状态：圆点 + 文案 */
 .status-dot {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 500;
   white-space: nowrap;
 }
 
 .status-dot::before {
   content: "";
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: 0 0 auto;
+}
+
+/* 表格行内操作按钮组（布局细节见文件末尾「操作列」一节） */
+.row-actions {
+  align-items: center;
+  flex-wrap: nowrap;
+}
+
+/* ==========================================================================
+   二、骨架：白色顶栏 + 全宽内容区
+   ========================================================================== */
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  background: var(--surface);
+}
+
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  height: 68px;
+  padding: 0;
+  background: rgba(255, 255, 255, 0.84);
+  /* 半透明 + 模糊：内容滚到顶栏下方时仍有层次，又不显厚重 */
+  backdrop-filter: saturate(180%) blur(14px);
+  -webkit-backdrop-filter: saturate(180%) blur(14px);
+  border-bottom: 1px solid var(--border);
+  line-height: normal;
+}
+
+.app-header-inner {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  height: 100%;
+  /* 与 .app-content-inner 保持同一组内边距，logo 才能与下方标题左对齐 */
+  width: 100%;
+  padding: 0 clamp(20px, 2.4vw, 40px);
+}
+
+/* ---------- 品牌区 ---------- */
+
+.app-brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  flex: 0 0 auto;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  text-align: left;
+}
+
+.app-brand-mark {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  /* 渐变让方块不死板；全站只在品牌标识这一处使用 */
+  background: linear-gradient(150deg, #3b82f6 0%, var(--brand) 55%, var(--brand-deep) 100%);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.28);
+}
+
+.app-brand-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  line-height: 1.25;
+}
+
+.app-brand-name {
+  font-size: 15.5px;
+  font-weight: 650;
+  color: var(--text);
+  letter-spacing: -0.01em;
+}
+
+.app-brand-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
+
+/* ---------- 药丸式导航 ---------- */
+
+.app-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.app-nav-item {
+  padding: 8px 16px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-2);
+  font-family: var(--font);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 0.16s ease,
+    color 0.16s ease;
+}
+
+.app-nav-item:hover {
+  background: #f3f4f6;
+  color: var(--text);
+}
+
+.app-nav-item.is-active {
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-weight: 600;
+}
+
+/* ---------- 用户区 ---------- */
+
+.app-header-tail {
+  flex: 0 0 auto;
+}
+
+.app-user {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 12px 5px 5px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  cursor: pointer;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease;
+}
+
+.app-user:hover {
+  background: #fafbfc;
+  border-color: #dde0e6;
+}
+
+.app-user-avatar {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  flex: 0 0 auto;
+}
+
+.app-user-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.2;
+}
+
+.app-user-name {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--text);
+}
+
+.app-user-role {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* ---------- 内容区 ---------- */
+
+.app-content {
+  flex: 1 1 auto;
+  background: var(--surface);
+}
+
+.app-content-inner {
+  /* 全宽铺满视口，不设 max-width。
+     曾试过限宽 1400px 居中来解决「某一列虚胖」，但那等于把两侧留白
+     重新加回来——用户要的是铺满。余量改为摊到各列（见列宽注释），
+     而不是靠牺牲屏宽换取紧凑。 */
+  width: 100%;
+  padding: 28px clamp(20px, 2.4vw, 40px) 56px;
+}
+
+/* ==========================================================================
+   三、页面标题区
+   ========================================================================== */
+
+.page-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 22px;
+}
+
+.page-heading-title {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 680;
+  letter-spacing: -0.022em;
+  line-height: 1.25;
+  color: var(--text);
+}
+
+.page-heading-desc {
+  margin: 7px 0 0;
+  max-width: 78ch;
+  font-size: 13.5px;
+  color: var(--text-2);
+  line-height: 1.6;
+}
+
+.page-heading-extra {
+  flex: 0 0 auto;
+  padding-top: 6px;
+  color: var(--text-2);
+  font-size: 13px;
+  text-align: right;
+}
+
+/* ==========================================================================
+   四、卡片
+   ========================================================================== */
+
+.ant-card {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  /* 无阴影：层级靠底色明度差表达 */
+  box-shadow: none;
+}
+
+.ant-card > .ant-card-head {
+  min-height: 0;
+  padding: 18px 22px 0;
+  border-bottom: none;
+  background: transparent;
+}
+
+.ant-card > .ant-card-head .ant-card-head-title {
+  padding: 0;
+  font-size: 15px;
+  font-weight: 620;
+  color: var(--text);
+  letter-spacing: -0.008em;
+}
+
+.ant-card > .ant-card-head .ant-card-extra {
+  padding: 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.ant-card > .ant-card-body {
+  padding: 16px 22px 22px;
+}
+
+/* 表单卡片单独一点内边距，让输入行不贴边 */
+.repo-form-card > .ant-card-body {
+  padding: 20px 22px 16px;
+}
+
+/* ==========================================================================
+   五、表格
+   ========================================================================== */
+
+.ant-table-wrapper .ant-table {
+  background: transparent;
+  font-size: 13.5px;
+}
+
+/* 表头：透明底 + 一条细线，弱化「管理后台」感 */
+.ant-table-wrapper .ant-table-thead > tr > th {
+  background: transparent;
+  border-bottom: 1px solid #e4e6eb;
+  padding: 10px 14px;
+  /* 比正文弱一档但仍清晰可读；过浅会让整张表显得"散" */
+  color: #6b7280;
+  font-size: 12.5px;
+  font-weight: 550;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.ant-table-wrapper .ant-table-thead > tr > th::before {
+  display: none !important;
+}
+
+.ant-table-wrapper .ant-table-tbody > tr > td {
+  padding: 13px 14px;
+  border-bottom: 1px solid var(--divider);
+  background: transparent;
+  color: var(--text);
+  vertical-align: middle;
+}
+
+.ant-table-wrapper .ant-table-tbody > tr:last-child > td {
+  border-bottom: none;
+}
+
+.ant-table-wrapper .ant-table-tbody > tr > td::before {
+  display: none !important;
+}
+
+/* 悬停：整行提亮到接近页面白，形成浮起的反馈 */
+.ant-table-wrapper .ant-table-tbody > tr.ant-table-row:hover > td {
+  background: rgba(255, 255, 255, 0.82);
+}
+
+.ant-table-wrapper .ant-table-tbody > tr.row-clickable {
+  cursor: pointer;
+}
+
+.ant-table-wrapper .ant-table-tbody > tr.row-clickable:hover > td {
+  background: var(--brand-soft);
+}
+
+/* 对齐说明：
+   rc-table 对 column.align 的处理是给 th 与 td **都**写内联样式
+   `style="text-align: right"`（见 rc-table/es/Cell/index.js）。
+   内联样式优先级高于本文件任何选择器，因此这里不需要、也不应该再写
+   表头对齐的兜底规则——已实测确认 th 自带该内联样式。 */
+
+/* ==========================================================================
+   六、控件（按钮 / 输入 / 下拉）
+   ========================================================================== */
+
+.ant-btn {
+  font-family: var(--font);
+  font-weight: 500;
+  border-radius: 10px;
+}
+
+.ant-btn-primary {
+  box-shadow: 0 1px 2px rgba(37, 99, 235, 0.24);
+}
+
+/* 链接按钮：表格操作列用，去掉内边距让它像文本 */
+.ant-btn.ant-btn-link {
+  height: auto;
+  padding: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+/* 被禁用的链接按钮别太浅，仍要看得出是个操作 */
+.ant-btn.ant-btn-link:disabled,
+.ant-btn.ant-btn-link.ant-btn-disabled {
+  color: #c3c8d1;
+}
+
+.ant-input,
+.ant-input-affix-wrapper {
+  font-family: var(--font);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.ant-select .ant-select-selector {
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.ant-select-single .ant-select-selector {
+  font-family: var(--font);
+}
+
+/* ==========================================================================
+   七、状态提示（加载 / 空 / 错误）
+   ========================================================================== */
+
+.hint {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 44px 20px;
+  color: var(--text-2);
+  font-size: 14px;
+  text-align: center;
+}
+
+.hint p {
+  margin: 0;
+  max-width: 60ch;
+  line-height: 1.65;
+}
+
+.hint-error {
+  color: var(--high);
+}
+
+/* ==========================================================================
+   八、风险等级标签
+   ========================================================================== */
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: none;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+/* 标签前的小圆点，让等级在扫读时更醒目 */
+.tag::before {
+  content: "";
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
   background: currentColor;
 }
 
-/* 表格内操作链接组 */
-.row-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
+.tag-high {
+  color: var(--high);
+  background: #fdecea;
 }
 
-/* ---------- antd 细节校正 ---------- */
-.ant-table-wrapper .ant-table-thead > tr > th {
-  background: #fafafa;
-  color: var(--muted);
-  font-weight: 500;
-  white-space: nowrap;
+.tag-medium {
+  color: var(--medium);
+  background: #fdf2e2;
 }
 
-.ant-card .ant-card-head {
-  min-height: 48px;
-  padding: 0 20px;
+.tag-low {
+  color: var(--low);
+  background: #e8f7ef;
 }
 
-.ant-card .ant-card-head-title {
-  font-size: 15px;
-  font-weight: 600;
-}
-
-/* ---------- 仓库管理页（Figma 画框 1） ---------- */
-/* 接入表单：浅灰卡 + 一行式，表单说明占据整行 */
-.repo-form-card {
-  background: #fafafa;
-}
+/* ==========================================================================
+   九、仓库管理页
+   ========================================================================== */
 
 .repo-form {
   row-gap: 4px;
 }
 
+.repo-form .ant-form-item {
+  margin-bottom: 10px;
+}
+
+.repo-form .ant-form-item .ant-form-item-label > label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
 .repo-form .repo-form-url-item {
   flex: 1 1 420px;
-  margin-inline-end: 16px;
+  margin-inline-end: 18px;
 }
 
 .repo-form .repo-form-url-item .ant-form-item-control {
-  min-width: 240px;
+  min-width: 260px;
 }
 
-.repo-form .ant-form-item {
-  margin-bottom: 8px;
-}
-
-/* 表单说明与整体错误占满整行 */
+/* 说明文字与整体错误占满整行 */
 .repo-form .form-hint,
 .repo-form .repo-form-error {
   flex: 1 1 100%;
 }
 
-.repo-form-error {
-  margin: 0 0 8px;
-  color: #f5222d;
-  font-size: 13px;
-}
+/* ==========================================================================
+   十、风险提交页：左筛选栏 + 右结果表
+   ========================================================================== */
 
-/* 默认分支的胶囊标签 */
-.branch-pill {
-  display: inline-block;
-  padding: 1px 8px;
-  border-radius: 4px;
-  background: #f0f2f5;
-  color: #595959;
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-/* 时间列不换行 */
-.time-cell {
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-/* 数字列右对齐：antd 的 align 只作用于单元格，表头需单独校正 */
-.ant-table-thead > tr > th.ant-table-cell-align-right,
-.ant-table-thead > tr > th[style*="text-align: right"] {
-  text-align: right;
-}
-
-/* ---------- 风险提交页（Figma 画框 2）：左筛选栏 + 右结果表 ---------- */
 .risk-layout {
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
-  gap: 16px;
+  grid-template-columns: 264px minmax(0, 1fr);
+  gap: 18px;
   align-items: start;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1024px) {
   .risk-layout {
     grid-template-columns: 1fr;
   }
 }
 
+/* 筛选栏吸顶，滚动长列表时条件始终可见 */
+.risk-filter-card {
+  position: sticky;
+  top: 88px;
+}
+
+@media (max-width: 1024px) {
+  .risk-filter-card {
+    position: static;
+  }
+}
+
+.risk-filter-card > .ant-card-body {
+  padding: 18px 18px 20px;
+}
+
 .filter-block {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
 }
 
 .filter-label {
-  color: var(--muted);
-  font-size: 12px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-2);
 }
 
-/* 概率条：细条 + 百分数 */
+/* 概率条：细条 + 右侧数字 */
 .prob-cell {
   display: flex;
   align-items: center;
@@ -769,60 +720,54 @@ body {
 .prob-track {
   flex: 1 1 auto;
   height: 6px;
-  border-radius: 3px;
-  background: #f0f0f0;
+  border-radius: 999px;
+  background: #e6e8ed;
   overflow: hidden;
+  min-width: 60px;
 }
 
 .prob-fill {
   display: block;
   height: 100%;
-  border-radius: 3px;
+  border-radius: 999px;
+  transition: width 0.3s ease;
 }
 
 .prob-value {
   flex: 0 0 auto;
-  min-width: 40px;
+  min-width: 38px;
   text-align: right;
   font-size: 13px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
-/* 提交哈希等宽显示 */
-.commit-hash {
-  font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 13px;
-}
+/* ==========================================================================
+   十一、提交详情页
+   ========================================================================== */
 
-/* 整行可点击进入详情 */
-.ant-table-tbody > tr.row-clickable {
-  cursor: pointer;
-}
-
-.ant-table-tbody > tr.row-clickable:hover > td {
-  background: #f5f9ff !important;
-}
-
-/* ---------- 提交详情页（Figma 画框 3） ---------- */
-/* 风险结论：左侧大号概率 + 右侧等级与进度条 */
+/* 风险结论：左侧大号百分比 + 右侧等级与进度 */
 .verdict {
   display: flex;
   align-items: center;
-  gap: 28px;
+  gap: 32px;
+  padding: 6px 0 2px;
 }
 
 .verdict-score {
   flex: 0 0 auto;
-  font-size: 44px;
-  font-weight: 700;
+  font-size: 58px;
+  font-weight: 720;
   line-height: 1;
+  letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
 }
 
 .verdict-unit {
-  margin-left: 2px;
-  font-size: 22px;
+  margin-left: 3px;
+  font-size: 26px;
   font-weight: 600;
+  letter-spacing: 0;
 }
 
 .verdict-body {
@@ -833,34 +778,40 @@ body {
 .verdict-level {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
-  font-size: 13px;
+  gap: 10px;
+  margin-bottom: 12px;
+  font-size: 13.5px;
 }
 
-/* SHAP 归因图：零轴居中，正负条对称 */
+.verdict-body .ant-progress {
+  margin: 0;
+}
+
+/* SHAP 归因：零轴居中，条向两侧生长 */
 .shap-chart {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .shap-row {
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr) 64px;
+  grid-template-columns: 240px minmax(0, 1fr) 72px;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
 }
 
 .shap-label {
   display: flex;
   flex-direction: column;
+  gap: 1px;
   min-width: 0;
 }
 
 .shap-name {
-  font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 12px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 600;
   color: var(--brand);
 }
 
@@ -874,43 +825,42 @@ body {
 
 .shap-axis {
   position: relative;
-  height: 14px;
-  border-radius: 3px;
-  background: #fafafa;
+  height: 18px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.72);
 }
 
 .shap-zero {
   position: absolute;
-  top: -2px;
-  bottom: -2px;
+  top: 0;
+  bottom: 0;
   left: 50%;
   width: 1px;
-  background: #d9d9d9;
+  background: #d9dce3;
 }
 
 .shap-bar {
   position: absolute;
-  top: 3px;
+  top: 5px;
   height: 8px;
-  border-radius: 2px;
-  /* Figma 用中性蓝灰，不区分正负颜色，靠方向表达 */
+  border-radius: 4px;
   background: #4c78a8;
 }
 
 .shap-value {
   text-align: right;
-  font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 12px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
   font-variant-numeric: tabular-nums;
-  color: #595959;
+  color: var(--text-2);
 }
 
 .shap-legend {
   display: flex;
   justify-content: space-between;
-  margin-top: 4px;
-  padding-left: 232px;
-  padding-right: 76px;
+  margin-top: 2px;
+  padding-left: 254px;
+  padding-right: 86px;
   color: var(--muted);
   font-size: 12px;
 }
@@ -918,166 +868,99 @@ body {
 /* 14 维表：短名 + 中文名并排 */
 .feature-short {
   display: inline-block;
-  min-width: 68px;
-  font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 12px;
+  width: 78px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 600;
   color: var(--brand);
+  white-space: nowrap;
 }
 
 .feature-cn {
-  color: #595959;
+  color: var(--text-2);
   font-size: 13px;
+  white-space: nowrap;
 }
 
-/* ---------- 趋势看板（Figma 画框 4） ---------- */
-/* 三个指标卡等宽排布，窄屏自动换行 */
+.ant-descriptions-item-label {
+  white-space: nowrap;
+  color: var(--text-2) !important;
+}
+
+/* ==========================================================================
+   十二、趋势看板
+   ========================================================================== */
+
 .metric-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  gap: 18px;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1024px) {
   .metric-grid {
     grid-template-columns: 1fr;
   }
 }
 
+.metric-grid > .ant-card > .ant-card-body {
+  padding: 20px 22px 18px;
+}
+
+/* 指标卡：数字放大、标签小一号，与 app 的数据卡一致 */
+.metric-grid .ant-statistic-title {
+  margin-bottom: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.metric-grid .ant-statistic-content {
+  font-size: 30px;
+  font-weight: 680;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  color: var(--text);
+}
+
+.metric-grid .ant-statistic-content-suffix {
+  margin-inline-start: 5px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
 .metric-note {
-  margin: 8px 0 0;
-  font-size: 12px;
-  line-height: 1.5;
+  margin: 9px 0 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  min-height: 20px;
+}
+
+/* 图表容器必须有非 0 宽度，否则 echarts 只画坐标轴不画数据 */
+.metric-grid + .ant-card .ant-card-body > div,
+.ant-card .ant-card-body .echarts-for-react {
+  width: 100%;
 }
 
 /* ==========================================================================
-   视觉对齐 Figma（2026-10-20）——按 4 个画框实测的尺寸与配色统一
+   十三、分页条
    ========================================================================== */
 
-/* ---------- 表格：紧凑行高 + 无竖线 + 表头无底色 ---------- */
-.ant-table-wrapper .ant-table {
-  /* Figma 行高约 38px，比 antd 默认（middle≈55px）紧得多 */
-  font-size: 13px;
-}
-
-.ant-table-wrapper .ant-table-thead > tr > th {
-  /* Figma 表头只有底部一条细线，不加灰底 */
-  background: transparent;
-  border-bottom: 1px solid var(--line);
-  color: #646a73;
-  font-size: 12px;
-  font-weight: 400;
-  padding: 10px 12px;
-}
-
-.ant-table-wrapper .ant-table-tbody > tr > td {
-  padding: 10px 12px;
-  border-bottom: 1px solid #f2f3f5;
-}
-
-.ant-table-wrapper .ant-table-tbody > tr:last-child > td {
-  border-bottom: none;
-}
-
-/* 去掉 antd 的竖向分隔线与最后一行横线残留 */
-.ant-table-wrapper .ant-table-tbody > tr > td::before {
-  display: none !important;
-}
-
-/* ---------- 提交哈希：可点击的蓝色，与 Figma 一致 ---------- */
-.commit-hash {
-  color: var(--brand);
-  font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 12px;
-  background: transparent;
-  border: none;
-  padding: 0;
-}
-
-/* ---------- 概率条：更细、圆头、数字靠右 ---------- */
-.prob-cell {
-  gap: 8px;
-}
-
-.prob-track {
-  height: 5px;
-  border-radius: 3px;
-  background: #f0f0f0;
-}
-
-.prob-fill {
-  border-radius: 3px;
-}
-
-.prob-value {
-  min-width: 36px;
-  font-size: 12px;
-  font-weight: 500;
-}
-
-/* ---------- 风险等级标签：浅底无边框胶囊 ---------- */
-.tag.tag-high,
-.tag.tag-medium,
-.tag.tag-low {
-  border: none !important;
-  font-size: 12px;
-  line-height: 18px;
-  padding: 1px 8px;
-}
-
-/* ---------- 卡片：更克制的阴影与圆角 ---------- */
-.ant-card {
-  border: 1px solid #eef0f3;
-  box-shadow: none;
-}
-
-.ant-card .ant-card-head {
-  min-height: 44px;
-  padding: 0 16px;
-}
-
-.ant-card .ant-card-head-title {
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.ant-card .ant-card-body {
-  padding: 16px;
-}
-
-/* ---------- 页面标题：Figma 字号更克制 ---------- */
-.page-heading-title {
-  font-size: 18px;
-  font-weight: 600;
-}
-
-.page-heading-desc {
-  font-size: 12px;
-  color: #8f959e;
-}
-
-/* ---------- 筛选栏：标签小一号、控件紧凑 ---------- */
-.filter-label {
-  font-size: 12px;
-  color: #646a73;
-}
-
-.risk-filter-card .ant-card-body {
-  padding: 14px 16px;
-}
-
-/* ---------- 分页条 ---------- */
 .table-pagination {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 12px 0 0;
   flex-wrap: wrap;
+  margin-top: 6px;
+  padding: 16px 4px 2px;
+  border-top: 1px solid var(--divider);
 }
 
 .table-pagination-summary {
-  color: #8f959e;
-  font-size: 12px;
+  color: var(--muted);
+  font-size: 12.5px;
 }
 
 .table-pagination-controls {
@@ -1086,34 +969,267 @@ body {
   gap: 12px;
 }
 
-/* ---------- 右侧操作列：链接按钮更紧凑 ---------- */
-.row-actions .ant-btn-link,
-.ant-table .ant-btn-link {
+/* ==========================================================================
+   十四、遗留组件（ContributionBar）
+   --------------------------------------------------------------------------
+   该组件已被 ShapChart 取代，代码暂留未删；保留最小一套样式，
+   以免日后恢复使用时完全失去排版。
+   ========================================================================== */
+
+.contrib {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
   padding: 0;
-  height: auto;
+  list-style: none;
+}
+
+.contrib-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.contrib-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   font-size: 13px;
 }
 
-/* 14 维表「特征」列：短名与中文名并排不换行（原先被挤成两行） */
-.feature-short {
-  /* 固定宽度而非 min-width：inline-block 在窄列里仍会被压窄而换行 */
-  display: inline-block;
-  width: 74px;
-  min-width: 74px;
+.contrib-name {
+  color: var(--text-2);
 }
 
-.feature-cn {
+.contrib-score.is-pos {
+  color: var(--high);
+}
+
+.contrib-score.is-neg {
+  color: var(--low);
+}
+
+.contrib-track {
+  height: 6px;
+  border-radius: 999px;
+  background: #e6e8ed;
+  overflow: hidden;
+}
+
+.contrib-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.contrib-fill.is-pos {
+  background: var(--high);
+}
+
+.contrib-fill.is-neg {
+  background: var(--low);
+}
+
+.contrib-desc {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* ==========================================================================
+   十五、响应式收尾
+   ========================================================================== */
+
+@media (max-width: 900px) {
+  .app-header-inner {
+    gap: 16px;
+  }
+
+  .app-brand-sub,
+  .app-user-text {
+    display: none;
+  }
+
+  .app-nav-item {
+    padding: 7px 12px;
+    font-size: 13.5px;
+  }
+
+  .page-heading {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .page-heading-extra {
+    padding-top: 0;
+    text-align: left;
+  }
+
+  .page-heading-title {
+    font-size: 22px;
+  }
+
+  .verdict {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+  }
+
+  .shap-row {
+    grid-template-columns: 150px minmax(0, 1fr) 60px;
+  }
+
+  .shap-legend {
+    padding-left: 164px;
+    padding-right: 74px;
+  }
+}
+
+/* 仓库列表卡片与上方表单卡之间留出间距 */
+.repo-list-card {
+  margin-top: 18px;
+}
+
+/* 页面内的纵向区块堆叠：统一 18px 间距，替代 antd Space 的额外包裹层 */
+.page-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* 筛选栏内部的控件堆叠 */
+.filter-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* 标题右侧的筛选控件（趋势看板）：按钮式下拉，宽度按内容撑开 */
+.heading-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* 标题右侧的选择器：宽度随内容自适应。
+   不要用 min-width 硬撑——内容比它窄时，标签靠左、箭头贴右，
+   中间会空出一截，看起来像没对齐。 */
+.ant-select.heading-select {
+  width: auto;
+  min-width: 0;
+  /* antd 在 popupMatchSelectWidth={false} 时不会给箭头预留位置，
+     需在此显式留出箭头宽度，否则最后几个字符会被箭头压掉 */
+  padding-inline-end: 26px;
+}
+
+.heading-select .ant-select-selector {
+  border-radius: 999px !important;
+  padding-inline: 14px !important;
+  padding-inline-end: 28px !important;
+  background: var(--card-bg) !important;
+  border-color: var(--border) !important;
+  font-size: 13px;
+  width: auto;
+}
+
+.heading-select .ant-select-arrow {
+  /* 箭头贴右，与胶囊右内边距对齐 */
+  inset-inline-end: 12px;
+}
+
+/* 内容与右端箭头之间不给额外弹性空间，避免出现空白段 */
+.heading-select .ant-select-selection-item {
+  padding-inline-end: 2px !important;
   white-space: nowrap;
 }
 
-/* 详情页「提交信息」的 Descriptions：标签与值保持一行 */
-.ant-descriptions-item-label {
+.dashboard-alert {
+  margin-bottom: 18px;
+  border-radius: 12px;
+}
+
+/* 操作列也左对齐（全表统一）。
+   三个链接里「同步 / 重新连接」宽度差约 27px，会把后面的「移除」顶得
+   每行位置不同。用网格给每个链接固定的列宽，三列起点因此在所有行一致。
+   不靠按钮自身的 min-width——antd Button 的盒模型受内部 span 影响，
+   实测加 min-width 并不能稳定撑开占位。 */
+.row-actions {
+  display: grid;
+  grid-template-columns: 60px 62px 32px;
+  gap: 10px;
+  align-items: center;
+  justify-content: start;
+}
+
+.row-actions .ant-btn {
+  /* 文字在固定列内左对齐，避免短文案居中看起来像右移 */
+  text-align: left;
+  padding: 0;
+}
+
+/* 仓库名称列超长时省略，不撑破列宽 */
+.ant-table-wrapper .ant-table-tbody > tr > td .cell-stack-sub {
+  max-width: 100%;
+}
+
+/* ---------- 提交信息：横向三组，按内容自适应 ---------- */
+.commit-meta {
+  display: flex;
+  align-items: center;
+  gap: 44px;
+  flex-wrap: wrap;
+}
+
+.commit-meta-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.commit-meta-label {
+  color: var(--text-2);
+  font-size: 13px;
   white-space: nowrap;
 }
 
-/* 趋势看板图表：确保 echarts 能取到非 0 的宽度
-   （否则坐标轴渲染但数据图形不出现） */
-.metric-grid + .ant-card .ant-card-body > div,
-.ant-card .ant-card-body .echarts-for-react {
-  width: 100%;
+.commit-meta-value {
+  font-size: 15px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 风险结论：百分比与进度条的间距收一点，不要把条推到很远处 */
+.verdict {
+  gap: 24px;
+}
+
+/* ---------- 图表空状态：解释"为什么是一条平线" ---------- */
+/* 缺陷引入全为 0 时，折线会贴在 0% 轴上，和"图表坏了"无法区分，
+   所以换成一段明确说明 + 保留卡片结构 */
+.chart-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 28px 24px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.68);
+  border: 1px dashed #dfe2e8;
+}
+
+.chart-empty-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.chart-empty-desc {
+  margin: 0;
+  max-width: 76ch;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.7;
 }

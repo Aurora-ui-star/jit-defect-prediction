@@ -1,4 +1,4 @@
-import { Alert, Card, Select, Skeleton, Space, Statistic } from "antd";
+import { Alert, Card, Select, Skeleton, Statistic } from "antd";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { asApiError } from "../api/client";
@@ -75,6 +75,13 @@ export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPag
   const summary = trend?.summary;
   const points = useMemo(() => trend?.points ?? [], [trend]);
   const hasData = points.some((point) => point.commits > 0);
+  /**
+   * 整个观察周期内一条缺陷引入都没有。
+   *
+   * 这时折线会贴在 0% 轴上——视觉上与"图表没渲染出来"无法区分，
+   * 用户会以为是 bug。所以改为显式说明，而不是画一条看不见的线。
+   */
+  const noDefect = hasData && points.every((point) => point.defect_commits === 0);
 
   return (
     <>
@@ -82,11 +89,12 @@ export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPag
         title="缺陷引入趋势"
         description="按时间观察缺陷引入比例与提交量变化，判断代码质量走向"
         extra={
-          <Space size={8}>
+          <div className="heading-controls">
             <Select
               value={repositoryId ?? undefined}
               placeholder="选择仓库"
-              style={{ width: 220 }}
+              popupMatchSelectWidth={false}
+              className="heading-select heading-select-repo"
               onChange={onSelectRepository}
               options={repositories.map((repo) => ({
                 value: repo.id,
@@ -95,14 +103,15 @@ export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPag
             />
             <Select
               value={months}
-              style={{ width: 120 }}
+              popupMatchSelectWidth={false}
+              className="heading-select heading-select-months"
               onChange={setMonths}
               options={TREND_MONTH_OPTIONS.map((value) => ({
                 value,
                 label: `近 ${value} 个月`,
               }))}
             />
-          </Space>
+          </div>
         }
       />
 
@@ -110,7 +119,7 @@ export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPag
         <Alert
           type="error"
           showIcon
-          style={{ marginBottom: 16 }}
+          className="dashboard-alert"
           message={
             error.code === "REPOSITORY_NOT_FOUND"
               ? `仓库不存在（${error.code}）：${error.message}`
@@ -128,7 +137,7 @@ export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPag
       )}
 
       {repositoryId !== null && (
-        <Space direction="vertical" size={16} style={{ width: "100%" }}>
+        <div className="page-stack">
           <div className="metric-grid">
             <Card size="small">
               {loading && !summary ? (
@@ -197,6 +206,15 @@ export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPag
           <Card title="缺陷引入比例趋势" size="small">
             {loading ? (
               <Skeleton active paragraph={{ rows: 4 }} />
+            ) : noDefect ? (
+              <div className="chart-empty">
+                <p className="chart-empty-title">该观察周期内没有标注为缺陷引入的提交</p>
+                <p className="chart-empty-desc">
+                  {summary?.total_commits ?? 0} 条提交均未命中缺陷引入标注，因此比例恒为
+                  0%。这通常意味着 SZZ 标注尚未覆盖这些提交，而非代码质量提升；
+                  下方的提交量分布仍可参考。
+                </p>
+              </div>
             ) : hasData ? (
               <DefectRateChart points={points} />
             ) : (
@@ -222,7 +240,7 @@ export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPag
             提交数与缺陷引入量按月聚合；缺陷引入依据 SZZ 标注结果，尚未标注的提交不计入
             缺陷引入。高风险提交指模型判定为高风险的提交。
           </p>
-        </Space>
+        </div>
       )}
     </>
   );

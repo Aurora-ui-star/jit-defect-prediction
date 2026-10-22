@@ -1,4 +1,4 @@
-import { Button, Card, Select, Space, Table } from "antd";
+import { Button, Card, Select, Table } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useEffect, useState } from "react";
 
@@ -214,7 +214,7 @@ export function RiskListPage({
       <div className="risk-layout">
         {/* 左侧筛选卡（Figma 画框 2 左栏） */}
         <Card title="筛选条件" className="risk-filter-card" size="small">
-          <Space direction="vertical" size={12} style={{ width: "100%" }}>
+          <div className="filter-stack">
             <div className="filter-block">
               <span className="filter-label">仓库</span>
               <Select
@@ -268,7 +268,7 @@ export function RiskListPage({
             <p className="form-hint">
               风险等级按缺陷概率划分：≥70% 为高风险，30%–70% 为中风险，&lt;30% 为低风险。
             </p>
-          </Space>
+          </div>
         </Card>
 
         {/* 右侧结果卡（Figma 画框 2 右栏） */}
@@ -325,7 +325,10 @@ export function RiskListPage({
                 columns={columns}
                 pagination={false}
                 size="middle"
-                scroll={{ x: 720 }}
+                // 与仓库表一致用 fixed：列宽声明了就按声明分配，
+                // auto 会按内容猜，翻页后行内容变化会引起列宽跳动
+                tableLayout="fixed"
+                scroll={{ x: 840 }}
                 onRow={(record) => ({
                   className: onSelectCommit ? "row-clickable" : undefined,
                   onClick: () => onSelectCommit?.(record.commit_hash),

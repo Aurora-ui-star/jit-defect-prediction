@@ -60,7 +60,8 @@ describe("CommitDetailPage —— 正常展示", () => {
 
     expect(await screen.findByText("a1b2c3d")).toBeTruthy();
     expect(calls[0]).toBe("/api/v1/commits/a1b2c3d");
-    expect(screen.getByText("92.0%")).toBeTruthy();
+    // 顶部「提交信息」与下方「风险结论」用同一精度（整数），不再一处 92.0% 一处 92%
+    expect(screen.getAllByText(/^92%$/).length).toBeGreaterThan(0);
     expect(screen.getAllByText("高风险").length).toBeGreaterThan(0);
   });
 

@@ -165,7 +165,7 @@ export function RepositoryListPage({ onOpenRiskList }: RepositoryListPageProps) 
         }
       />
 
-      <Card className="repo-form-card" styles={{ body: { paddingBottom: 8 } }}>
+      <Card className="repo-form-card">
         <RepositoryForm
           submitting={submitting}
           onSubmit={(input) => {
@@ -176,7 +176,7 @@ export function RepositoryListPage({ onOpenRiskList }: RepositoryListPageProps) 
         />
       </Card>
 
-      <Card title="已接入仓库" style={{ marginTop: 16 }}>
+      <Card title="已接入仓库" className="repo-list-card">
         {loading && <StateHint kind="loading" message="正在加载仓库列表…" />}
 
         {!loading && loadError && <StateHint kind="error" message={`加载失败：${loadError}`} />}

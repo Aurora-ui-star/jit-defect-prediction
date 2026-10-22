@@ -155,6 +155,32 @@ describe("DashboardPage —— 图表", () => {
     expect(screen.getByTestId("volume-chart")).toBeTruthy();
   });
 
+  it("有提交但缺陷引入全为 0 时，给出说明而不是一条看不见的平线", async () => {
+    // 折线全贴 0% 轴时与「图表没渲染」无法区分，必须用文案说明
+    stubFetch({
+      repository_id: 1,
+      months: 12,
+      points: [
+        { period: "2026-08", commits: 12, defect_commits: 0, defect_rate: 0, high_risk_commits: 0 },
+        { period: "2026-09", commits: 30, defect_commits: 0, defect_rate: 0, high_risk_commits: 0 },
+      ],
+      summary: {
+        total_commits: 42,
+        defect_commits: 0,
+        defect_rate: 0,
+        high_risk_commits: 0,
+        high_risk_share: 0,
+        defect_rate_delta: 0,
+      },
+    });
+    render(<DashboardPage repositoryId={1} onSelectRepository={() => {}} />);
+
+    expect(await screen.findByText(/该观察周期内没有标注为缺陷引入的提交/)).toBeTruthy();
+    expect(screen.queryByTestId("defect-chart")).toBeNull();
+    // 提交量柱状图仍有数据，不能被一起隐藏
+    expect(screen.getByTestId("volume-chart")).toBeTruthy();
+  });
+
   it("全部月份提交为 0 时给出说明而不是空白图", async () => {
     stubFetch({
       repository_id: 1,

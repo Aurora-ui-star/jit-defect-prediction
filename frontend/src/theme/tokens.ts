@@ -1,47 +1,102 @@
 /**
- * 设计令牌：与 Figma 设计稿（file HAiTgUG9SwkuRPitwjfDO2）保持一致。
+ * 设计令牌 —— 全站视觉的唯一来源。
  *
- * 4 个画框共用的视觉口径集中在此处，避免各页面各写一套颜色。
- * 改主题时优先改这里，antd 的 ConfigProvider 也从这里取值。
+ * 2026-10-20 重做：此前的深色顶栏 + 灰底白卡属于「后台管理」观感，
+ * 与要表达的「面向评审员的工具」不符。现在改为：
+ *   白底 + 灰色卡片 + 药丸式导航 + 大圆角 + 更克制的描边（无阴影）。
+ * 改主题时只改这里与 index.css 的 :root 变量，页面代码不写死颜色。
  */
 
-/** 品牌主色（Figma 顶栏 logo、主按钮、链接） */
-export const BRAND = "#1677ff";
+/* ---------- 品牌 ---------- */
 
-/** 顶栏背景（Figma 为深色 #1E1E1E，文字反白） */
-export const HEADER_BG = "#1e1e1e";
-export const HEADER_TEXT = "#ffffff";
-export const HEADER_TEXT_MUTED = "rgba(255,255,255,0.65)";
+/** 主色：链接、主按钮、选中态 */
+export const BRAND = "#2563eb";
 
-/** 风险等级三色，与 Figma 标签、进度条、计数一致 */
+/** 主色的浅底，用于选中导航项、标签、图表面积 */
+export const BRAND_SOFT = "#eef4ff";
+
+/** 品牌渐变的另一端，仅用于 Logo 与强调块 */
+export const BRAND_DEEP = "#1d4ed8";
+
+/* ---------- 底色与描边 ---------- */
+
+/** 页面底色（白） */
+export const SURFACE = "#ffffff";
+
+/** 卡片底色（浅灰）——与页面底色相反的层次，靠明度差区分，不靠阴影 */
+export const CARD_BG = "#f6f7f9";
+
+/** 卡片描边 */
+export const BORDER = "#ecedf1";
+
+/** 分隔线（表格行、卡片内部） */
+export const DIVIDER = "#e8eaef";
+
+/* ---------- 文字 ---------- */
+
+export const TEXT = "#101114";
+export const TEXT_SECONDARY = "#5c6270";
+export const TEXT_MUTED = "#9aa0ad";
+
+/* ---------- 风险等级 ---------- */
+
+/**
+ * 三色用于文字、进度条、图表。
+ * 取值比 antd 预设更深一档——浅灰卡片上若用 #f5222d 这类高饱和色，正文会发飘。
+ */
 export const RISK_COLOR = {
-  HIGH: "#f5222d",
-  MEDIUM: "#fa8c16",
-  LOW: "#52c41a",
+  HIGH: "#d92d20",
+  MEDIUM: "#c26a00",
+  LOW: "#0e8a52",
 } as const;
 
-/** 等级标签的浅底（Figma 用带浅色背景的胶囊标签） */
+/** 等级标签的浅底（与 RISK_COLOR 成对使用） */
 export const RISK_TAG_BG = {
-  HIGH: "#fff1f0",
-  MEDIUM: "#fff7e6",
-  LOW: "#f6ffed",
+  HIGH: "#fdecea",
+  MEDIUM: "#fdf2e2",
+  LOW: "#e8f7ef",
 } as const;
 
-/** 分析状态：已完成绿、分析中蓝、连接失败红 */
+/** 分析状态：排队灰、解析中蓝、完成绿、失败红 */
 export const STATUS_COLOR = {
-  QUEUED: "#8c8c8c",
+  QUEUED: "#9aa0ad",
   RUNNING: BRAND,
-  DONE: "#52c41a",
-  FAILED: "#f5222d",
+  DONE: "#0e8a52",
+  FAILED: "#d92d20",
 } as const;
 
-/** 页面内容区最大宽度与内边距 */
-export const PAGE_MAX_WIDTH = 1440;
-export const PAGE_PADDING = 24;
+/* ---------- 尺寸 ---------- */
 
-/** 卡片圆角与间距 */
-export const CARD_RADIUS = 8;
-export const GAP = 16;
+/** 内容区左右内边距：随视口放大，宽屏不显得空、窄屏不局促 */
+export const PAGE_PADDING = "clamp(20px, 2.4vw, 44px)";
 
-/** 表格行高（Figma 行距较大，便于扫读） */
-export const ROW_HEIGHT = 56;
+/** 卡片圆角（app 化观感：比 8px 更圆） */
+export const CARD_RADIUS = 16;
+
+/** 卡片之间的间距 */
+export const GAP = 18;
+
+/** 表格行高：容纳「名称 + 路径」双行且留出呼吸感 */
+export const ROW_HEIGHT = 60;
+
+/* ---------- 字体 ---------- */
+
+/**
+ * 字体栈。
+ *
+ * Inter 通过 `@fontsource-variable/inter` 自托管（只加载 latin 子集，约 48 kB），
+ * 负责拉丁字母与数字——数字要等宽对齐，靠 `font-variant-numeric: tabular-nums`。
+ * 中文回落到微软雅黑 UI（比旧版雅黑更清晰）；macOS 上优先苹方。
+ */
+export const FONT_STACK = [
+  '"Inter Variable"',
+  "Inter",
+  "-apple-system",
+  '"Segoe UI"',
+  '"Microsoft YaHei UI"',
+  '"Microsoft YaHei"',
+  '"PingFang SC"',
+  '"Hiragino Sans GB"',
+  "system-ui",
+  "sans-serif",
+].join(", ");
