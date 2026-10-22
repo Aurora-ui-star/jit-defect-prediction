@@ -5,6 +5,7 @@
 8 种缺陷预测模型的统一接口与训练流水线。
 """
 
+from app.offline.artifact import ARTIFACT_SUFFIX, load_model, save_model
 from app.offline.classic_models import (
     CLASSIC_MODELS,
     LogisticRegressionModel,
@@ -49,6 +50,12 @@ from app.offline.features import (
     is_bugfix,
     size_and_diffusion,
     subsystem_of,
+)
+from app.offline.inference import (
+    PredictionBatch,
+    persist_predictions,
+    predict_and_persist,
+    predict_probabilities,
 )
 from app.offline.ingest import (
     CloneError,
@@ -112,6 +119,7 @@ from app.offline.training import (
 
 __all__ = [
     "ALL_FEATURES",
+    "ARTIFACT_SUFFIX",
     "BUGFIX_KEYWORDS",
     "CLASSIC_MODELS",
     "CNNModel",
@@ -147,6 +155,7 @@ __all__ = [
     "ModelRegistry",
     "NaiveBayesModel",
     "ParseResult",
+    "PredictionBatch",
     "REXP_WINDOW_DAYS",
     "RandomForestModel",
     "SIZE_FEATURES",
@@ -182,16 +191,21 @@ __all__ = [
     "is_bugfix",
     "label_defect_introducing",
     "label_defect_types",
+    "load_model",
     "matthews_correlation",
     "ordered_hashes",
     "parse_and_persist",
+    "persist_predictions",
     "popt",
+    "predict_and_persist",
+    "predict_probabilities",
     "recall_at_effort",
     "register_csv_dataset",
     "register_loader",
     "roc_auc",
     "run_ingestion",
     "save_features",
+    "save_model",
     "size_and_diffusion",
     "split_by_time",
     "subsystem_of",
