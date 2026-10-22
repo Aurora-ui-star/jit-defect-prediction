@@ -11,8 +11,9 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Path, Query
 from sqlalchemy.orm import Session
 
-from app.core.errors import success
+from app.core.errors import ApiError, ErrorCode, success
 from app.db.session import get_db
+from app.models.repository import Repository
 from app.services.prediction import (
     SORT_RISK_DESC,
     CommitDetail,
@@ -27,6 +28,18 @@ DbSession = Annotated[Session, Depends(get_db)]
 
 RiskLevelLiteral = Literal["HIGH", "MEDIUM", "LOW"]
 SortLiteral = Literal["risk_desc", "time_desc"]
+
+
+def _load_repository(db: Session, repository_id: int) -> Repository:
+    """校验仓库存在；不存在抛 REPOSITORY_NOT_FOUND。
+
+    必须先于「未就绪」判断：仓库 ID 打错时应提示「仓库不存在」，
+    而不是含糊的「预测结果尚未生成」——后者会让调用方误以为仓库存在只是没算完。
+    """
+    repository = db.get(Repository, repository_id)
+    if repository is None:
+        raise ApiError(ErrorCode.REPOSITORY_NOT_FOUND, f"仓库 {repository_id} 不存在")
+    return repository
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -58,8 +71,10 @@ def list_predictions(
     """分页查询某仓库的风险提交列表（API-03）。
 
     默认按缺陷概率降序；支持按风险等级筛选、按概率或时间排序。
+    仓库不存在返回 REPOSITORY_NOT_FOUND；
     该仓库在当前生效模型下无预测结果时返回 PREDICTION_NOT_READY。
     """
+    _load_repository(db, repository_id)
     result = list_risk_predictions(
         db,
         repository_id,
