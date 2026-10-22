@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from sqlalchemy import func, select
 
 from app.models.commit import Commit
@@ -112,6 +114,19 @@ class PredictionRepo(BaseRepo[Prediction]):
             .where(Commit.repository_id == repository_id, Prediction.risk_level == risk_level)
         )
         return int(self.session.scalar(stmt) or 0)
+
+    def existing_commit_ids(self, model_run_id: int, commit_ids: Sequence[int]) -> set[int]:
+        """返回给定提交中「该模型已有预测结果」的提交 id 集合。
+
+        供批量推理区分新增与覆盖：查询一次，避免逐条判断。
+        """
+        if not commit_ids:
+            return set()
+        stmt = select(Prediction.commit_id).where(
+            Prediction.model_run_id == model_run_id,
+            Prediction.commit_id.in_(commit_ids),
+        )
+        return set(self.session.scalars(stmt))
 
     def upsert(self, prediction: Prediction) -> Prediction:
         """按「提交 + 模型」幂等写入：重复预测更新既有结果，不产生重复行。"""
