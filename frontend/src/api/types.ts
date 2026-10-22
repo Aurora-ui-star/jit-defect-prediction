@@ -88,6 +88,12 @@ export interface RiskFactor {
  */
 export interface CommitDetail {
   commit_hash: string;
+  /** 提交元数据：API-04 自任务 7.12 起返回，旧响应可能缺失 */
+  author?: string | null;
+  committed_at?: string | null;
+  lines_added?: number;
+  lines_deleted?: number;
+  files_changed?: number;
   risk_probability: number;
   risk_level: RiskLevel;
   features: Record<string, number | string | boolean | null>;
@@ -118,9 +124,16 @@ export interface TrendSummary {
   defect_rate_delta: number | null;
 }
 
+/** 趋势粒度：按月或按周。 */
+export type TrendGranularity = "month" | "week";
+
 /** API-05 的响应数据。 */
 export interface TrendResponse {
   repository_id: number;
+  /** 时间粒度；后端自任务 7.5 起返回 */
+  granularity?: TrendGranularity;
+  /** 实际生效的窗口期数（月数或周数） */
+  window?: number;
   months: number;
   points: TrendPoint[];
   summary: TrendSummary;

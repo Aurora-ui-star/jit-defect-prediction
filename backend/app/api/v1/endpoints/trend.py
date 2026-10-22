@@ -1,11 +1,11 @@
 """API-05 查询缺陷引入趋势。
 
-按仓库按月返回提交量、缺陷引入比例与高风险提交量，供前端趋势看板绘图。
+按仓库按**月**或**周**返回提交量、缺陷引入比例与高风险提交量，供前端趋势看板绘图。
 """
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Path, Query
 from sqlalchemy.orm import Session
@@ -13,11 +13,21 @@ from sqlalchemy.orm import Session
 from app.core.errors import ApiError, ErrorCode, success
 from app.db.session import get_db
 from app.models.repository import Repository
-from app.services.trend import DEFAULT_MONTHS, MAX_MONTHS, build_trend
+from app.services.trend import (
+    DEFAULT_MONTHS,
+    DEFAULT_WEEKS,
+    GRANULARITY_MONTH,
+    GRANULARITY_WEEK,
+    MAX_MONTHS,
+    MAX_WEEKS,
+    build_trend,
+)
 
 router = APIRouter(tags=["trend"])
 
 DbSession = Annotated[Session, Depends(get_db)]
+
+GranularityLiteral = Literal["month", "week"]
 
 
 def _load_repository(db: Session, repository_id: int) -> Repository:
@@ -31,15 +41,31 @@ def _load_repository(db: Session, repository_id: int) -> Repository:
 def get_trend(
     db: DbSession,
     repository_id: Annotated[int, Path(ge=1, description="仓库标识")],
-    months: Annotated[int, Query(ge=1, le=MAX_MONTHS, description="观察月数")] = DEFAULT_MONTHS,
+    granularity: Annotated[GranularityLiteral, Query(description="时间粒度：月 / 周")] = (
+        GRANULARITY_MONTH
+    ),
+    months: Annotated[int, Query(ge=1, le=MAX_MONTHS, description="按月时的观察期数")] = (
+        DEFAULT_MONTHS
+    ),
+    weeks: Annotated[int, Query(ge=1, le=MAX_WEEKS, description="按周时的观察期数")] = (
+        DEFAULT_WEEKS
+    ),
 ) -> dict:
+    """按时间粒度聚合缺陷引入趋势（API-05）。
+
+    `granularity=month` 时窗口由 `months` 决定，`granularity=week` 时由 `weeks` 决定。
+    响应中的 `window` 为实际生效的期数，`months` 保留为兼容字段（等于 `window`）。
+    """
     repository = _load_repository(db, repository_id)
-    summary = build_trend(db, repository, months=months)
+    window = weeks if granularity == GRANULARITY_WEEK else months
+    summary = build_trend(db, repository, months=window, granularity=granularity)
 
     return success(
         {
             "repository_id": repository.id,
-            "months": months,
+            "granularity": granularity,
+            "window": window,
+            "months": window,
             "points": [
                 {
                     "period": point.period,

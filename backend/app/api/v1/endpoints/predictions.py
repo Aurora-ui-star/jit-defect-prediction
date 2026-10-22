@@ -80,11 +80,20 @@ def list_predictions(
 
 
 def _detail_payload(detail: CommitDetail) -> dict:
-    """把提交详情序列化为 API-04 响应体。"""
+    """把提交详情序列化为 API-04 响应体。
+
+    除了 14 维特征与风险因素，还返回提交元数据（作者 / 提交时间 / 改动规模），
+    对应功能说明第 12 项「展示改动规模、涉及文件、作者、提交时间等提交信息」。
+    """
     commit = detail.commit
     prediction = detail.prediction
     return {
         "commit_hash": commit.commit_hash,
+        "author": commit.author,
+        "committed_at": _iso(commit.committed_at),
+        "lines_added": commit.lines_added,
+        "lines_deleted": commit.lines_deleted,
+        "files_changed": commit.files_changed,
         "risk_probability": prediction.risk_probability,
         "risk_level": prediction.risk_level,
         "features": detail.features,

@@ -12,6 +12,7 @@ import { ShapChart } from "../components/ShapChart";
 import { StateHint } from "../components/StateHint";
 import { RISK_COLOR } from "../theme/tokens";
 import { FEATURE_META, formatFeatureValue } from "../utils/features";
+import { formatAuthor, formatDateTime } from "../utils/format";
 
 interface CommitDetailPageProps {
   commitHash: string;
@@ -131,10 +132,25 @@ export function CommitDetailPage({ commitHash, onBack }: CommitDetailPageProps) 
                   {Math.round(detail.risk_probability * 100)}%
                 </span>
               </div>
-              <div className="commit-meta-item">
-                <span className="commit-meta-label">风险等级</span>
-                <RiskLevelTag level={detail.risk_level} />
-              </div>
+                <div className="commit-meta-item">
+                  <span className="commit-meta-label">风险等级</span>
+                  <RiskLevelTag level={detail.risk_level} />
+                </div>
+                <div className="commit-meta-item">
+                  <span className="commit-meta-label">作者</span>
+                  <span className="commit-meta-value">{formatAuthor(detail.author)}</span>
+                </div>
+                <div className="commit-meta-item">
+                  <span className="commit-meta-label">提交时间</span>
+                  <span className="commit-meta-value">{formatDateTime(detail.committed_at)}</span>
+                </div>
+                <div className="commit-meta-item">
+                  <span className="commit-meta-label">改动规模</span>
+                  <span className="commit-meta-value">
+                    +{detail.lines_added ?? 0} / -{detail.lines_deleted ?? 0}，{detail.files_changed ?? 0}{" "}
+                    个文件
+                  </span>
+                </div>
             </div>
           </Card>
 

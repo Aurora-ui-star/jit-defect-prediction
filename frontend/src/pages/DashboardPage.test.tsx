@@ -225,13 +225,37 @@ describe("DashboardPage —— 仓库选择", () => {
     render(<DashboardPage repositoryId={1} onSelectRepository={() => {}} />);
     await screen.findByText("已分析提交总数");
 
-    const user = userEvent.setup();
-    await user.click(screen.getAllByRole("combobox")[1]);
-    const options = await screen.findAllByText(/近 6 个月/);
-    await user.click(options[options.length - 1]);
+      const user = userEvent.setup();
+      // 组合框顺序：0 = 仓库，1 = 时间粒度，2 = 观察窗口
+      await user.click(screen.getAllByRole("combobox")[2]);
+      const options = await screen.findAllByText(/近 6 个月/);
+      await user.click(options[options.length - 1]);
 
-    await waitFor(() => expect(urls.some((url) => url.includes("months=6"))).toBe(true));
-  });
+      await waitFor(() => expect(urls.some((url) => url.includes("months=6"))).toBe(true));
+    });
+
+    it("可按周查看趋势", async () => {
+      stubFetch(trendPayload());
+      const urls: string[] = [];
+      const original = globalThis.fetch;
+      vi.stubGlobal("fetch", (input: string) => {
+        urls.push(String(input));
+        return original(input as RequestInfo);
+      });
+
+      render(<DashboardPage repositoryId={1} onSelectRepository={() => {}} />);
+      await screen.findByText("已分析提交总数");
+
+      const user = userEvent.setup();
+      // 组合框顺序：0 = 仓库，1 = 时间粒度
+      await user.click(screen.getAllByRole("combobox")[1]);
+      const weekOption = await screen.findByText("按周");
+      await user.click(weekOption);
+
+      await waitFor(() =>
+        expect(urls.some((url) => url.includes("granularity=week"))).toBe(true),
+      );
+    });
 
   it("仓库不存在时给出明确错误", async () => {
     vi.stubGlobal("fetch", () =>

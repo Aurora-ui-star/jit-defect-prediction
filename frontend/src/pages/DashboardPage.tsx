@@ -3,8 +3,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { asApiError } from "../api/client";
 import { fetchRepositories } from "../api/repositories";
-import { DEFAULT_TREND_MONTHS, TREND_MONTH_OPTIONS, fetchTrend } from "../api/trend";
-import type { Repository, TrendResponse } from "../api/types";
+import {
+  DEFAULT_TREND_MONTHS,
+  DEFAULT_TREND_WEEKS,
+  TREND_MONTH_OPTIONS,
+  TREND_WEEK_OPTIONS,
+  fetchTrend,
+} from "../api/trend";
+import type { Repository, TrendGranularity, TrendResponse } from "../api/types";
 import { PageHeading } from "../components/PageHeading";
 import { CommitVolumeChart, DefectRateChart } from "../components/charts/TrendCharts";
 import { RISK_COLOR } from "../theme/tokens";
@@ -35,7 +41,14 @@ function percent(value: number): string {
  */
 export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPageProps) {
   const [repositories, setRepositories] = useState<Repository[]>([]);
-  const [months, setMonths] = useState<number>(DEFAULT_TREND_MONTHS);
+  const [granularity, setGranularity] = useState<TrendGranularity>("month");
+  const [windowSize, setWindowSize] = useState<number>(DEFAULT_TREND_MONTHS);
+
+  /** 切换粒度时把窗口重置为该粒度的默认值，避免把「24 个月」当成「24 周」用。 */
+  const changeGranularity = (next: TrendGranularity) => {
+    setGranularity(next);
+    setWindowSize(next === "week" ? DEFAULT_TREND_WEEKS : DEFAULT_TREND_MONTHS);
+  };
   const [trend, setTrend] = useState<TrendResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<LoadError | null>(null);
@@ -53,24 +66,27 @@ export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPag
       .catch(() => setRepositories([]));
   }, [repositoryId, onSelectRepository]);
 
-  const loadTrend = useCallback(async (id: number, window: number) => {
-    setLoading(true);
-    setError(null);
-    try {
-      setTrend(await fetchTrend(id, window));
-    } catch (caught) {
-      const apiError = asApiError(caught);
-      setTrend(null);
-      setError({ code: apiError.code, message: apiError.message });
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const loadTrend = useCallback(
+    async (id: number, nextGranularity: TrendGranularity, size: number) => {
+      setLoading(true);
+      setError(null);
+      try {
+        setTrend(await fetchTrend(id, nextGranularity, size));
+      } catch (caught) {
+        const apiError = asApiError(caught);
+        setTrend(null);
+        setError({ code: apiError.code, message: apiError.message });
+      } finally {
+        setLoading(false);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     if (repositoryId === null) return;
-    void loadTrend(repositoryId, months);
-  }, [repositoryId, months, loadTrend]);
+    void loadTrend(repositoryId, granularity, windowSize);
+  }, [repositoryId, granularity, windowSize, loadTrend]);
 
   const summary = trend?.summary;
   const points = useMemo(() => trend?.points ?? [], [trend]);
@@ -101,16 +117,29 @@ export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPag
                 label: `#${repo.id} ${repo.url.replace(/^https?:\/\/github\.com\//, "")}`,
               }))}
             />
-            <Select
-              value={months}
-              popupMatchSelectWidth={false}
-              className="heading-select heading-select-months"
-              onChange={setMonths}
-              options={TREND_MONTH_OPTIONS.map((value) => ({
-                value,
-                label: `近 ${value} 个月`,
-              }))}
-            />
+              <Select
+                value={granularity}
+                popupMatchSelectWidth={false}
+                className="heading-select heading-select-granularity"
+                onChange={changeGranularity}
+                options={[
+                  { value: "month", label: "按月" },
+                  { value: "week", label: "按周" },
+                ]}
+              />
+              <Select
+                value={windowSize}
+                popupMatchSelectWidth={false}
+                className="heading-select heading-select-months"
+                onChange={setWindowSize}
+                options={(granularity === "week"
+                  ? TREND_WEEK_OPTIONS
+                  : TREND_MONTH_OPTIONS
+                ).map((value) => ({
+                  value,
+                  label: granularity === "week" ? `近 ${value} 周` : `近 ${value} 个月`,
+                }))}
+              />
           </div>
         }
       />
