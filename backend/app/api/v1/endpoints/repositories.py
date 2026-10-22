@@ -28,9 +28,14 @@ TaskStatusLiteral = Literal["QUEUED", "RUNNING", "DONE", "FAILED"]
 
 
 class CreateRepositoryRequest(BaseModel):
-    """API-01 请求体（见《产品设计文档》2.3）。"""
+    """API-01 请求体（见《产品设计文档》2.3）。
 
-    url: str = Field(min_length=1, max_length=255)
+    这里刻意不加 `min_length`：长度/格式校验统一由 `validate_url` 负责，
+    保证空串、空白串等所有非法地址都返回 INVALID_URL，
+    而不是被 Pydantic 提前拦成 422（两种错误码会让前端分支判断变复杂）。
+    """
+
+    url: str = Field(max_length=255)
     max_commits: int | None = Field(default=None)
 
 
