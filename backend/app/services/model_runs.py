@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 
 from sqlalchemy.orm import Session
 
@@ -72,3 +73,46 @@ def register_best_model(
         return ActivationOutcome(activated=best, previous=active, changed=True)
 
     return ActivationOutcome(activated=active, previous=None, changed=False)
+
+
+@dataclass(frozen=True)
+class ModelEvaluation:
+    """一个模型记录及其全部评估指标（API-06 列表项）。"""
+
+    id: int
+    name: str
+    model_type: str
+    feature_set: str
+    trained_at: datetime
+    auc: float | None
+    f1: float | None
+    precision: float | None
+    mcc: float | None
+    recall_at_20pct_loc: float | None
+    popt: float | None
+    is_active: bool
+
+
+def list_model_evaluations(session: Session) -> list[ModelEvaluation]:
+    """返回全部模型记录及其评估指标，按 AUC 降序（任务 5.7）。
+
+    无任何模型记录时返回空列表，由接口层转成「总数 0、空列表」，不报错。
+    缺少 AUC 的记录排在末尾——它们尚未完成评估，不应压过有指标的结果。
+    """
+    return [
+        ModelEvaluation(
+            id=model.id,
+            name=model.name,
+            model_type=model.model_type,
+            feature_set=model.feature_set,
+            trained_at=model.trained_at,
+            auc=model.auc,
+            f1=model.f1,
+            precision=model.precision,
+            mcc=model.mcc,
+            recall_at_20pct_loc=model.recall_at_20pct_loc,
+            popt=model.popt,
+            is_active=model.is_active,
+        )
+        for model in ModelRunRepo(session).list_by_auc()
+    ]

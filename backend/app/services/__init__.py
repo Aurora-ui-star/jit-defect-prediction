@@ -3,7 +3,12 @@
 在线服务只读数据库、离线分析只写数据库，本层是二者的公共业务边界。
 """
 
-from app.services.model_runs import ActivationOutcome, register_best_model
+from app.services.model_runs import (
+    ActivationOutcome,
+    ModelEvaluation,
+    list_model_evaluations,
+    register_best_model,
+)
 from app.services.prediction import (
     CommitDetail,
     RiskListItem,
@@ -24,10 +29,12 @@ __all__ = [
     "GIT_URL_PATTERN",
     "ActivationOutcome",
     "CommitDetail",
+    "ModelEvaluation",
     "RiskListItem",
     "RiskListPage",
     "dispatch_analysis",
     "get_commit_detail",
+    "list_model_evaluations",
     "list_repositories",
     "list_risk_predictions",
     "register_best_model",

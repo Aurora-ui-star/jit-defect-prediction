@@ -8,6 +8,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError, ErrorCode
@@ -153,3 +154,37 @@ def test_detail_commit_not_found(session: Session) -> None:
         get_commit_detail(session, "f" * 40)
 
     assert exc.value.code is ErrorCode.COMMIT_NOT_FOUND
+
+
+def test_only_active_model_predictions_are_returned(session: Session) -> None:
+    """任务 6.5：存在多模型预测时，只返回当前生效模型产出的结果。"""
+    repository, active_model = _seed(session, [0.9, 0.1], active=True)
+    commits = list(session.scalars(select(Commit).where(Commit.repository_id == repository.id)))
+
+    # 另一个模型对同一批提交也产出了预测，但它不是生效模型
+    stale = ModelRun(
+        name="stale",
+        model_type="random_forest",
+        feature_set=FeatureSet.KAMEI14.value,
+        is_active=False,
+    )
+    session.add(stale)
+    session.flush()
+    session.add_all(
+        [
+            Prediction(
+                commit_id=commit.id,
+                model_run_id=stale.id,
+                risk_probability=0.05,
+                risk_level=RiskLevel.LOW.value,
+            )
+            for commit in commits
+        ]
+    )
+    session.commit()
+
+    page = list_risk_predictions(session, repository.id)
+
+    assert page.model_run_id == active_model.id
+    assert page.total == len(commits)
+    assert all(item.prediction.model_run_id == active_model.id for item in page.items)
