@@ -99,9 +99,12 @@ describe("CommitDetailPage —— 正常展示", () => {
   it("展示风险因素的自然语言说明（任务 8.3 的核心验收点）", async () => {
     stubFetch(detailEnvelope());
     render(<CommitDetailPage commitHash="a1b2c3d" onBack={() => {}} />);
-    // SHAP 归因图展示特征短名与贡献值；自然语言说明以「含义」列形式保留在 14 维表中
+    // SHAP 归因图展示特征短名与贡献值，下方必须给出可直接阅读的风险说明
     expect((await screen.findAllByText("NF")).length).toBeGreaterThan(0);
     expect(screen.getByText("+0.82")).toBeTruthy();
+    expect(
+      screen.getByText("修改文件数偏多，缺陷引入可能性上升"),
+    ).toBeTruthy();
   });
 
   it("归因数据为空时给出说明而非空白", async () => {

@@ -3,7 +3,7 @@ import ReactEChartsCore from "echarts-for-react/lib/core";
 import { useEffect, useMemo, useRef } from "react";
 
 import type { TrendPoint } from "../../api/types";
-import { BRAND, RISK_COLOR } from "../../theme/tokens";
+import { BRAND, RISK_COLOR, TEXT_MUTED } from "../../theme/tokens";
 import { echarts } from "./echarts";
 
 interface TrendChartsProps {
@@ -11,7 +11,7 @@ interface TrendChartsProps {
 }
 
 /** 图表高度。宽度一律交给容器实测，不写百分比。 */
-const CHART_HEIGHT = 260;
+const CHART_HEIGHT = 286;
 
 /**
  * ECharts 的公共渲染参数。
@@ -63,8 +63,12 @@ function useAutoResize(ref: React.RefObject<EChartsReactCore | null>) {
   }, [ref]);
 }
 
-/** 把 2026-05 显示为 5月，减少横轴拥挤。 */
+/** 把月份显示为 `5月`、ISO 周显示为 `W18`，减少横轴拥挤。 */
 function shortPeriod(period: string): string {
+  if (period.includes("-W")) {
+    const week = period.split("-W")[1];
+    return `W${week}`;
+  }
   const month = Number(period.slice(5));
   return Number.isFinite(month) ? `${month}月` : period;
 }
@@ -79,30 +83,48 @@ export function DefectRateChart({ points }: TrendChartsProps) {
       grid: { left: 48, right: 24, top: 24, bottom: 32 },
       tooltip: {
         trigger: "axis",
+        backgroundColor: "rgba(13, 22, 40, 0.92)",
+        borderWidth: 0,
+        textStyle: { color: "#ffffff", fontSize: 12 },
         valueFormatter: (value: number) => `${(value * 100).toFixed(1)}%`,
+      },
+      aria: {
+        enabled: true,
+        description: "缺陷引入比例趋势图",
+        decal: { show: false },
       },
       xAxis: {
         type: "category",
         data: points.map((point) => shortPeriod(point.period)),
-        axisLine: { lineStyle: { color: "#e5e6eb" } },
-        axisLabel: { color: "#8c8c8c" },
+        axisLine: { lineStyle: { color: "rgba(148, 163, 184, 0.28)" } },
+        axisTick: { show: false },
+        axisLabel: { color: TEXT_MUTED, fontSize: 11 },
       },
       yAxis: {
         type: "value",
         max: 1,
-        axisLabel: { color: "#8c8c8c", formatter: (value: number) => `${value * 100}%` },
-        splitLine: { lineStyle: { color: "#f2f3f5" } },
+        axisLabel: {
+          color: TEXT_MUTED,
+          fontSize: 11,
+          formatter: (value: number) => `${value * 100}%`,
+        },
+        splitLine: {
+          lineStyle: { color: "rgba(148, 163, 184, 0.14)", type: "dashed" },
+        },
       },
       series: [
         {
           name: "缺陷引入比例",
           type: "line",
           smooth: true,
-          symbolSize: 6,
+          symbol: "circle",
+          symbolSize: 7,
+          showSymbol: false,
           data: points.map((point) => point.defect_rate),
-          itemStyle: { color: RISK_COLOR.HIGH },
-          lineStyle: { width: 2, color: RISK_COLOR.HIGH },
-          areaStyle: { color: "rgba(245,34,45,0.08)" },
+          itemStyle: { color: RISK_COLOR.HIGH, borderWidth: 2, borderColor: "#fff" },
+          lineStyle: { width: 3, color: RISK_COLOR.HIGH },
+          areaStyle: { color: "rgba(217, 45, 32, 0.09)" },
+          emphasis: { focus: "series", scale: 1.2 },
         },
       ],
     }),
@@ -129,33 +151,53 @@ export function CommitVolumeChart({ points }: TrendChartsProps) {
 
   const option = useMemo(
     () => ({
-      grid: { left: 48, right: 24, top: 32, bottom: 32 },
-      tooltip: { trigger: "axis" },
+      grid: { left: 48, right: 24, top: 34, bottom: 32 },
+      tooltip: {
+        trigger: "axis",
+        backgroundColor: "rgba(13, 22, 40, 0.92)",
+        borderWidth: 0,
+        textStyle: { color: "#ffffff", fontSize: 12 },
+      },
+      aria: {
+        enabled: true,
+        description: "各时间桶提交数量图",
+        decal: { show: false },
+      },
       xAxis: {
         type: "category",
         data: points.map((point) => shortPeriod(point.period)),
-        axisLine: { lineStyle: { color: "#e5e6eb" } },
-        axisLabel: { color: "#8c8c8c" },
+        axisLine: { lineStyle: { color: "rgba(148, 163, 184, 0.28)" } },
+        axisTick: { show: false },
+        axisLabel: { color: TEXT_MUTED, fontSize: 11 },
       },
       yAxis: {
         type: "value",
         minInterval: 1,
-        axisLabel: { color: "#8c8c8c" },
-        splitLine: { lineStyle: { color: "#f2f3f5" } },
+        axisLabel: { color: TEXT_MUTED, fontSize: 11 },
+        splitLine: {
+          lineStyle: { color: "rgba(148, 163, 184, 0.14)", type: "dashed" },
+        },
       },
       series: [
         {
           name: "提交数",
           type: "bar",
-          barMaxWidth: 28,
+          barMaxWidth: 30,
           data: points.map((point) => point.commits),
-          itemStyle: { color: BRAND, borderRadius: [3, 3, 0, 0] },
+          itemStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: "#5e8bff" },
+              { offset: 1, color: BRAND },
+            ]),
+            borderRadius: [7, 7, 3, 3],
+          },
+          emphasis: { itemStyle: { color: "#1e47d8" } },
           // 提交量月度差异很大（例如某月 43、邻月 1），仅靠高度无法读出具体值，
           // 直接标在柱顶；0 不标，避免一排「0」显得杂乱
           label: {
             show: true,
             position: "top",
-            color: "#838994",
+            color: TEXT_MUTED,
             fontSize: 11,
             formatter: ({ value }: { value: number }) => (value > 0 ? String(value) : ""),
           },

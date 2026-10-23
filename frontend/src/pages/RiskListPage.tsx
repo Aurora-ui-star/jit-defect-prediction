@@ -65,6 +65,7 @@ export function RiskListPage({
   const [data, setData] = useState<RiskPredictionPage | null>(null);
   const [error, setError] = useState<ListError | null>(null);
   const [loading, setLoading] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
 
   // 仓库选择由本页持有：仓库是筛选栏第一项，不该要求外部先选好
   const [repositories, setRepositories] = useState<Repository[]>([]);
@@ -125,7 +126,7 @@ export function RiskListPage({
     return () => {
       cancelled = true;
     };
-  }, [repositoryId, sort, level, page, size]);
+  }, [repositoryId, sort, level, page, size, reloadKey]);
 
   // 改筛选或排序后回到第一页，避免停在一个不再存在的页码上
   const changeLevel = (next: RiskLevel | null) => {
@@ -152,26 +153,27 @@ export function RiskListPage({
     {
       title: "提交哈希",
       dataIndex: "commit_hash",
-      width: 130,
+      width: 112,
       render: (hash: string) => <code className="commit-hash">{hash.slice(0, 7)}</code>,
     },
     {
       title: "作者",
       dataIndex: "author",
-      width: 140,
+      width: 132,
+      ellipsis: true,
       render: (author: string | null) => formatAuthor(author),
     },
     {
       title: "提交时间",
       dataIndex: "committed_at",
-      width: 170,
+      width: 160,
       className: "time-cell",
       render: (value: string) => formatDateTime(value),
     },
     {
       title: "缺陷概率",
       dataIndex: "risk_probability",
-      width: 190,
+      width: 170,
       render: (value: number, record) => (
         <ProbabilityBar value={value} level={record.risk_level} />
       ),
@@ -179,7 +181,7 @@ export function RiskListPage({
     {
       title: "风险等级",
       dataIndex: "risk_level",
-      width: 110,
+      width: 96,
       render: (level_: RiskLevel) => <RiskLevelTag level={level_} />,
     },
     {
@@ -206,14 +208,27 @@ export function RiskListPage({
   return (
     <>
       <PageHeading
+        eyebrow="审查队列"
         title="风险提交列表"
-        description="按提交级别识别潜在缺陷，优先关注高风险变更"
-        extra={data ? `模型：当前生效版本 #${data.model_run_id}` : undefined}
+        description="按提交级别识别潜在缺陷，先处理高概率、改动集中的变更。"
+        extra={
+          data ? (
+            <span className="model-badge">
+              <span className="model-badge-dot" aria-hidden="true" />
+              当前生效版本 #{data.model_run_id}
+            </span>
+          ) : undefined
+        }
       />
 
       <div className="risk-layout">
         {/* 左侧筛选卡（Figma 画框 2 左栏） */}
-        <Card title="筛选条件" className="risk-filter-card" size="small">
+        <Card
+          title="筛选条件"
+          className="risk-filter-card panel-card"
+          size="small"
+          extra={<span className="panel-kicker">LIVE</span>}
+        >
           <div className="filter-stack">
             <div className="filter-block">
               <span className="filter-label">仓库</span>
@@ -257,6 +272,7 @@ export function RiskListPage({
 
             <Button
               block
+              className="soft-button"
               onClick={() => {
                 changeLevel(null);
                 changeSort(DEFAULT_RISK_SORT);
@@ -266,7 +282,7 @@ export function RiskListPage({
             </Button>
 
             <p className="form-hint">
-              风险等级按缺陷概率划分：≥70% 为高风险，30%–70% 为中风险，&lt;30% 为低风险。
+              阈值固定为：高风险 ≥70%，中风险 30%–70%，低风险 &lt;30%。
             </p>
           </div>
         </Card>
@@ -274,23 +290,32 @@ export function RiskListPage({
         {/* 右侧结果卡（Figma 画框 2 右栏） */}
         <Card
           title="提交列表"
-          className="risk-result-card"
+          className="risk-result-card panel-card"
           extra={
-            data ? <span className="muted">共 {data.total} 条</span> : undefined
+            <div className="card-extra-row">
+              {data && <span className="panel-kicker">共 {data.total} 条</span>}
+              <Button
+                type="text"
+                size="small"
+                className="inline-action"
+                disabled={loading || repositoryId === null}
+                onClick={() => setReloadKey((value) => value + 1)}
+              >
+                刷新
+              </Button>
+            </div>
           }
         >
           {repositoryId === null && (
-        <Card>
-          <StateHint
-            kind="empty"
-            message="还没有可分析的仓库。请先在「仓库管理」接入仓库并完成解析，再回来查看风险提交。"
-          />
-        </Card>
-      )}
+            <StateHint
+              kind="empty"
+              message="还没有可分析的仓库。请先在「仓库管理」接入仓库并完成解析，再回来查看风险提交。"
+            />
+          )}
 
-      {repositoryId !== null && loading && (
-        <StateHint kind="loading" message="正在加载风险提交…" />
-      )}
+          {repositoryId !== null && loading && (
+            <StateHint kind="loading" message="正在加载风险提交…" />
+          )}
 
           {repositoryId !== null && !loading && error && (
             <StateHint
@@ -299,6 +324,13 @@ export function RiskListPage({
                 notReady
                   ? `${error.message}（${error.code}）该仓库的离线分析尚未完成，完成后即可查看风险提交。`
                   : `加载失败：${error.message}`
+              }
+              action={
+                notReady ? undefined : (
+                  <Button type="primary" onClick={() => setReloadKey((value) => value + 1)}>
+                    重试
+                  </Button>
+                )
               }
             />
           )}
@@ -328,7 +360,7 @@ export function RiskListPage({
                 // 与仓库表一致用 fixed：列宽声明了就按声明分配，
                 // auto 会按内容猜，翻页后行内容变化会引起列宽跳动
                 tableLayout="fixed"
-                scroll={{ x: 840 }}
+                scroll={{ x: 766 }}
                 onRow={(record) => ({
                   className: onSelectCommit ? "row-clickable" : undefined,
                   onClick: () => onSelectCommit?.(record.commit_hash),

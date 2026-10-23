@@ -1,4 +1,4 @@
-import { Card } from "antd";
+import { Button, Card } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { asApiError } from "../api/client";
@@ -147,25 +147,60 @@ export function RepositoryListPage({ onOpenRiskList }: RepositoryListPageProps) 
     (repo) => repo.status === "QUEUED" || repo.status === "RUNNING",
   ).length;
   const readyCount = items.filter((repo) => repo.status === "DONE").length;
+  const totalCommits = items.reduce((sum, repo) => sum + repo.commits, 0);
+  const totalHighRisk = items.reduce((sum, repo) => sum + repo.high_risk_commits, 0);
 
   return (
     <>
       <PageHeading
+        eyebrow="接入与分析"
         title="仓库管理"
-        description="接入公开 Git 仓库，系统将自动解析提交历史并评估每次提交的缺陷引入风险"
+        description="接入公开 Git 仓库，系统会解析提交历史并评估每次提交的缺陷引入风险。"
         extra={
-          items.length > 0 ? (
-            <span role="status">
-              已接入 {items.length} 个仓库 · {readyCount} 个就绪
-              {pendingCount > 0
-                ? `（${pendingCount} 个解析中，每 ${POLL_INTERVAL_MS / 1000} 秒自动刷新）`
-                : ""}
-            </span>
-          ) : undefined
+          <div className="heading-action-group">
+            {items.length > 0 && (
+              <span className="heading-status" role="status">
+                {pendingCount > 0
+                  ? `${pendingCount} 个解析中 · 每 ${POLL_INTERVAL_MS / 1000} 秒自动刷新`
+                  : "分析任务已全部结束"}
+              </span>
+            )}
+            <Button className="soft-button" onClick={() => void load()} disabled={loading}>
+              刷新列表
+            </Button>
+          </div>
         }
       />
 
-      <Card className="repo-form-card">
+      {items.length > 0 && (
+        <div className="overview-grid">
+          <div className="overview-card">
+            <span className="overview-label">接入总数</span>
+            <strong>{items.length}</strong>
+            <span className="overview-note">个代码仓库</span>
+          </div>
+          <div className="overview-card">
+            <span className="overview-label">就绪仓库</span>
+            <strong>{readyCount}</strong>
+            <span className="overview-note">{totalCommits.toLocaleString()} 条提交已解析</span>
+          </div>
+          <div className="overview-card overview-card--danger">
+            <span className="overview-label">高风险提交</span>
+            <strong>{totalHighRisk}</strong>
+            <span className="overview-note">建议优先安排评审</span>
+          </div>
+        </div>
+      )}
+
+      <Card className="repo-form-card panel-card intake-card">
+        <div className="intake-head">
+          <div>
+            <span className="section-kicker">新建分析任务</span>
+            <h2>接入一个仓库</h2>
+            <p>提交公开 GitHub 仓库地址，后台会排队完成克隆、解析与风险评估。</p>
+          </div>
+          <span className="intake-badge">PUBLIC GIT</span>
+        </div>
         <RepositoryForm
           submitting={submitting}
           onSubmit={(input) => {
@@ -176,10 +211,26 @@ export function RepositoryListPage({ onOpenRiskList }: RepositoryListPageProps) 
         />
       </Card>
 
-      <Card title="已接入仓库" className="repo-list-card">
+      <Card
+        title="已接入仓库"
+        className="repo-list-card panel-card"
+        extra={
+          items.length > 0 ? <span className="panel-kicker">共 {items.length} 个</span> : undefined
+        }
+      >
         {loading && <StateHint kind="loading" message="正在加载仓库列表…" />}
 
-        {!loading && loadError && <StateHint kind="error" message={`加载失败：${loadError}`} />}
+        {!loading && loadError && (
+          <StateHint
+            kind="error"
+            message={`加载失败：${loadError}`}
+            action={
+              <Button type="primary" onClick={() => void load()}>
+                重新加载
+              </Button>
+            }
+          />
+        )}
 
         {!loading && !loadError && items.length === 0 && (
           <StateHint
