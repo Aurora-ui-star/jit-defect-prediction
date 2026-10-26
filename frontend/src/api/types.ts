@@ -88,19 +88,25 @@ export interface RiskFactor {
  */
 export interface CommitDetail {
   commit_hash: string;
+  /** 以下元数据由后续 API 扩展提供；旧响应缺失时页面按“未知”处理 */
+  author?: string | null;
+  committed_at?: string | null;
+  lines_added?: number;
+  lines_deleted?: number;
+  files_changed?: number;
   risk_probability: number;
   risk_level: RiskLevel;
   features: Record<string, number | string | boolean | null>;
   top_factors: RiskFactor[];
 }
 
-/** 趋势看板按月的一个数据点（API-05）。 */
+/** 趋势看板的一个时间桶（API-05）。 */
 export interface TrendPoint {
-  /** 月份，形如 2026-05 */
+  /** 月份 `2026-05` 或 ISO 周 `2026-W18` */
   period: string;
   commits: number;
   defect_commits: number;
-  /** 缺陷引入比例，0~1；当月无提交时为 0 */
+  /** 缺陷引入比例，0~1；当期无提交时为 0 */
   defect_rate: number;
   high_risk_commits: number;
 }
@@ -118,9 +124,16 @@ export interface TrendSummary {
   defect_rate_delta: number | null;
 }
 
+/** 趋势粒度：按月或按周。 */
+export type TrendGranularity = "month" | "week";
+
 /** API-05 的响应数据。 */
 export interface TrendResponse {
   repository_id: number;
+  /** 后端新版本会返回；旧响应缺少时按 month 处理 */
+  granularity?: TrendGranularity;
+  /** 实际生效的窗口期数（月数或周数） */
+  window?: number;
   months: number;
   points: TrendPoint[];
   summary: TrendSummary;

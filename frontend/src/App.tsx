@@ -1,10 +1,15 @@
-import { App as AntApp, ConfigProvider, Skeleton } from "antd";
+import {
+  App as AntApp,
+  ConfigProvider,
+  Skeleton,
+  theme as antdTheme,
+} from "antd";
 import zhCN from "antd/locale/zh_CN";
 import { Suspense, lazy, useEffect, useState } from "react";
 
 import { apiGet } from "./api/client";
 import { AppLayout } from "./components/AppLayout";
-import type { PageKey } from "./components/AppLayout";
+import type { HealthSummary, PageKey, ThemeMode } from "./components/AppLayout";
 import { CommitDetailPage } from "./pages/CommitDetailPage";
 import { RepositoryListPage } from "./pages/RepositoryListPage";
 import { RiskListPage } from "./pages/RiskListPage";
@@ -26,13 +31,6 @@ import {
 const DashboardPage = lazy(() =>
   import("./pages/DashboardPage").then((module) => ({ default: module.DashboardPage })),
 );
-
-interface HealthData {
-  status: string;
-  app: string;
-  version: string;
-  database: string;
-}
 
 function currentParams(): URLSearchParams {
   return new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
@@ -59,89 +57,129 @@ function initialPage(): PageKey {
 }
 
 /** 把视图写回地址栏，刷新或分享链接时能回到同一视图。 */
-function syncUrl(page: PageKey, repositoryId: number | null, commitHash: string | null): void {
+function syncUrl(
+  page: PageKey,
+  repositoryId: number | null,
+  commitHash: string | null,
+  mode: "push" | "replace" = "replace",
+): void {
   if (typeof window === "undefined") return;
   const params = new URLSearchParams();
   if (page === "dashboard") params.set("view", "dashboard");
   if (repositoryId !== null) params.set("repoId", String(repositoryId));
-  if (repositoryId !== null && commitHash) params.set("commit", commitHash);
+  if (commitHash) params.set("commit", commitHash);
   const search = params.toString();
-  window.history.replaceState(
-    null,
-    "",
-    search ? `${window.location.pathname}?${search}` : window.location.pathname,
-  );
+  const url = search ? `${window.location.pathname}?${search}` : window.location.pathname;
+  if (mode === "push") {
+    window.history.pushState(null, "", url);
+  } else {
+    window.history.replaceState(null, "", url);
+  }
 }
 
 export default function App() {
   const [page, setPage] = useState<PageKey>(initialPage);
   const [repositoryId, setRepositoryId] = useState<number | null>(initialRepositoryId);
   const [selectedCommit, setSelectedCommit] = useState<string | null>(initialCommitHash);
-  const [health, setHealth] = useState<HealthData | null>(null);
+  const [health, setHealth] = useState<HealthSummary | null>(null);
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() => {
+    if (typeof window === "undefined") return "light";
+    return window.localStorage.getItem("jit-theme") === "dark" ? "dark" : "light";
+  });
 
   useEffect(() => {
-    apiGet<HealthData>("/health")
+    apiGet<HealthSummary & { app: string }>("/health")
       .then(setHealth)
       .catch(() => setHealth(null));
   }, []);
+
+  // 浏览器前进/后退应回到对应视图。此前一律 replaceState，地址栏虽正确，
+  // 但浏览器历史里没有独立页面，用户按返回键会直接离开应用。
+  useEffect(() => {
+    const onPopState = () => {
+      setPage(initialPage());
+      setRepositoryId(initialRepositoryId());
+      setSelectedCommit(initialCommitHash());
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  useEffect(() => {
+    const labels: Record<PageKey, string> = {
+      repositories: "仓库管理",
+      risks: "风险提交",
+      detail: "提交详情",
+      dashboard: "趋势概览",
+    };
+    document.title = `${labels[page]} · 即时软件缺陷预测`;
+  }, [page]);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = themeMode;
+    document.documentElement.style.colorScheme = themeMode;
+    window.localStorage.setItem("jit-theme", themeMode);
+  }, [themeMode]);
 
   const navigate = (key: PageKey) => {
     if (key === "repositories") {
       setRepositoryId(null);
       setSelectedCommit(null);
       setPage("repositories");
-      syncUrl("repositories", null, null);
+      syncUrl("repositories", null, null, "push");
       return;
     }
     if (key === "dashboard") {
       setSelectedCommit(null);
       setPage("dashboard");
-      syncUrl("dashboard", repositoryId, null);
+      syncUrl("dashboard", repositoryId, null, "push");
       return;
     }
     // 风险提交：仓库由该页自己的筛选栏选择，这里不再以「没选仓库」为由拒绝进入。
     // 原先直接退回仓库管理页，导致从仓库管理点导航像「点了没反应」。
     setSelectedCommit(null);
     setPage("risks");
-    syncUrl("risks", repositoryId, null);
+    syncUrl("risks", repositoryId, null, "push");
   };
 
   const openRiskList = (id: number) => {
     setRepositoryId(id);
     setSelectedCommit(null);
     setPage("risks");
-    syncUrl("risks", id, null);
+    syncUrl("risks", id, null, "push");
   };
 
   /** 仅切换看板正在看的仓库，不离开当前页 */
   const selectRepository = (id: number) => {
     setRepositoryId(id);
-    syncUrl(page, id, null);
+    syncUrl(page, id, null, "replace");
   };
 
   const openDetail = (hash: string) => {
     setSelectedCommit(hash);
     setPage("detail");
-    syncUrl("detail", repositoryId, hash);
+    syncUrl("detail", repositoryId, hash, "push");
   };
 
   const backToRiskList = () => {
     setSelectedCommit(null);
     setPage("risks");
-    syncUrl("risks", repositoryId, null);
+    syncUrl("risks", repositoryId, null, "push");
   };
 
   return (
     <ConfigProvider
       locale={zhCN}
       theme={{
+        algorithm:
+          themeMode === "dark" ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
         token: {
           colorPrimary: BRAND,
-          colorText: TEXT,
-          colorTextSecondary: TEXT_SECONDARY,
-          colorBorder: BORDER,
-          colorBgContainer: SURFACE,
-          colorBgLayout: SURFACE,
+          colorText: themeMode === "dark" ? "#eef3fc" : TEXT,
+          colorTextSecondary: themeMode === "dark" ? "#a7b4c8" : TEXT_SECONDARY,
+          colorBorder: themeMode === "dark" ? "#223047" : BORDER,
+          colorBgContainer: themeMode === "dark" ? "#111a2b" : CARD_BG,
+          colorBgLayout: themeMode === "dark" ? "#0b1220" : SURFACE,
           borderRadius: 10,
           borderRadiusLG: CARD_RADIUS,
           fontSize: 15,
@@ -153,14 +191,14 @@ export default function App() {
         },
         components: {
           Table: {
-            headerBg: "transparent",
-            headerColor: TEXT_MUTED,
-            rowHoverBg: "rgba(255, 255, 255, 0.82)",
-            borderColor: DIVIDER,
+            headerBg: themeMode === "dark" ? "#0f1828" : "transparent",
+            headerColor: themeMode === "dark" ? "#8d9bb2" : TEXT_MUTED,
+            rowHoverBg: themeMode === "dark" ? "#162238" : "rgba(255, 255, 255, 0.82)",
+            borderColor: themeMode === "dark" ? "#1c283b" : DIVIDER,
             cellPaddingBlock: 13,
           },
           Card: {
-            colorBgContainer: CARD_BG,
+            colorBgContainer: themeMode === "dark" ? "#111a2b" : CARD_BG,
             borderRadiusLG: CARD_RADIUS,
             paddingLG: 22,
           },
@@ -172,7 +210,12 @@ export default function App() {
         <AppLayout
           active={page}
           context={repositoryId !== null ? `仓库 #${repositoryId}` : null}
+          health={health}
           onNavigate={navigate}
+          themeMode={themeMode}
+          onToggleTheme={() =>
+            setThemeMode((value) => (value === "dark" ? "light" : "dark"))
+          }
         >
           {page === "repositories" && <RepositoryListPage onOpenRiskList={openRiskList} />}
 

@@ -111,7 +111,7 @@ describe("DashboardPage —— 指标卡", () => {
     expect(await screen.findByText("已分析提交总数")).toBeTruthy();
     expect(screen.getByText("6")).toBeTruthy();
     // Statistic 把数值与 % 后缀渲染在同一节点内，用正则避免全字匹配失败
-    expect(screen.getByText(/16\.7/)).toBeTruthy();
+    expect(screen.getAllByText(/16\.7/).length).toBeGreaterThan(0);
   });
 
   it("环比为正时用上升箭头", async () => {
@@ -130,11 +130,11 @@ describe("DashboardPage —— 指标卡", () => {
     expect(screen.getByText(/8.0 个百分点/)).toBeTruthy();
   });
 
-  it("不足两个月时说明暂无环比，而不是显示 0", async () => {
+  it("不足两期时说明暂无环比，而不是显示 0", async () => {
     stubFetch(trendPayload({ defect_rate_delta: null }));
     render(<DashboardPage repositoryId={1} onSelectRepository={() => {}} />);
 
-    expect(await screen.findByText(/数据不足两个月，暂无环比/)).toBeTruthy();
+    expect(await screen.findByText(/数据不足两期，暂无环比/)).toBeTruthy();
   });
 
   it("展示高风险提交数与占比", async () => {
@@ -231,6 +231,30 @@ describe("DashboardPage —— 仓库选择", () => {
     await user.click(options[options.length - 1]);
 
     await waitFor(() => expect(urls.some((url) => url.includes("months=6"))).toBe(true));
+  });
+
+  it("可按周查看趋势，并重置为该粒度的默认窗口", async () => {
+    stubFetch(trendPayload());
+    const urls: string[] = [];
+    const original = globalThis.fetch;
+    vi.stubGlobal("fetch", (input: string) => {
+      urls.push(String(input));
+      return original(input as RequestInfo);
+    });
+
+    render(<DashboardPage repositoryId={1} onSelectRepository={() => {}} />);
+    await screen.findByText("已分析提交总数");
+
+    const user = userEvent.setup();
+    await user.click(screen.getByText("按周"));
+
+    await waitFor(() =>
+      expect(
+        urls.some(
+          (url) => url.includes("granularity=week") && url.includes("weeks=12"),
+        ),
+      ).toBe(true),
+    );
   });
 
   it("仓库不存在时给出明确错误", async () => {

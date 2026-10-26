@@ -10,33 +10,36 @@
 /* ---------- 品牌 ---------- */
 
 /** 主色：链接、主按钮、选中态 */
-export const BRAND = "#2563eb";
+export const BRAND = "#315efb";
 
 /** 主色的浅底，用于选中导航项、标签、图表面积 */
-export const BRAND_SOFT = "#eef4ff";
+export const BRAND_SOFT = "#edf2ff";
 
 /** 品牌渐变的另一端，仅用于 Logo 与强调块 */
-export const BRAND_DEEP = "#1d4ed8";
+export const BRAND_DEEP = "#1f3fbf";
+
+/** 深色侧栏，用于工作台导航 */
+export const SIDEBAR_BG = "#0b1426";
 
 /* ---------- 底色与描边 ---------- */
 
-/** 页面底色（白） */
-export const SURFACE = "#ffffff";
+/** 页面底色 */
+export const SURFACE = "#f4f6fb";
 
-/** 卡片底色（浅灰）——与页面底色相反的层次，靠明度差区分，不靠阴影 */
-export const CARD_BG = "#f6f7f9";
+/** 卡片底色 */
+export const CARD_BG = "#ffffff";
 
 /** 卡片描边 */
-export const BORDER = "#ecedf1";
+export const BORDER = "#e4e9f2";
 
 /** 分隔线（表格行、卡片内部） */
-export const DIVIDER = "#e8eaef";
+export const DIVIDER = "#edf0f5";
 
 /* ---------- 文字 ---------- */
 
-export const TEXT = "#101114";
-export const TEXT_SECONDARY = "#5c6270";
-export const TEXT_MUTED = "#9aa0ad";
+export const TEXT = "#101828";
+export const TEXT_SECONDARY = "#5d6b82";
+export const TEXT_MUTED = "#8b96a8";
 
 /* ---------- 风险等级 ---------- */
 
@@ -46,35 +49,35 @@ export const TEXT_MUTED = "#9aa0ad";
  */
 export const RISK_COLOR = {
   HIGH: "#d92d20",
-  MEDIUM: "#c26a00",
-  LOW: "#0e8a52",
+  MEDIUM: "#b86900",
+  LOW: "#078a5b",
 } as const;
 
 /** 等级标签的浅底（与 RISK_COLOR 成对使用） */
 export const RISK_TAG_BG = {
-  HIGH: "#fdecea",
-  MEDIUM: "#fdf2e2",
-  LOW: "#e8f7ef",
+  HIGH: "#fef0ee",
+  MEDIUM: "#fff6e6",
+  LOW: "#eafaf3",
 } as const;
 
 /** 分析状态：排队灰、解析中蓝、完成绿、失败红 */
 export const STATUS_COLOR = {
-  QUEUED: "#9aa0ad",
+  QUEUED: "#8b96a8",
   RUNNING: BRAND,
-  DONE: "#0e8a52",
+  DONE: "#078a5b",
   FAILED: "#d92d20",
 } as const;
 
 /* ---------- 尺寸 ---------- */
 
 /** 内容区左右内边距：随视口放大，宽屏不显得空、窄屏不局促 */
-export const PAGE_PADDING = "clamp(20px, 2.4vw, 44px)";
+export const PAGE_PADDING = "clamp(20px, 2.2vw, 36px)";
 
 /** 卡片圆角（app 化观感：比 8px 更圆） */
-export const CARD_RADIUS = 16;
+export const CARD_RADIUS = 18;
 
 /** 卡片之间的间距 */
-export const GAP = 18;
+export const GAP = 20;
 
 /** 表格行高：容纳「名称 + 路径」双行且留出呼吸感 */
 export const ROW_HEIGHT = 60;

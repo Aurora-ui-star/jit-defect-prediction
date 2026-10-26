@@ -41,7 +41,7 @@ export function RepositoryTable({ items, onOpenRiskList, onResync }: RepositoryT
     {
       title: "ID",
       dataIndex: "id",
-      width: 64,
+      width: 56,
       className: "num-cell",
       render: (id: number) => <span className="muted">#{id}</span>,
     },
@@ -62,7 +62,7 @@ export function RepositoryTable({ items, onOpenRiskList, onResync }: RepositoryT
     {
       title: "默认分支",
       dataIndex: "default_branch",
-      width: 120,
+      width: 96,
       render: (branch: string | null) =>
         branch ? <span className="branch-pill">{branch}</span> : <span className="muted">—</span>,
     },
@@ -71,7 +71,7 @@ export function RepositoryTable({ items, onOpenRiskList, onResync }: RepositoryT
       dataIndex: "commits",
       // 5 个字（约 63px）+ 左右内边距 28px + 与相邻 5 字表头的留白。
       // 124 时两列表头只隔 28px，读起来像一整串「已采集提交 高风险提交」
-      width: 156,
+      width: 108,
       // 不设 align（统一左对齐）：数值右对齐虽是通用规范，但本表数值仅 0–600，
       // 右对齐带来的比较优势有限，却让表头一行出现三种对齐方式——
       // 而 5 字表头右对齐后会紧贴相邻列的表头，读起来像一整串文字。
@@ -81,7 +81,7 @@ export function RepositoryTable({ items, onOpenRiskList, onResync }: RepositoryT
     {
       title: "高风险提交",
       dataIndex: "high_risk_commits",
-      width: 156,
+      width: 108,
       className: "num-cell",
       render: (count: number) =>
         count > 0 ? <span className="text-danger">{count}</span> : <span className="muted">0</span>,
@@ -89,7 +89,7 @@ export function RepositoryTable({ items, onOpenRiskList, onResync }: RepositoryT
     {
       title: "最近同步",
       dataIndex: "last_analyzed_at",
-      width: 196,
+      width: 158,
       className: "time-cell",
       render: (value: string | null) =>
         value ? formatDateTime(value) : <span className="muted">尚未同步</span>,
@@ -97,7 +97,7 @@ export function RepositoryTable({ items, onOpenRiskList, onResync }: RepositoryT
     {
       title: "分析状态",
       dataIndex: "status",
-      width: 132,
+      width: 100,
       render: (status: RepoStatus) => <StatusCell status={status} />,
     },
     {
@@ -105,7 +105,7 @@ export function RepositoryTable({ items, onOpenRiskList, onResync }: RepositoryT
       key: "actions",
       // 固定宽度：三个链接文字的总宽 + 间距。给足即可，
       // 不要再让它吸收余量——那会让右侧空出一大片。
-      width: 208,
+      width: 196,
       // 全部左对齐（含本列）。为避免「同步 / 重新连接」宽度差把后面的
       // 「移除」顶得左右跳，给中间那个链接固定宽度，见 .row-actions-resync
       render: (_, repo) => (
@@ -149,7 +149,7 @@ export function RepositoryTable({ items, onOpenRiskList, onResync }: RepositoryT
       tableLayout="fixed"
       // 1220：固定列合计 1040，低于此宽度改为横向滚动，
       // 而不是继续压缩「仓库」列（再窄 owner/repo 与 URL 都会截断难看）
-      scroll={{ x: 1220 }}
+      scroll={{ x: 1000 }}
     />
   );
 }

@@ -6,6 +6,7 @@
  */
 import { BarChart, LineChart } from "echarts/charts";
 import {
+  AriaComponent,
   GridComponent,
   LegendComponent,
   TitleComponent,
@@ -17,6 +18,7 @@ import { CanvasRenderer } from "echarts/renderers";
 echarts.use([
   LineChart,
   BarChart,
+  AriaComponent,
   GridComponent,
   TooltipComponent,
   LegendComponent,
