@@ -68,6 +68,12 @@ def test_parse_persists_modules(session: Session, multi_module_repo: Path) -> No
     commit = CommitRepo(session).list_by_repository(repository.id)[0]
     assert commit.modules == ["(root)", "core", "web"]
     assert commit.files_changed == 3
+    # 每个文件各新增 1 行，行级定位只记录新增行
+    assert commit.changed_lines == {
+        "README.md": [[1, 1]],
+        "core/a.py": [[1, 1]],
+        "web/b.js": [[1, 1]],
+    }
 
 
 def test_reanalysis_updates_modules_in_place(session: Session, multi_module_repo: Path) -> None:

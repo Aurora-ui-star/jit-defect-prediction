@@ -15,7 +15,13 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError, ErrorCode, success
 from app.db.session import get_db
+from app.models.prediction import RiskLevel
 from app.models.repository import Repository
+from app.repositories import CommitRepo, ModelRunRepo, PredictionRepo
+from app.services.fix_suggestions import DISCLAIMER as FIX_SUGGESTION_DISCLAIMER
+from app.services.fix_suggestions import build_fix_suggestions
+from app.services.localization import NOTE as LOCALIZATION_NOTE
+from app.services.localization import localize
 from app.services.prediction import (
     SORT_RISK_DESC,
     CommitDetail,
@@ -129,15 +135,25 @@ def export_predictions(
 
 
 def _detail_payload(detail: CommitDetail) -> dict:
-    """把提交详情序列化为 API-04 响应体。"""
+    """把提交详情序列化为 API-04 响应体（含修复建议，任务 7.14）。"""
     commit = detail.commit
     prediction = detail.prediction
+
+    # 修复建议只针对已判为高风险的提交（规格「查看高风险提交的修复建议」）。
+    if prediction.risk_level == RiskLevel.HIGH.value:
+        suggestions, suggestion_note = build_fix_suggestions(prediction.top_factors)
+    else:
+        suggestions, suggestion_note = [], "该提交未被判为高风险，不生成修复建议"
+
     return {
         "commit_hash": commit.commit_hash,
         "risk_probability": prediction.risk_probability,
         "risk_level": prediction.risk_level,
         "features": detail.features,
         "top_factors": prediction.top_factors or [],
+        "fix_suggestions": suggestions,
+        "fix_suggestion_note": suggestion_note,
+        "fix_suggestion_disclaimer": FIX_SUGGESTION_DISCLAIMER,
     }
 
 
@@ -154,6 +170,49 @@ def get_commit(
     """
     detail = get_commit_detail(db, commit_hash, repository_id=repository_id)
     return success(_detail_payload(detail))
+
+
+@router.get("/commits/{commit_hash}/localization", summary="查询可疑代码行定位")
+def get_commit_localization(
+    db: DbSession,
+    commit_hash: Annotated[str, Path(min_length=1, max_length=40)],
+    repository_id: Annotated[int | None, Query(ge=1)] = None,
+) -> dict:
+    """返回该提交变更行按可疑度排序的定位结果（API-09）。
+
+    只覆盖 `commit.changed_lines` 中记录的新增行，不臆造行号；缺少归因数据或
+    变更行记录时返回 `available=false` 与原因，不给出无依据的评分。
+    提交不存在返回 COMMIT_NOT_FOUND；无预测结果返回 PREDICTION_NOT_READY。
+    """
+    commit = CommitRepo(db).get_by_hash_any_repository(commit_hash, repository_id=repository_id)
+    if commit is None:
+        raise ApiError(ErrorCode.COMMIT_NOT_FOUND)
+
+    model = ModelRunRepo(db).get_active()
+    if model is None:
+        raise ApiError(ErrorCode.PREDICTION_NOT_READY)
+    prediction = PredictionRepo(db).get_by_commit_model(commit.id, model.id)
+    if prediction is None:
+        raise ApiError(ErrorCode.PREDICTION_NOT_READY)
+
+    result = localize(commit, prediction)
+    return success(
+        {
+            "commit_hash": commit.commit_hash,
+            "available": result.available,
+            "note": LOCALIZATION_NOTE,
+            "reason": result.reason,
+            "lines": [
+                {
+                    "file": item.file,
+                    "line": item.line,
+                    "score": item.score,
+                    "level": item.level,
+                }
+                for item in result.lines
+            ],
+        }
+    )
 
 
 __all__ = ["RiskLevelLiteral", "SortLiteral", "router"]

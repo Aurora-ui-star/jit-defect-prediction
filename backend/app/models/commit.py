@@ -48,6 +48,9 @@ class Commit(Base):
     # 本次提交触及的模块（顶层目录；根目录文件记为 "(root)"），供按模块风险分布聚合。
     # 旧记录为 NULL，重新分析后回填；解析口径见 app/offline/modules.py。
     modules: Mapped[list[str] | None] = mapped_column(JSON)
+    # 新增行的新文件侧行范围：{path: [[起始行, 行数], ...]}，供行级定位（API-09）使用。
+    # 只存新增行：删除行在最新代码里没有可高亮的目标。旧记录为 NULL，重新分析后回填。
+    changed_lines: Mapped[dict[str, list[list[int]]] | None] = mapped_column(JSON)
     is_defect_introducing: Mapped[bool | None] = mapped_column(Boolean)
     defect_type: Mapped[str | None] = mapped_column(String(40))
 

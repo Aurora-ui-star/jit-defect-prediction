@@ -59,6 +59,7 @@ def test_migration_creates_expected_schema(tmp_path: Path) -> None:
         commit_columns = {c["name"] for c in inspector.get_columns("commit")}
         assert "defect_type" in commit_columns
         assert "modules" in commit_columns
+        assert "changed_lines" in commit_columns
 
         # dataset 表字段与设计文档「（6）dataset」一致
         dataset_columns = {c["name"] for c in inspector.get_columns("dataset")}

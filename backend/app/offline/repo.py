@@ -140,6 +140,31 @@ class GitRepo:
                     ranges.setdefault(current, []).append((int(hunk.group(1)), count))
         return ranges
 
+    def added_line_ranges(self, commit_hash: str) -> dict[str, list[list[int]]]:
+        """返回新增行在**新文件侧**的行范围：文件 → [[起始行, 行数], ...]。
+
+        供行级可疑度定位使用（API-09）：只有新增行能在最新代码里高亮，删除行没有
+        可指向的目标。根提交没有父提交，改用 `git show` 取全量新增。
+        """
+        parent = self.parent(commit_hash)
+        if parent is None:
+            output = self._git("show", "--unified=0", "--format=", commit_hash)
+        else:
+            output = self._git("diff", "--unified=0", parent, commit_hash)
+
+        ranges: dict[str, list[list[int]]] = {}
+        current: str | None = None
+        for line in output.splitlines():
+            if line.startswith("+++ "):
+                target = line[4:].strip()
+                current = None if target == "/dev/null" else target.removeprefix("b/")
+            elif current is not None and (hunk := _HUNK.match(line)):
+                start = int(hunk.group(3))
+                count = int(hunk.group(4)) if hunk.group(4) else 1
+                if count > 0:
+                    ranges.setdefault(current, []).append([start, count])
+        return ranges
+
     def blame(self, rev: str, path: str, start: int, count: int) -> set[str]:
         """返回指定 rev 下某文件 [start, start + count) 行的归属提交哈希集合。"""
         if count <= 0:
