@@ -55,9 +55,10 @@ def test_migration_creates_expected_schema(tmp_path: Path) -> None:
         assert set(FEATURE_NAMES) <= columns
         assert {"commit_id", "extracted_at", "feature_set", "semantic_vector"} <= columns
 
-        # commit 必须包含缺陷类型（v0.2 新增）
+        # commit 必须包含缺陷类型（v0.2 新增）与模块列表（按模块风险分布用）
         commit_columns = {c["name"] for c in inspector.get_columns("commit")}
         assert "defect_type" in commit_columns
+        assert "modules" in commit_columns
 
         # dataset 表字段与设计文档「（6）dataset」一致
         dataset_columns = {c["name"] for c in inspector.get_columns("dataset")}

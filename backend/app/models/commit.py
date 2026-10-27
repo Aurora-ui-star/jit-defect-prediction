@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     CHAR,
+    JSON,
     Boolean,
     DateTime,
     ForeignKey,
@@ -44,6 +45,9 @@ class Commit(Base):
     lines_added: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     lines_deleted: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     files_changed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # 本次提交触及的模块（顶层目录；根目录文件记为 "(root)"），供按模块风险分布聚合。
+    # 旧记录为 NULL，重新分析后回填；解析口径见 app/offline/modules.py。
+    modules: Mapped[list[str] | None] = mapped_column(JSON)
     is_defect_introducing: Mapped[bool | None] = mapped_column(Boolean)
     defect_type: Mapped[str | None] = mapped_column(String(40))
 
