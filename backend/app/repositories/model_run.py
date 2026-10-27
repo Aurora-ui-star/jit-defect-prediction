@@ -18,9 +18,14 @@ class ModelRunRepo(BaseRepo[ModelRun]):
         return self.session.scalar(select(ModelRun).where(ModelRun.is_active.is_(True)))
 
     def list_by_auc(self, *, descending: bool = True) -> list[ModelRun]:
-        """按 AUC 排序返回全部模型记录，供对比查询使用。"""
+        """按 AUC 排序返回全部模型记录，供对比查询使用。
+
+        AUC 相同的记录再按 id 升序兜底，保证同一批数据每次返回的顺序一致
+        （否则前端对比表在刷新后可能整行换位）。
+        """
         order = ModelRun.auc.desc() if descending else ModelRun.auc.asc()
-        return list(self.session.scalars(select(ModelRun).order_by(order)))
+        stmt = select(ModelRun).order_by(order, ModelRun.id.asc())
+        return list(self.session.scalars(stmt))
 
     def activate(self, model: ModelRun) -> ModelRun:
         """把指定模型置为生效，其余模型置为非生效。"""

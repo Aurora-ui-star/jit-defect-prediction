@@ -72,3 +72,11 @@ def register_best_model(
         return ActivationOutcome(activated=best, previous=active, changed=True)
 
     return ActivationOutcome(activated=active, previous=None, changed=False)
+
+
+def list_model_evaluations(session: Session) -> list[ModelRun]:
+    """按 AUC 降序返回全部模型评估记录（任务 5.7）。
+
+    规格要求空库时返回空列表与总数 0、不报错，因此这里不做「至少一条」校验。
+    """
+    return ModelRunRepo(session).list_by_auc()
