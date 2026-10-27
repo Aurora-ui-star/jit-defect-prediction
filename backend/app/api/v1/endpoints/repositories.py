@@ -8,12 +8,12 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Path, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.errors import success
+from app.core.errors import ApiError, ErrorCode, success
 from app.db.session import get_db
 from app.models.prediction import RiskLevel
 from app.models.repository import Repository, TaskStatus
@@ -104,6 +104,30 @@ def list_repository(
                 for repo in items
             ],
         }
+    )
+
+
+@router.get("/repositories/{repository_id}", summary="查询仓库详情")
+def get_repository(
+    db: DbSession,
+    repository_id: Annotated[int, Path(ge=1, description="仓库标识")],
+) -> dict:
+    """按仓库标识返回单个仓库的状态、解析进度与统计（仓库详情）。
+
+    字段与 API-02 列表项完全一致，前端详情页可直接复用同一套渲染逻辑；
+    仓库不存在返回 REPOSITORY_NOT_FOUND。
+    """
+    repository = db.get(Repository, repository_id)
+    if repository is None:
+        raise ApiError(ErrorCode.REPOSITORY_NOT_FOUND, f"仓库 {repository_id} 不存在")
+
+    predictions = PredictionRepo(db)
+    return success(
+        _repository_payload(
+            repository,
+            commits=commit_count(db, repository.id),
+            high_risk_commits=predictions.count_by_risk_level(repository.id, RiskLevel.HIGH.value),
+        )
     )
 
 
