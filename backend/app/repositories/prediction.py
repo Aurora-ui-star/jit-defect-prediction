@@ -102,6 +102,26 @@ class PredictionRepo(BaseRepo[Prediction]):
         )
         return [(row[0], row[1]) for row in self.session.execute(stmt).all()]
 
+    def list_all_by_repository(
+        self,
+        repository_id: int,
+        *,
+        model_run_id: int,
+        sort: str = "risk_desc",
+        risk_level: str | None = None,
+    ) -> list[tuple[Prediction, Commit]]:
+        """不分页返回某仓库的预测及其提交（风险清单导出用）。
+
+        与 `page_by_repository` 共用同一套过滤与排序，只是去掉 offset/limit——
+        导出的行集必须与列表在相同筛选条件下严格一致，因此不能另起一套查询。
+        """
+        order = _SORT_COLUMNS.get(sort, _SORT_COLUMNS["risk_desc"])
+        stmt = self._filtered_stmt(repository_id, model_run_id=model_run_id, risk_level=risk_level)
+        stmt = stmt.add_columns(Commit).order_by(
+            order, Commit.committed_at.desc(), Prediction.id.desc()
+        )
+        return [(row[0], row[1]) for row in self.session.execute(stmt).all()]
+
     def count_by_risk_level(self, repository_id: int, risk_level: str) -> int:
         """统计某仓库指定风险等级的预测条数（API-02 的 high_risk_commits 用）。
 

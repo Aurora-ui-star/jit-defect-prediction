@@ -5,10 +5,12 @@
 
 from __future__ import annotations
 
+import io
 from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Path, Query
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError, ErrorCode, success
@@ -21,6 +23,7 @@ from app.services.prediction import (
     get_commit_detail,
     list_risk_predictions,
 )
+from app.services.risk_export import export_risk_list
 
 router = APIRouter(tags=["predictions"])
 
@@ -91,6 +94,38 @@ def list_predictions(
             "model_run_id": result.model_run_id,
             "items": [_list_item_payload(item) for item in result.items],
         }
+    )
+
+
+@router.get(
+    "/repositories/{repository_id}/predictions/export",
+    summary="导出风险清单（CSV）",
+    response_class=StreamingResponse,
+)
+def export_predictions(
+    db: DbSession,
+    repository_id: Annotated[int, Path(ge=1)],
+    sort: Annotated[SortLiteral, Query()] = SORT_RISK_DESC,
+    risk_level: Annotated[RiskLevelLiteral | None, Query()] = None,
+) -> StreamingResponse:
+    """按当前筛选条件导出风险清单 CSV（API-03 的导出形态）。
+
+    筛选参数与列表接口同名同义，**行集与列表严格一致**；不分页。
+    响应是 `text/csv` 文件流，不套 JSON 信封；失败仍走全局异常处理器的 JSON 信封。
+    """
+    repository = _load_repository(db, repository_id)
+    result = export_risk_list(db, repository, sort=sort, risk_level=risk_level)
+
+    payload = io.BytesIO(result.content.encode("utf-8"))
+    headers = {
+        "Content-Disposition": f'attachment; filename="{result.filename}"',
+        # 行数放头里，前端可在下载后提示「已导出 N 条」而不必解析文件
+        "X-Risk-Count": str(result.row_count),
+    }
+    return StreamingResponse(
+        payload,
+        media_type="text/csv; charset=utf-8",
+        headers=headers,
     )
 
 

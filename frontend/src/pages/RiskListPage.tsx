@@ -1,10 +1,10 @@
-import { Button, Card, Select, Table } from "antd";
+import { App as AntApp, Button, Card, Select, Table } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useEffect, useState } from "react";
 
 import { asApiError } from "../api/client";
 import { ERROR_CODES } from "../api/errors";
-import { DEFAULT_PAGE_SIZE, fetchRiskPredictions } from "../api/predictions";
+import { DEFAULT_PAGE_SIZE, exportRiskList, fetchRiskPredictions } from "../api/predictions";
 import { fetchRepositories } from "../api/repositories";
 import type {
   Repository,
@@ -17,6 +17,7 @@ import { TablePagination } from "../components/TablePagination";
 import { ProbabilityBar } from "../components/ProbabilityBar";
 import { RiskLevelTag } from "../components/RiskLevelTag";
 import { StateHint } from "../components/StateHint";
+import { sanitizeFilename, saveBlob } from "../utils/download";
 import { formatAuthor, formatDateTime } from "../utils/format";
 import { parseRiskLevel } from "../utils/risk";
 import type { RiskLevel } from "../utils/risk";
@@ -57,6 +58,9 @@ export function RiskListPage({
   onRepositoryChange,
   onSelectCommit,
 }: RiskListPageProps) {
+  // 导出成功/失败用消息提示，避免在表格上方插一条持久横幅
+  const { message } = AntApp.useApp();
+
   const [level, setLevel] = useState<RiskLevel | null>(null);
   const [sort, setSort] = useState<RiskSort>(DEFAULT_RISK_SORT);
   const [page, setPage] = useState(1);
@@ -65,6 +69,7 @@ export function RiskListPage({
   const [data, setData] = useState<RiskPredictionPage | null>(null);
   const [error, setError] = useState<ListError | null>(null);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
   // 仓库选择由本页持有：仓库是筛选栏第一项，不该要求外部先选好
@@ -142,6 +147,39 @@ export function RiskListPage({
     // 换仓库后旧页码没有意义，回到第一页
     setPage(1);
     onRepositoryChange(next);
+  };
+
+  /**
+   * 导出当前筛选条件下的风险清单。
+   *
+   * 只带 sort 与 risk_level，不带分页——导出的是「整个筛选结果」而非当前页，
+   * 这一点与后端的导出契约一致。
+   */
+  const handleExport = async () => {
+    if (repositoryId === null || exporting) return;
+    setExporting(true);
+    try {
+      const result = await exportRiskList(repositoryId, {
+        sort,
+        risk_level: level ?? undefined,
+      });
+      saveBlob(result.blob, sanitizeFilename(result.filename));
+      message.success(
+        result.rowCount === null
+          ? "已开始下载"
+          : `已导出 ${result.rowCount} 条风险提交`,
+      );
+    } catch (cause: unknown) {
+      const apiError = asApiError(cause);
+      // 「未就绪」要给可操作的提示，不能只说"导出失败"
+      message.error(
+        apiError.code === ERROR_CODES.PREDICTION_NOT_READY
+          ? "该仓库尚无预测结果，暂无可导出的风险清单"
+          : `导出失败：${apiError.message}`,
+      );
+    } finally {
+      setExporting(false);
+    }
   };
 
   const notReady = error?.code === ERROR_CODES.PREDICTION_NOT_READY;
@@ -294,6 +332,21 @@ export function RiskListPage({
           extra={
             <div className="card-extra-row">
               {data && <span className="panel-kicker">共 {data.total} 条</span>}
+              <Button
+                type="text"
+                size="small"
+                className="inline-action"
+                // 无数据时禁用：导出只有表头的空文件对用户没有意义
+                disabled={loading || exporting || repositoryId === null || (data?.total ?? 0) === 0}
+                title={
+                  (data?.total ?? 0) === 0 ? "当前筛选条件下没有可导出的提交" : undefined
+                }
+                onClick={() => {
+                  void handleExport();
+                }}
+              >
+                {exporting ? "导出中…" : "导出 CSV"}
+              </Button>
               <Button
                 type="text"
                 size="small"

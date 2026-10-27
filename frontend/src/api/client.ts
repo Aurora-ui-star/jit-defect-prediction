@@ -66,3 +66,58 @@ export async function apiPost<T>(path: string, payload: unknown): Promise<T> {
   });
   return unwrap(resp, await readEnvelope<T>(resp));
 }
+
+/** 一次文件下载的结果。 */
+export interface DownloadResult {
+  blob: Blob;
+  /** 后端在 Content-Disposition 里给出的文件名；缺失时由调用方兜底命名 */
+  filename: string;
+  /** 后端放在响应头里的条数（如 X-Risk-Count），无此头时为 null */
+  rowCount: number | null;
+}
+
+/** 从 Content-Disposition 里取文件名，支持 filename 与 RFC 5987 的 filename*。 */
+function parseFilename(header: string | null, fallback: string): string {
+  if (!header) return fallback;
+  const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(header);
+  if (utf8?.[1]) return decodeURIComponent(utf8[1]);
+  const plain = /filename="?([^";]+)"?/i.exec(header);
+  return plain?.[1] ?? fallback;
+}
+
+/** 读取响应头里的整数计数，缺失或非数字时返回 null。 */
+function parseCount(value: string | null): number | null {
+  if (!value) return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/**
+ * 下载一个文件（CSV 等）。
+ *
+ * 成功时后端返回文件流、**不套 JSON 信封**；失败时仍返回 JSON 信封。
+ * 因此不能复用 `readEnvelope`——先看 content-type，再决定按文件还是按错误处理。
+ * 错误码（如 PREDICTION_NOT_READY）必须原样抛出，页面要据此给不同提示。
+ */
+export async function apiDownload(
+  path: string,
+  options: { fallbackFilename: string; countHeader?: string } = { fallbackFilename: "download.csv" },
+): Promise<DownloadResult> {
+  const resp = await fetch(`${BASE_URL}${path}`);
+  const contentType = resp.headers.get("content-type") ?? "";
+
+  if (!resp.ok || contentType.includes("application/json")) {
+    const body = await readEnvelope<unknown>(resp);
+    throw new ApiError(
+      body.code,
+      body.message || `HTTP ${resp.status}`,
+      body.traceId,
+    );
+  }
+
+  return {
+    blob: await resp.blob(),
+    filename: parseFilename(resp.headers.get("content-disposition"), options.fallbackFilename),
+    rowCount: options.countHeader ? parseCount(resp.headers.get(options.countHeader.toLowerCase())) : null,
+  };
+}

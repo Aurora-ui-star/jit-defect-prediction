@@ -1,6 +1,7 @@
 /** API-03：查询某仓库的风险提交列表。契约见《产品设计文档》2.5。 */
 
-import { apiGet } from "./client";
+import { apiDownload, apiGet } from "./client";
+import type { DownloadResult } from "./client";
 import type { RiskListQuery, RiskPredictionPage } from "./types";
 
 /** 列表默认每页条数，与后端分页约定一致。 */
@@ -29,4 +30,25 @@ export function fetchRiskPredictions(
   const search = buildListQuery(query);
   const path = `/repositories/${repositoryId}/predictions${search ? `?${search}` : ""}`;
   return apiGet<RiskPredictionPage>(path);
+}
+
+/**
+ * 导出风险清单 CSV（任务 7.11 / 8.6）。
+ *
+ * 筛选参数与列表接口同名同义，**行集与当前列表严格一致**；导出不分页，
+ * 所以不传 page / size——传了后端也会忽略，这里直接不传以免误读。
+ */
+export function exportRiskList(
+  repositoryId: number,
+  query: Pick<RiskListQuery, "sort" | "risk_level"> = {},
+): Promise<DownloadResult> {
+  const params = new URLSearchParams();
+  if (query.sort) params.set("sort", query.sort);
+  if (query.risk_level) params.set("risk_level", query.risk_level);
+  const search = params.toString();
+  const path = `/repositories/${repositoryId}/predictions/export${search ? `?${search}` : ""}`;
+  return apiDownload(path, {
+    fallbackFilename: `risk_commits_${repositoryId}.csv`,
+    countHeader: "X-Risk-Count",
+  });
 }
