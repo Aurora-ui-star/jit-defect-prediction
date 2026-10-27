@@ -18,7 +18,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.db.session import SessionLocal
-from app.models.repository import Repository, TaskStatus
+from app.models.repository import AnalysisStage, Repository, TaskStatus
 from app.offline.ingest import CloneError, clone_repository, run_ingestion
 from app.repositories import CommitRepo
 
@@ -89,6 +89,8 @@ def _progress_logger(repository_id: int) -> Callable[[int, int], None]:
 def _mark_failed(session: Session, repository: Repository) -> None:
     session.rollback()
     repository.status = TaskStatus.FAILED.value
+    # 刷心跳：否则前端会看到「失败」但心跳停在几分钟前，误判成"还在跑"
+    repository.progress_updated_at = datetime.now(UTC).replace(tzinfo=None)
     session.commit()
 
 
@@ -104,6 +106,15 @@ def run_once(
 
     target = Path(work_dir) / str(repository.id)
     try:
+        # 克隆可能要几十秒，先把阶段写出来——否则这段时间前端只看到「运行中」而无内容，
+        # 和「卡死」无法区分。
+        repository.status = TaskStatus.RUNNING.value
+        repository.stage = AnalysisStage.CLONE.value
+        repository.progress_done = 0
+        repository.progress_total = None
+        repository.progress_updated_at = datetime.now(UTC).replace(tzinfo=None)
+        session.commit()
+
         clone_repository(repository.url, target)
         run_ingestion(
             session,

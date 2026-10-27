@@ -3,7 +3,7 @@ import type { ColumnsType } from "antd/es/table";
 
 import type { Repository, RepoStatus } from "../api/types";
 import { STATUS_COLOR } from "../theme/tokens";
-import { elapsedLabel, progressKindOf } from "../utils/analysisProgress";
+import { progressViewOf } from "../utils/analysisProgress";
 import { formatDateTime } from "../utils/format";
 import { REPO_STATUS_LABELS } from "../utils/repositories";
 
@@ -30,43 +30,38 @@ function repoSlug(url: string): string {
 }
 
 /**
- * 状态列：圆点 + 文案 + 细进度条 + 已用时。
+ * 状态列：状态词 + 进度条 + 进度明细。
  *
- * 进度条**不表示百分比**（后端没有 done/total，见 utils/analysisProgress.ts 的说明），
- * 而是用形态区分四种处境：
- * - QUEUED      静止空条 —— 还没开始
- * - RUNNING     条纹流动 —— 在跑，但不知道还剩多少
- * - DONE        实心满条 —— 完成
- * - FAILED      红色短条 —— 中断
+ * 分工刻意分明：
+ * - 状态词来自 `REPO_STATUS_LABELS`（解析中 / 失败 / 排队中 / 已完成），团队约定不变
+ * - 进度明细在下方，如「解析提交 42% · 420 / 2000 条」，是 worker 实测进度
  *
- * 下方的时长是真数据（由 created_at 推算），对排查"是否卡住"最有用：
- * 排队 7 天一眼就知道没有 worker 在消费队列。
+ * 数据来自 worker 在解析过程中节流写库（见 utils/analysisProgress.ts）：
+ * - 有 `progress_percent` 时显示确定百分比
+ * - 只在克隆阶段（总量未知）才退回不确定进度条
+ * - 心跳超过 90 秒没更新会提示「可能已停止」，区分「慢」与「死」
  */
-function StatusCell({
-  status,
-  createdAt,
-  now,
-  commits,
-}: {
-  status: RepoStatus;
-  createdAt: string;
-  now: number;
-  commits: number;
-}) {
-  const kind = progressKindOf(status);
-  const elapsed = elapsedLabel(status, createdAt, now);
+function StatusCell({ repo, now }: { repo: Repository; now: number }) {
+  const view = progressViewOf(repo, now);
 
   return (
-    <div className="status-cell" style={{ color: STATUS_COLOR[status] }}>
-      <span className="status-dot">{REPO_STATUS_LABELS[status]}</span>
-      <span className={`status-track status-track-${kind}`} aria-hidden="true">
-        <span className="status-fill" />
+    <div className="status-cell" style={{ color: STATUS_COLOR[repo.status] }}>
+      <span className="status-dot">{REPO_STATUS_LABELS[repo.status]}</span>
+      <span
+        className={`status-track status-track-${view.shape}`}
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        // 不确定形态不报 aria-valuenow：缺省才是"未知进度"的正确语义
+        aria-valuenow={view.percent ?? undefined}
+        aria-label={`分析进度 ${view.percent === null ? "未知" : `${view.percent}%`}`}
+      >
+        <span
+          className="status-fill"
+          style={view.percent === null ? undefined : { width: `${view.percent}%` }}
+        />
       </span>
-      {elapsed && <span className="status-meta">{elapsed}</span>}
-      {/* 已解析的提交数是解析过程中的真实产出，比百分比更能说明"动没动" */}
-      {status === "RUNNING" && commits > 0 && (
-        <span className="status-meta">已解析 {commits} 条</span>
-      )}
+      {view.detail && <span className="status-meta">{view.detail}</span>}
     </div>
   );
 }
@@ -145,14 +140,7 @@ export function RepositoryTable({
       dataIndex: "status",
       // 加宽：原 100px 放不下「条纹进度条 + 已等待 N 天」两行内容
       width: 168,
-      render: (status: RepoStatus, repo) => (
-        <StatusCell
-          status={status}
-          createdAt={repo.created_at}
-          now={now}
-          commits={repo.commits}
-        />
-      ),
+      render: (_status: RepoStatus, repo) => <StatusCell repo={repo} now={now} />,
     },
     {
       title: "操作",

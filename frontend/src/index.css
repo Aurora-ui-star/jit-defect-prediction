@@ -2254,11 +2254,17 @@ code {
 }
 
 /* 排队中：空条。不画任何填充，避免"看起来在动" */
-.status-track-idle .status-fill {
+.status-track-empty .status-fill {
   width: 0;
 }
 
-/* 运行中：不确定进度。条纹持续右移 + 半透明底色，
+/* 运行中且总量已知：确定百分比。宽度由内联 style 给（真实的 done/total），
+   这里只加过渡，让每次轮询的推进看起来是连续增长而非跳变 */
+.status-track-determinate .status-fill {
+  transition: width 0.4s ease-out;
+}
+
+/* 运行中但总量未知（克隆阶段）：不确定进度。条纹持续右移，
    传达"在跑但不知剩多少"，而不是冒充某个百分比 */
 .status-track-indeterminate {
   background: color-mix(in srgb, currentColor 14%, transparent);

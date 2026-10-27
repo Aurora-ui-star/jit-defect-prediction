@@ -1,49 +1,50 @@
 /**
  * 分析进度的展示口径。
  *
- * ## 为什么是「不确定进度」而不是百分比
+ * 数据来源：API-02 返回的 `progress_done` / `progress_total` / `progress_percent` /
+ * `progress_updated_at`，由 worker 在解析过程中节流写库（见后端 ingest.py）。
  *
- * 后端 `repository` 表只有 status（QUEUED / RUNNING / DONE / FAILED），
- * 没有 stage 也没有 done/total；`ingest.parse_and_persist` 在整个解析循环结束后
- * 才 `session.commit()`，所以解析途中的提交数对另一个连接不可见。
+ * ## 三种进度形态
  *
- * 也就是说：**当前拿不到真实百分比**。硬编一个 30% → 70% 的假动画，
- * 会让用户以为系统知道进度，一旦卡在 45% 不动反而更难解释。
+ * | 情形 | 形态 | 依据 |
+ * | --- | --- | --- |
+ * | 总量未知（克隆阶段） | 不确定（条纹流动） | `progress_percent` 为 null 且 status=RUNNING |
+ * | 总量已知 | 确定百分比 | `progress_percent` 有值 |
+ * | 排队 / 失败 / 完成 | 空条 / 短条 / 满条 | 由 status 决定 |
  *
- * 因此这里只做两件有真实依据的事：
- * 1. RUNNING 用「不确定进度条」（条纹流动）表示"在跑，但不知道还剩多少"；
- * 2. 用 created_at 算出**已等待/已运行时长**——这是真数据，且对排查最有用
- *    （排队 7 天一眼就知道 worker 没在消费队列）。
+ * `progress_percent` 为 null 时**绝不能当成 0%** —— "还不知道"和"一点没做"是两回事。
  */
 
-/** 进度条的形态，由状态决定。 */
-export type ProgressKind = "idle" | "indeterminate" | "complete" | "failed";
+/** 进度条的形态。 */
+export type ProgressShape = "empty" | "determinate" | "indeterminate" | "complete" | "failed";
 
-/** 各状态对应的进度条形态。 */
-export function progressKindOf(status: string): ProgressKind {
-  switch (status) {
-    case "RUNNING":
-      return "indeterminate";
-    case "DONE":
-      return "complete";
-    case "FAILED":
-      return "failed";
-    default:
-      // QUEUED 及其它未知状态：静止的空条
-      return "idle";
-  }
+/**
+ * 心跳超过这么久没有更新，就提示「可能已停止」。
+ *
+ * 取值依据：后端 `PROGRESS_EVERY_SECONDS = 1.0`，即正常情况下进度至少每秒刷新一次；
+ * 解析单个超大提交（`git show --numstat` 很慢）时可能几十秒不动，所以留到 90 秒
+ * 才开始怀疑，避免正常慢速解析被误报。
+ */
+export const STALE_AFTER_MS = 90_000;
+
+export interface ProgressView {
+  shape: ProgressShape;
+  /** 0~100；不确定形态与空条为 null */
+  percent: number | null;
+  /**
+   * 进度明细，显示在进度条下方，如「解析提交 42% · 1250 / 2000 条」。
+   *
+   * 刻意**不含状态词**（解析中 / 失败 / 排队中）：状态由 REPO_STATUS_LABELS
+   * 单独渲染，两处各说各的才不会重复，也避免状态词被进度文案覆盖。
+   */
+  detail: string;
 }
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-/**
- * 把一段时长格式化为中文短语，只保留一个量级。
- *
- * 刻意不做「1 天 3 小时 20 分」这种精确写法：这一列只有 ~140px，
- * 而且用户要判断的是"是不是卡住了"，量级足够。
- */
+/** 把时长格式化为中文短语，只保留一个量级。 */
 export function formatElapsed(milliseconds: number): string {
   if (!Number.isFinite(milliseconds) || milliseconds < 0) return "";
   if (milliseconds < MINUTE) return "不到 1 分钟";
@@ -52,29 +53,94 @@ export function formatElapsed(milliseconds: number): string {
   return `${Math.floor(milliseconds / DAY)} 天`;
 }
 
+/** 阶段的中文名。 */
+export function stageLabel(stage: string | null | undefined): string {
+  switch (stage) {
+    case "CLONE":
+      return "克隆中";
+    case "PARSE":
+      return "解析提交";
+    default:
+      return "分析中";
+  }
+}
+
+/** 距今多久没更新；时间缺失或非法返回 null。 */
+function staleAge(updatedAt: string | null | undefined, now: number): number | null {
+  if (!updatedAt) return null;
+  const ts = Date.parse(updatedAt);
+  if (Number.isNaN(ts)) return null;
+  return now - ts;
+}
+
+/** 距某个时间点的时长文案；缺失或非法返回空串。 */
+function elapsedSince(iso: string | null | undefined, now: number): string {
+  if (!iso) return "";
+  const ts = Date.parse(iso);
+  if (Number.isNaN(ts)) return "";
+  return formatElapsed(now - ts);
+}
+
 /**
- * 计算「已等待 / 已运行」时长文案。
+ * 计算进度视图。
  *
- * - RUNNING：从 created_at 起算（后端没有 started_at，created_at 是唯一可用的起点；
- *   对刚接入的仓库两者几乎相同）
- * - QUEUED：同样从 created_at 起算，文案用「已等待」而非「已运行」
- * - DONE / FAILED：不显示（DONE 有「最近同步」列表达完成时间）
- *
- * @param createdAt 仓库创建时间（ISO 字符串）
- * @param now 当前时间，传入而非内部取 Date.now()，便于测试
+ * @param repo 仓库（只用到状态与进度字段）
+ * @param now 当前时间戳，传入而非内部取 Date.now()，便于测试
  */
-export function elapsedLabel(
-  status: string,
-  createdAt: string | null | undefined,
+export function progressViewOf(
+  repo: {
+    status: string;
+    stage?: string | null;
+    progress_done?: number;
+    progress_total?: number | null;
+    progress_percent?: number | null;
+    progress_updated_at?: string | null;
+    created_at?: string;
+  },
   now: number,
-): string {
-  if (!createdAt) return "";
-  if (status !== "RUNNING" && status !== "QUEUED") return "";
+): ProgressView {
+  const done = repo.progress_done ?? 0;
+  const total = repo.progress_total ?? null;
+  const percent = repo.progress_percent ?? null;
 
-  const start = Date.parse(createdAt);
-  if (Number.isNaN(start)) return "";
+  if (repo.status === "DONE") {
+    return { shape: "complete", percent: 100, detail: "" };
+  }
 
-  const text = formatElapsed(now - start);
-  if (!text) return "";
-  return status === "RUNNING" ? `已运行 ${text}` : `已等待 ${text}`;
+  if (repo.status === "FAILED") {
+    return { shape: "failed", percent: null, detail: "可点「重新连接」重试" };
+  }
+
+  if (repo.status === "RUNNING") {
+    // 心跳过久未更新 → 提示可能停止。这是「有真实功能」的关键：
+    // 只有百分比没有心跳，用户无法区分「慢」与「死」。
+    const staleMs = staleAge(repo.progress_updated_at, now);
+    const stale = staleMs !== null && staleMs > STALE_AFTER_MS;
+    const staleNote = stale ? `可能已停止（${formatElapsed(staleMs)} 无进展）` : "";
+
+    if (percent === null) {
+      // 克隆阶段：总提交数要等克隆完才知道，此时只能给不确定进度
+      return {
+        shape: "indeterminate",
+        percent: null,
+        detail: staleNote || `${stageLabel(repo.stage)} · 正在获取仓库数据…`,
+      };
+    }
+
+    const ratio = total ? `${done} / ${total} 条` : "";
+    const head = `${stageLabel(repo.stage)} ${Math.round(percent)}%`;
+    return {
+      shape: "determinate",
+      percent,
+      detail: staleNote || (ratio ? `${head} · ${ratio}` : head),
+    };
+  }
+
+  // QUEUED 及未知状态
+  const waited = elapsedSince(repo.created_at, now);
+  return {
+    shape: "empty",
+    percent: null,
+    detail: waited ? `已等待 ${waited}` : "等待开始",
+  };
 }
