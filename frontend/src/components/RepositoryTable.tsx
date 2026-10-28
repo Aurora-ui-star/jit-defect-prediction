@@ -3,6 +3,7 @@ import type { ColumnsType } from "antd/es/table";
 
 import type { Repository, RepoStatus } from "../api/types";
 import { STATUS_COLOR } from "../theme/tokens";
+import { progressViewOf } from "../utils/analysisProgress";
 import { formatDateTime } from "../utils/format";
 import { REPO_STATUS_LABELS } from "../utils/repositories";
 
@@ -12,6 +13,13 @@ interface RepositoryTableProps {
   onOpenRiskList: (repositoryId: number) => void;
   /** 触发一次重新分析（同步）；未提供时不展示该操作 */
   onResync?: (repositoryId: number) => void;
+  /**
+   * 当前时间戳，用于计算「已等待 / 已运行」时长。
+   *
+   * 由外部注入而非组件内部取 Date.now()：列表页每 2 秒轮询一次并重渲染，
+   * 传入新值即可让时长跟着走；测试里也能固定时间。
+   */
+  now?: number;
 }
 
 /** 从仓库地址里取出 `owner/name`，作为主名称显示。 */
@@ -21,12 +29,40 @@ function repoSlug(url: string): string {
   return parts.length >= 2 ? `${parts[parts.length - 2]}/${parts[parts.length - 1]}` : trimmed;
 }
 
-/** 状态列：圆点 + 文案，颜色与 Figma 一致。 */
-function StatusCell({ status }: { status: RepoStatus }) {
+/**
+ * 状态列：状态词 + 进度条 + 进度明细。
+ *
+ * 分工刻意分明：
+ * - 状态词来自 `REPO_STATUS_LABELS`（解析中 / 失败 / 排队中 / 已完成），团队约定不变
+ * - 进度明细在下方，如「解析提交 42% · 420 / 2000 条」，是 worker 实测进度
+ *
+ * 数据来自 worker 在解析过程中节流写库（见 utils/analysisProgress.ts）：
+ * - 有 `progress_percent` 时显示确定百分比
+ * - 只在克隆阶段（总量未知）才退回不确定进度条
+ * - 心跳超过 90 秒没更新会提示「可能已停止」，区分「慢」与「死」
+ */
+function StatusCell({ repo, now }: { repo: Repository; now: number }) {
+  const view = progressViewOf(repo, now);
+
   return (
-    <span className="status-dot" style={{ color: STATUS_COLOR[status] }}>
-      {REPO_STATUS_LABELS[status]}
-    </span>
+    <div className="status-cell" style={{ color: STATUS_COLOR[repo.status] }}>
+      <span className="status-dot">{REPO_STATUS_LABELS[repo.status]}</span>
+      <span
+        className={`status-track status-track-${view.shape}`}
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        // 不确定形态不报 aria-valuenow：缺省才是"未知进度"的正确语义
+        aria-valuenow={view.percent ?? undefined}
+        aria-label={`分析进度 ${view.percent === null ? "未知" : `${view.percent}%`}`}
+      >
+        <span
+          className="status-fill"
+          style={view.percent === null ? undefined : { width: `${view.percent}%` }}
+        />
+      </span>
+      {view.detail && <span className="status-meta">{view.detail}</span>}
+    </div>
   );
 }
 
@@ -36,7 +72,12 @@ function StatusCell({ status }: { status: RepoStatus }) {
  * 列：ID / 仓库（名称+路径双行）/ 默认分支 / 已采集提交 / 高风险提交 /
  * 最近同步 / 分析状态 / 操作。高风险数与最近同步时间由 API-02 提供。
  */
-export function RepositoryTable({ items, onOpenRiskList, onResync }: RepositoryTableProps) {
+export function RepositoryTable({
+  items,
+  onOpenRiskList,
+  onResync,
+  now = Date.now(),
+}: RepositoryTableProps) {
   const columns: ColumnsType<Repository> = [
     {
       title: "ID",
@@ -97,8 +138,9 @@ export function RepositoryTable({ items, onOpenRiskList, onResync }: RepositoryT
     {
       title: "分析状态",
       dataIndex: "status",
-      width: 100,
-      render: (status: RepoStatus) => <StatusCell status={status} />,
+      // 加宽：原 100px 放不下「条纹进度条 + 已等待 N 天」两行内容
+      width: 168,
+      render: (_status: RepoStatus, repo) => <StatusCell repo={repo} now={now} />,
     },
     {
       title: "操作",

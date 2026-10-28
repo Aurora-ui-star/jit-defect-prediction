@@ -2215,3 +2215,105 @@ code {
     animation-iteration-count: 1 !important;
   }
 }
+
+/* ==========================================================================
+   分析状态：进度条 + 已用时
+   --------------------------------------------------------------------------
+   不是百分比进度条 —— 后端没有 done/total（见 utils/analysisProgress.ts）。
+   用形态表达四种处境，用真数据（时长、已解析条数）回答"到底动没动"。
+   ========================================================================== */
+
+.status-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+/* 状态文字沿用 .status-dot 的圆点样式，这里只收紧行高 */
+.status-cell .status-dot {
+  line-height: 1.4;
+}
+
+.status-track {
+  position: relative;
+  display: block;
+  width: 100%;
+  max-width: 132px;
+  height: 4px;
+  border-radius: 999px;
+  background: #e6e8ed;
+  overflow: hidden;
+}
+
+.status-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+/* 排队中：空条。不画任何填充，避免"看起来在动" */
+.status-track-empty .status-fill {
+  width: 0;
+}
+
+/* 运行中且总量已知：确定百分比。宽度由内联 style 给（真实的 done/total），
+   这里只加过渡，让每次轮询的推进看起来是连续增长而非跳变 */
+.status-track-determinate .status-fill {
+  transition: width 0.4s ease-out;
+}
+
+/* 运行中但总量未知（克隆阶段）：不确定进度。条纹持续右移，
+   传达"在跑但不知剩多少"，而不是冒充某个百分比 */
+.status-track-indeterminate {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.status-track-indeterminate .status-fill {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  background-image: repeating-linear-gradient(
+    90deg,
+    currentColor 0 10px,
+    transparent 10px 20px
+  );
+  opacity: 0.75;
+  animation: status-stripes 1.1s linear infinite;
+}
+
+/* 已完成：实心满条 */
+.status-track-complete .status-fill {
+  width: 100%;
+}
+
+/* 失败：短红条 + 不铺满，暗示中断在半途 */
+.status-track-failed .status-fill {
+  width: 38%;
+  opacity: 0.9;
+}
+
+.status-meta {
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@keyframes status-stripes {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 20px 0;
+  }
+}
+
+/* 尊重系统「减少动态效果」设置：改成静态条纹，不再滚动 */
+@media (prefers-reduced-motion: reduce) {
+  .status-track-indeterminate .status-fill {
+    animation: none;
+  }
+}

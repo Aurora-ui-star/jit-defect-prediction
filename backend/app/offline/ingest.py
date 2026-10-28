@@ -2,11 +2,22 @@
 
 口径见本变更 design.md：离线分析层只写数据库，以「仓库 + 提交哈希」为幂等键；
 任务状态在 QUEUED -> RUNNING -> DONE / FAILED 之间流转。
+
+## 进度为什么要边解析边落盘
+
+worker 是独立进程，前端只能通过 API 读库。原实现把 2000 次提交的 upsert 攒到
+循环结束后一次性 `commit()`，解析途中另一个连接看不到任何新数据，前端只能显示
+「排队中 / 已完成」——**无法区分「在跑」与「卡死」**。
+
+现在按「每 N 条 或 距上次落盘 ≥ 1 秒」双条件节流落盘：既让前端拿到真实进度，
+又不至于每条提交都 fsync 把整体拖慢。中途落盘是安全的——`upsert` 以
+「仓库 + 提交哈希」为幂等键，失败重跑不会产生重复行。
 """
 
 from __future__ import annotations
 
 import subprocess
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -15,13 +26,21 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from app.models.commit import Commit
-from app.models.repository import Repository, TaskStatus
+from app.models.repository import AnalysisStage, Repository, TaskStatus
 from app.offline.modules import modules_of
 from app.offline.repo import CommitInfo, GitRepo
 from app.repositories import CommitRepo
 
 #: 克隆进度的回调签名：已处理提交数、总提交数。
 ProgressCallback = Callable[[int, int], None]
+
+#: 每处理这么多条提交就落盘一次进度（与时间节流取先到者）。
+PROGRESS_EVERY_COMMITS = 100
+
+#: 距上次落盘超过这么多秒也落盘一次。
+#: 按时间兜底是为了让小仓库（< PROGRESS_EVERY_COMMITS 条）也能刷新进度，
+#: 也让慢速解析时前端看到的心跳不至于太稀疏。
+PROGRESS_EVERY_SECONDS = 1.0
 
 
 class CloneError(RuntimeError):
@@ -73,6 +92,9 @@ def parse_and_persist(
     """解析提交历史并按「仓库 + 提交哈希」幂等落库。
 
     只保留最近 `max_commits` 次提交（按提交时间升序截断尾部），默认取仓库上的上限。
+
+    解析过程中按 `PROGRESS_EVERY_COMMITS` / `PROGRESS_EVERY_SECONDS` 节流把
+    `progress_done` 写回库并提交，使另一个连接（API 进程）能读到真实进度。
     """
     limit = max_commits if max_commits is not None else repository.max_commits
     git = GitRepo(repo_path)
@@ -80,11 +102,33 @@ def parse_and_persist(
     total = len(timeline)
 
     selected = timeline[-limit:] if limit and total > limit else timeline
+    selected_count = len(selected)
+
+    # 先把分母写进去：前端在解析刚开始时就能显示 0/N，而不是空白重新等
+    repository.stage = AnalysisStage.PARSE.value
+    repository.progress_done = 0
+    repository.progress_total = selected_count
+    repository.progress_updated_at = datetime.now(UTC).replace(tzinfo=None)
+    session.commit()
+
     commit_repo = CommitRepo(session)
+    last_flush = time.monotonic()
     for index, info in enumerate(selected, start=1):
         commit_repo.upsert(_to_commit(repository.id, info, git))
         if progress is not None:
-            progress(index, len(selected))
+            progress(index, selected_count)
+
+        elapsed = time.monotonic() - last_flush
+        if index % PROGRESS_EVERY_COMMITS == 0 or elapsed >= PROGRESS_EVERY_SECONDS:
+            # 中途落盘：upsert 幂等，重复提交既有行不会产生重复数据。
+            # 每次都要重新赋值——commit 之后不依赖之前的脏状态。
+            repository.progress_done = index
+            repository.progress_updated_at = datetime.now(UTC).replace(tzinfo=None)
+            session.commit()
+            last_flush = time.monotonic()
+
+    repository.progress_done = selected_count
+    repository.progress_updated_at = datetime.now(UTC).replace(tzinfo=None)
     session.commit()
 
     return ParseResult(
@@ -127,19 +171,31 @@ def run_ingestion(
     失败时把状态置为 FAILED 并向上抛出，便于调用方记录原因。
     """
     repository.status = TaskStatus.RUNNING.value
-    session.flush()
+    # 一开始就宣告阶段：克隆由 worker 完成，这里已进入解析。
+    # 若由 worker 直接调用（不经克隆），这个值就是用户看到的第一个阶段。
+    repository.stage = AnalysisStage.CLONE.value
+    repository.progress_done = 0
+    repository.progress_total = None
+    repository.progress_updated_at = datetime.now(UTC).replace(tzinfo=None)
+    session.commit()
     try:
         result = parse_and_persist(session, repository, repo_path, progress=progress)
     except Exception:
         session.rollback()
         repository.status = TaskStatus.FAILED.value
+        # 失败时保留 stage 的最后一个值，前端可据此说明"卡在解析的哪一步"；
+        # 但要把心跳刷新，避免前端把失败态误算成"还在跑"。
+        repository.progress_updated_at = datetime.now(UTC).replace(tzinfo=None)
         session.commit()
         raise
     repository.status = TaskStatus.DONE.value
+    # 终态清空 stage：此时进度已不再演进，残留 CLONE/PARSE 会让前端以为还在跑
+    repository.stage = None
     # 克隆后即处于默认分支，用它回填 default_branch；读取失败不影响任务成败
     repository.default_branch = GitRepo(repo_path).current_branch() or repository.default_branch
     # 与 commit.committed_at 的存储口径一致：UTC 且去掉时区信息
     repository.last_analyzed_at = datetime.now(UTC).replace(tzinfo=None)
+    repository.progress_updated_at = datetime.now(UTC).replace(tzinfo=None)
     session.commit()
     return result
 

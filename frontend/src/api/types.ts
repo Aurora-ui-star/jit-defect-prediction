@@ -38,6 +38,9 @@ export interface RiskListQuery {
 /** 离线分析任务状态，取值与后端 `TaskStatus` 一致。 */
 export type RepoStatus = "QUEUED" | "RUNNING" | "DONE" | "FAILED";
 
+/** 分析过程中可被观测到的阶段（与后端 AnalysisStage 一致）。 */
+export type AnalysisStage = "CLONE" | "PARSE";
+
 /** 仓库实体，字段与 `repository` 表一致。 */
 export interface Repository {
   id: number;
@@ -51,6 +54,16 @@ export interface Repository {
   high_risk_commits: number;
   created_at: string;
   last_analyzed_at: string | null;
+  /** 当前阶段；只在 status 为 RUNNING 时有值，终态为 null */
+  stage: AnalysisStage | null;
+  /** 当前阶段已完成的数量 */
+  progress_done: number;
+  /** 当前阶段的总量；克隆阶段尚不知道总提交数，为 null */
+  progress_total: number | null;
+  /** 0~100 的百分比；总量未知时为 null（前端据此显示不确定进度条） */
+  progress_percent: number | null;
+  /** 进度心跳时间；用「多久没更新」判断是否卡住 */
+  progress_updated_at: string | null;
 }
 
 /** API-02 的分页响应数据。 */

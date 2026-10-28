@@ -24,6 +24,17 @@ class TaskStatus(StrEnum):
     FAILED = "FAILED"
 
 
+class AnalysisStage(StrEnum):
+    """分析过程中可被外部观测到的阶段。
+
+    只暴露**用户可理解**的粗粒度阶段，不细到每个提交。前端据此给出
+    「正在克隆 / 正在解析提交」这类文案，配合 `progress_done/total` 出百分比。
+    """
+
+    CLONE = "CLONE"
+    PARSE = "PARSE"
+
+
 class Repository(Base):
     """一个待分析或已分析的公开 Git 仓库。"""
 
@@ -39,6 +50,14 @@ class Repository(Base):
         DateTime, nullable=False, server_default=func.now()
     )
     last_analyzed_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+    # ---- 分析进度（任务 8.11） ----
+    # 这三个字段由 worker 在分析过程中持续写入，供 API-02 返回真实进度。
+    # 之所以要落库而不是只打日志：worker 是独立进程，前端只能通过接口读库。
+    stage: Mapped[str | None] = mapped_column(String(20))
+    progress_done: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    progress_total: Mapped[int | None] = mapped_column(Integer)
+    progress_updated_at: Mapped[datetime | None] = mapped_column(DateTime)
 
     commits: Mapped[list[Commit]] = relationship(
         back_populates="repository", cascade="all, delete-orphan"

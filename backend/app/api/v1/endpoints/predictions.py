@@ -6,13 +6,13 @@
 from __future__ import annotations
 
 import io
-from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Path, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
+from app.api.v1.serializers import iso_utc
 from app.core.errors import ApiError, ErrorCode, success
 from app.db.session import get_db
 from app.models.prediction import RiskLevel
@@ -51,10 +51,6 @@ def _load_repository(db: Session, repository_id: int) -> Repository:
     return repository
 
 
-def _iso(value: datetime | None) -> str | None:
-    return value.isoformat() if value else None
-
-
 def _list_item_payload(item: RiskListItem) -> dict:
     """把一条风险预测序列化为 API-03 列表项。"""
     commit = item.commit
@@ -62,7 +58,7 @@ def _list_item_payload(item: RiskListItem) -> dict:
     return {
         "commit_hash": commit.commit_hash,
         "author": commit.author,
-        "committed_at": _iso(commit.committed_at),
+        "committed_at": iso_utc(commit.committed_at),
         "risk_probability": prediction.risk_probability,
         "risk_level": prediction.risk_level,
     }
