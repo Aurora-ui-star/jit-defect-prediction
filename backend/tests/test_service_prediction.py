@@ -15,7 +15,7 @@ from app.models.commit import Commit
 from app.models.feature_vector import FeatureSet, FeatureVector
 from app.models.model_run import ModelRun
 from app.models.prediction import Prediction, RiskLevel
-from app.repositories import RepositoryRepo
+from app.repositories import CommitRepo, RepositoryRepo
 from app.services.prediction import (
     SORT_RISK_DESC,
     SORT_TIME_DESC,
@@ -125,6 +125,30 @@ def test_not_ready_when_no_active_model(session: Session) -> None:
         list_risk_predictions(session, repository.id)
 
     assert exc.value.code is ErrorCode.PREDICTION_NOT_READY
+
+
+def test_list_only_uses_active_model_predictions(session: Session) -> None:
+    """存在多模型预测时，风险列表只返回当前生效模型的结果（任务 6.5）。"""
+    repository, active = _seed(session, [0.9, 0.2])
+    inactive = ModelRun(name="rf", model_type="random_forest", is_active=False)
+    session.add(inactive)
+    session.flush()
+    for commit in CommitRepo(session).list_by_repository(repository.id):
+        session.add(
+            Prediction(
+                commit_id=commit.id,
+                model_run_id=inactive.id,
+                risk_probability=0.5,
+                risk_level=RiskLevel.MEDIUM.value,
+            )
+        )
+    session.commit()
+
+    result = list_risk_predictions(session, repository.id)
+
+    assert result.model_run_id == active.id
+    assert result.total == 2
+    assert {item.prediction.model_run_id for item in result.items} == {active.id}
 
 
 def test_page_beyond_total_is_empty(session: Session) -> None:

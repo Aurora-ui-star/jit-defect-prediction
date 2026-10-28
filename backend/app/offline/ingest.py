@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.models.commit import Commit
 from app.models.repository import Repository, TaskStatus
+from app.offline.modules import modules_of
 from app.offline.repo import CommitInfo, GitRepo
 from app.repositories import CommitRepo
 
@@ -107,6 +108,8 @@ def _to_commit(repository_id: int, info: CommitInfo, git: GitRepo) -> Commit:
         lines_added=added,
         lines_deleted=deleted,
         files_changed=len(info.files),
+        modules=modules_of(info.files),
+        changed_lines=git.added_line_ranges(info.hash),
     )
 
 

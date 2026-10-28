@@ -4,7 +4,9 @@ from fastapi import APIRouter
 
 from app.api.v1.endpoints import (
     datasets,
+    distribution,
     health,
+    models,
     predictions,
     repositories,
     samples,
@@ -18,7 +20,7 @@ api_router.include_router(repositories.router)
 api_router.include_router(predictions.router)
 api_router.include_router(trend.router)
 api_router.include_router(samples.router)
+api_router.include_router(models.router)
+api_router.include_router(distribution.router)
 
-# 后续按《产品设计文档》4.3 API 清单逐步挂载：
-#   models        -> API-06 模型评估结果
-#   dataset 导出  -> API-08 导出样本集
+# 8 个在线接口已全部挂载（API-01 ~ API-08）。
