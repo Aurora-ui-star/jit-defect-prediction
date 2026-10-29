@@ -63,7 +63,8 @@ export function RepositoryForm({
         />
       </Form.Item>
 
-      <Form.Item>
+      {/* 加类名是为了让按钮高度对齐输入框（见 .repo-form-submit） */}
+      <Form.Item className="repo-form-submit">
         <Button type="primary" htmlType="submit" loading={submitting} disabled={submitting}>
           {submitting ? "提交中…" : "开始分析"}
         </Button>

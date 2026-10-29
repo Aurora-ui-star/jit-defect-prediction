@@ -101,3 +101,100 @@ describe("ModuleDistributionChart", () => {
     expect(parseInt(five, 10)).toBeGreaterThan(200);
   });
 });
+
+describe("ModuleDistributionChart —— 模块名可辨识", () => {
+  /** 取 yAxis 上标签格式化函数的返回值。 */
+  function labelFor(module: string): string {
+    const yAxis = (captured.option?.yAxis ?? {}) as {
+      axisLabel?: { formatter?: (value: string) => string };
+    };
+    const formatter = yAxis.axisLabel?.formatter;
+    if (!formatter) throw new Error("yAxis 未提供 formatter");
+    return formatter(module);
+  }
+
+  /** 造一个最小的模块项。 */
+  function item(module: string) {
+    return { module, commits: 10, high_risk_commits: 3, high_risk_share: 0.3 };
+  }
+
+  it("剥掉共有的包前缀，只留有区分度的部分", () => {
+    // 真实数据：jgit 的 38 个模块全都挂在 org.eclipse.jgit 下，
+    // 这段前缀重复 38 次、不携带任何区分信息
+    render(
+      <ModuleDistributionChart
+        modules={[
+          item("org.eclipse.jgit.ssh.apache"),
+          item("org.eclipse.jgit.lfs.server"),
+          item("org.eclipse.jgit.pgm.test"),
+        ]}
+      />,
+    );
+
+    expect(labelFor("org.eclipse.jgit.ssh.apache")).toBe("ssh.apache");
+    expect(labelFor("org.eclipse.jgit.lfs.server")).toBe("lfs.server");
+    expect(labelFor("org.eclipse.jgit.pgm.test")).toBe("pgm.test");
+  });
+
+  it("剥前缀后仍不重名：`*server.ee8` 与 `*test.ee8` 必须能区分", () => {
+    // 这组是「只取末两段」方案会撞车的真实反例：
+    // 末两段都是 server.ee8 / test.ee8，但完整名不同
+    const modules = [
+      item("org.eclipse.jgit.http.server.ee8"),
+      item("org.eclipse.jgit.lfs.server.ee8"),
+      item("org.eclipse.jgit.http.test.ee8"),
+      item("org.eclipse.jgit.lfs.server.test.ee8"),
+    ];
+    render(<ModuleDistributionChart modules={modules} />);
+
+    const labels = modules.map((m) => labelFor(m.module));
+    expect(new Set(labels).size).toBe(labels.length);
+    expect(labels).toEqual([
+      "http.server.ee8",
+      "lfs.server.ee8",
+      "http.test.ee8",
+      "lfs.server.test.ee8",
+    ]);
+  });
+
+  it("非 Java 包的模块名原样保留", () => {
+    // 真实数据里混着这些：它们不以包名形式出现，不该被切
+    render(
+      <ModuleDistributionChart
+        modules={[
+          item("org.eclipse.jgit.pgm"),
+          item("Documentation"),
+          item("(root)"),
+          item(".github"),
+          item("lib"),
+        ]}
+      />,
+    );
+
+    expect(labelFor("Documentation")).toBe("Documentation");
+    expect(labelFor("(root)")).toBe("(root)");
+    expect(labelFor(".github")).toBe(".github");
+    expect(labelFor("lib")).toBe("lib");
+  });
+
+  it("不在公共前缀下的包名保持完整，不被误切", () => {
+    // 换了仓库时前缀可能不同；不能按「段数」硬切，要按真实的公共前缀判断
+    render(
+      <ModuleDistributionChart
+        modules={[item("org.eclipse.jgit.pgm"), item("com.example.tool")]}
+      />,
+    );
+
+    expect(labelFor("com.example.tool")).toBe("com.example.tool");
+  });
+
+  it("恰好等于公共前缀的模块显示为「(顶层)」", () => {
+    render(
+      <ModuleDistributionChart
+        modules={[item("org.eclipse.jgit"), item("org.eclipse.jgit.pgm")]}
+      />,
+    );
+
+    expect(labelFor("org.eclipse.jgit")).toBe("(顶层)");
+  });
+});

@@ -20,6 +20,54 @@ function chartHeight(count: number): number {
   return Math.min(Math.max(count * 34 + 76, 200), 520);
 }
 
+
+/** 只由字母/数字/下划线组成的段，才当作 Java 包的组成部分。 */
+const PACKAGE_SEGMENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** 形如 `org.eclipse.jgit.ssh.apache` 的三段及以上标识符，视作 Java 包名。 */
+function isPackageName(module: string): boolean {
+  const segments = module.split(".");
+  return segments.length >= 3 && segments.every((segment) => PACKAGE_SEGMENT.test(segment));
+}
+
+/**
+ * 求所有 Java 包名共有的前缀段（如 `org.eclipse.jgit`）。
+ *
+ * 只统计形似包名的模块：真实数据里混着 `Documentation`、`lib`、`.github`、
+ * `(root)` 这类非包模块，把它们算进来会让公共前缀直接退化为空。
+ *
+ * **为什么需要它**：Java 项目的模块是全限定包名，`org.eclipse.jgit.` 这段
+ * 在 38 个模块里重复 38 次，不携带任何区分信息。原先截断到 120px 后，
+ * 三个不同的 `org.eclipse.jgit.*` 模块会显示成完全相同的
+ * `org.eclipse.jgit.pa...`，读者无法判断条对应哪个模块。
+ */
+function commonPackagePrefix(modules: string[]): string[] {
+  const packages = modules.filter(isPackageName).map((module) => module.split("."));
+  if (packages.length === 0) return [];
+
+  const prefix: string[] = [];
+  const depth = Math.min(...packages.map((segments) => segments.length));
+  for (let i = 0; i < depth; i += 1) {
+    const unique = new Set(packages.map((segments) => segments[i]));
+    if (unique.size > 1) break;
+    prefix.push(packages[0][i]);
+  }
+  return prefix;
+}
+
+/**
+ * 模块名的显示形式：去掉共有的包前缀，只留有区分度的部分。
+ *
+ * 实测 jgit 的 38 个模块：剥掉 `org.eclipse.jgit` 后最长 19 字符、
+ * **零重名**（`ssh.apache` / `lfs.server.test.ee8` / `http.server.ee8`
+ * 都能唯一识别）。完整名仍保留在 tooltip 里。
+ */
+function shortModuleName(module: string, prefix: string[]): string {
+  if (!isPackageName(module) || prefix.length === 0) return module;
+  const rest = module.split(".").slice(prefix.length);
+  return rest.length > 0 ? rest.join(".") : "(顶层)";
+}
+
 /**
  * 按模块的风险分布（任务 8.7）。
  *
@@ -40,6 +88,13 @@ export function ModuleDistributionChart({ modules }: ModuleDistributionChartProp
   // ECharts 的类目轴自下而上绘制，反转后与列表的「最活跃在最上」一致
   const ordered = useMemo(() => [...modules].reverse(), [modules]);
   const height = chartHeight(modules.length);
+
+  // 公共包前缀按当前数据算，不硬编码：换一个仓库时它可能是
+  // `org.apache.lucene` 或 `com.example`，硬编码必然失效
+  const prefix = useMemo(
+    () => commonPackagePrefix(modules.map((item) => item.module)),
+    [modules],
+  );
 
   const option = useMemo(
     () => ({
@@ -80,8 +135,10 @@ export function ModuleDistributionChart({ modules }: ModuleDistributionChartProp
         axisLabel: {
           color: TEXT_MUTED,
           fontSize: 11,
-          // 模块名过长时截断，避免把绘图区挤没
-          width: 120,
+          // 剥掉公共包前缀后再显示；完整名在 tooltip 里，需要确认时悬停
+          formatter: (value: string) => shortModuleName(value, prefix),
+          // 兜底截断：万一某仓库的包名层级格外深，仍不会把绘图区挤没
+          width: 132,
           overflow: "truncate",
         },
       },
@@ -111,7 +168,7 @@ export function ModuleDistributionChart({ modules }: ModuleDistributionChartProp
         },
       ],
     }),
-    [ordered],
+    [ordered, prefix],
   );
 
   return (

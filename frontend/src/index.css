@@ -855,11 +855,18 @@ code {
   margin-bottom: 18px;
 }
 
+/* 概览卡：左侧「标签 + 说明」两行，数字靠右。
+   原先只有 `grid-row: span 2`、没有 `align-self: center`：
+   grid 的 align-items 默认是 stretch，数字盒子被拉成两行文字的总高，
+   而盒子里的文字贴在这个盒子的顶部 —— 于是数字看着「偏上」，
+   与左侧两行文字的中心线不重合，这就是「没居中对齐」的来源。 */
 .overview-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  align-items: center;
   gap: 2px 16px;
-  padding: 17px 18px;
+  padding: 16px 18px;
   background: color-mix(in srgb, var(--card-bg) 84%, var(--surface));
   border: 1px solid var(--border);
   border-radius: 15px;
@@ -867,20 +874,29 @@ code {
 
 .overview-label {
   font-size: 11.5px;
+  line-height: 1.4;
   color: var(--text-2);
 }
 
 .overview-card strong {
-  grid-row: span 2;
-  font-size: 27px;
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  /* 关键：在跨两行的高度内垂直居中，而不是被 stretch 到顶部 */
+  align-self: center;
+  font-size: 26px;
   font-weight: 680;
-  line-height: 1;
+  /* line-height 1 会让数字紧贴上下边界，与左侧文字的中心线不容易对上；
+     1.1 让字体盒与文字实际高度接近，居中才准 */
+  line-height: 1.1;
   color: var(--text);
   letter-spacing: -0.04em;
+  /* 等宽数字：三张卡是 4 / 4 / 224，位数不同，不等宽时末位对不齐 */
+  font-variant-numeric: tabular-nums;
 }
 
 .overview-note {
   font-size: 10.5px;
+  line-height: 1.4;
   color: var(--muted);
 }
 
@@ -988,7 +1004,10 @@ code {
 .repo-form {
   display: flex;
   gap: 4px 16px;
-  align-items: flex-end;
+  /* 用 flex-start 而非 flex-end：所有字段从同一条顶部基准线起排。
+     flex-end 是「底边对齐」，一旦某个字段出现校验提示（help 在输入框下方），
+     该字段整体变高，其它字段会被推下去，整行看起来就散了。 */
+  align-items: flex-start;
   flex-wrap: wrap;
 }
 
@@ -996,16 +1015,70 @@ code {
   margin-bottom: 9px;
 }
 
+/* 标签与输入框同高并垂直居中。
+   实测问题：标签文字中心在 y=442，而输入框/按钮中心在 y≈460，
+   差 18px —— 标签贴在输入框上缘，看着就是「没对齐」。
+
+   原因：标签只有 11px 高，行内对齐默认让它靠上，而右侧控件有 38px。
+   把标签自己也撑到 38px 并用 flex 居中，两者的中线就自然重合。 */
+.repo-form .ant-form-item-label {
+  padding-bottom: 0;
+}
+
 .repo-form .ant-form-item-label > label {
+  display: flex;
+  align-items: center;
+  height: 38px;
   font-size: 11.5px;
   font-weight: 550;
   color: var(--text-2);
+  white-space: nowrap;
 }
 
 .repo-form .repo-form-url-item {
   flex: 1 1 400px;
   min-width: 260px;
   margin-inline-end: 0;
+}
+
+/* 提交按钮与输入框同高。
+   输入框被 .ant-input 的 min-height: 38px 撑到 38px，而按钮走 antd 默认的
+   32px —— 两者同处一行时按钮会比输入框矮 6px，看起来「没对齐」。 */
+.repo-form .repo-form-submit {
+  margin-inline-end: 0;
+}
+
+.repo-form .repo-form-submit .ant-btn {
+  height: 38px;
+  padding-inline: 20px;
+  font-size: 13.5px;
+  font-weight: 550;
+}
+
+/* 表单内的输入框统一 38px 高。
+   ⚠️ 必须区分「外层包装」与「内层输入框」，不能两层都定 38px：
+   带 allowClear 的输入框渲染成 `.ant-input-affix-wrapper > input.ant-input`，
+   而全局规则给了包装层 `padding: 7px 12px`。若两层都写 height: 38px，
+   内层 38px 加上外层上下各 7px 就成了 52px，超出被定死的 38px 外层 ——
+   内层文字被顶到方框上缘，看起来「不居中」。
+   正确做法：外层定高并用 flex 居中，内层不设高、不带内边距。 */
+.repo-form .ant-input-affix-wrapper {
+  display: flex;
+  align-items: center;
+  height: 38px;
+  padding: 0 12px;
+}
+
+.repo-form .ant-input-affix-wrapper > .ant-input {
+  height: auto;
+  padding: 0;
+  line-height: 1.5;
+  background: transparent;
+}
+
+/* 不带包装的裸 input 直接定高 */
+.repo-form .ant-form-item-control-input-content > .ant-input {
+  height: 38px;
 }
 
 .repo-form .repo-form-error,
