@@ -12,6 +12,7 @@ from __future__ import annotations
 import gc
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 
 from sqlalchemy import select
@@ -20,7 +21,7 @@ from sqlalchemy.orm import Session
 from app.models.commit import Commit
 from app.models.feature_vector import FeatureSet
 from app.models.model_run import ModelRun
-from app.models.repository import Repository, TaskStatus
+from app.models.repository import AnalysisStage, Repository, TaskStatus
 from app.offline.artifact import load_model, save_model
 from app.offline.features import ALL_FEATURES, FEATURE_TO_COLUMN, commit_features
 from app.offline.inference import predict_and_persist
@@ -49,6 +50,16 @@ STAGE_SEMANTIC = "SEMANTIC"
 STAGE_SAMPLES = "SAMPLES"
 STAGE_TRAINING = "TRAINING"
 STAGE_PREDICTING = "PREDICTING"
+
+#: 管线内部阶段 → 对外可观测阶段（API-02 与前端按 AnalysisStage 展示文案与百分比）
+STAGE_TO_ANALYSIS = {
+    STAGE_PARSING: AnalysisStage.PARSE.value,
+    STAGE_LABELING: AnalysisStage.LABEL.value,
+    STAGE_FEATURES: AnalysisStage.FEATURE.value,
+    STAGE_SEMANTIC: AnalysisStage.SEMANTIC.value,
+    STAGE_TRAINING: AnalysisStage.TRAIN.value,
+    STAGE_PREDICTING: AnalysisStage.PREDICT.value,
+}
 
 #: 模型产物目录（`.pkl`，已被 .gitignore 忽略）
 DEFAULT_MODELS_DIR = Path(__file__).resolve().parents[3] / "data" / "models"
@@ -157,8 +168,22 @@ class PipelineResult:
         return True
 
 
+def _report_progress(context: PipelineContext, done: int, total: int | None) -> None:
+    """写入完成数与总数并刷新心跳，另一个连接（API）据此算百分比。"""
+    repository = context.repository
+    repository.progress_done = done
+    repository.progress_total = total
+    repository.progress_updated_at = datetime.now(UTC).replace(tzinfo=None)
+    context.session.commit()
+
+
 def _parse(context: PipelineContext) -> None:
-    parse_and_persist(context.session, context.repository, context.repo_path)
+    parse_and_persist(
+        context.session,
+        context.repository,
+        context.repo_path,
+        progress=lambda done, total: _report_progress(context, done, total),
+    )
 
 
 def _label(context: PipelineContext) -> None:
@@ -174,11 +199,15 @@ def _label(context: PipelineContext) -> None:
 def _features(context: PipelineContext) -> None:
     """计算 Kamei 14 维特征；已有特征行的提交直接复用（规格 REQ-FE-03：一次计算后复用）。"""
     vectors = FeatureVectorRepo(context.session)
-    for commit in context.commits():
-        if vectors.get_by_commit(commit.id) is not None:
-            continue
-        features = commit_features(context.git, commit.commit_hash)
-        save_features(context.session, commit.id, features)
+    commits = context.commits()
+    total = len(commits)
+    _report_progress(context, 0, total)
+    for index, commit in enumerate(commits, start=1):
+        if vectors.get_by_commit(commit.id) is None:
+            features = commit_features(context.git, commit.commit_hash)
+            save_features(context.session, commit.id, features)
+        if index % 25 == 0 or index == total:
+            _report_progress(context, index, total)
 
 
 def _semantic(context: PipelineContext) -> None:
@@ -193,6 +222,7 @@ def _semantic(context: PipelineContext) -> None:
     if not commits:
         context.notes.append("语义特征已存在，跳过重复编码")
         return
+    _report_progress(context, 0, len(commits))
     batch = extract_semantic_vectors(
         context.encoder, context.git, [commit.commit_hash for commit in commits]
     )
@@ -406,7 +436,7 @@ def run_pipeline(
     )
 
     repository.status = TaskStatus.RUNNING.value
-    repository.stage = STAGE_PARSING
+    repository.stage = STAGE_TO_ANALYSIS[STAGE_PARSING]
     session.commit()
 
     executed: list[str] = []
@@ -414,7 +444,9 @@ def run_pipeline(
         for step in default_steps(effective):
             if not step.enabled:
                 continue
-            repository.stage = step.name
+            repository.stage = STAGE_TO_ANALYSIS.get(step.name, step.name)
+            repository.progress_done = 0
+            repository.progress_total = None
             session.commit()
             executed.append(step.name)
             step.run(context)

@@ -60,6 +60,16 @@ export function stageLabel(stage: string | null | undefined): string {
       return "克隆中";
     case "PARSE":
       return "解析提交";
+    case "LABEL":
+      return "标注缺陷";
+    case "FEATURE":
+      return "计算特征";
+    case "SEMANTIC":
+      return "提取语义特征";
+    case "TRAIN":
+      return "训练模型";
+    case "PREDICT":
+      return "生成预测";
     default:
       return "分析中";
   }

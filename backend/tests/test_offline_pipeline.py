@@ -185,7 +185,9 @@ def test_failure_keeps_stage_and_completed_data(
 
     session.refresh(repository)
     assert repository.status == TaskStatus.FAILED.value
-    assert repository.stage == STAGE_FEATURES
+    from app.models.repository import AnalysisStage
+
+    assert repository.stage == AnalysisStage.FEATURE.value
 
     # 失败前的解析与标注结果保留
     commits = CommitRepo(session).list_by_repository(repository.id)
@@ -250,3 +252,18 @@ def test_history_windows_pad_early_commits() -> None:
     assert windows["c1"][width:] == [0.0] * width
     assert windows["c2"][:width] == [0.0] * width
     assert windows["c2"][width:] == [1.0] * width
+
+
+def test_pipeline_stages_map_to_analysis_stages() -> None:
+    """管线内部阶段必须映射到 AnalysisStage，否则前端进度条拿不到可展示的阶段。"""
+    from app.models.repository import AnalysisStage
+    from app.offline.pipeline import STAGE_TO_ANALYSIS
+
+    assert set(STAGE_TO_ANALYSIS.values()) == {
+        AnalysisStage.PARSE.value,
+        AnalysisStage.LABEL.value,
+        AnalysisStage.FEATURE.value,
+        AnalysisStage.SEMANTIC.value,
+        AnalysisStage.TRAIN.value,
+        AnalysisStage.PREDICT.value,
+    }

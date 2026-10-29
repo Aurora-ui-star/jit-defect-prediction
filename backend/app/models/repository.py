@@ -33,6 +33,12 @@ class AnalysisStage(StrEnum):
 
     CLONE = "CLONE"
     PARSE = "PARSE"
+    # 解析之后的阶段由分析管线写入，让进度条在特征/语义等长耗时阶段仍有反馈
+    LABEL = "LABEL"
+    FEATURE = "FEATURE"
+    SEMANTIC = "SEMANTIC"
+    TRAIN = "TRAIN"
+    PREDICT = "PREDICT"
 
 
 class Repository(Base):
