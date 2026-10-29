@@ -1,11 +1,16 @@
 // @vitest-environment jsdom
 import { App as AntApp } from "antd";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { configure, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RepositoryListPage } from "./RepositoryListPage";
 import type { RepoStatus } from "../api/types";
+
+// `findBy*` 用的是 asyncUtilTimeout（默认 1s），与 vite.config 里的 testTimeout
+// 是两个开关。antd Table 在 jsdom 里首屏渲染很重，CI 机器上实测会超过 1 秒，
+// 表现为「页面还在加载就去找按钮」而失败——本地却能过。这里放宽到 8 秒。
+configure({ asyncUtilTimeout: 8000 });
 
 afterEach(() => {
   cleanup();
@@ -90,6 +95,19 @@ function stubRoutes(routes: {
   return calls;
 }
 
+/**
+ * 等待列表真正渲染出来。
+ *
+ * 页面在 `loading` 为真时只显示「正在加载仓库列表…」，此时表格与操作按钮都不存在。
+ * 直接 `findByRole("button")` 相当于赌「一次微任务之内就加载完」，在慢机器上不成立。
+ * 显式等加载态消失，失败时也能立刻看出是「没加载完」而不是「按钮名对不上」。
+ */
+async function waitForTable() {
+  await waitFor(() => {
+    expect(screen.queryByText(/正在加载仓库列表/)).toBeNull();
+  });
+}
+
 const DELETE_OK = {
   payload: envelope({
     repository_id: 1,
@@ -106,6 +124,7 @@ describe("仓库移除 —— 按钮状态", () => {
   it("已完成的仓库可以点「移除」", async () => {
     stubRoutes({ list: () => pageOf([repo(1, "DONE")]) });
     renderPage();
+    await waitForTable();
 
     const button = (await screen.findByRole("button", { name: "移除" })) as HTMLButtonElement;
 
@@ -116,6 +135,7 @@ describe("仓库移除 —— 按钮状态", () => {
   it("分析中的仓库不能移除，并说明原因", async () => {
     stubRoutes({ list: () => pageOf([repo(1, "RUNNING")]) });
     renderPage();
+    await waitForTable();
 
     const button = (await screen.findByRole("button", { name: "移除" })) as HTMLButtonElement;
 
@@ -126,6 +146,7 @@ describe("仓库移除 —— 按钮状态", () => {
   it("失败的仓库也能移除——正是最需要清理的情形", async () => {
     stubRoutes({ list: () => pageOf([repo(1, "FAILED")]) });
     renderPage();
+    await waitForTable();
 
     const button = (await screen.findByRole("button", { name: "移除" })) as HTMLButtonElement;
 
@@ -140,6 +161,7 @@ describe("仓库移除 —— 二次确认", () => {
   it("点击后弹出确认框，写明仓库地址与将被删除的规模", async () => {
     stubRoutes({ list: () => pageOf([repo(1, "DONE")]) });
     renderPage();
+    await waitForTable();
 
     await userEvent.click(await screen.findByRole("button", { name: "移除" }));
 
@@ -155,6 +177,7 @@ describe("仓库移除 —— 二次确认", () => {
   it("取消后不发起删除请求", async () => {
     const calls = stubRoutes({ list: () => pageOf([repo(1, "DONE")]) });
     renderPage();
+    await waitForTable();
 
     await userEvent.click(await screen.findByRole("button", { name: "移除" }));
     // antd 给两个汉字的按钮文字自动插了空格，按名字精确匹配会找不到
@@ -172,6 +195,7 @@ describe("仓库移除 —— 二次确认", () => {
       onDelete: () => DELETE_OK,
     });
     renderPage();
+    await waitForTable();
 
     const buttons = await screen.findAllByRole("button", { name: "移除" });
     await userEvent.click(buttons[1]);
@@ -191,6 +215,7 @@ describe("仓库移除 —— 结果处理", () => {
   it("成功后提示删了多少数据，并刷新列表", async () => {
     const calls = stubRoutes({ list: () => pageOf([repo(1, "DONE")]), onDelete: () => DELETE_OK });
     renderPage();
+    await waitForTable();
 
     await userEvent.click(await screen.findByRole("button", { name: "移除" }));
     await userEvent.click(await screen.findByRole("button", { name: "确认移除" }));
@@ -211,6 +236,7 @@ describe("仓库移除 —— 结果处理", () => {
     stubRoutes({ list: () => pageOf([repo(1, "DONE")]), onDelete: () => DELETE_OK });
     const removed: number[] = [];
     renderPage({ onRepositoryRemoved: (id) => removed.push(id) });
+    await waitForTable();
 
     await userEvent.click(await screen.findByRole("button", { name: "移除" }));
     await userEvent.click(await screen.findByRole("button", { name: "确认移除" }));
@@ -233,6 +259,7 @@ describe("仓库移除 —— 结果处理", () => {
       }),
     });
     renderPage();
+    await waitForTable();
 
     await userEvent.click(await screen.findByRole("button", { name: "移除" }));
     await userEvent.click(await screen.findByRole("button", { name: "确认移除" }));
@@ -251,6 +278,7 @@ describe("仓库移除 —— 结果处理", () => {
       }),
     });
     renderPage();
+    await waitForTable();
 
     await userEvent.click(await screen.findByRole("button", { name: "移除" }));
     await userEvent.click(await screen.findByRole("button", { name: "确认移除" }));
