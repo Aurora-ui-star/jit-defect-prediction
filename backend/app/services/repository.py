@@ -3,15 +3,19 @@
 职责：
 - 校验仓库地址格式（3.1）与提交数上限范围（3.4）；
 - 按 url 查重：已存在则复用记录并重新排队，运行中则拒绝重复投递（3.2）；
-- 投递离线分析任务，把状态置为 QUEUED（3.8）。
+- 投递离线分析任务，把状态置为 QUEUED（3.8）；
+- 移除仓库及其派生数据（7.16 / 7.17）。
 
 本层不直接访问数据库方言，只依赖仓储层。
 """
 
 from __future__ import annotations
 
+import logging
 import re
+import shutil
 from dataclasses import dataclass
+from pathlib import Path
 
 from sqlalchemy.orm import Session
 
@@ -19,6 +23,8 @@ from app.core.config import get_settings
 from app.core.errors import ApiError, ErrorCode
 from app.models.repository import Repository, TaskStatus
 from app.repositories import CommitRepo, RepositoryRepo
+
+logger = logging.getLogger(__name__)
 
 #: 公开 Git 仓库地址格式（http/https，可带 .git 后缀，不含空格）。
 GIT_URL_PATTERN = re.compile(r"^https?://[^\s/$.?#][^\s]*$", re.IGNORECASE)
@@ -116,3 +122,81 @@ def list_repositories(
 def commit_count(session: Session, repository_id: int) -> int:
     """返回某仓库已解析的提交数（API-02 进度展示用）。"""
     return CommitRepo(session).count_by_repository(repository_id)
+
+
+@dataclass(frozen=True)
+class RemovalResult:
+    """一次仓库移除的结果统计。"""
+
+    repository_id: int
+    url: str
+    commits: int
+    feature_vectors: int
+    predictions: int
+    work_dir_removed: bool
+
+
+def remove_repository(
+    session: Session,
+    repository_id: int,
+    *,
+    work_dir: str | Path | None = None,
+) -> RemovalResult:
+    """移除仓库及其全部派生数据（7.16 / 7.17）。
+
+    - 仓库不存在 → REPOSITORY_NOT_FOUND
+    - 正在分析中 → REPO_ALREADY_ANALYZING（worker 此刻正在写这张表，
+      删掉会让它写向已消失的行，任务也会因为拿不到仓库而抛错）
+    - 其余状态（QUEUED / DONE / FAILED）均可删除
+
+    返回值在删除前先取出（url 等），因为删除后实体已不可访问。
+    """
+    repo_repo = RepositoryRepo(session)
+    repository = repo_repo.get(repository_id)
+    if repository is None:
+        raise ApiError(ErrorCode.REPOSITORY_NOT_FOUND, f"仓库 {repository_id} 不存在")
+    if repository.status == TaskStatus.RUNNING.value:
+        raise ApiError(
+            ErrorCode.REPO_ALREADY_ANALYZING,
+            "仓库正在分析中，请等待本次分析结束或失败后再移除",
+        )
+
+    url = repository.url
+    counts = repo_repo.delete_with_children(repository)
+    session.commit()
+
+    # 数据库已删干净才清磁盘：反过来的话，磁盘删了但事务回滚，就变成
+    # 「有记录、没代码副本」的僵尸仓库，重新分析还得再克隆一次。
+    work_dir_removed = _remove_work_dir(repository_id, work_dir)
+
+    return RemovalResult(
+        repository_id=repository_id,
+        url=url,
+        work_dir_removed=work_dir_removed,
+        **counts,
+    )
+
+
+def _remove_work_dir(repository_id: int, work_dir: str | Path | None) -> bool:
+    """删除该仓库的本地克隆目录；不存在或清理失败都返回 False。
+
+    清理失败**不影响**接口结果：数据库记录已经删掉，残留目录只是占磁盘，
+    报错反而会让用户以为删除没成功。所以只记 warning，并把路径写进日志供手工清理。
+
+    默认根目录从 worker 延迟导入：克隆目录由 worker 定义，这里必须是同一个来源。
+    在 service 里写第二份路径迟早会漂移，删错目录比不删更糟。
+    """
+    if work_dir is None:
+        from app.offline.worker import DEFAULT_WORK_DIR
+
+        work_dir = DEFAULT_WORK_DIR
+
+    target = Path(work_dir) / str(repository_id)
+    if not target.exists():
+        return False
+    try:
+        shutil.rmtree(target)
+    except OSError:
+        logger.warning("克隆目录清理失败，可手工删除：%s", target, exc_info=True)
+        return False
+    return True

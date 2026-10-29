@@ -1,9 +1,9 @@
-import { Button, Card } from "antd";
+import { App as AntApp, Button, Card } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { asApiError } from "../api/client";
 import { ERROR_CODES } from "../api/errors";
-import { createRepository, fetchRepositories } from "../api/repositories";
+import { createRepository, deleteRepository, fetchRepositories } from "../api/repositories";
 import type { Repository } from "../api/types";
 import { PageHeading } from "../components/PageHeading";
 import { RepositoryForm } from "../components/RepositoryForm";
@@ -14,6 +14,8 @@ import {
   hasPendingRepositories,
   isFormValid,
   parseMaxCommits,
+  repoSlug,
+  removalSummary,
   validateRepositoryForm,
 } from "../utils/repositories";
 import type { RepositoryFormErrors } from "../utils/repositories";
@@ -28,6 +30,13 @@ interface RepositoryListPageProps {
    * 用户看到「223」的第一反应就是「是哪 223 条」。
    */
   onOpenHighRisk?: (repositoryId: number) => void;
+  /**
+   * 仓库被移除后的回调。
+   *
+   * 上层用它处理「被删的正是当前选中仓库」：不通知的话，`repositoryId` 会继续
+   * 指向一个已不存在的仓库，切到风险提交页就只能看到一个 404 错误。
+   */
+  onRepositoryRemoved?: (repositoryId: number) => void;
 }
 
 /** 把后端错误码映射为表单字段级提示；无对应字段时返回空对象。 */
@@ -51,7 +60,9 @@ function toFieldErrors(code: string, message: string): RepositoryFormErrors {
 export function RepositoryListPage({
   onOpenRiskList,
   onOpenHighRisk,
+  onRepositoryRemoved,
 }: RepositoryListPageProps) {
+  const { message, modal } = AntApp.useApp();
   const [items, setItems] = useState<Repository[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -151,6 +162,63 @@ export function RepositoryListPage({
       if (apiError.code === ERROR_CODES.REPO_ALREADY_ANALYZING) return;
       setSubmitError(apiError.message);
     }
+  };
+
+  /**
+   * 移除某个仓库：先二次确认，再删除，最后刷新列表。
+   *
+   * 确认框里给出**具体数字**而不是一句「确定要删除吗」：这是不可逆操作，
+   * 用户需要知道自己正在删掉 600 条提交还是 0 条。
+   */
+  const handleRemove = (repo: Repository) => {
+    modal.confirm({
+      title: `移除仓库 ${repoSlug(repo.url)}？`,
+      content: (
+        <div className="remove-confirm">
+          <p className="remove-confirm-path">{repo.url}</p>
+          <p>
+            该操作不可撤销，将删除该仓库的
+            <strong>{repo.commits.toLocaleString()} 条提交</strong>
+            {repo.high_risk_commits > 0 && (
+              <>
+                （其中
+                <strong>{repo.high_risk_commits.toLocaleString()} 条高风险</strong>）
+              </>
+            )}
+            及其特征与预测结果。
+          </p>
+          <p className="remove-confirm-hint">
+            若只是暂时不想看它，建议保留——重新接入需要再次完整解析。
+          </p>
+        </div>
+      ),
+      okText: "确认移除",
+      okButtonProps: { danger: true },
+      cancelText: "取消",
+      // 返回 Promise 让按钮进入 loading；异常在内部消化掉：
+      // 抛出去会让 antd 保持弹窗打开，而失败原因用 message 已经说清了。
+      onOk: async () => {
+        try {
+          const result = await deleteRepository(repo.id);
+          if (!aliveRef.current) return;
+          message.success(`已移除 ${repoSlug(result.url)}，${removalSummary(result.removed)}`);
+          onRepositoryRemoved?.(result.repository_id);
+          await load(true);
+        } catch (cause: unknown) {
+          if (!aliveRef.current) return;
+          const apiError = asApiError(cause);
+          // 状态在点击瞬间变成 RUNNING 时后端会拒绝：这不是错误操作，
+          // 给「分析刚启动」的提示比抛一个 409 更有用。
+          if (apiError.code === ERROR_CODES.REPO_ALREADY_ANALYZING) {
+            message.warning("该仓库刚开始分析，请等本次分析结束后再移除");
+          } else {
+            message.error(`移除失败：${apiError.message}`);
+          }
+          // 无论如何都刷新一次，让界面上显示的状态回到后端真实值
+          await load(true);
+        }
+      },
+    });
   };
 
   const pendingCount = items.filter(
@@ -257,6 +325,7 @@ export function RepositoryListPage({
             onResync={(id) => {
               void handleResync(id);
             }}
+            onRemove={handleRemove}
           />
         )}
       </Card>

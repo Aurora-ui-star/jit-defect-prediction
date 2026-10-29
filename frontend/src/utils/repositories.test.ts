@@ -6,6 +6,8 @@ import {
   URL_MAX_LENGTH,
   hasPendingRepositories,
   isFormValid,
+  removalSummary,
+  repoSlug,
   isPendingStatus,
   parseMaxCommits,
   validateRepositoryForm,
@@ -133,5 +135,49 @@ describe("parseMaxCommits", () => {
     expect(parseMaxCommits("abc")).toBeUndefined();
     expect(parseMaxCommits("2000.5")).toBeUndefined();
     expect(parseMaxCommits("2000abc")).toBeUndefined();
+  });
+});
+
+describe("repoSlug", () => {
+  it("取出 owner/name", () => {
+    expect(repoSlug("https://github.com/apache/activemq")).toBe("apache/activemq");
+  });
+
+  it("去掉 .git 后缀与末尾斜杠", () => {
+    expect(repoSlug("https://github.com/apache/activemq.git")).toBe("apache/activemq");
+    expect(repoSlug("https://github.com/apache/activemq/")).toBe("apache/activemq");
+    expect(repoSlug("https://github.com/apache/activemq.git/")).toBe("apache/activemq");
+  });
+
+  it("层级更深的地址仍只取最后两段", () => {
+    expect(repoSlug("https://git.example.com/group/sub/repo.git")).toBe("sub/repo");
+  });
+
+  it("只有域名时返回域名，不带上多余的斜杠", () => {
+    expect(repoSlug("https://github.com")).toBe("github.com");
+    expect(repoSlug("https://example.com/")).toBe("example.com");
+  });
+
+  it("空串返回空串，不返回 undefined", () => {
+    expect(repoSlug("")).toBe("");
+  });
+});
+
+describe("removalSummary", () => {
+  it("列出被删的各类数据", () => {
+    const text = removalSummary({ commits: 600, feature_vectors: 598, predictions: 600 });
+    expect(text).toBe("同时清除了 600 条提交、600 条预测、598 份特征");
+  });
+
+  it("0 的项不出现，避免堆一串 0", () => {
+    expect(removalSummary({ commits: 3, feature_vectors: 0, predictions: 0 })).toBe(
+      "同时清除了 3 条提交",
+    );
+  });
+
+  it("全为 0 时说明该仓库本来就没有数据", () => {
+    expect(removalSummary({ commits: 0, feature_vectors: 0, predictions: 0 })).toBe(
+      "该仓库没有已入库的数据",
+    );
   });
 });

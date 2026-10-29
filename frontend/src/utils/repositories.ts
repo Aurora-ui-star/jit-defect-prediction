@@ -107,3 +107,38 @@ export function parseMaxCommits(text: string): number | undefined {
 
 /** 轮询间隔（毫秒）。 */
 export const POLL_INTERVAL_MS = 2000;
+
+/**
+ * 从仓库地址里取出 `owner/name`，作为主名称显示。
+ *
+ * 表格与删除确认弹窗都要用它，所以放在工具层而不是组件里——
+ * 两处各自实现一份，迟早会出现「表格显示 A、弹窗显示 B」的偏差。
+ */
+export function repoSlug(url: string): string {
+  const trimmed = url.replace(/\/+$/, "").replace(/\.git$/, "");
+  // 先去掉协议：否则 `https://github.com` 会被拆成 ["https:", "", "github.com"]，
+  // 取最后两段得到 `/github.com`，前面多一个斜杠。
+  const parts = trimmed.replace(/^https?:\/\//i, "").split("/").filter(Boolean);
+  if (parts.length === 0) return "";
+  return parts.length >= 2
+    ? `${parts[parts.length - 2]}/${parts[parts.length - 1]}`
+    : parts[0];
+}
+
+/**
+ * 把删除结果拼成一句能核对的提示。
+ *
+ * 只报「删除成功」等于什么都没说：用户删的是一条有 600 条提交的仓库，
+ * 还是刚接入的空壳，对他的判断完全不同。0 的项直接省略，避免堆一串 0。
+ */
+export function removalSummary(counts: {
+  commits: number;
+  feature_vectors: number;
+  predictions: number;
+}): string {
+  const parts: string[] = [];
+  if (counts.commits > 0) parts.push(`${counts.commits} 条提交`);
+  if (counts.predictions > 0) parts.push(`${counts.predictions} 条预测`);
+  if (counts.feature_vectors > 0) parts.push(`${counts.feature_vectors} 份特征`);
+  return parts.length > 0 ? `同时清除了 ${parts.join("、")}` : "该仓库没有已入库的数据";
+}

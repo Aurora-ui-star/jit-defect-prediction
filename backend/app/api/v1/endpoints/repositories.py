@@ -18,7 +18,12 @@ from app.db.session import get_db
 from app.models.prediction import RiskLevel
 from app.models.repository import Repository, TaskStatus
 from app.repositories import PredictionRepo
-from app.services.repository import commit_count, list_repositories, register_repository
+from app.services.repository import (
+    commit_count,
+    list_repositories,
+    register_repository,
+    remove_repository,
+)
 
 router = APIRouter(tags=["repositories"])
 
@@ -156,6 +161,37 @@ def get_repository(
             commits=commit_count(db, repository.id),
             high_risk_commits=predictions.count_by_risk_level(repository.id, RiskLevel.HIGH.value),
         )
+    )
+
+
+@router.delete("/repositories/{repository_id}", summary="移除仓库")
+def delete_repository(
+    db: DbSession,
+    repository_id: Annotated[int, Path(ge=1, description="仓库标识")],
+) -> dict:
+    """删除仓库及其全部派生数据（提交、特征、预测）。
+
+    **不可逆**，因此只处理单个仓库、不提供批量删除；前端必须二次确认。
+
+    分析中（RUNNING）的仓库会被拒绝并返回 `REPO_ALREADY_ANALYZING`：worker 此刻
+    正在写这些表，删掉会让它写向已消失的行。其余状态都可以删——失败的、排队中的
+    仓库本来就该能被清理掉，否则列表里只会越积越多。
+
+    响应带各类被删行数，前端据此提示「已移除 N 条提交、M 条预测」，
+    而不是只说一句「删除成功」让用户无从核对。
+    """
+    result = remove_repository(db, repository_id)
+    return success(
+        {
+            "repository_id": result.repository_id,
+            "url": result.url,
+            "removed": {
+                "commits": result.commits,
+                "feature_vectors": result.feature_vectors,
+                "predictions": result.predictions,
+            },
+            "work_dir_removed": result.work_dir_removed,
+        }
     )
 
 
