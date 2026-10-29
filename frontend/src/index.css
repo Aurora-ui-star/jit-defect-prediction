@@ -2390,3 +2390,84 @@ code {
     animation: none;
   }
 }
+
+/* ==========================================================================
+   趋势图下钻条件
+   --------------------------------------------------------------------------
+   与普通筛选区分开：它来自趋势图，语义是「我正在看一个子集」。
+   用户需要一眼看出在看什么，并且能一键退出——否则会以为数据丢了。
+   ========================================================================== */
+
+.drilldown-block {
+  padding: 9px 10px 8px;
+  background: color-mix(in srgb, var(--brand) 5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--brand) 18%, var(--border));
+  border-radius: 10px;
+}
+
+.drilldown-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+  /* 靠左排布：默认 stretch 会把单个标签拉满整行，
+     看起来像一个输入框而不是「一个可关闭的筛选标签」 */
+  align-items: center;
+  justify-content: flex-start;
+}
+
+/* 模块名可能很长（org.eclipse.jgit.ssh.apache），必须允许断行 */
+.drilldown-chip.ant-tag {
+  max-width: 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.drilldown-clear {
+  /* 靠左并与标签紧邻：`align-self` 只解决横向，
+     纵向间距交给 margin-top，避免出现「按钮飘在框中间」的空档 */
+  display: block;
+  align-self: flex-start;
+  margin: 4px 0 0;
+  padding: 0;
+  font-size: 11.5px;
+  color: var(--text-2);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.drilldown-clear:hover {
+  color: var(--brand);
+}
+
+/* 仓库表「高风险提交」数字做成可点入口。
+   用按钮而非链接样式：它触发的是页内导航（切视图 + 带筛选），
+   不是跳到另一个地址，语义上更接近按钮；同时保留键盘可达性。 */
+.high-risk-link {
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--high);
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 2px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.high-risk-link:hover {
+  text-decoration-style: solid;
+}
+
+.high-risk-link:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-radius: 3px;
+}

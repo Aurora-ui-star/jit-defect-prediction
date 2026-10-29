@@ -13,6 +13,8 @@ import type { HealthSummary, PageKey, ThemeMode } from "./components/AppLayout";
 import { CommitDetailPage } from "./pages/CommitDetailPage";
 import { DebugPage } from "./pages/DebugPage";
 import { RepositoryListPage } from "./pages/RepositoryListPage";
+import type { DrilldownFilter } from "./pages/RiskListPage";
+import type { TrendGranularity } from "./api/types";
 import { RiskListPage } from "./pages/RiskListPage";
 import {
   BORDER,
@@ -49,6 +51,34 @@ function initialCommitHash(): string | null {
   return raw && raw.trim() ? raw.trim() : null;
 }
 
+/**
+ * 从 URL 取下钻筛选（趋势图点过来的模块/时段，或用户分享的链接）。
+ *
+ * 逐项校验而不是整段信任地址栏：`granularity=hourly` 这类非法值若原样
+ * 传给后端会得到 400，用户看到的是「加载失败」而不是「这个参数我忽略了」。
+ * 规格要求「非法参数被忽略并提示」，所以这里只在取值合法时才采用。
+ */
+function initialDrilldown(): DrilldownFilter {
+  const params = currentParams();
+  const module = params.get("module")?.trim() || undefined;
+  const period = params.get("period")?.trim() || undefined;
+  const rawGranularity = params.get("granularity");
+  const granularity: TrendGranularity | undefined =
+    rawGranularity === "week" || rawGranularity === "month" ? rawGranularity : undefined;
+  // 没有 period 时 granularity 没有意义，一并丢掉
+  return {
+    module,
+    period,
+    granularity: period ? granularity : undefined,
+  };
+}
+
+/** 从 URL 取初始风险等级（仓库管理页点「高风险提交」时带入）。 */
+function initialRiskLevel(): string | null {
+  const raw = currentParams().get("riskLevel");
+  return raw === "HIGH" || raw === "MEDIUM" || raw === "LOW" ? raw : null;
+}
+
 /** 从 URL 取当前页签（repositories / risks / dashboard / debug）。 */
 function initialPage(): PageKey {
   if (initialCommitHash()) return "detail";
@@ -64,6 +94,7 @@ function syncUrl(
   repositoryId: number | null,
   commitHash: string | null,
   mode: "push" | "replace" = "replace",
+  drilldown?: DrilldownFilter,
 ): void {
   if (typeof window === "undefined") return;
   const params = new URLSearchParams();
@@ -71,6 +102,12 @@ function syncUrl(
   if (page === "dashboard") params.set("view", "dashboard");
   if (repositoryId !== null) params.set("repoId", String(repositoryId));
   if (commitHash) params.set("commit", commitHash);
+  // 筛选条件写进地址：刷新、后退、分享链接都能回到同一视图
+  if (drilldown?.module) params.set("module", drilldown.module);
+  if (drilldown?.period) {
+    params.set("period", drilldown.period);
+    params.set("granularity", drilldown.granularity ?? "month");
+  }
   const search = params.toString();
   const url = search ? `${window.location.pathname}?${search}` : window.location.pathname;
   if (mode === "push") {
@@ -84,6 +121,10 @@ export default function App() {
   const [page, setPage] = useState<PageKey>(initialPage);
   const [repositoryId, setRepositoryId] = useState<number | null>(initialRepositoryId);
   const [selectedCommit, setSelectedCommit] = useState<string | null>(initialCommitHash);
+  // 下钻筛选：趋势图点过来、或从地址栏回填。是页面与地址栏的同一份事实来源
+  const [drilldown, setDrilldown] = useState<DrilldownFilter>(initialDrilldown);
+  // 从仓库管理页「高风险提交」点进来时带入的等级筛选
+  const [initialLevel, setInitialLevel] = useState<string | null>(initialRiskLevel);
   const [health, setHealth] = useState<HealthSummary | null>(null);
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => {
     if (typeof window === "undefined") return "light";
@@ -103,6 +144,9 @@ export default function App() {
       setPage(initialPage());
       setRepositoryId(initialRepositoryId());
       setSelectedCommit(initialCommitHash());
+      // 后退/前进也要恢复筛选，否则地址栏变了、列表还是旧的
+      setDrilldown(initialDrilldown());
+      setInitialLevel(initialRiskLevel());
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
@@ -149,8 +193,56 @@ export default function App() {
   const openRiskList = (id: number) => {
     setRepositoryId(id);
     setSelectedCommit(null);
+    // 从仓库管理进列表时要清掉上次的下钻条件，否则会「点高风险提交却只看到某个模块」
+    setDrilldown({});
     setPage("risks");
-    syncUrl("risks", id, null, "push");
+    syncUrl("risks", id, null, "push", {});
+  };
+
+  /**
+   * 趋势图下钻：带上时间桶跳到风险列表。
+   *
+   * 用 `push` 而不是 `replace`：下钻是一次导航，用户需要能按后退回到趋势图。
+   */
+  const drillToPeriod = (period: string, granularity: TrendGranularity) => {
+    if (repositoryId === null) return;
+    const next: DrilldownFilter = { period, granularity };
+    setDrilldown(next);
+    setSelectedCommit(null);
+    setPage("risks");
+    syncUrl("risks", repositoryId, null, "push", next);
+  };
+
+  /** 趋势图下钻：带上模块跳到风险列表。 */
+  const drillToModule = (module: string) => {
+    if (repositoryId === null) return;
+    const next: DrilldownFilter = { module };
+    setDrilldown(next);
+    setSelectedCommit(null);
+    setPage("risks");
+    syncUrl("risks", repositoryId, null, "push", next);
+  };
+
+  /** 清除下钻条件：留在风险列表，只是不再筛。 */
+  const clearDrilldown = () => {
+    setDrilldown({});
+    syncUrl("risks", repositoryId, null, "replace", {});
+  };
+
+  /**
+   * 仓库管理页「高风险提交」数字被点击：进该仓库风险列表并筛高风险。
+   *
+   * 那个红数字是最想被点的地方，但它此前只是个死数字。
+   */
+  const drillToHighRisk = (id: number) => {
+    setRepositoryId(id);
+    setSelectedCommit(null);
+    setDrilldown({});
+    setInitialLevel("HIGH");
+    setPage("risks");
+    // riskLevel 也写进地址，刷新与分享后才能复现「只看高风险」这个视图
+    const params = new URLSearchParams({ repoId: String(id), riskLevel: "HIGH" });
+    window.history.pushState(null, "", `${window.location.pathname}?${params.toString()}`);
   };
 
   /** 仅切换看板正在看的仓库，不离开当前页 */
@@ -221,13 +313,45 @@ export default function App() {
             setThemeMode((value) => (value === "dark" ? "light" : "dark"))
           }
         >
-          {page === "repositories" && <RepositoryListPage onOpenRiskList={openRiskList} />}
+          {page === "repositories" && (
+            <RepositoryListPage
+              onOpenRiskList={openRiskList}
+              onOpenHighRisk={drillToHighRisk}
+            />
+          )}
 
           {page === "risks" && (
             <RiskListPage
+              // key 让下钻条件变化时重挂载：页面内的 level/sort/page 是本地 state，
+              // 不重挂载会出现「换了筛选但页码还停在第 3 页」这种不合法的组合
+              key={`${drilldown.module ?? ""}|${drilldown.period ?? ""}|${initialLevel ?? ""}`}
               initialRepositoryId={repositoryId}
+              initialRiskLevel={initialLevel}
               onRepositoryChange={selectRepository}
               onSelectCommit={openDetail}
+              drilldown={drilldown}
+              onClearDrilldown={clearDrilldown}
+              onFiltersChange={(filters) => {
+                // 把等级/排序写回地址栏。用 replace 而非 push：
+                // 连续改筛选不应该在历史里堆一串条目，后退一次就跳好几步。
+                const params = new URLSearchParams();
+                if (repositoryId !== null) params.set("repoId", String(repositoryId));
+                if (drilldown.module) params.set("module", drilldown.module);
+                if (drilldown.period) {
+                  params.set("period", drilldown.period);
+                  params.set("granularity", drilldown.granularity ?? "month");
+                }
+                if (filters.riskLevel) params.set("riskLevel", filters.riskLevel);
+                if (filters.sort && filters.sort !== "risk_desc") {
+                  params.set("sort", filters.sort);
+                }
+                const search = params.toString();
+                window.history.replaceState(
+                  null,
+                  "",
+                  search ? `${window.location.pathname}?${search}` : window.location.pathname,
+                );
+              }}
             />
           )}
 
@@ -240,6 +364,8 @@ export default function App() {
               <DashboardPage
                 repositoryId={repositoryId}
                 onSelectRepository={selectRepository}
+                onDrillPeriod={drillToPeriod}
+                onDrillModule={drillToModule}
               />
             </Suspense>
           )}

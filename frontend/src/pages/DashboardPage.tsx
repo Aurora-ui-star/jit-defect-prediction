@@ -29,6 +29,15 @@ interface DashboardPageProps {
   /** 当前选中的仓库；为 null 时自动挑第一个已完成的仓库 */
   repositoryId: number | null;
   onSelectRepository: (repositoryId: number) => void;
+  /**
+   * 图表下钻：点某个时间桶时回调，带上桶标识与当前粒度。
+   *
+   * 粒度要一起传——同一个桶标识在不同粒度下含义不同
+   * （`2026-05` 按月是整月，按周根本解析不了）。
+   */
+  onDrillPeriod?: (period: string, granularity: TrendGranularity) => void;
+  /** 图表下钻：点某个模块时回调，传完整模块名。 */
+  onDrillModule?: (module: string) => void;
 }
 
 interface LoadError {
@@ -93,7 +102,12 @@ function repoLabel(repo: Repository): string {
  * 套视觉和接口契约。图表的空数据、全零缺陷、未选择仓库分别给出不同提示，
  * 避免把“数据尚未标注”误读成“质量变好”。
  */
-export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPageProps) {
+export function DashboardPage({
+  repositoryId,
+  onSelectRepository,
+  onDrillPeriod,
+  onDrillModule,
+}: DashboardPageProps) {
   const [repositories, setRepositories] = useState<Repository[]>([]);
   const [repositoriesError, setRepositoriesError] = useState<string | null>(null);
   const [granularity, setGranularity] = useState<TrendGranularity>("month");
@@ -378,7 +392,14 @@ export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPag
                   </p>
                 </div>
               ) : hasData ? (
-                <DefectRateChart points={points} />
+                <DefectRateChart
+                  points={points}
+                  onSelectPeriod={
+                    onDrillPeriod
+                      ? (period) => onDrillPeriod(period, granularity)
+                      : undefined
+                  }
+                />
               ) : (
                 <StateHint kind="empty" message="该仓库暂无提交数据，无法绘制趋势。" />
               )}
@@ -392,7 +413,14 @@ export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPag
               {loading ? (
                 <Skeleton active paragraph={{ rows: 6 }} />
               ) : hasData ? (
-                <CommitVolumeChart points={points} />
+                <CommitVolumeChart
+                  points={points}
+                  onSelectPeriod={
+                    onDrillPeriod
+                      ? (period) => onDrillPeriod(period, granularity)
+                      : undefined
+                  }
+                />
               ) : (
                 <StateHint kind="empty" message="该仓库暂无提交数据，无法绘制分布。" />
               )}
@@ -422,7 +450,7 @@ export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPag
                 </p>
               </div>
             ) : (
-              <ModuleDistributionChart modules={modules} />
+              <ModuleDistributionChart modules={modules} onSelectModule={onDrillModule} />
             )}
           </Card>
 

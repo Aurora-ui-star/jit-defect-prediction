@@ -21,6 +21,13 @@ import type { RepositoryFormErrors } from "../utils/repositories";
 interface RepositoryListPageProps {
   /** 点击已完成的仓库时回调，进入其风险列表 */
   onOpenRiskList: (repositoryId: number) => void;
+  /**
+   * 点击「高风险提交」数字时回调，进入该仓库的风险列表并只筛高风险。
+   *
+   * 那个红数字是全页最想被点的地方，此前只是个死数字——
+   * 用户看到「223」的第一反应就是「是哪 223 条」。
+   */
+  onOpenHighRisk?: (repositoryId: number) => void;
 }
 
 /** 把后端错误码映射为表单字段级提示；无对应字段时返回空对象。 */
@@ -41,7 +48,10 @@ function toFieldErrors(code: string, message: string): RepositoryFormErrors {
  * 提供仓库接入表单与仓库列表，并在存在未完成仓库时轮询进度——
  * 让评审员能看到解析从 QUEUED 经 RUNNING 走到 DONE，而不是刷新页面等结果。
  */
-export function RepositoryListPage({ onOpenRiskList }: RepositoryListPageProps) {
+export function RepositoryListPage({
+  onOpenRiskList,
+  onOpenHighRisk,
+}: RepositoryListPageProps) {
   const [items, setItems] = useState<Repository[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -243,6 +253,7 @@ export function RepositoryListPage({ onOpenRiskList }: RepositoryListPageProps) 
           <RepositoryTable
             items={items}
             onOpenRiskList={onOpenRiskList}
+            onOpenHighRisk={onOpenHighRisk}
             onResync={(id) => {
               void handleResync(id);
             }}

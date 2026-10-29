@@ -10,6 +10,13 @@ import { useAutoResize } from "./useAutoResize";
 
 interface ModuleDistributionChartProps {
   modules: ModuleRiskItem[];
+  /**
+   * 点击某个模块的条形时回调，参数是**完整模块名**（不是剥过前缀的显示名）。
+   *
+   * 必须传完整名：显示名只用于减少视觉噪音，拿去筛选会筛不到东西
+   * （`ssh.apache` 在后端不是任何提交的模块名，`org.eclipse.jgit.ssh.apache` 才是）。
+   */
+  onSelectModule?: (module: string) => void;
 }
 
 /**
@@ -81,7 +88,7 @@ function shortModuleName(module: string, prefix: string[]): string {
  * - 数值标签放在条尾，标「N 条 / 占比」——只看颜色无法判断是 2 条里的 2 条
  *   还是 200 条里的 2 条。
  */
-export function ModuleDistributionChart({ modules }: ModuleDistributionChartProps) {
+export function ModuleDistributionChart({ modules, onSelectModule }: ModuleDistributionChartProps) {
   const chartRef = useRef<EChartsReactCore | null>(null);
   useAutoResize(chartRef);
 
@@ -171,6 +178,19 @@ export function ModuleDistributionChart({ modules }: ModuleDistributionChartProp
     [ordered, prefix],
   );
 
+  /**
+   * 点击条形 → 下钻到该模块的风险提交。
+   *
+   * `ordered` 是**反转后**的数组（ECharts 类目轴自下而上绘制），
+   * 所以 `dataIndex` 要映射回 `ordered`，不能直接用 `modules` 的下标——
+   * 用错会「点第二个模块、跳去倒数第二个」。
+   */
+  const handleClick = (params: { dataIndex?: number }) => {
+    if (!onSelectModule || params.dataIndex === undefined) return;
+    const item = ordered[params.dataIndex];
+    if (item) onSelectModule(item.module);
+  };
+
   return (
     <ReactEChartsCore
       echarts={echarts}
@@ -182,6 +202,7 @@ export function ModuleDistributionChart({ modules }: ModuleDistributionChartProp
       opts={{ renderer: "canvas", height }}
       notMerge
       lazyUpdate
+      onEvents={onSelectModule ? { click: handleClick } : undefined}
     />
   );
 }

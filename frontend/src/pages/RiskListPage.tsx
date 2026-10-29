@@ -1,4 +1,4 @@
-import { App as AntApp, Button, Card, Select, Table } from "antd";
+import { App as AntApp, Button, Card, Select, Table, Tag } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useEffect, useState } from "react";
 
@@ -11,6 +11,7 @@ import type {
   RiskPredictionItem,
   RiskPredictionPage,
   RiskSort,
+  TrendGranularity,
 } from "../api/types";
 import { PageHeading } from "../components/PageHeading";
 import { TablePagination } from "../components/TablePagination";
@@ -36,6 +37,37 @@ interface RiskListPageProps {
   onRepositoryChange: (repositoryId: number) => void;
   /** 点击某条提交时回调；未提供时列表保持只读。 */
   onSelectCommit?: (commitHash: string) => void;
+  /**
+   * 初始风险等级（仓库管理页点「高风险提交」时带入 HIGH）。
+   *
+   * 只在挂载时读一次，之后由页内的 level state 接管；
+   * 配合 App 里的 `key` 重挂载，换筛选时会重新初始化。
+   */
+  initialRiskLevel?: string | null;
+  /**
+   * 由趋势图下钻带入的筛选条件（也可从地址栏回填）。
+   *
+   * 三者都放在 props 而不是本页 state 里由自己管：它们与地址栏是同一个
+   * 事实来源，本页各存一份会出现「地址栏改了、页面没变」。
+   */
+  drilldown?: DrilldownFilter;
+  /** 用户清除下钻筛选时通知外部（同步地址栏） */
+  onClearDrilldown?: () => void;
+  /** 用户在页内切换筛选时通知外部（写回地址栏） */
+  onFiltersChange?: (filters: PageFilters) => void;
+}
+
+/** 由趋势图下钻带入的筛选。 */
+export interface DrilldownFilter {
+  module?: string;
+  period?: string;
+  granularity?: TrendGranularity;
+}
+
+/** 需要写回地址栏的筛选集（不含仓储外的分页）。 */
+export interface PageFilters extends DrilldownFilter {
+  riskLevel?: RiskLevel;
+  sort?: RiskSort;
 }
 
 interface ListError {
@@ -57,11 +89,20 @@ export function RiskListPage({
   initialRepositoryId,
   onRepositoryChange,
   onSelectCommit,
+  initialRiskLevel,
+  drilldown,
+  onClearDrilldown,
+  onFiltersChange,
 }: RiskListPageProps) {
   // 导出成功/失败用消息提示，避免在表格上方插一条持久横幅
   const { message } = AntApp.useApp();
 
-  const [level, setLevel] = useState<RiskLevel | null>(null);
+  const [level, setLevel] = useState<RiskLevel | null>(() => {
+    // 从仓库管理页「高风险提交」点进来时带的是 HIGH。
+    // 这里只在取值合法时采用，地址栏被手改成垃圾值不会让页面炸掉。
+    const raw = initialRiskLevel;
+    return raw === "HIGH" || raw === "MEDIUM" || raw === "LOW" ? raw : null;
+  });
   const [sort, setSort] = useState<RiskSort>(DEFAULT_RISK_SORT);
   const [page, setPage] = useState(1);
   const [size, setSize] = useState<number>(DEFAULT_PAGE_SIZE);
@@ -112,6 +153,10 @@ export function RiskListPage({
     fetchRiskPredictions(repositoryId, {
       sort,
       risk_level: level ?? undefined,
+      // 下钻条件原样带给后端；桶标识→时间范围的换算由后端做
+      module: drilldown?.module,
+      period: drilldown?.period,
+      granularity: drilldown?.granularity,
       page,
       size,
     })
@@ -131,15 +176,18 @@ export function RiskListPage({
     return () => {
       cancelled = true;
     };
-  }, [repositoryId, sort, level, page, size, reloadKey]);
+  }, [repositoryId, sort, level, page, size, reloadKey, drilldown]);
 
   // 改筛选或排序后回到第一页，避免停在一个不再存在的页码上
   const changeLevel = (next: RiskLevel | null) => {
     setLevel(next);
     setPage(1);
+    // 写回地址栏：刷新与分享后才能复现同一个视图
+    onFiltersChange?.({ riskLevel: next ?? undefined, sort });
   };
   const changeSort = (next: RiskSort) => {
     setSort(next);
+    onFiltersChange?.({ riskLevel: level ?? undefined, sort: next });
     setPage(1);
   };
   const changeRepository = (next: number) => {
@@ -159,9 +207,14 @@ export function RiskListPage({
     if (repositoryId === null || exporting) return;
     setExporting(true);
     try {
+      // 导出必须带上与列表相同的下钻条件：这是「导出 = 屏幕所见」的承诺。
+      // 下钻到某模块后仍导出全仓 600 条，用户会以为这 600 条都属于该模块。
       const result = await exportRiskList(repositoryId, {
         sort,
         risk_level: level ?? undefined,
+        module: drilldown?.module,
+        period: drilldown?.period,
+        granularity: drilldown?.granularity,
       });
       saveBlob(result.blob, sanitizeFilename(result.filename));
       message.success(
@@ -307,6 +360,38 @@ export function RiskListPage({
                 }))}
               />
             </div>
+
+            {/* 下钻条件单独一块，和普通筛选区分开：
+                它来自趋势图，语义是「我正在看一个子集」，
+                用户需要一眼看出当前在看什么、并能一键退出。 */}
+            {(drilldown?.module || drilldown?.period) && (
+              <div className="filter-block drilldown-block">
+                <span className="filter-label">来自趋势图</span>
+                <div className="drilldown-chips">
+                  {drilldown?.period && (
+                    <Tag
+                      className="drilldown-chip"
+                      closable
+                      onClose={() => onClearDrilldown?.()}
+                    >
+                      {drilldown.period}
+                    </Tag>
+                  )}
+                  {drilldown?.module && (
+                    <Tag
+                      className="drilldown-chip"
+                      closable
+                      onClose={() => onClearDrilldown?.()}
+                    >
+                      {drilldown.module}
+                    </Tag>
+                  )}
+                </div>
+                <button type="button" className="drilldown-clear" onClick={onClearDrilldown}>
+                  清除下钻，看全部
+                </button>
+              </div>
+            )}
 
             <Button
               block
