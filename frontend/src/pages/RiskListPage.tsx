@@ -1,11 +1,13 @@
-import { App as AntApp, Button, Card, Select, Table, Tag } from "antd";
+import { App as AntApp, Button, Card, Select, Table } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useEffect, useState } from "react";
 
 import { asApiError } from "../api/client";
 import { ERROR_CODES } from "../api/errors";
 import { DEFAULT_PAGE_SIZE, exportRiskList, fetchRiskPredictions } from "../api/predictions";
+import { fetchModuleDistribution } from "../api/distribution";
 import { fetchRepositories } from "../api/repositories";
+import { fetchTrend } from "../api/trend";
 import type {
   Repository,
   RiskPredictionItem,
@@ -20,6 +22,7 @@ import { RiskLevelTag } from "../components/RiskLevelTag";
 import { StateHint } from "../components/StateHint";
 import { sanitizeFilename, saveBlob } from "../utils/download";
 import { formatAuthor, formatDateTime } from "../utils/format";
+import { periodLabel } from "../utils/period";
 import { parseRiskLevel } from "../utils/risk";
 import type { RiskLevel } from "../utils/risk";
 import {
@@ -45,22 +48,27 @@ interface RiskListPageProps {
    */
   initialRiskLevel?: string | null;
   /**
-   * 由趋势图下钻带入的筛选条件（也可从地址栏回填）。
+   * 初次的模块/时间筛选取值（来自趋势图下钻，或从地址栏回填）。
    *
-   * 三者都放在 props 而不是本页 state 里由自己管：它们与地址栏是同一个
-   * 事实来源，本页各存一份会出现「地址栏改了、页面没变」。
+   * 只在挂载时读一次作为控件的初始值，之后由页内 state 接管 ——
+   * 用户进入列表后要能像调任何其它筛选一样增删取值，而不是被锁死在下钻结果里。
+   * 配合 App 的 `key` 重挂载，下钻条件变化时会重新初始化。
    */
   drilldown?: DrilldownFilter;
-  /** 用户清除下钻筛选时通知外部（同步地址栏） */
-  onClearDrilldown?: () => void;
   /** 用户在页内切换筛选时通知外部（写回地址栏） */
   onFiltersChange?: (filters: PageFilters) => void;
 }
 
-/** 由趋势图下钻带入的筛选。 */
+/**
+ * 模块与时间筛选的取值集合。
+ *
+ * 为什么是数组而不是单个字符串：这两个维度在界面上是**多选控件**，
+ * 用户要能同时看「ssh.apache 和 pgm」两个模块、或「5 月和 6 月」两个月。
+ * 趋势图下钻只是往这个集合里塞一个初始值，之后用户可以自由增删。
+ */
 export interface DrilldownFilter {
-  module?: string;
-  period?: string;
+  modules?: string[];
+  periods?: string[];
   granularity?: TrendGranularity;
 }
 
@@ -91,7 +99,6 @@ export function RiskListPage({
   onSelectCommit,
   initialRiskLevel,
   drilldown,
-  onClearDrilldown,
   onFiltersChange,
 }: RiskListPageProps) {
   // 导出成功/失败用消息提示，避免在表格上方插一条持久横幅
@@ -104,6 +111,13 @@ export function RiskListPage({
     return raw === "HIGH" || raw === "MEDIUM" || raw === "LOW" ? raw : null;
   });
   const [sort, setSort] = useState<RiskSort>(DEFAULT_RISK_SORT);
+  // 模块与时间筛选留在本页：它们既是下钻的落地处，也是用户可以随手改的筛选。
+  // 初始值来自下钻（或地址栏），之后归本页管。
+  const [modules, setModules] = useState<string[]>(drilldown?.modules ?? []);
+  const [periods, setPeriods] = useState<string[]>(drilldown?.periods ?? []);
+  const [granularity, setGranularity] = useState<TrendGranularity>(
+    drilldown?.granularity ?? "month",
+  );
   const [page, setPage] = useState(1);
   const [size, setSize] = useState<number>(DEFAULT_PAGE_SIZE);
 
@@ -140,6 +154,52 @@ export function RiskListPage({
     };
   }, [initialRepositoryId, onRepositoryChange]);
 
+  // 模块选项：取该仓库的风险分布（与趋势页「按模块的风险分布」同一份数据）。
+  // 选项必须来自真实数据而不是写死：换仓库时模块全变，写死的列表会筛出空集。
+  const [moduleOptions, setModuleOptions] = useState<string[]>([]);
+  useEffect(() => {
+    if (repositoryId === null) {
+      setModuleOptions([]);
+      return;
+    }
+    let cancelled = false;
+    fetchModuleDistribution(repositoryId)
+      .then((result) => {
+        if (cancelled) return;
+        setModuleOptions(result.modules.map((item) => item.module));
+      })
+      .catch(() => {
+        // 仓库还没有预测结果时这个接口也会失败，选项留空即可——
+        // 此时列表本身会显示「尚无预测结果」，不需要再叠一条错误
+        if (!cancelled) setModuleOptions([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [repositoryId, reloadKey]);
+
+  // 时间桶选项：与趋势图用同一个接口、同一套桶边界，点选的桶名与图表完全一致。
+  // 粒度变了要重新取——`2026-05` 与 `2026-W18` 是两套标识，不能混用。
+  const [periodOptions, setPeriodOptions] = useState<string[]>([]);
+  useEffect(() => {
+    if (repositoryId === null) {
+      setPeriodOptions([]);
+      return;
+    }
+    let cancelled = false;
+    fetchTrend(repositoryId, granularity)
+      .then((result) => {
+        if (cancelled) return;
+        setPeriodOptions(result.points.map((point) => point.period));
+      })
+      .catch(() => {
+        if (!cancelled) setPeriodOptions([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [repositoryId, granularity, reloadKey]);
+
   useEffect(() => {
     // 还没有可用仓库时不要发预测请求，否则会打到一个不存在的 id 上
     if (repositoryId === null) {
@@ -153,10 +213,10 @@ export function RiskListPage({
     fetchRiskPredictions(repositoryId, {
       sort,
       risk_level: level ?? undefined,
-      // 下钻条件原样带给后端；桶标识→时间范围的换算由后端做
-      module: drilldown?.module,
-      period: drilldown?.period,
-      granularity: drilldown?.granularity,
+      // 模块/时间筛选原样带给后端；桶标识→时间范围的换算由后端做
+      module: modules,
+      period: periods,
+      granularity,
       page,
       size,
     })
@@ -176,19 +236,65 @@ export function RiskListPage({
     return () => {
       cancelled = true;
     };
-  }, [repositoryId, sort, level, page, size, reloadKey, drilldown]);
+  }, [repositoryId, sort, level, modules, periods, granularity, page, size, reloadKey]);
+
+  /**
+   * 把当前全部筛选汇报给外部（App 会写进地址栏）。
+   *
+   * 每次改动都把**完整集合**传出去，而不是只传「这次改了哪个」：
+   * 只传增量的话，App 得自己合并状态，漏合并一个字段就会出现
+   * 「地址栏少了模块筛选、刷新后条数变了」这种极难复现的问题。
+   */
+  const emitFilters = (next: {
+    riskLevel?: RiskLevel | null;
+    sort?: RiskSort;
+    modules?: string[];
+    periods?: string[];
+    granularity?: TrendGranularity;
+  }) => {
+    onFiltersChange?.({
+      riskLevel: (next.riskLevel === undefined ? level : next.riskLevel) ?? undefined,
+      sort: next.sort ?? sort,
+      modules: next.modules ?? modules,
+      periods: next.periods ?? periods,
+      granularity: next.granularity ?? granularity,
+    });
+  };
 
   // 改筛选或排序后回到第一页，避免停在一个不再存在的页码上
   const changeLevel = (next: RiskLevel | null) => {
     setLevel(next);
     setPage(1);
-    // 写回地址栏：刷新与分享后才能复现同一个视图
-    onFiltersChange?.({ riskLevel: next ?? undefined, sort });
+    emitFilters({ riskLevel: next });
   };
   const changeSort = (next: RiskSort) => {
     setSort(next);
-    onFiltersChange?.({ riskLevel: level ?? undefined, sort: next });
     setPage(1);
+    emitFilters({ sort: next });
+  };
+  const changeModules = (next: string[]) => {
+    setModules(next);
+    setPage(1);
+    emitFilters({ modules: next });
+  };
+  const changePeriods = (next: string[]) => {
+    setPeriods(next);
+    setPage(1);
+    emitFilters({ periods: next });
+  };
+  /**
+   * 切换时间粒度。
+   *
+   * 必须清空已选时间桶：`2026-05` 是月标识、`2026-W18` 是周标识，
+   * 混在一起发给后端会直接 400。清空比「尽量保留」更诚实——
+   * 用户能看出「粒度变了，时间筛选被重置」，而不是拿到一个空的列表发懵。
+   */
+  const changeGranularity = (next: TrendGranularity) => {
+    if (next === granularity) return;
+    setGranularity(next);
+    setPeriods([]);
+    setPage(1);
+    emitFilters({ periods: [], granularity: next });
   };
   const changeRepository = (next: number) => {
     setRepositoryId(next);
@@ -207,14 +313,14 @@ export function RiskListPage({
     if (repositoryId === null || exporting) return;
     setExporting(true);
     try {
-      // 导出必须带上与列表相同的下钻条件：这是「导出 = 屏幕所见」的承诺。
-      // 下钻到某模块后仍导出全仓 600 条，用户会以为这 600 条都属于该模块。
+      // 导出必须带上与列表完全相同的筛选：这是「导出 = 屏幕所见」的承诺。
+      // 筛了某模块后仍导出全仓 600 条，用户会以为这 600 条都属于该模块。
       const result = await exportRiskList(repositoryId, {
         sort,
         risk_level: level ?? undefined,
-        module: drilldown?.module,
-        period: drilldown?.period,
-        granularity: drilldown?.granularity,
+        module: modules,
+        period: periods,
+        granularity,
       });
       saveBlob(result.blob, sanitizeFilename(result.filename));
       message.success(
@@ -361,37 +467,59 @@ export function RiskListPage({
               />
             </div>
 
-            {/* 下钻条件单独一块，和普通筛选区分开：
-                它来自趋势图，语义是「我正在看一个子集」，
-                用户需要一眼看出当前在看什么、并能一键退出。 */}
-            {(drilldown?.module || drilldown?.period) && (
-              <div className="filter-block drilldown-block">
-                <span className="filter-label">来自趋势图</span>
-                <div className="drilldown-chips">
-                  {drilldown?.period && (
-                    <Tag
-                      className="drilldown-chip"
-                      closable
-                      onClose={() => onClearDrilldown?.()}
-                    >
-                      {drilldown.period}
-                    </Tag>
-                  )}
-                  {drilldown?.module && (
-                    <Tag
-                      className="drilldown-chip"
-                      closable
-                      onClose={() => onClearDrilldown?.()}
-                    >
-                      {drilldown.module}
-                    </Tag>
-                  )}
-                </div>
-                <button type="button" className="drilldown-clear" onClick={onClearDrilldown}>
-                  清除下钻，看全部
-                </button>
+            {/* 模块与时间筛选是趋势图下钻的「落地处」：从图表点进来时，
+                被点的那个值直接在这里处于已选状态，用户能一眼看出在看什么，
+                也能像调其它筛选一样继续增删 —— 而不是被锁死在下钻结果里。 */}
+            <div className="filter-block">
+              <span className="filter-label">
+                模块
+                {modules.length > 1 && <span className="filter-count">已选 {modules.length}</span>}
+              </span>
+              <Select
+                mode="multiple"
+                value={modules}
+                placeholder={moduleOptions.length > 0 ? "全部模块" : "该仓库暂无模块数据"}
+                style={{ width: "100%" }}
+                disabled={moduleOptions.length === 0}
+                onChange={changeModules}
+                // 模块名可达 org.eclipse.jgit.lfs.server.test.ee8，不换行会撑破侧栏
+                optionFilterProp="label"
+                maxTagCount="responsive"
+                allowClear
+                options={moduleOptions.map((name) => ({ value: name, label: name }))}
+              />
+            </div>
+
+            <div className="filter-block">
+              <span className="filter-label">
+                提交时间
+                {periods.length > 1 && <span className="filter-count">已选 {periods.length}</span>}
+              </span>
+              <div className="period-control">
+                <Select
+                  mode="multiple"
+                  value={periods}
+                  placeholder={periodOptions.length > 0 ? "全部时段" : "该仓库暂无时段数据"}
+                  style={{ width: "100%" }}
+                  disabled={periodOptions.length === 0}
+                  onChange={changePeriods}
+                  maxTagCount="responsive"
+                  allowClear
+                  options={periodOptions.map((key) => ({ value: key, label: periodLabel(key) }))}
+                />
+                {/* 粒度与时间桶强绑定：月标识 2026-05 与周标识 2026-W18 不可混用，
+                    所以放在同一块里，切换时清空已选（见 changeGranularity） */}
+                <Select
+                  value={granularity}
+                  onChange={changeGranularity}
+                  className="period-granularity"
+                  options={[
+                    { value: "month", label: "按月" },
+                    { value: "week", label: "按周" },
+                  ]}
+                />
               </div>
-            )}
+            </div>
 
             <Button
               block
@@ -399,9 +527,11 @@ export function RiskListPage({
               onClick={() => {
                 changeLevel(null);
                 changeSort(DEFAULT_RISK_SORT);
+                changeModules([]);
+                changePeriods([]);
               }}
             >
-              重置
+              重置全部筛选
             </Button>
 
             <p className="form-hint">

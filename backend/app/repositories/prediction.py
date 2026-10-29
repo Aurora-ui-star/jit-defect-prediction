@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import datetime
 
-from sqlalchemy import String, cast, func, select
+from sqlalchemy import String, cast, func, or_, select
 
 from app.models.commit import Commit
 from app.models.prediction import Prediction
@@ -86,17 +86,21 @@ class PredictionRepo(BaseRepo[Prediction]):
         *,
         model_run_id: int,
         risk_level: str | None = None,
-        module: str | None = None,
-        period_start: datetime | None = None,
-        period_end: datetime | None = None,
+        modules: Sequence[str] | None = None,
+        periods: Sequence[tuple[datetime, datetime]] | None = None,
     ):
         """构造「某仓库 + 某模型」的过滤条件。
 
         可选条件（全部可组合）：
         - `risk_level`：按风险等级精确匹配
-        - `module`：只保留触及该模块的提交（趋势页下钻用）
-        - `period_start` / `period_end`：提交时间的半开区间 [start, end)
-          —— 与趋势图的时间桶边界一致，左闭右开避免跨桶重复计数
+        - `modules`：只保留触及其中**任一**模块的提交（趋势页下钻用）
+        - `periods`：一组半开区间 [start, end)，只保留落在其中**任一**区间内的提交
+
+        **同一维度内是并集、维度之间是交集**：选了模块 A 和 B、又选了 5 月和 6 月，
+        得到「触及 A 或 B 且时间在 5 月或 6 月」。这符合用户对多选控件的直觉——
+        多勾一个值应该让结果变多，而不是变少。
+
+        用 `or_` 而不是循环 `where`：后者是 AND 语义，多选会直接筛出空集。
         """
         stmt = (
             select(Prediction)
@@ -108,12 +112,17 @@ class PredictionRepo(BaseRepo[Prediction]):
         )
         if risk_level is not None:
             stmt = stmt.where(Prediction.risk_level == risk_level)
-        if module is not None:
-            stmt = stmt.where(_module_match(module))
-        if period_start is not None:
-            stmt = stmt.where(Commit.committed_at >= period_start)
-        if period_end is not None:
-            stmt = stmt.where(Commit.committed_at < period_end)
+        if modules:
+            stmt = stmt.where(or_(*[_module_match(module) for module in modules]))
+        if periods:
+            stmt = stmt.where(
+                or_(
+                    *[
+                        (Commit.committed_at >= start) & (Commit.committed_at < end)
+                        for start, end in periods
+                    ]
+                )
+            )
         return stmt
 
     def count_by_repository(
@@ -122,9 +131,8 @@ class PredictionRepo(BaseRepo[Prediction]):
         *,
         model_run_id: int,
         risk_level: str | None = None,
-        module: str | None = None,
-        period_start: datetime | None = None,
-        period_end: datetime | None = None,
+        modules: Sequence[str] | None = None,
+        periods: Sequence[tuple[datetime, datetime]] | None = None,
     ) -> int:
         """统计某仓库在某模型下的预测条数（API-03 分页总数）。
 
@@ -135,9 +143,8 @@ class PredictionRepo(BaseRepo[Prediction]):
             repository_id,
             model_run_id=model_run_id,
             risk_level=risk_level,
-            module=module,
-            period_start=period_start,
-            period_end=period_end,
+            modules=modules,
+            periods=periods,
         )
         stmt = select(func.count()).select_from(base.subquery())
         return int(self.session.scalar(stmt) or 0)
@@ -149,9 +156,8 @@ class PredictionRepo(BaseRepo[Prediction]):
         model_run_id: int,
         sort: str = "risk_desc",
         risk_level: str | None = None,
-        module: str | None = None,
-        period_start: datetime | None = None,
-        period_end: datetime | None = None,
+        modules: Sequence[str] | None = None,
+        periods: Sequence[tuple[datetime, datetime]] | None = None,
         offset: int = 0,
         limit: int = 20,
     ) -> list[tuple[Prediction, Commit]]:
@@ -164,9 +170,8 @@ class PredictionRepo(BaseRepo[Prediction]):
             repository_id,
             model_run_id=model_run_id,
             risk_level=risk_level,
-            module=module,
-            period_start=period_start,
-            period_end=period_end,
+            modules=modules,
+            periods=periods,
         )
         # 以 (主排序, 提交时间, id) 兜底，保证稳定顺序、分页不跳条。
         stmt = (
@@ -184,9 +189,8 @@ class PredictionRepo(BaseRepo[Prediction]):
         model_run_id: int,
         sort: str = "risk_desc",
         risk_level: str | None = None,
-        module: str | None = None,
-        period_start: datetime | None = None,
-        period_end: datetime | None = None,
+        modules: Sequence[str] | None = None,
+        periods: Sequence[tuple[datetime, datetime]] | None = None,
     ) -> list[tuple[Prediction, Commit]]:
         """返回某仓库在某模型下的全部预测及其提交，供 CSV 导出使用。
 
@@ -198,9 +202,8 @@ class PredictionRepo(BaseRepo[Prediction]):
             repository_id,
             model_run_id=model_run_id,
             risk_level=risk_level,
-            module=module,
-            period_start=period_start,
-            period_end=period_end,
+            modules=modules,
+            periods=periods,
         )
         stmt = stmt.add_columns(Commit).order_by(
             order, Commit.committed_at.desc(), Prediction.id.desc()

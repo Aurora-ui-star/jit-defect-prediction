@@ -160,7 +160,7 @@ export function RepositoryTable({
       render: (count: number, repo) =>
         count > 0 ? (
           onOpenHighRisk ? (
-            // 有回调时做成可点的按钮：这是本表最想被点的地方
+            // 做成可点的按钮：这是本表最想被点的地方
             <button
               type="button"
               className="high-risk-link"

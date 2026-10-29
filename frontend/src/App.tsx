@@ -60,16 +60,24 @@ function initialCommitHash(): string | null {
  */
 function initialDrilldown(): DrilldownFilter {
   const params = currentParams();
-  const module = params.get("module")?.trim() || undefined;
-  const period = params.get("period")?.trim() || undefined;
+  // 用 getAll 而不是 get：多选筛选会把同名参数重复写进地址
+  // （`?module=a&module=b`），get 只拿到第一个，刷新后就少了一半筛选条件。
+  const modules = params
+    .getAll("module")
+    .map((value) => value.trim())
+    .filter((value) => value.length > 0);
+  const periods = params
+    .getAll("period")
+    .map((value) => value.trim())
+    .filter((value) => value.length > 0);
   const rawGranularity = params.get("granularity");
   const granularity: TrendGranularity | undefined =
     rawGranularity === "week" || rawGranularity === "month" ? rawGranularity : undefined;
   // 没有 period 时 granularity 没有意义，一并丢掉
   return {
-    module,
-    period,
-    granularity: period ? granularity : undefined,
+    modules: modules.length > 0 ? modules : undefined,
+    periods: periods.length > 0 ? periods : undefined,
+    granularity: periods.length > 0 ? granularity : undefined,
   };
 }
 
@@ -102,10 +110,12 @@ function syncUrl(
   if (page === "dashboard") params.set("view", "dashboard");
   if (repositoryId !== null) params.set("repoId", String(repositoryId));
   if (commitHash) params.set("commit", commitHash);
-  // 筛选条件写进地址：刷新、后退、分享链接都能回到同一视图
-  if (drilldown?.module) params.set("module", drilldown.module);
-  if (drilldown?.period) {
-    params.set("period", drilldown.period);
+  // 筛选条件写进地址：刷新、后退、分享链接都能回到同一视图。
+  // 多值用 append：用 set 会把同名参数覆盖成最后一个，分享出去的链接
+  // 就只带了一个模块，对方看到的条数和你不一样。
+  for (const module of drilldown?.modules ?? []) params.append("module", module);
+  for (const period of drilldown?.periods ?? []) params.append("period", period);
+  if (drilldown?.periods && drilldown.periods.length > 0) {
     params.set("granularity", drilldown.granularity ?? "month");
   }
   const search = params.toString();
@@ -206,7 +216,9 @@ export default function App() {
    */
   const drillToPeriod = (period: string, granularity: TrendGranularity) => {
     if (repositoryId === null) return;
-    const next: DrilldownFilter = { period, granularity };
+    // 下钻是「我要专门看这个时间桶」的明确动作，所以只带这一个取值：
+    // 若沿用旧的模块筛选，用户会看到比预期少的数据而且不知道原因。
+    const next: DrilldownFilter = { periods: [period], granularity };
     setDrilldown(next);
     setSelectedCommit(null);
     setPage("risks");
@@ -216,17 +228,11 @@ export default function App() {
   /** 趋势图下钻：带上模块跳到风险列表。 */
   const drillToModule = (module: string) => {
     if (repositoryId === null) return;
-    const next: DrilldownFilter = { module };
+    const next: DrilldownFilter = { modules: [module] };
     setDrilldown(next);
     setSelectedCommit(null);
     setPage("risks");
     syncUrl("risks", repositoryId, null, "push", next);
-  };
-
-  /** 清除下钻条件：留在风险列表，只是不再筛。 */
-  const clearDrilldown = () => {
-    setDrilldown({});
-    syncUrl("risks", repositoryId, null, "replace", {});
   };
 
   /**
@@ -324,22 +330,25 @@ export default function App() {
             <RiskListPage
               // key 让下钻条件变化时重挂载：页面内的 level/sort/page 是本地 state，
               // 不重挂载会出现「换了筛选但页码还停在第 3 页」这种不合法的组合
-              key={`${drilldown.module ?? ""}|${drilldown.period ?? ""}|${initialLevel ?? ""}`}
+              // key 让下钻条件变化时重挂载：模块/时间筛选的初始值只在挂载时读一次，
+              // 不重挂载会出现「从趋势图换了个模块，列表还停在原来那批数据」。
+              key={`${(drilldown.modules ?? []).join(",")}|${(drilldown.periods ?? []).join(",")}|${
+                drilldown.granularity ?? ""
+              }|${initialLevel ?? ""}`}
               initialRepositoryId={repositoryId}
               initialRiskLevel={initialLevel}
               onRepositoryChange={selectRepository}
               onSelectCommit={openDetail}
               drilldown={drilldown}
-              onClearDrilldown={clearDrilldown}
               onFiltersChange={(filters) => {
-                // 把等级/排序写回地址栏。用 replace 而非 push：
+                // 把全部筛选写回地址栏。用 replace 而非 push：
                 // 连续改筛选不应该在历史里堆一串条目，后退一次就跳好几步。
                 const params = new URLSearchParams();
                 if (repositoryId !== null) params.set("repoId", String(repositoryId));
-                if (drilldown.module) params.set("module", drilldown.module);
-                if (drilldown.period) {
-                  params.set("period", drilldown.period);
-                  params.set("granularity", drilldown.granularity ?? "month");
+                for (const module of filters.modules ?? []) params.append("module", module);
+                for (const period of filters.periods ?? []) params.append("period", period);
+                if (filters.periods && filters.periods.length > 0) {
+                  params.set("granularity", filters.granularity ?? "month");
                 }
                 if (filters.riskLevel) params.set("riskLevel", filters.riskLevel);
                 if (filters.sort && filters.sort !== "risk_desc") {
@@ -366,6 +375,9 @@ export default function App() {
                 onSelectRepository={selectRepository}
                 onDrillPeriod={drillToPeriod}
                 onDrillModule={drillToModule}
+                onDrillHighRisk={
+                  repositoryId === null ? undefined : () => drillToHighRisk(repositoryId)
+                }
               />
             </Suspense>
           )}

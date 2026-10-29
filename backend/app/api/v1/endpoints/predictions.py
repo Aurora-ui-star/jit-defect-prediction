@@ -72,9 +72,12 @@ def list_predictions(
     repository_id: Annotated[int, Path(ge=1)],
     sort: Annotated[SortLiteral, Query()] = SORT_RISK_DESC,
     risk_level: Annotated[RiskLevelLiteral | None, Query()] = None,
-    module: Annotated[str | None, Query(max_length=255, description="所属模块，精确匹配")] = None,
+    module: Annotated[
+        list[str] | None, Query(description="所属模块，可重复传多个，取值之间为并集")
+    ] = None,
     period: Annotated[
-        str | None, Query(max_length=16, description="时间桶标识，如 2026-05 或 2026-W18")
+        list[str] | None,
+        Query(description="时间桶标识，可重复传多个（2026-05 / 2026-W18），取值之间为并集"),
     ] = None,
     granularity: Annotated[GranularityLiteral, Query(description="时间桶粒度")] = "month",
     page: Annotated[int, Query(ge=1)] = 1,
@@ -84,8 +87,11 @@ def list_predictions(
 
     默认按缺陷概率降序；支持按风险等级、所属模块、时间桶筛选，按概率或时间排序。
 
-    `module` 与 `period` 是趋势图下钻用的：前者精确匹配模块名，
-    后者由服务端换算成时间范围（与趋势图同一套桶边界，前端不要自己算）。
+    `module` 与 `period` 都可**重复传多个**（`?module=a&module=b`）：
+    同一维度内多取值取并集、两个维度之间取交集 —— 在筛选控件里多勾一个模块
+    应该看到更多，而不是更少。趋势图下钻与筛选控件共用这两个参数。
+
+    `period` 由服务端换算成时间范围（与趋势图同一套桶边界，前端不要自己算）。
 
     仓库不存在返回 REPOSITORY_NOT_FOUND；
     该仓库在当前生效模型下无预测结果时返回 PREDICTION_NOT_READY；
@@ -98,8 +104,8 @@ def list_predictions(
         repository_id,
         sort=sort,
         risk_level=risk_level,
-        module=module,
-        period=period,
+        modules=module,
+        periods=period,
         granularity=granularity,
         page=page,
         size=size,
@@ -125,9 +131,12 @@ def export_predictions(
     repository_id: Annotated[int, Path(ge=1)],
     sort: Annotated[SortLiteral, Query()] = SORT_RISK_DESC,
     risk_level: Annotated[RiskLevelLiteral | None, Query()] = None,
-    module: Annotated[str | None, Query(max_length=255, description="所属模块，精确匹配")] = None,
+    module: Annotated[
+        list[str] | None, Query(description="所属模块，可重复传多个，取值之间为并集")
+    ] = None,
     period: Annotated[
-        str | None, Query(max_length=16, description="时间桶标识，如 2026-05 或 2026-W18")
+        list[str] | None,
+        Query(description="时间桶标识，可重复传多个（2026-05 / 2026-W18），取值之间为并集"),
     ] = None,
     granularity: Annotated[GranularityLiteral, Query(description="时间桶粒度")] = "month",
 ) -> StreamingResponse:
@@ -145,8 +154,8 @@ def export_predictions(
         repository,
         sort=sort,
         risk_level=risk_level,
-        module=module,
-        period=period,
+        modules=module,
+        periods=period,
         granularity=granularity,
     )
 

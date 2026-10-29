@@ -253,6 +253,93 @@ def test_invalid_period_returns_400(client, seeded, bad: str) -> None:
 # ---------------------------------------------------------------- 组合与分页
 
 
+# ---------------------------------------------------------------- 多值（并集）
+
+
+def test_multiple_modules_are_union(client, seeded) -> None:
+    """多模块必须是并集：多勾一个模块应该看到更多，而不是更少。
+
+    若实现里循环 `where(_module_match(m))`（AND 语义），
+    `jgit` + `lib` 会得到「同时触及两者」的 c1 一条，共 1 条；
+    并集语义下是 c1、c3（jgit）与 c1、c5（lib），去重后 3 条。
+    这两个数差得很明显，所以用它们当判据。
+    """
+    rid = seeded["repository_id"]
+    jgit = _total(client, rid, module="org.eclipse.jgit")
+    lib = _total(client, rid, module="lib")
+    both = _total(client, rid, module=["org.eclipse.jgit", "lib"])
+
+    assert both >= max(jgit, lib), "并集不应少于任一单值"
+    assert both == 3, f"期望 c1/c3/c5 三条并集，实际 {both}"
+    # c1 同时触及两个模块，只应出现一次（不是重复计数）
+    assert both < jgit + lib, "跨模块提交应去重，总数小于两者相加"
+
+
+def test_multiple_modules_order_does_not_matter(client, seeded) -> None:
+    """取值顺序不同，结果必须相同。"""
+    rid = seeded["repository_id"]
+    a = _total(client, rid, module=["org.eclipse.jgit", "lib"])
+    b = _total(client, rid, module=["lib", "org.eclipse.jgit"])
+    assert a == b
+
+
+def test_repeated_module_is_idempotent(client, seeded) -> None:
+    """同一模块传两次，结果与传一次相同。"""
+    rid = seeded["repository_id"]
+    assert _total(client, rid, module=["lib", "lib"]) == _total(client, rid, module="lib")
+
+
+def test_multiple_periods_are_union(client, seeded) -> None:
+    """多时间桶是并集，且互不重叠的桶总数等于各自相加。"""
+    rid = seeded["repository_id"]
+    may = _total(client, rid, period="2026-05", granularity="month")
+    june = _total(client, rid, period="2026-06", granularity="month")
+    both = _total(client, rid, period=["2026-05", "2026-06"], granularity="month")
+
+    # c1/c2 在 5 月，c3/c4/c5 在 6 月
+    assert (may, june) == (2, 3)
+    assert both == may + june == 5
+
+
+def test_module_and_period_multi_is_intersection(client, seeded) -> None:
+    """两个维度之间是交集：模块并集 ∧ 时间并集。"""
+    rid = seeded["repository_id"]
+    # jgit 在 5 月：c1；jgit 在 6 月：c3。lib 在 6 月：c5
+    got = _total(
+        client,
+        rid,
+        module=["org.eclipse.jgit", "lib"],
+        period=["2026-06"],
+        granularity="month",
+    )
+    assert got == 2, "6 月里触及 jgit 或 lib 的是 c3 与 c5"
+
+
+def test_invalid_period_among_valid_ones_returns_400(client, seeded) -> None:
+    """多值里有一个非法就整体 400，不能让其余值「默默生效」。
+
+    否则用户会看到一个数量对不上的列表，却不知道是哪个桶被丢掉了。
+    """
+    rid = seeded["repository_id"]
+    response = client.get(
+        f"/api/v1/repositories/{rid}/predictions",
+        params=[("period", "2026-05"), ("period", "garbage")],
+    )
+    assert response.status_code == 400
+    assert response.json()["code"] == "PERIOD_INVALID"
+
+
+def test_export_matches_list_with_multiple_modules(client, seeded) -> None:
+    """多值筛选下，导出与列表仍必须一致。"""
+    rid = seeded["repository_id"]
+    params = [("module", "org.eclipse.jgit"), ("module", "lib")]
+    total = _total(client, rid, module=["org.eclipse.jgit", "lib"])
+    response = client.get(f"/api/v1/repositories/{rid}/predictions/export", params=params)
+    assert response.status_code == 200
+    rows = len(response.text.strip().splitlines()) - 1  # 减表头
+    assert rows == total
+
+
 def test_combined_filters(client, seeded) -> None:
     rid = seeded["repository_id"]
     # 2026-05 有 c1(jgit)、c2(jgit.test)；其中只有 jgit 的 c1

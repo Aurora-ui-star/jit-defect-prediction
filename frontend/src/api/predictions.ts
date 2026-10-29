@@ -24,10 +24,13 @@ export function buildFilterQuery(query: RiskListQuery): string {
   const params = new URLSearchParams();
   if (query.sort) params.set("sort", query.sort);
   if (query.risk_level) params.set("risk_level", query.risk_level);
-  if (query.module) params.set("module", query.module);
-  if (query.period) {
-    params.set("period", query.period);
-    // period 必须配 granularity 一起发：桶标识 `2026-W18` 按月解析会直接失败
+  // 多值用 append 而不是 set：`set` 会把同名参数覆盖成最后一个，
+  // 表现为「选了三个模块，只有最后一个生效」——而这种错在界面上看不出来，
+  // 只有比对条数时才会发现对不上。
+  for (const module of query.module ?? []) params.append("module", module);
+  for (const period of query.period ?? []) params.append("period", period);
+  // 只要有 period 就必须带 granularity：桶标识 `2026-W18` 按月解析会直接失败
+  if (query.period && query.period.length > 0) {
     params.set("granularity", query.granularity ?? "month");
   }
   return params.toString();

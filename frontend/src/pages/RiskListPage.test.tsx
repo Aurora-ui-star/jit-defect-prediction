@@ -113,10 +113,12 @@ describe("RiskListPage —— 列表展示", () => {
     // 1 行表头 + 2 行数据
     expect(rows).toHaveLength(3);
 
-    // 第 1 个请求是仓库列表（筛选栏第一项），预测请求在它之后
+    // 按内容找而不是按下标：本页有多个并发请求（仓库列表、模块选项、时间桶选项），
+    // 它们完成的先后顺序不稳定，按下标断言会随机失败
     expect(calls[0]).toContain("/repositories?");
-    expect(calls[1]).toContain("/repositories/5/predictions");
-    expect(calls[1]).toContain("sort=risk_desc");
+    const predictionCall = calls.find((url) => url.includes("/repositories/5/predictions"));
+    expect(predictionCall).toBeDefined();
+    expect(predictionCall).toContain("sort=risk_desc");
     expect(screen.getByText(/当前生效版本 #3/)).toBeTruthy();
   });
 

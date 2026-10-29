@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import csv
 import io
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -52,8 +53,8 @@ def export_risk_list(
     *,
     sort: str = "risk_desc",
     risk_level: str | None = None,
-    module: str | None = None,
-    period: str | None = None,
+    modules: Sequence[str] | None = None,
+    periods: Sequence[str] | None = None,
     granularity: str = GRANULARITY_MONTH,
 ) -> RiskExport:
     """导出某仓库在当前筛选条件下的风险清单（7.19）。
@@ -65,10 +66,10 @@ def export_risk_list(
     「导出 = 屏幕所见」。若下钻到某模块后导出仍给全仓数据，
     用户会以为这 600 条都属于该模块，拿去分配评审就出错了。
     """
-    period_start = period_end = None
-    if period is not None:
+    parsed_periods: list[tuple[datetime, datetime]] = []
+    for key in periods or ():
         try:
-            period_start, period_end = period_bounds(period, granularity)
+            parsed_periods.append(period_bounds(key, granularity))
         except ValueError as exc:
             raise ApiError(ErrorCode.PERIOD_INVALID, str(exc)) from exc
 
@@ -81,9 +82,8 @@ def export_risk_list(
         model_run_id=model.id,
         sort=sort,
         risk_level=risk_level,
-        module=module,
-        period_start=period_start,
-        period_end=period_end,
+        modules=modules,
+        periods=parsed_periods,
     )
 
     records = [_record(prediction, commit) for prediction, commit in rows]

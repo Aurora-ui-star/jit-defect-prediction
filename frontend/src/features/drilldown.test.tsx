@@ -25,8 +25,8 @@ describe("buildFilterQuery —— 列表与导出共用", () => {
     const q = buildFilterQuery({
       sort: "time_desc",
       risk_level: "HIGH",
-      module: "org.eclipse.jgit",
-      period: "2026-05",
+      module: ["org.eclipse.jgit"],
+      period: ["2026-05"],
       granularity: "month",
     });
 
@@ -39,21 +39,47 @@ describe("buildFilterQuery —— 列表与导出共用", () => {
   });
 
   it("period 必须自带 granularity，否则周桶会被当月度解析而失败", () => {
-    const params = new URLSearchParams(buildFilterQuery({ period: "2026-W18" }));
+    const params = new URLSearchParams(buildFilterQuery({ period: ["2026-W18"] }));
 
     // 未显式给粒度时兜底成 month —— 但关键是**一定有这个键**，
     // 不能只发 period 让后端猜
     expect(params.get("granularity")).toBe("month");
   });
 
-  it("不把空字符串当筛选条件发出去", () => {
-    const q = buildFilterQuery({ module: "", period: "" });
+  it("空数组不发参数", () => {
+    const q = buildFilterQuery({ module: [], period: [] });
     expect(q).toBe("");
+  });
+
+  it("多个模块重复写同名参数，不能只留最后一个", () => {
+    // 用 set 而不是 append 时，三个模块只会剩下最后一个。
+    // 这种错在界面上完全看不出来（控件里三个值都在选），
+    // 只有比对条数时才会发现「选三个模块和选一个模块结果一样」。
+    const params = new URLSearchParams(
+      buildFilterQuery({
+        module: ["org.eclipse.jgit", "org.eclipse.jgit.pgm", "lib"],
+      }),
+    );
+
+    expect(params.getAll("module")).toEqual([
+      "org.eclipse.jgit",
+      "org.eclipse.jgit.pgm",
+      "lib",
+    ]);
+  });
+
+  it("多个时间桶重复写同名参数", () => {
+    const params = new URLSearchParams(
+      buildFilterQuery({ period: ["2026-05", "2026-06"], granularity: "month" }),
+    );
+
+    expect(params.getAll("period")).toEqual(["2026-05", "2026-06"]);
+    expect(params.get("granularity")).toBe("month");
   });
 
   it("列表查询串 = 筛选 + 分页", () => {
     const params = new URLSearchParams(
-      buildListQuery({ module: "lib", period: "2026-05", page: 3, size: 50 }),
+      buildListQuery({ module: ["lib"], period: ["2026-05"], page: 3, size: 50 }),
     );
 
     expect(params.get("module")).toBe("lib");
@@ -63,7 +89,7 @@ describe("buildFilterQuery —— 列表与导出共用", () => {
   });
 
   it("分页参数不出现在纯筛选串里（导出不分页）", () => {
-    const filters = buildFilterQuery({ module: "lib", page: 3, size: 50 });
+    const filters = buildFilterQuery({ module: ["lib"], page: 3, size: 50 });
     const params = new URLSearchParams(filters);
 
     expect(params.get("page")).toBeNull();
