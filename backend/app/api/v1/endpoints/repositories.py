@@ -5,15 +5,15 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Path, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.api.v1.serializers import iso_utc
 from app.core.config import get_settings
-from app.core.errors import success
+from app.core.errors import ApiError, ErrorCode, success
 from app.db.session import get_db
 from app.models.prediction import RiskLevel
 from app.models.repository import Repository, TaskStatus
@@ -28,9 +28,14 @@ TaskStatusLiteral = Literal["QUEUED", "RUNNING", "DONE", "FAILED"]
 
 
 class CreateRepositoryRequest(BaseModel):
-    """API-01 请求体（见《产品设计文档》2.3）。"""
+    """API-01 请求体（见《产品设计文档》2.3）。
 
-    url: str = Field(min_length=1, max_length=255)
+    这里刻意不加 `min_length`：长度/格式校验统一由 `validate_url` 负责，
+    保证空串、空白串等所有非法地址都返回 INVALID_URL，
+    而不是被 Pydantic 提前拦成 422（两种错误码会让前端分支判断变复杂）。
+    """
+
+    url: str = Field(max_length=255)
     max_commits: int | None = Field(default=None)
 
 
@@ -39,23 +44,50 @@ def _repository_payload(repo: Repository, *, commits: int = 0, high_risk_commits
 
     `commits` 与 `high_risk_commits` 不是 repository 表的列，由调用方统计后传入，
     供仓库列表展示解析规模与高风险规模。
+
+    进度相关字段（`stage` / `progress_*`）对应规格
+    「返回每个仓库的任务状态与解析进度」的要求：
+    - `stage` 只在 RUNNING 时有意义，终态为 null
+    - `progress_percent` 在总量未知时为 null，前端应显示不确定进度条
+    - `progress_updated_at` 是心跳，前端可用「多久没更新」判断是否卡住
     """
+    task_status = repo.status
+    total = repo.progress_total
+    percent = None
+    if task_status == TaskStatus.DONE.value:
+        # 完成态直接给 100：老数据可能没有 total，不能让它们显示成 0%
+        percent = 100.0
+    elif task_status == TaskStatus.RUNNING.value:
+        percent = _progress_percent(repo.progress_done, total)
+
     return {
         "id": repo.id,
         "url": repo.url,
         "default_branch": repo.default_branch,
         "max_commits": repo.max_commits,
-        "status": repo.status,
-        "stage": repo.stage,
+        "status": task_status,
         "commits": commits,
         "high_risk_commits": high_risk_commits,
-        "created_at": _iso(repo.created_at),
-        "last_analyzed_at": _iso(repo.last_analyzed_at),
+        "created_at": iso_utc(repo.created_at),
+        "last_analyzed_at": iso_utc(repo.last_analyzed_at),
+        "stage": repo.stage if task_status == TaskStatus.RUNNING.value else None,
+        "progress_done": repo.progress_done,
+        "progress_total": total,
+        "progress_percent": percent,
+        "progress_updated_at": iso_utc(repo.progress_updated_at),
     }
 
 
-def _iso(value: datetime | None) -> str | None:
-    return value.isoformat() if value else None
+def _progress_percent(done: int, total: int | None) -> float | None:
+    """进度百分比（0~100，保留一位小数）。
+
+    总量未知（克隆阶段）或为 0 时返回 None —— 前端据此显示"不确定进度"，
+    而不是把 0/0 当成 0%。DONE 状态即使 total 为空也按 100 处理，
+    由调用方在 status==DONE 时直接给 100。
+    """
+    if not total or total <= 0:
+        return None
+    return round(min(done / total, 1.0) * 100, 1)
 
 
 @router.post(
@@ -100,6 +132,30 @@ def list_repository(
                 for repo in items
             ],
         }
+    )
+
+
+@router.get("/repositories/{repository_id}", summary="查询仓库详情")
+def get_repository(
+    db: DbSession,
+    repository_id: Annotated[int, Path(ge=1, description="仓库标识")],
+) -> dict:
+    """按仓库标识返回单个仓库的状态、解析进度与统计（仓库详情）。
+
+    字段与 API-02 列表项完全一致，前端详情页可直接复用同一套渲染逻辑；
+    仓库不存在返回 REPOSITORY_NOT_FOUND。
+    """
+    repository = db.get(Repository, repository_id)
+    if repository is None:
+        raise ApiError(ErrorCode.REPOSITORY_NOT_FOUND, f"仓库 {repository_id} 不存在")
+
+    predictions = PredictionRepo(db)
+    return success(
+        _repository_payload(
+            repository,
+            commits=commit_count(db, repository.id),
+            high_risk_commits=predictions.count_by_risk_level(repository.id, RiskLevel.HIGH.value),
+        )
     )
 
 

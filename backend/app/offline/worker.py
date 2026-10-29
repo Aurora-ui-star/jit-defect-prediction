@@ -19,8 +19,8 @@ from sqlalchemy.orm import Session
 
 from app.db.session import SessionLocal
 from app.models.feature_vector import FeatureSet
-from app.models.repository import Repository, TaskStatus
-from app.offline.ingest import CloneError, clone_repository
+from app.models.repository import AnalysisStage, Repository, TaskStatus
+from app.offline.ingest import CloneError, clone_repository, run_ingestion
 from app.offline.pipeline import PipelineConfig, run_pipeline
 from app.offline.semantic import CodeEncoder
 from app.repositories import CommitRepo
@@ -81,6 +81,8 @@ def _claim(session: Session) -> Repository | None:
 def _mark_failed(session: Session, repository: Repository) -> None:
     session.rollback()
     repository.status = TaskStatus.FAILED.value
+    # 刷心跳：否则前端会看到「失败」但心跳停在几分钟前，误判成"还在跑"
+    repository.progress_updated_at = datetime.now(UTC).replace(tzinfo=None)
     session.commit()
 
 
@@ -98,6 +100,15 @@ def run_once(
 
     target = Path(work_dir) / str(repository.id)
     try:
+        # 克隆可能要几十秒，先把阶段写出来——否则这段时间前端只看到「运行中」而无内容，
+        # 和「卡死」无法区分。
+        repository.status = TaskStatus.RUNNING.value
+        repository.stage = AnalysisStage.CLONE.value
+        repository.progress_done = 0
+        repository.progress_total = None
+        repository.progress_updated_at = datetime.now(UTC).replace(tzinfo=None)
+        session.commit()
+
         clone_repository(repository.url, target)
         run_pipeline(session, repository, target, config=config, encoder=encoder)
     except CloneError:

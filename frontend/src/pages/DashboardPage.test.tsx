@@ -15,6 +15,12 @@ vi.mock("../components/charts/TrendCharts", () => ({
   ),
 }));
 
+vi.mock("../components/charts/ModuleDistributionChart", () => ({
+  ModuleDistributionChart: ({ modules }: { modules: unknown[] }) => (
+    <div data-testid="module-chart">{modules.length}</div>
+  ),
+}));
+
 const REPO = {
   id: 1,
   url: "https://github.com/octocat/Spoon-Knife",
@@ -74,13 +80,25 @@ function trendPayload(overrides: Record<string, unknown> = {}): TrendPayload {
   };
 }
 
-/** 模拟后端：/trend 返回趋势，其余按仓库列表返回。 */
-function stubFetch(trend: TrendPayload) {
+/** 模块分布响应；默认给两个模块，便于验证图表渲染。 */
+const MODULES = {
+  repository_id: 1,
+  model_run_id: 1,
+  modules: [
+    { module: "core", commits: 2, high_risk_commits: 1, high_risk_share: 0.5 },
+    { module: "web", commits: 1, high_risk_commits: 0, high_risk_share: 0 },
+  ],
+};
+
+/** 模拟后端：/trend 返回趋势，/risk-distribution 返回模块分布，其余按仓库列表返回。 */
+function stubFetch(trend: TrendPayload, modules: unknown = MODULES) {
   vi.stubGlobal("fetch", (input: string) => {
     const url = String(input);
     const body = url.includes("/trend")
       ? { code: 0, message: "ok", data: trend, traceId: "t" }
-      : {
+      : url.includes("/risk-distribution")
+        ? { code: 0, message: "ok", data: modules, traceId: "t" }
+        : {
           code: 0,
           message: "ok",
           data: { total: 1, page: 1, size: 20, items: [REPO] },
@@ -111,7 +129,7 @@ describe("DashboardPage —— 指标卡", () => {
     expect(await screen.findByText("已分析提交总数")).toBeTruthy();
     expect(screen.getByText("6")).toBeTruthy();
     // Statistic 把数值与 % 后缀渲染在同一节点内，用正则避免全字匹配失败
-    expect(screen.getByText(/16\.7/)).toBeTruthy();
+    expect(screen.getAllByText(/16\.7/).length).toBeGreaterThan(0);
   });
 
   it("环比为正时用上升箭头", async () => {
@@ -130,11 +148,11 @@ describe("DashboardPage —— 指标卡", () => {
     expect(screen.getByText(/8.0 个百分点/)).toBeTruthy();
   });
 
-  it("不足两个月时说明暂无环比，而不是显示 0", async () => {
+  it("不足两期时说明暂无环比，而不是显示 0", async () => {
     stubFetch(trendPayload({ defect_rate_delta: null }));
     render(<DashboardPage repositoryId={1} onSelectRepository={() => {}} />);
 
-    expect(await screen.findByText(/数据不足两个月，暂无环比/)).toBeTruthy();
+    expect(await screen.findByText(/数据不足两期，暂无环比/)).toBeTruthy();
   });
 
   it("展示高风险提交数与占比", async () => {
@@ -233,6 +251,30 @@ describe("DashboardPage —— 仓库选择", () => {
     await waitFor(() => expect(urls.some((url) => url.includes("months=6"))).toBe(true));
   });
 
+  it("可按周查看趋势，并重置为该粒度的默认窗口", async () => {
+    stubFetch(trendPayload());
+    const urls: string[] = [];
+    const original = globalThis.fetch;
+    vi.stubGlobal("fetch", (input: string) => {
+      urls.push(String(input));
+      return original(input as RequestInfo);
+    });
+
+    render(<DashboardPage repositoryId={1} onSelectRepository={() => {}} />);
+    await screen.findByText("已分析提交总数");
+
+    const user = userEvent.setup();
+    await user.click(screen.getByText("按周"));
+
+    await waitFor(() =>
+      expect(
+        urls.some(
+          (url) => url.includes("granularity=week") && url.includes("weeks=12"),
+        ),
+      ).toBe(true),
+    );
+  });
+
   it("仓库不存在时给出明确错误", async () => {
     vi.stubGlobal("fetch", () =>
       Promise.resolve({
@@ -250,5 +292,70 @@ describe("DashboardPage —— 仓库选择", () => {
     render(<DashboardPage repositoryId={9} onSelectRepository={() => {}} />);
 
     expect(await screen.findByText(/仓库不存在（REPOSITORY_NOT_FOUND）/)).toBeTruthy();
+  });
+});
+
+describe("DashboardPage —— 按模块的风险分布（任务 8.7）", () => {
+  it("有模块数据时渲染分布图，条数等于模块数", async () => {
+    stubFetch(trendPayload(), MODULES);
+    render(<DashboardPage repositoryId={1} onSelectRepository={() => {}} />);
+
+    const chart = await screen.findByTestId("module-chart");
+    expect(chart.textContent).toBe("2");
+  });
+
+  it("模块为空时说明原因，而不是画一张空图", async () => {
+    stubFetch(trendPayload(), { repository_id: 1, model_run_id: 1, modules: [] });
+    render(<DashboardPage repositoryId={1} onSelectRepository={() => {}} />);
+
+    expect(await screen.findByText("该仓库暂无模块维度数据")).toBeTruthy();
+    // 空态要给出可操作的解释：旧数据未回填 modules
+    expect(screen.getByText(/重新分析一次即可回填模块信息/)).toBeTruthy();
+    expect(screen.queryByTestId("module-chart")).toBeNull();
+  });
+
+  it("无生效模型时给出「尚无生效模型」的提示，而不是通用错误", async () => {
+    vi.stubGlobal("fetch", (input: string) => {
+      const url = String(input);
+      if (url.includes("/risk-distribution")) {
+        return Promise.resolve({
+          ok: false,
+          status: 409,
+          headers: new Headers({ "content-type": "application/json" }),
+          json: () =>
+            Promise.resolve({
+              code: "PREDICTION_NOT_READY",
+              message: "预测结果尚未生成",
+              data: null,
+              traceId: "t",
+            }),
+        } as unknown as Response);
+      }
+      const body = url.includes("/trend")
+        ? { code: 0, message: "ok", data: trendPayload(), traceId: "t" }
+        : {
+            code: 0,
+            message: "ok",
+            data: { total: 1, page: 1, size: 20, items: [REPO] },
+            traceId: "t",
+          };
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        headers: new Headers({ "content-type": "application/json" }),
+        json: () => Promise.resolve(body),
+      } as unknown as Response);
+    });
+
+    render(<DashboardPage repositoryId={1} onSelectRepository={() => {}} />);
+
+    expect(await screen.findByText(/尚无生效模型，无法统计各模块的风险分布/)).toBeTruthy();
+  });
+
+  it("响应缺少 modules 字段时不白屏（滚动发布兼容）", async () => {
+    stubFetch(trendPayload(), { repository_id: 1, model_run_id: 1 });
+    render(<DashboardPage repositoryId={1} onSelectRepository={() => {}} />);
+
+    expect(await screen.findByText("该仓库暂无模块维度数据")).toBeTruthy();
   });
 });

@@ -1,0 +1,155 @@
+"""API-06 模型评估结果查询测试（任务 7.6）。
+
+覆盖规格的两个场景：有数据时返回全部指标并标识生效模型、空库时返回空列表与总数 0；
+另覆盖指标缺失（NULL）与排序稳定性两个边界。
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from sqlalchemy.orm import Session
+
+from app.models.model_run import ModelRun
+
+TRAINED_AT = datetime(2026, 10, 1, 9, 0, 0)
+
+
+def _model(
+    session: Session,
+    *,
+    name: str,
+    auc: float | None = None,
+    f1: float | None = None,
+    precision: float | None = None,
+    mcc: float | None = None,
+    recall_at_20pct_loc: float | None = None,
+    popt: float | None = None,
+    active: bool = False,
+    model_type: str = "logistic",
+    feature_set: str = "kamei14",
+) -> ModelRun:
+    """造一条模型记录；指标全部可空，用于覆盖 NULL 分支。"""
+    model = ModelRun(
+        name=name,
+        model_type=model_type,
+        feature_set=feature_set,
+        trained_at=TRAINED_AT,
+        auc=auc,
+        f1=f1,
+        precision=precision,
+        mcc=mcc,
+        recall_at_20pct_loc=recall_at_20pct_loc,
+        popt=popt,
+        is_active=active,
+    )
+    session.add(model)
+    session.commit()
+    return model
+
+
+def test_models_empty_returns_zero_total(client) -> None:
+    """尚无任何模型记录：返回空列表与总数 0，不报错（规格场景）。"""
+    body = client.get("/api/v1/models").json()
+
+    assert body["code"] == 0
+    assert body["data"] == {"total": 0, "items": []}
+
+
+def test_models_return_all_metrics(client, session: Session) -> None:
+    """有数据时每条记录都要带齐 6 项评估指标、特征集与训练时间。"""
+    _model(
+        session,
+        name="logistic_regression",
+        auc=0.91,
+        f1=0.72,
+        precision=0.68,
+        mcc=0.55,
+        recall_at_20pct_loc=0.44,
+        popt=0.33,
+        active=True,
+    )
+
+    item = client.get("/api/v1/models").json()["data"]["items"][0]
+
+    assert item["name"] == "logistic_regression"
+    assert item["model_type"] == "logistic"
+    assert item["feature_set"] == "kamei14"
+    assert item["trained_at"] == "2026-10-01T09:00:00"
+    assert item["auc"] == 0.91
+    assert item["f1"] == 0.72
+    assert item["precision"] == 0.68
+    assert item["mcc"] == 0.55
+    assert item["recall_at_20pct_loc"] == 0.44
+    assert item["popt"] == 0.33
+    assert item["is_active"] is True
+
+
+def test_models_marks_only_the_active_model(client, session: Session) -> None:
+    """当前生效模型必须被明确标识，且同一时刻只有一条。"""
+    _model(session, name="active", auc=0.80, active=True)
+    _model(session, name="inactive", auc=0.90)
+
+    items = client.get("/api/v1/models").json()["data"]["items"]
+
+    flags = {item["name"]: item["is_active"] for item in items}
+    assert flags == {"active": True, "inactive": False}
+
+
+def test_models_orders_by_auc_descending(client, session: Session) -> None:
+    """默认按 AUC 降序，方便前端直接横向对比。"""
+    _model(session, name="middle", auc=0.80)
+    _model(session, name="best", auc=0.90)
+    _model(session, name="worst", auc=0.70)
+
+    names = [item["name"] for item in client.get("/api/v1/models").json()["data"]["items"]]
+
+    assert names == ["best", "middle", "worst"]
+
+
+def test_models_keeps_null_metrics_as_null(client, session: Session) -> None:
+    """训练失败或未评估的指标返回 null，而不是省略字段或 500。"""
+    _model(session, name="failed", auc=None)
+
+    item = client.get("/api/v1/models").json()["data"]["items"][0]
+
+    assert item["auc"] is None
+    assert item["f1"] is None
+    assert item["precision"] is None
+    assert item["mcc"] is None
+    assert item["recall_at_20pct_loc"] is None
+    assert item["popt"] is None
+
+
+def test_models_returns_eight_records_with_all_metrics(client, session: Session) -> None:
+    """规格要求：一次训练产出的 8 种模型都能查到，且每条含全部评估指标。"""
+    metric_keys = {"auc", "f1", "precision", "mcc", "recall_at_20pct_loc", "popt"}
+    for index in range(8):
+        _model(
+            session,
+            name=f"model-{index}",
+            auc=0.60 + index / 100,
+            f1=0.40 + index / 100,
+            precision=0.50 + index / 100,
+            mcc=0.30 + index / 100,
+            recall_at_20pct_loc=0.20 + index / 100,
+            popt=0.10 + index / 100,
+        )
+
+    data = client.get("/api/v1/models").json()["data"]
+
+    assert data["total"] == 8
+    assert len(data["items"]) == 8
+    for item in data["items"]:
+        assert metric_keys <= set(item)
+        assert all(item[key] is not None for key in metric_keys)
+
+
+def test_models_ties_are_ordered_by_id(client, session: Session) -> None:
+    """AUC 并列时按 id 升序兜底，刷新后顺序不跳变。"""
+    first = _model(session, name="first", auc=0.80)
+    second = _model(session, name="second", auc=0.80)
+
+    items = client.get("/api/v1/models").json()["data"]["items"]
+
+    assert [item["id"] for item in items] == [first.id, second.id]

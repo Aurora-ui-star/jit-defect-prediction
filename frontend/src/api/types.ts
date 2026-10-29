@@ -38,6 +38,9 @@ export interface RiskListQuery {
 /** 离线分析任务状态，取值与后端 `TaskStatus` 一致。 */
 export type RepoStatus = "QUEUED" | "RUNNING" | "DONE" | "FAILED";
 
+/** 分析过程中可被观测到的阶段（与后端 AnalysisStage 一致）。 */
+export type AnalysisStage = "CLONE" | "PARSE";
+
 /** 仓库实体，字段与 `repository` 表一致。 */
 export interface Repository {
   id: number;
@@ -51,6 +54,16 @@ export interface Repository {
   high_risk_commits: number;
   created_at: string;
   last_analyzed_at: string | null;
+  /** 当前阶段；只在 status 为 RUNNING 时有值，终态为 null */
+  stage: AnalysisStage | null;
+  /** 当前阶段已完成的数量 */
+  progress_done: number;
+  /** 当前阶段的总量；克隆阶段尚不知道总提交数，为 null */
+  progress_total: number | null;
+  /** 0~100 的百分比；总量未知时为 null（前端据此显示不确定进度条） */
+  progress_percent: number | null;
+  /** 进度心跳时间；用「多久没更新」判断是否卡住 */
+  progress_updated_at: string | null;
 }
 
 /** API-02 的分页响应数据。 */
@@ -88,19 +101,25 @@ export interface RiskFactor {
  */
 export interface CommitDetail {
   commit_hash: string;
+  /** 以下元数据由后续 API 扩展提供；旧响应缺失时页面按“未知”处理 */
+  author?: string | null;
+  committed_at?: string | null;
+  lines_added?: number;
+  lines_deleted?: number;
+  files_changed?: number;
   risk_probability: number;
   risk_level: RiskLevel;
   features: Record<string, number | string | boolean | null>;
   top_factors: RiskFactor[];
 }
 
-/** 趋势看板按月的一个数据点（API-05）。 */
+/** 趋势看板的一个时间桶（API-05）。 */
 export interface TrendPoint {
-  /** 月份，形如 2026-05 */
+  /** 月份 `2026-05` 或 ISO 周 `2026-W18` */
   period: string;
   commits: number;
   defect_commits: number;
-  /** 缺陷引入比例，0~1；当月无提交时为 0 */
+  /** 缺陷引入比例，0~1；当期无提交时为 0 */
   defect_rate: number;
   high_risk_commits: number;
 }
@@ -118,10 +137,41 @@ export interface TrendSummary {
   defect_rate_delta: number | null;
 }
 
+/** 趋势粒度：按月或按周。 */
+export type TrendGranularity = "month" | "week";
+
 /** API-05 的响应数据。 */
 export interface TrendResponse {
   repository_id: number;
+  /** 后端新版本会返回；旧响应缺少时按 month 处理 */
+  granularity?: TrendGranularity;
+  /** 实际生效的窗口期数（月数或周数） */
+  window?: number;
   months: number;
   points: TrendPoint[];
   summary: TrendSummary;
+}
+
+/** 单个模块的风险规模（API-07 按模块风险分布的条目）。 */
+export interface ModuleRiskItem {
+  /** 模块名：文件路径第一段目录，仓库根目录文件为 `(root)` */
+  module: string;
+  /** 该模块下的提交总数（一次提交触及多模块时在每个模块各计一次） */
+  commits: number;
+  /** 其中被评为高风险的提交数 */
+  high_risk_commits: number;
+  /** 高风险占比，0~1 */
+  high_risk_share: number;
+}
+
+/** API-07 的响应数据。 */
+export interface ModuleDistributionResponse {
+  repository_id: number;
+  /** 当前生效模型；无生效模型时接口已返回错误，故必有值 */
+  model_run_id: number;
+  /**
+   * 按**提交数降序**返回，并列时按模块名字典序（后端保证顺序稳定）。
+   * 无模块数据时为空数组，不是错误。
+   */
+  modules: ModuleRiskItem[];
 }
