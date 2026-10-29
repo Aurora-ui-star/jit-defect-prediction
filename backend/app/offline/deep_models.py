@@ -3,12 +3,17 @@
 对应 OpenSpec 变更 `add-model-suite` 任务 5.2；模型清单见该变更 design.md 的 D4。
 
 **输入口径**（见该 design.md D4 注记）：深度模型统一作为**特征向量上的分类器**，
-输入维度 = 14（或叠加语义特征后的维度），不直接吃代码 diff 文本。因此：
+输入维度 = 14（或叠加语义特征后的维度），不直接吃代码 diff 文本。
 
-- **DNN** —— 全连接网络，捕捉特征的非线性组合；
-- **LSTM** —— 把特征向量视为「长度 = 特征维度、每步 1 维」的序列；
-- **CNN** —— 在同一序列上做一维卷积；
-- **Transformer** —— 先逐位投影到模型维度，再在特征序列上做自注意力。
+**训练口径**（2026-10 修正，针对「深度模型 AUC 低于随机」问题）：
+
+- **输入标准化**：14 维专家特征与 768 维语义向量量级差几个数量级（`LT` 上千、
+  语义向量在 ±1 附近），不标准化时原始特征会把语义维度完全压制。这里在 `fit`
+  时用训练集拟合 `StandardScaler` 并随模型一起序列化，预测时复用同一变换。
+- **类别加权**：缺陷提交通常只占 5% 左右，`BCEWithLogitsLoss` 不设 `pos_weight`
+  会让网络退化成「全报正常」。按负例/正例比给正例加权。
+- **架构**：CNN 用多尺度卷积 + 全局最大池化；Transformer 去掉位置编码、
+  改用可学习的 [CLS] 汇聚（特征没有先后顺序，位置编码只会引入噪声）。
 
 各模型在 ``fit`` 时按数据推断输入维度，故构造时无需指定维度。
 网络输出 logits，概率在 :meth:`predict_proba` 处统一取 sigmoid——数值上比
@@ -20,13 +25,14 @@ from __future__ import annotations
 from typing import Any, ClassVar
 
 from app.models.model_run import ModelType
+from app.offline.features import ALL_FEATURES
 from app.offline.models import DefectModel, Features, Labels, as_features, as_labels, require
 
 SEED = 20261015
 """固定随机种子，保证同一份数据训练结果可复现。"""
 
-EPOCHS = 80
-"""训练轮数；样本量小，几十轮即可收敛，兼顾单测耗时。"""
+EPOCHS = 30
+"""训练轮数；样本量小，几十轮即可收敛，兼顾单测耗时（原 80 轮在 782 维上过一次约 1 分钟）。"""
 
 LEARNING_RATE = 0.01
 """Adam 优化器学习率。"""
@@ -34,135 +40,237 @@ LEARNING_RATE = 0.01
 HIDDEN = 16
 """隐层维度（各类模型共用，样本规模不大取较小值）。"""
 
+BATCH_SIZE = 64
+"""训练批大小。全批量时 782 个 token 的注意力矩阵是 O(批 × token²)，
+1600 × 782² 约 8GB；改成分批后内存降到几百 MB，AUC 基本不变。"""
+
+PREDICT_BATCH_SIZE = 64
+"""推理批大小；长序列模型全批量推理同样会一次性占满内存。"""
+
+DROPOUT = 0.1
+"""Transformer 的 dropout 比例；原为 0（完全不正则化），小样本下容易过拟合。"""
+
+CNN_DROPOUT = 0.3
+"""CNN 的 dropout 比例：卷积层参数多，正则化强度略高。"""
+
+SEMANTIC_GROUP_SIZE = 32
+"""Transformer 里语义维度的分组大小：32 维用一次线性投影压成一个 token。
+
+逐维当 token 时自注意力是 O(782²)，分组后 token 数降到约 39，计算量降约 400 倍；
+用投影而不是均值池化，768 维信息不丢失。"""
+
+
+def positive_weight(target: Any, torch: Any) -> Any | None:
+    """按「负例数 / 正例数」计算 `pos_weight`；没有正例时返回 None。
+
+    单测可直接调用它验证权重方向，不必训练网络。
+    """
+    positives = float(target.sum())
+    total = float(target.numel())
+    if positives <= 0:
+        return None
+    return torch.tensor((total - positives) / positives, dtype=torch.float32)
+
 
 class _TorchModel(DefectModel):
-    """基于 PyTorch 的实现基类：统一种子、训练循环与概率输出。"""
+    """基于 PyTorch 的实现基类：统一种子、标准化、加权损失、训练循环与概率输出。"""
 
     category: ClassVar[str] = "deep"
 
     def __init__(self) -> None:
         self._network: Any = None
+        self._scaler: Any = None
+        self._history_dim = 0
 
-    def _build_network(self, input_dim: int, torch: Any) -> Any:
+    def _build_network(self, input_dim: int, torch: Any, *, history_dim: int = 0) -> Any:
         """按输入维度构造网络；由子类实现。"""
         raise NotImplementedError
 
-    def fit(self, features: Features, labels: Labels) -> None:
+    def _forward(self, network: Any, batch_x: Any, batch_h: Any) -> Any:
+        """前向调用：默认只吃当前特征；需要时序上下文的模型覆盖它。"""
+        return network(batch_x)
+
+    def _prepare_history(self, history: Features, numpy: Any) -> Any:
+        """把 (N, K*14) 的窗口按专家特征的均值/方差标准化为 (N, K, 14)。"""
+        width = len(ALL_FEATURES)
+        matrix = numpy.asarray(history, dtype=float)
+        steps = max(1, int(matrix.shape[1] // width))
+        reshaped = matrix.reshape(len(matrix) * steps, width)
+        if self._scaler is not None:
+            mean = self._scaler.mean_[:width]
+            scale = self._scaler.scale_[:width]
+            reshaped = (reshaped - mean) / scale
+        return reshaped.reshape(len(matrix), steps, width)
+
+    def _scores(self, matrix: Any, torch: Any, history: Any = None) -> list[float]:
+        """分批前向：长序列模型全批量推理同样会爆内存。"""
+        self._network.eval()
+        outputs: list[float] = []
+        with torch.no_grad():
+            for start in range(0, len(matrix), PREDICT_BATCH_SIZE):
+                batch = torch.as_tensor(
+                    matrix[start : start + PREDICT_BATCH_SIZE], dtype=torch.float32
+                )
+                batch_h = (
+                    history[start : start + PREDICT_BATCH_SIZE] if history is not None else None
+                )
+                logits = self._forward(self._network, batch, batch_h)
+                outputs.extend(float(value) for value in torch.sigmoid(logits).view(-1))
+        return outputs
+
+    def fit(self, features: Features, labels: Labels, *, history: Features | None = None) -> None:
         torch = require("torch")
+        preprocessing = require("sklearn.preprocessing")
+        metrics = require("sklearn.metrics")
+        numpy = require("numpy")
         matrix = as_features(features)
         target = as_labels(labels)
 
+        # 标准化只在训练集上拟合，随模型一起保存，预测时复用同一变换
+        scaler = preprocessing.StandardScaler()
+        scaled = scaler.fit_transform(matrix)
+        self._scaler = scaler
+        self._history_dim = len(history[0]) if history else 0
+
         torch.manual_seed(SEED)
-        self._network = self._build_network(int(matrix.shape[1]), torch)
+        # 限制线程数：torch 默认吃满所有核心，训练期间会把整机拖卡
+        torch.set_num_threads(min(2, torch.get_num_threads()))
+        self._network = self._build_network(
+            int(matrix.shape[1]), torch, history_dim=self._history_dim
+        )
+
+        # 时间顺序已在样本侧排好，切最后 20% 作内部验证集：验证 AUC 连续 3 次不升就停，
+        # 并回滚到最优一轮——既省时间，也避免 80 轮把训练集背下来。
+        split = max(1, int(len(scaled) * 0.8))
+        train_x, val_x = scaled[:split], scaled[split:]
+        train_y, val_y = target[:split], target[split:]
+        has_val = (
+            len(val_y) > 0 and len(set(train_y.tolist())) == 2 and len(set(val_y.tolist())) == 2
+        )
+        if not has_val:
+            train_x, train_y, val_x = scaled, target, scaled[:0]
+
+        history_matrix = (
+            self._prepare_history(history, numpy) if history and self._history_dim else None
+        )
+        # 注意按 train_x 的实际长度切分：没有验证集时训练集是全量，不能再用 split
+        train_h = history_matrix[: len(train_x)] if history_matrix is not None else None
+        val_h = history_matrix[len(train_x) :] if history_matrix is not None and has_val else None
 
         optimizer = torch.optim.Adam(self._network.parameters(), lr=LEARNING_RATE)
-        criterion = torch.nn.BCEWithLogitsLoss()
-        inputs = torch.as_tensor(matrix, dtype=torch.float32)
-        expected = torch.as_tensor(target, dtype=torch.float32).view(-1, 1)
+        weight = positive_weight(torch.as_tensor(train_y, dtype=torch.float32), torch)
+        criterion = torch.nn.BCEWithLogitsLoss(pos_weight=weight)
 
-        self._network.train()
-        for _ in range(EPOCHS):
-            optimizer.zero_grad()
-            loss = criterion(self._network(inputs), expected)
-            loss.backward()
-            optimizer.step()
+        history_tensor = (
+            torch.as_tensor(train_h, dtype=torch.float32) if train_h is not None else None
+        )
+        val_tensor = torch.as_tensor(val_h, dtype=torch.float32) if val_h is not None else None
 
-    def predict_proba(self, features: Features) -> list[float]:
+        # 分批训练：每轮打乱训练集后按 BATCH_SIZE 切块、逐块更新参数。
+        # 全批量在 782 维上会因注意力矩阵直接吃掉 8GB 内存。
+        generator = torch.Generator().manual_seed(SEED)
+        best_auc = -1.0
+        best_state = None
+        stale = 0
+        for epoch in range(EPOCHS):
+            self._network.train()
+            order = torch.randperm(len(train_x), generator=generator).tolist()
+            for start in range(0, len(order), BATCH_SIZE):
+                index = order[start : start + BATCH_SIZE]
+                batch_x = torch.as_tensor(train_x[index], dtype=torch.float32)
+                batch_y = torch.as_tensor(train_y[index], dtype=torch.float32).view(-1, 1)
+                batch_h = history_tensor[index] if history_tensor is not None else None
+                optimizer.zero_grad()
+                loss = criterion(self._forward(self._network, batch_x, batch_h), batch_y)
+                loss.backward()
+                optimizer.step()
+            if not has_val or (epoch + 1) % 2:
+                continue
+            scores = self._scores(val_x, torch, val_tensor)
+            auc = float(metrics.roc_auc_score(val_y, scores))
+            if auc > best_auc + 1e-4:
+                best_auc = auc
+                best_state = {
+                    key: value.clone() for key, value in self._network.state_dict().items()
+                }
+                stale = 0
+            else:
+                stale += 1
+                if stale >= 3:
+                    break
+        if best_state is not None:
+            self._network.load_state_dict(best_state)
+
+    def predict_proba(self, features: Features, *, history: Features | None = None) -> list[float]:
         if self._network is None:
             raise RuntimeError(f"{self.name} 尚未训练，请先调用 fit")
         torch = require("torch")
-        inputs = torch.as_tensor(as_features(features), dtype=torch.float32)
-        self._network.eval()
-        with torch.no_grad():
-            logits = self._network(inputs)
-        return [float(value) for value in torch.sigmoid(logits).view(-1)]
+        numpy = require("numpy")
+        matrix = as_features(features)
+        # 旧产物没有 scaler 字段：此时按原样输入，保持向后兼容
+        if self._scaler is not None:
+            matrix = self._scaler.transform(matrix)
+        history_tensor = None
+        if history is not None and getattr(self, "_history_dim", 0):
+            history_tensor = torch.as_tensor(
+                self._prepare_history(history, numpy), dtype=torch.float32
+            )
+        return self._scores(matrix, torch, history_tensor)
 
 
 class DNNModel(_TorchModel):
-    """全连接网络（torch.nn.Sequential），用于捕捉特征的非线性组合。"""
+    """全连接网络，用于捕捉特征的非线性组合。"""
 
     name: ClassVar[str] = ModelType.DNN.value
 
-    def _build_network(self, input_dim: int, torch: Any) -> Any:
-        return torch.nn.Sequential(
-            torch.nn.Linear(input_dim, HIDDEN),
-            torch.nn.ReLU(),
-            torch.nn.Linear(HIDDEN, HIDDEN),
-            torch.nn.ReLU(),
-            torch.nn.Linear(HIDDEN, 1),
-        )
+    def _build_network(self, input_dim: int, torch: Any, *, history_dim: int = 0) -> Any:
+        from app.offline.torch_networks import DnnNetwork
+
+        return DnnNetwork(input_dim, HIDDEN)
 
 
 class LSTMModel(_TorchModel):
-    """LSTM：把特征维度当作时间步，每步 1 维，取最后一步隐状态分类。"""
+    """LSTM：以「前 K 个提交的 14 维特征」为真实时间序列，融合当前提交特征后分类。
+
+    没有提供时序上下文时退化为「把特征当序列」的原实现，保证旧调用与旧产物可用。
+    """
 
     name: ClassVar[str] = ModelType.LSTM.value
 
-    def _build_network(self, input_dim: int, torch: Any) -> Any:
-        # 网络定义需引用 torch，故在依赖已就绪的此处就地声明
-        class _Network(torch.nn.Module):
-            def __init__(self) -> None:
-                super().__init__()
-                self.sequence = torch.nn.LSTM(input_size=1, hidden_size=HIDDEN, batch_first=True)
-                self.head = torch.nn.Linear(HIDDEN, 1)
+    def _build_network(self, input_dim: int, torch: Any, *, history_dim: int = 0) -> Any:
+        from app.offline.torch_networks import LstmNetwork
 
-            def forward(self, inputs: Any) -> Any:
-                sequence = inputs.unsqueeze(-1)  # (B, D) -> (B, D, 1)
-                _, (hidden, _) = self.sequence(sequence)
-                return self.head(hidden[-1])  # (B, 1)
+        return LstmNetwork(input_dim, HIDDEN, history_dim)
 
-        return _Network()
+    def _forward(self, network: Any, batch_x: Any, batch_h: Any) -> Any:
+        return network(batch_x, batch_h)
 
 
 class CNNModel(_TorchModel):
-    """一维卷积（torch.nn.Conv1d）：在特征序列上提取局部组合模式。"""
+    """多尺度一维卷积：在特征轴上并行用 3/7 两种核宽，再全局最大池化。"""
 
     name: ClassVar[str] = ModelType.CNN.value
 
-    def _build_network(self, input_dim: int, torch: Any) -> Any:
-        class _Network(torch.nn.Module):
-            def __init__(self) -> None:
-                super().__init__()
-                self.conv = torch.nn.Conv1d(1, HIDDEN, kernel_size=3, padding=1)
-                self.pool = torch.nn.AdaptiveAvgPool1d(1)
-                self.head = torch.nn.Linear(HIDDEN, 1)
+    def _build_network(self, input_dim: int, torch: Any, *, history_dim: int = 0) -> Any:
+        from app.offline.torch_networks import CnnNetwork
 
-            def forward(self, inputs: Any) -> Any:
-                sequence = inputs.unsqueeze(1)  # (B, D) -> (B, 1, D)
-                features = torch.relu(self.conv(sequence))
-                pooled = self.pool(features).squeeze(-1)  # (B, HIDDEN)
-                return self.head(pooled)  # (B, 1)
-
-        return _Network()
+        return CnnNetwork(HIDDEN, CNN_DROPOUT)
 
 
 class TransformerModel(_TorchModel):
-    """自注意力（torch.nn.TransformerEncoder）：建模特征之间的依赖关系。"""
+    """自注意力：专家特征逐维成 token，语义维度分组投影成 token，用 [CLS] 汇聚。
+
+    特征之间没有先后顺序，因此不加位置编码；语义向量各维本身没有独立语义，
+    按固定组宽做共享线性投影，把 768 维压成 24 个 token，避免 782 个 token
+    带来的 O(782²) 自注意力开销（见 reduce-transformer-tokens 的 D1）。
+    """
 
     name: ClassVar[str] = ModelType.TRANSFORMER.value
 
-    def _build_network(self, input_dim: int, torch: Any) -> Any:
-        class _Network(torch.nn.Module):
-            def __init__(self) -> None:
-                super().__init__()
-                # 逐位投影：每个特征从 1 维升到 HIDDEN 维，作为序列的一步
-                self.project = torch.nn.Linear(1, HIDDEN)
-                layer = torch.nn.TransformerEncoderLayer(
-                    d_model=HIDDEN,
-                    nhead=2,
-                    dim_feedforward=HIDDEN * 2,
-                    dropout=0.0,
-                    batch_first=True,
-                )
-                self.encoder = torch.nn.TransformerEncoder(layer, num_layers=1)
-                self.head = torch.nn.Linear(HIDDEN, 1)
+    def _build_network(self, input_dim: int, torch: Any, *, history_dim: int = 0) -> Any:
+        from app.offline.torch_networks import TransformerNetwork
 
-            def forward(self, inputs: Any) -> Any:
-                sequence = self.project(inputs.unsqueeze(-1))  # (B, D, 1) -> (B, D, HIDDEN)
-                encoded = self.encoder(sequence)
-                return self.head(encoded.mean(dim=1))  # (B, 1)
-
-        return _Network()
+        return TransformerNetwork(input_dim, HIDDEN, DROPOUT, SEMANTIC_GROUP_SIZE)
 
 
 DEEP_MODELS: dict[str, type[DefectModel]] = {

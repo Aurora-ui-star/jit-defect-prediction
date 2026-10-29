@@ -46,6 +46,7 @@ def _repository_payload(repo: Repository, *, commits: int = 0, high_risk_commits
         "default_branch": repo.default_branch,
         "max_commits": repo.max_commits,
         "status": repo.status,
+        "stage": repo.stage,
         "commits": commits,
         "high_risk_commits": high_risk_commits,
         "created_at": _iso(repo.created_at),

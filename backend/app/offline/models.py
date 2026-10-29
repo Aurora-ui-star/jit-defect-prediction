@@ -60,11 +60,26 @@ class DefectModel(ABC):
     """模型类别：``classic``（经典机器学习）或 ``deep``（深度学习）。"""
 
     @abstractmethod
-    def fit(self, features: Features, labels: Labels) -> None:
-        """在给定特征与缺陷标签上训练模型。"""
+    def fit(
+        self,
+        features: Features,
+        labels: Labels,
+        *,
+        history: Features | None = None,
+    ) -> None:
+        """在给定特征与缺陷标签上训练模型。
+
+        ``history`` 为可选的时序上下文（每个样本前 K 个提交的专家特征拼成一行），
+        只有序列模型会使用；其余模型应声明该参数并忽略（见 add-commit-history-context）。
+        """
 
     @abstractmethod
-    def predict_proba(self, features: Features) -> list[float]:
+    def predict_proba(
+        self,
+        features: Features,
+        *,
+        history: Features | None = None,
+    ) -> list[float]:
         """返回每条样本的缺陷概率，取值于 [0, 1]。"""
 
     def explain(self, features: Features) -> list[Contribution]:

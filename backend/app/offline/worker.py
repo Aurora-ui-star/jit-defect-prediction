@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse
 import logging
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -18,8 +18,11 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.db.session import SessionLocal
+from app.models.feature_vector import FeatureSet
 from app.models.repository import Repository, TaskStatus
-from app.offline.ingest import CloneError, clone_repository, run_ingestion
+from app.offline.ingest import CloneError, clone_repository
+from app.offline.pipeline import PipelineConfig, run_pipeline
+from app.offline.semantic import CodeEncoder
 from app.repositories import CommitRepo
 
 logger = logging.getLogger(__name__)
@@ -27,7 +30,6 @@ logger = logging.getLogger(__name__)
 #: 默认克隆目录：仓库根的 `data/repos/<仓库ID>`（`.gitignore` 已忽略 `/data/`）。
 DEFAULT_WORK_DIR = Path(__file__).resolve().parents[3] / "data" / "repos"
 DEFAULT_POLL_SECONDS = 5.0
-LOG_EVERY = 200
 
 
 @dataclass(frozen=True)
@@ -52,7 +54,7 @@ def recover_interrupted_tasks(session: Session) -> int:
     result = session.execute(
         update(Repository)
         .where(Repository.status == TaskStatus.RUNNING.value)
-        .values(status=TaskStatus.QUEUED.value)
+        .values(status=TaskStatus.QUEUED.value, stage=None)
     )
     session.commit()
     recovered = int(result.rowcount or 0)
@@ -76,16 +78,6 @@ def _claim(session: Session) -> Repository | None:
     return repository
 
 
-def _progress_logger(repository_id: int) -> Callable[[int, int], None]:
-    """构造解析进度回调；对外进度以 API-02 的 commits 计数为准。"""
-
-    def report(done: int, total: int) -> None:
-        if total and (done == total or done % LOG_EVERY == 0):
-            logger.info("仓库 %s 解析进度 %s/%s", repository_id, done, total)
-
-    return report
-
-
 def _mark_failed(session: Session, repository: Repository) -> None:
     session.rollback()
     repository.status = TaskStatus.FAILED.value
@@ -96,6 +88,8 @@ def run_once(
     session: Session,
     *,
     work_dir: Path | str = DEFAULT_WORK_DIR,
+    config: PipelineConfig | None = None,
+    encoder: CodeEncoder | None = None,
 ) -> WorkerResult | None:
     """领取并执行一个任务；没有待处理任务时返回 None。"""
     repository = _claim(session)
@@ -105,12 +99,7 @@ def run_once(
     target = Path(work_dir) / str(repository.id)
     try:
         clone_repository(repository.url, target)
-        run_ingestion(
-            session,
-            repository,
-            target,
-            progress=_progress_logger(repository.id),
-        )
+        run_pipeline(session, repository, target, config=config, encoder=encoder)
     except CloneError:
         logger.exception("仓库 %s 克隆失败", repository.id)
         _mark_failed(session, repository)
@@ -134,13 +123,15 @@ def run_forever(
     *,
     work_dir: Path | str = DEFAULT_WORK_DIR,
     poll_seconds: float = DEFAULT_POLL_SECONDS,
+    config: PipelineConfig | None = None,
+    encoder: CodeEncoder | None = None,
 ) -> None:
     """持续轮询并执行任务；空闲时休眠。"""
     logger.info("离线 worker 启动：work_dir=%s，轮询间隔=%.1fs", work_dir, poll_seconds)
     while True:
         try:
             with SessionLocal() as session:
-                result = run_once(session, work_dir=work_dir)
+                result = run_once(session, work_dir=work_dir, config=config, encoder=encoder)
         except Exception:  # noqa: BLE001 - 保持进程存活
             logger.exception("worker 轮询异常")
             result = None
@@ -150,25 +141,79 @@ def run_forever(
             logger.info("任务结果：%s", result)
 
 
+def _build_encoder() -> CodeEncoder:
+    """构造真实的语义编码器（默认 CodeBERT）；模型未下载时抛错。"""
+    from app.offline.semantic import TransformersCodeEncoder
+
+    return TransformersCodeEncoder()
+
+
 def main(argv: Sequence[str] | None = None) -> int:
-    """命令行入口：`python -m app.offline.worker [--once]`。"""
+    """命令行入口：`python -m app.offline.worker [--once] [--no-semantic]`。
+
+    语义特征**默认尝试启用**：模型已下载时走 `kamei14+semantic`，未下载（或未装
+    transformers/torch）时自动回退为 `kamei14` 并给出提示，不中断分析。
+    """
     parser = argparse.ArgumentParser(description="离线分析 worker（轮询 QUEUED 任务）")
     parser.add_argument("--once", action="store_true", help="只执行一个任务后退出")
     parser.add_argument("--work-dir", default=str(DEFAULT_WORK_DIR), help="克隆根目录")
     parser.add_argument("--poll", type=float, default=DEFAULT_POLL_SECONDS, help="轮询间隔（秒）")
+    parser.add_argument(
+        "--no-semantic",
+        action="store_true",
+        help="只用 Kamei 14 维特征，不加载深层语义模型（默认会尝试加载）",
+    )
+    parser.add_argument(
+        "--train", action="store_true", help="执行模型训练阶段（结果写入 model_run）"
+    )
+    parser.add_argument(
+        "--predict", action="store_true", help="执行预测阶段（写入 prediction，需已有生效模型）"
+    )
+    parser.add_argument(
+        "--min-samples", type=int, default=None, help="训练所需最小样本数（默认 10）"
+    )
+    parser.add_argument(
+        "--train-only",
+        action="store_true",
+        help="只训练与预测，跳过解析/标注/特征计算（复用已入库的特征，调模型时用）",
+    )
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+
+    encoder: CodeEncoder | None = None
+    if not args.no_semantic:
+        try:
+            encoder = _build_encoder()
+        except Exception as exc:  # noqa: BLE001 - 模型未下载属于正常降级，不中断分析
+            logger.warning("语义模型不可用（%s），本次只用 Kamei 14 维特征", exc)
+
+    config = PipelineConfig(
+        semantic=encoder is not None,
+        training=args.train,
+        prediction=args.predict,
+        feature_set=(
+            FeatureSet.KAMEI14_SEMANTIC.value if encoder is not None else FeatureSet.KAMEI14.value
+        ),
+    )
+    if args.min_samples is not None:
+        config.min_samples = args.min_samples
+    config.train_only = args.train_only
 
     with SessionLocal() as session:
         recover_interrupted_tasks(session)
 
     if not args.once:
-        run_forever(work_dir=args.work_dir, poll_seconds=args.poll)
+        run_forever(
+            work_dir=args.work_dir,
+            poll_seconds=args.poll,
+            config=config,
+            encoder=encoder,
+        )
         return 0
 
     with SessionLocal() as session:
-        result = run_once(session, work_dir=args.work_dir)
+        result = run_once(session, work_dir=args.work_dir, config=config, encoder=encoder)
     if result is None:
         logger.info("没有待处理任务")
         return 1

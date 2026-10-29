@@ -46,10 +46,10 @@ class _FixedModel(DefectModel):
         self.probabilities = probabilities
         self.fit_calls = 0
 
-    def fit(self, features, labels) -> None:
+    def fit(self, features, labels, *, history=None) -> None:
         self.fit_calls += 1
 
-    def predict_proba(self, features) -> list[float]:
+    def predict_proba(self, features, *, history=None) -> list[float]:
         return [
             self.probabilities[index % len(self.probabilities)] for index in range(len(features))
         ]

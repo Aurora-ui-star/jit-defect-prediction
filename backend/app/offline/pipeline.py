@@ -1,0 +1,444 @@
+"""离线分析管线：把解析、标注、特征、样本、训练、预测串成一次可追踪的任务。
+
+口径见本变更 design.md 的 D25 / D26 / D27：
+
+- 步骤按固定顺序执行，可选步骤（语义特征 / 训练 / 预测）由配置控制；
+- 每个阶段写入 `repository.stage`，失败时保留失败阶段与已完成阶段的数据；
+- 各阶段的写入都走既有幂等路径，重试不产生重复数据。
+"""
+
+from __future__ import annotations
+
+import gc
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models.commit import Commit
+from app.models.feature_vector import FeatureSet
+from app.models.model_run import ModelRun
+from app.models.repository import Repository, TaskStatus
+from app.offline.artifact import load_model, save_model
+from app.offline.features import ALL_FEATURES, FEATURE_TO_COLUMN, commit_features
+from app.offline.inference import predict_and_persist
+from app.offline.ingest import parse_and_persist
+from app.offline.metrics import effort_unaware_metrics, popt, recall_at_effort
+from app.offline.persist import save_features
+from app.offline.repo import GitRepo
+from app.offline.samples import (
+    CommitRecord,
+    InsufficientSamplesError,
+    Sample,
+    assemble_samples,
+    split_by_time,
+)
+from app.offline.semantic import CodeEncoder, extract_semantic_vectors
+from app.offline.szz import label_defect_introducing, label_defect_types
+from app.offline.training import train_all, training_data_from_samples
+from app.repositories import ModelRunRepo
+from app.repositories.feature_vector import FeatureVectorRepo
+from app.services.model_runs import register_best_model
+
+STAGE_PARSING = "PARSING"
+STAGE_LABELING = "LABELING"
+STAGE_FEATURES = "FEATURES"
+STAGE_SEMANTIC = "SEMANTIC"
+STAGE_SAMPLES = "SAMPLES"
+STAGE_TRAINING = "TRAINING"
+STAGE_PREDICTING = "PREDICTING"
+
+#: 模型产物目录（`.pkl`，已被 .gitignore 忽略）
+DEFAULT_MODELS_DIR = Path(__file__).resolve().parents[3] / "data" / "models"
+
+#: 语义向量各维在模型输入中的列名前缀（`s0`…`s767`），与 14 维专家特征不重名
+SEMANTIC_FEATURE_PREFIX = "s"
+
+#: LSTM 时序上下文的窗口长度（见 add-commit-history-context 的 D4）
+HISTORY_STEPS = 10
+
+
+def history_windows(
+    samples: Sequence[Sample], steps: int = HISTORY_STEPS
+) -> dict[str, list[float]]:
+    """为每个提交构造前 K 个提交的 14 维特征（不足补零），返回 hash → 扁平窗口。"""
+    width = len(ALL_FEATURES)
+    recent = [[0.0] * width for _ in range(steps)]
+    windows: dict[str, list[float]] = {}
+    for sample in samples:
+        windows[sample.commit_hash] = [value for row in recent for value in row]
+        recent = recent[1:] + [[float(sample.features.get(name, 0.0)) for name in ALL_FEATURES]]
+    return windows
+
+
+def semantic_feature_names(dim: int) -> list[str]:
+    """语义向量各维的列名；与专家特征一起构成模型输入的固定列序。"""
+    return [f"{SEMANTIC_FEATURE_PREFIX}{index}" for index in range(dim)]
+
+
+def input_feature_names(feature_set: str, semantic_dim: int | None) -> list[str]:
+    """按特征集决定模型输入列序（D12：特征集与模型是两个正交维度）。
+
+    语义特征集下追加语义向量各维；缺少可用语义维度时退回 14 维，
+    由调用方决定是否跳过训练/预测，避免拼出与模型不匹配的矩阵。
+    """
+    if feature_set == FeatureSet.KAMEI14_SEMANTIC.value and semantic_dim:
+        return [*ALL_FEATURES, *semantic_feature_names(semantic_dim)]
+    return list(ALL_FEATURES)
+
+
+@dataclass
+class PipelineConfig:
+    """管线开关：可选阶段默认关闭，避免依赖未就绪时整条链路失败。"""
+
+    semantic: bool = False
+    training: bool = False
+    prediction: bool = False
+    min_samples: int = 10
+    feature_set: str = "kamei14"
+    models_dir: Path | None = None
+    train_only: bool = False
+    """只训练/预测，跳过解析、标注与特征计算（复用已入库的特征）。"""
+
+    def feature_names(self, semantic_dim: int | None) -> list[str]:
+        """本配置下的模型输入列序。"""
+        return input_feature_names(self.feature_set, semantic_dim)
+
+
+@dataclass
+class PipelineContext:
+    """一次管线执行的上下文，阶段之间通过它传递中间结果。"""
+
+    session: Session
+    repository: Repository
+    repo_path: Path
+    git: GitRepo
+    config: PipelineConfig
+    encoder: CodeEncoder | None = None
+    samples: list[Sample] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+    semantic_dim: int | None = None
+
+    def commits(self) -> list[Commit]:
+        """按提交时间升序返回本仓库的提交。"""
+        stmt = (
+            select(Commit)
+            .where(Commit.repository_id == self.repository.id)
+            .order_by(Commit.committed_at)
+        )
+        return list(self.session.scalars(stmt))
+
+
+@dataclass(frozen=True)
+class PipelineStep:
+    """一个管线阶段：阶段名、是否启用、执行体。"""
+
+    name: str
+    enabled: bool
+    run: Callable[[PipelineContext], None]
+
+
+@dataclass(frozen=True)
+class PipelineResult:
+    """一次管线执行的结果摘要。"""
+
+    stages: tuple[str, ...]
+    commits: int
+    labelled: int
+    featured: int
+    samples: int
+    notes: tuple[str, ...]
+
+    @property
+    def completed(self) -> bool:
+        """是否走完了全部启用的阶段。"""
+        return True
+
+
+def _parse(context: PipelineContext) -> None:
+    parse_and_persist(context.session, context.repository, context.repo_path)
+
+
+def _label(context: PipelineContext) -> None:
+    labels = label_defect_introducing(context.git)
+    types = label_defect_types(context.git)
+    for commit in context.commits():
+        if commit.commit_hash in labels:
+            commit.is_defect_introducing = labels[commit.commit_hash]
+            commit.defect_type = types.get(commit.commit_hash)
+    context.session.commit()
+
+
+def _features(context: PipelineContext) -> None:
+    """计算 Kamei 14 维特征；已有特征行的提交直接复用（规格 REQ-FE-03：一次计算后复用）。"""
+    vectors = FeatureVectorRepo(context.session)
+    for commit in context.commits():
+        if vectors.get_by_commit(commit.id) is not None:
+            continue
+        features = commit_features(context.git, commit.commit_hash)
+        save_features(context.session, commit.id, features)
+
+
+def _semantic(context: PipelineContext) -> None:
+    if context.encoder is None:
+        raise RuntimeError("语义特征阶段已启用，但未提供编码器")
+    vectors = FeatureVectorRepo(context.session)
+    commits = [
+        commit
+        for commit in context.commits()
+        if (vector := vectors.get_by_commit(commit.id)) is None or not vector.semantic_vector
+    ]
+    if not commits:
+        context.notes.append("语义特征已存在，跳过重复编码")
+        return
+    batch = extract_semantic_vectors(
+        context.encoder, context.git, [commit.commit_hash for commit in commits]
+    )
+    for commit in commits:
+        encoded = batch.vectors[commit.commit_hash]
+        # 只写语义向量与特征集标识：14 维已由上一阶段写入，merge 只更新显式赋值的字段
+        save_features(
+            context.session,
+            commit.id,
+            {},
+            semantic_vector=encoded.vector,
+        )
+    if batch.truncated_count:
+        context.notes.append(f"{batch.truncated_count} 条变更文本被截断")
+    # 语义编码完成后清掉管线内的编码器引用（CodeBERT 约 600MB），给训练阶段腾内存
+    context.encoder = None
+    gc.collect()
+
+
+def _samples(context: PipelineContext) -> None:
+    vectors = FeatureVectorRepo(context.session)
+    wants_semantic = context.config.feature_set == FeatureSet.KAMEI14_SEMANTIC.value
+    records: list[CommitRecord] = []
+    for commit in context.commits():
+        vector = vectors.get_by_commit(commit.id)
+        features = (
+            {name: float(getattr(vector, column)) for name, column in FEATURE_TO_COLUMN.items()}
+            if vector is not None
+            else None
+        )
+        if features is not None and wants_semantic and vector.semantic_vector:
+            if context.semantic_dim is None:
+                context.semantic_dim = len(vector.semantic_vector)
+            features.update(
+                {
+                    name: float(value)
+                    for name, value in zip(
+                        semantic_feature_names(len(vector.semantic_vector)),
+                        vector.semantic_vector,
+                        strict=True,
+                    )
+                }
+            )
+        records.append(
+            CommitRecord(
+                commit_hash=commit.commit_hash,
+                committed_at=commit.committed_at,
+                features=features,
+                is_defect_introducing=commit.is_defect_introducing,
+            )
+        )
+    samples = assemble_samples(records)
+    try:
+        split_by_time(samples, min_samples=context.config.min_samples)
+    except InsufficientSamplesError as exc:
+        context.samples = []
+        context.notes.append(str(exc))
+        return
+    context.samples = samples
+
+
+def _effort_of(sample: Sample) -> float:
+    """工作量口径：新增 + 删除行数（effort-aware 指标的输入）。"""
+    return float(sample.features.get("LA", 0.0)) + float(sample.features.get("LD", 0.0))
+
+
+def _training(context: PipelineContext) -> None:
+    """训练全部注册模型、评估后写入 `model_run`，并登记生效模型（11.7）。
+
+    样本不足时按规格「可用样本不足」场景跳过，不把整条任务判为失败。
+    """
+    if not context.samples:
+        context.notes.append("样本不足，跳过模型训练")
+        return
+
+    if len({sample.label for sample in context.samples}) < 2:
+        context.notes.append("样本只有单一类别，跳过模型训练")
+        return
+
+    train, test = split_by_time(context.samples, min_samples=context.config.min_samples)
+    feature_names = context.config.feature_names(context.semantic_dim)
+    data_train = training_data_from_samples(train, feature_names=feature_names)
+    data_test = training_data_from_samples(test, feature_names=feature_names)
+    windows = history_windows(context.samples)
+    history_train = [windows[sample.commit_hash] for sample in train]
+    history_test = [windows[sample.commit_hash] for sample in test]
+    report = train_all(data_train.features, data_train.labels, history=history_train)
+    if not report.models:
+        raise RuntimeError("全部模型训练失败")
+
+    effort = [_effort_of(sample) for sample in test]
+    models_dir = Path(context.config.models_dir or DEFAULT_MODELS_DIR)
+    candidates: list[ModelRun] = []
+    unsaved: list[str] = []
+    for index, (model_type, model) in enumerate(report.models.items(), start=1):
+        scores = model.predict_proba(data_test.features, history=history_test)
+        unaware = effort_unaware_metrics(data_test.labels, scores)
+        run = ModelRun(
+            name=f"{model_type}-{context.repository.id}-{index}",
+            model_type=model_type,
+            feature_set=context.config.feature_set,
+            auc=unaware.auc,
+            f1=unaware.f1,
+            precision=unaware.precision,
+            mcc=unaware.mcc,
+            popt=popt(data_test.labels, scores, effort),
+            recall_at_20pct_loc=recall_at_effort(data_test.labels, scores, effort),
+        )
+        context.session.add(run)
+        context.session.commit()
+        try:
+            save_model(model, models_dir / f"{run.id}.pkl")
+        except Exception:  # noqa: BLE001 - 产物无法序列化不应中断整批训练
+            unsaved.append(model_type)
+        else:
+            candidates.append(run)
+
+    if unsaved:
+        context.notes.append(
+            f"{len(unsaved)} 个模型的产物无法序列化（不参与生效选择）：{'、'.join(unsaved)}"
+        )
+
+    outcome = register_best_model(context.session, candidates)
+    active = outcome.activated
+    context.notes.append(
+        f"训练 {len(candidates)} 个模型，生效模型：{active.name if active else '无'}"
+    )
+
+
+def _predicting(context: PipelineContext) -> None:
+    """用生效模型的产物给全部已算特征的提交打分并落库（11.8）。"""
+    active = ModelRunRepo(context.session).get_active()
+    if active is None:
+        context.notes.append("没有生效模型，跳过预测")
+        return
+
+    artifact = Path(context.config.models_dir or DEFAULT_MODELS_DIR) / f"{active.id}.pkl"
+    model = load_model(artifact)
+
+    wants_semantic = active.feature_set == FeatureSet.KAMEI14_SEMANTIC.value
+    if wants_semantic and context.semantic_dim is None:
+        context.notes.append("生效模型使用语义特征集，但本仓库没有语义向量，跳过预测")
+        return
+
+    names = input_feature_names(active.feature_set, context.semantic_dim)
+    windows = history_windows(context.samples)
+    pad = [0.0] * (HISTORY_STEPS * len(ALL_FEATURES))
+    vectors = FeatureVectorRepo(context.session)
+    commit_ids: list[int] = []
+    features: list[list[float]] = []
+    history: list[list[float]] = []
+    for commit in context.commits():
+        vector = vectors.get_by_commit(commit.id)
+        if vector is None:
+            continue
+        if wants_semantic and not vector.semantic_vector:
+            continue
+        row: list[float] = []
+        for name in names:
+            column = FEATURE_TO_COLUMN.get(name)
+            if column is not None:
+                row.append(float(getattr(vector, column)))
+            else:
+                row.append(float(vector.semantic_vector[int(name[1:])]))
+        commit_ids.append(commit.id)
+        features.append(row)
+        history.append(windows.get(commit.commit_hash, pad))
+    if not commit_ids:
+        context.notes.append("没有可预测的提交")
+        return
+
+    batch = predict_and_persist(
+        context.session, model, active, features, commit_ids, history=history
+    )
+    context.notes.append(f"预测 {batch.predicted} 条提交")
+
+
+def default_steps(config: PipelineConfig) -> list[PipelineStep]:
+    """返回固定顺序的步骤列表；未启用的步骤保留在列表中但会被跳过。"""
+    return [
+        PipelineStep(STAGE_PARSING, not config.train_only, _parse),
+        PipelineStep(STAGE_LABELING, not config.train_only, _label),
+        PipelineStep(STAGE_FEATURES, not config.train_only, _features),
+        PipelineStep(STAGE_SEMANTIC, config.semantic and not config.train_only, _semantic),
+        PipelineStep(STAGE_SAMPLES, True, _samples),
+        PipelineStep(STAGE_TRAINING, config.training, _training),
+        PipelineStep(STAGE_PREDICTING, config.prediction, _predicting),
+    ]
+
+
+def run_pipeline(
+    session: Session,
+    repository: Repository,
+    repo_path: str | Path,
+    *,
+    config: PipelineConfig | None = None,
+    encoder: CodeEncoder | None = None,
+) -> PipelineResult:
+    """按固定顺序执行一次分析管线（D25）。
+
+    失败时把任务置为 FAILED 并保留失败阶段；已完成阶段的数据不回滚。
+    """
+    effective = config or PipelineConfig()
+    context = PipelineContext(
+        session=session,
+        repository=repository,
+        repo_path=Path(repo_path),
+        git=GitRepo(repo_path),
+        config=effective,
+        encoder=encoder,
+    )
+
+    repository.status = TaskStatus.RUNNING.value
+    repository.stage = STAGE_PARSING
+    session.commit()
+
+    executed: list[str] = []
+    try:
+        for step in default_steps(effective):
+            if not step.enabled:
+                continue
+            repository.stage = step.name
+            session.commit()
+            executed.append(step.name)
+            step.run(context)
+    except Exception:
+        session.rollback()
+        repository.status = TaskStatus.FAILED.value
+        session.commit()
+        raise
+
+    repository.stage = None
+    repository.status = TaskStatus.DONE.value
+    session.commit()
+
+    commits = context.commits()
+    return PipelineResult(
+        stages=tuple(executed),
+        commits=len(commits),
+        labelled=sum(1 for commit in commits if commit.is_defect_introducing is not None),
+        featured=sum(1 for commit in commits if vectors_of(context, commit) is not None),
+        samples=len(context.samples),
+        notes=tuple(context.notes),
+    )
+
+
+def vectors_of(context: PipelineContext, commit: Commit):  # noqa: ANN201 - 内部辅助
+    """返回提交的特征向量（用于结果摘要）。"""
+    return FeatureVectorRepo(context.session).get_by_commit(commit.id)

@@ -32,13 +32,18 @@ class PredictionBatch:
     """覆盖既有预测的行数。"""
 
 
-def predict_probabilities(model: DefectModel, features: Features) -> list[float]:
+def predict_probabilities(
+    model: DefectModel,
+    features: Features,
+    *,
+    history: Features | None = None,
+) -> list[float]:
     """对一批特征向量打分，返回取值于 [0, 1] 的缺陷概率。
 
     概率越界说明模型实现有问题，直接报错而不是静默截断——截断会让上层误以为
     模型正常，属于不报错的降级。
     """
-    probabilities = model.predict_proba(features)
+    probabilities = model.predict_proba(features, history=history)
     for probability in probabilities:
         if not 0.0 <= probability <= 1.0:
             raise ValueError(f"模型 {model.name} 输出越界概率：{probability}")
@@ -85,10 +90,12 @@ def predict_and_persist(
     model_run: ModelRun,
     features: Features,
     commit_ids: Sequence[int],
+    *,
+    history: Features | None = None,
 ) -> PredictionBatch:
     """打分 + 落库的完整入口：模型产物加载后的批量推理（6.6）。"""
     if len(features) != len(commit_ids):
         raise ValueError(f"特征行数（{len(features)}）与提交数（{len(commit_ids)}）不一致")
-    probabilities = predict_probabilities(model, features)
+    probabilities = predict_probabilities(model, features, history=history)
     rows = list(zip(commit_ids, probabilities, strict=True))
     return persist_predictions(session, model_run, rows)

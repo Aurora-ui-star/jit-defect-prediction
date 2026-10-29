@@ -16,8 +16,9 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from app.models.model_run import ModelType
+from app.offline.artifact import load_model, save_model
 from app.offline.classic_models import CLASSIC_MODELS
-from app.offline.deep_models import DEEP_MODELS
+from app.offline.deep_models import DEEP_MODELS, positive_weight
 from app.offline.features import ALL_FEATURES
 from app.offline.models import DefectModel, ModelRegistry, default_registry
 from app.offline.samples import Sample
@@ -188,6 +189,42 @@ def test_deep_model_trains_and_outputs_probabilities(model_type: str) -> None:
     assert max(probabilities) - min(probabilities) > 1e-6
 
 
+def test_positive_weight_matches_class_imbalance() -> None:
+    """正例权重 = 负例数 / 正例数；没有正例时不加权。"""
+    torch = pytest.importorskip("torch", reason='需要机器学习依赖：pip install -e ".[ml]"')
+
+    target = torch.tensor([[0.0], [0.0], [0.0], [1.0]])
+    weight = positive_weight(target, torch)
+
+    assert weight is not None
+    assert float(weight) == pytest.approx(3.0)
+    assert positive_weight(torch.zeros(4, 1), torch) is None
+
+
+def test_deep_model_fits_scaler_on_training_data() -> None:
+    """标准化器在训练数据上拟合、随模型保存；预测接口直接接收原始量纲特征。
+
+    回归点：14 维里量级大的特征（如 LT 上千）会把语义维度压死。标准化器必须用
+    训练集拟合（而不是全量或预测集），否则训练/预测两侧尺度不一致。
+    """
+    pytest.importorskip("torch", reason='需要机器学习依赖：pip install -e ".[ml]"')
+    numpy = pytest.importorskip("numpy")
+
+    features, labels = _dataset()
+    model = DEEP_MODELS["dnn"]()
+    model.fit(features, labels)
+
+    matrix = numpy.asarray(features, dtype=float)
+    assert model._scaler is not None
+    assert model._scaler.mean_ == pytest.approx(matrix.mean(axis=0))
+    std = matrix.std(axis=0)
+    assert model._scaler.scale_ == pytest.approx(numpy.where(std == 0, 1.0, std))
+
+    probabilities = model.predict_proba(features)
+    assert len(probabilities) == len(features)
+    assert all(0.0 <= probability <= 1.0 for probability in probabilities)
+
+
 # ------------------------------------------------------------------------ 5.6 失败隔离
 
 
@@ -197,10 +234,10 @@ class _BrokenModel(DefectModel):
     name = "broken"
     category = "classic"
 
-    def fit(self, features, labels) -> None:
+    def fit(self, features, labels, *, history=None) -> None:
         raise RuntimeError("模拟训练失败")
 
-    def predict_proba(self, features) -> list[float]:
+    def predict_proba(self, features, *, history=None) -> list[float]:
         return []
 
 
@@ -298,3 +335,38 @@ def test_train_samples_composes_adapter_and_training_pipeline() -> None:
     model = report.models[ModelType.LOGISTIC.value]
     probabilities = model.predict_proba(training_data_from_samples(samples).features)
     assert _accuracy(probabilities, [int(sample.label) for sample in samples]) > 0.9
+
+
+def test_lstm_consumes_history_window() -> None:
+    """LSTM 收到时序上下文时走双输入（历史序列 + 当前特征），预测结果仍合法。"""
+    pytest.importorskip("torch", reason='需要机器学习依赖：pip install -e ".[ml]"')
+
+    features, labels = _dataset()
+    history = [[0.0] * 140 for _ in features]
+    model = DEEP_MODELS["lstm"]()
+    model.fit(features, labels, history=history)
+
+    assert model._history_dim == 140
+    probabilities = model.predict_proba(features, history=history)
+    assert len(probabilities) == len(features)
+    assert all(0.0 <= probability <= 1.0 for probability in probabilities)
+
+
+@pytest.mark.parametrize("model_type", DEEP_TYPES)
+def test_deep_model_artifact_round_trip(model_type: str, tmp_path) -> None:
+    """深度模型产物必须能保存并重新加载。
+
+    回归点：`nn.Module` 子类若定义在 `_build_network` 函数内部，pickle 无法按
+    「模块名 + 类名」定位，产物保存会失败（此前 cnn/lstm/transformer 因此无法生效）。
+    """
+    pytest.importorskip("torch", reason='需要机器学习依赖：pip install -e ".[ml]"')
+
+    features, labels = _dataset()
+    model = DEEP_MODELS[model_type]()
+    model.fit(features, labels)
+
+    path = tmp_path / f"{model_type}.pkl"
+    save_model(model, path)
+    loaded = load_model(path)
+
+    assert loaded.predict_proba(features) == pytest.approx(model.predict_proba(features))

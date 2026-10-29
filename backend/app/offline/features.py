@@ -163,12 +163,13 @@ def history_features(
 
 
 def commit_size_and_diffusion(repo: GitRepo, commit_hash: str) -> dict[str, float]:
-    """从本地仓库读取一次提交，计算规模与分散度 7 项特征。"""
+    """从本地仓库读取一次提交，计算规模与分散度 7 项特征。
+
+    `LT` 用一次 `git cat-file --batch` 批量读取所有被修改文件的父版本行数。
+    """
     changes = repo.changed_files(commit_hash)
     parent = repo.parent(commit_hash)
-    lines_before = {
-        change.path: (repo.lines_before(parent, change.path) if parent else 0) for change in changes
-    }
+    lines_before = repo.lines_before_many(parent, [change.path for change in changes])
     return size_and_diffusion(changes, lines_before)
 
 

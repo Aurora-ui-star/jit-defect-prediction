@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from app.api.v1.endpoints import datasets, health, predictions, repositories, trend
+from app.api.v1.endpoints import datasets, debug, health, predictions, repositories, trend
 
 api_router = APIRouter()
 api_router.include_router(health.router)
@@ -10,7 +10,5 @@ api_router.include_router(datasets.router)
 api_router.include_router(repositories.router)
 api_router.include_router(predictions.router)
 api_router.include_router(trend.router)
-
-# 后续按《产品设计文档》4.3 API 清单逐步挂载：
-#   models        -> API-06 模型评估结果
-#   dataset 导出  -> API-08 导出样本集
+# 临时调试接口（变更 add-debug-console，skip_specs）：测试完成后连同此 import 一起删除。
+api_router.include_router(debug.router)

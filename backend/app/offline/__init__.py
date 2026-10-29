@@ -76,6 +76,21 @@ from app.offline.metrics import (
 )
 from app.offline.models import DefectModel, ModelRegistry, default_registry
 from app.offline.persist import feature_vector_kwargs, save_features
+from app.offline.pipeline import (
+    STAGE_FEATURES,
+    STAGE_LABELING,
+    STAGE_PARSING,
+    STAGE_PREDICTING,
+    STAGE_SAMPLES,
+    STAGE_SEMANTIC,
+    STAGE_TRAINING,
+    PipelineConfig,
+    PipelineContext,
+    PipelineResult,
+    PipelineStep,
+    default_steps,
+    run_pipeline,
+)
 from app.offline.repo import CommitInfo, FileChange, GitRepo
 from app.offline.samples import (
     MIN_SAMPLES,
@@ -118,6 +133,19 @@ from app.offline.training import (
 )
 
 __all__ = [
+    "STAGE_FEATURES",
+    "STAGE_LABELING",
+    "STAGE_PARSING",
+    "STAGE_PREDICTING",
+    "STAGE_SAMPLES",
+    "STAGE_SEMANTIC",
+    "STAGE_TRAINING",
+    "PipelineConfig",
+    "PipelineContext",
+    "PipelineResult",
+    "PipelineStep",
+    "default_steps",
+    "run_pipeline",
     "ALL_FEATURES",
     "ARTIFACT_SUFFIX",
     "BUGFIX_KEYWORDS",

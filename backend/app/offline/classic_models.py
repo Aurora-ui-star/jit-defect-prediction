@@ -32,11 +32,11 @@ class _SklearnModel(DefectModel):
         """构造底层估计器；由子类实现。"""
         raise NotImplementedError
 
-    def fit(self, features: Features, labels: Labels) -> None:
+    def fit(self, features: Features, labels: Labels, *, history: Features | None = None) -> None:
         self._estimator = self._build_estimator()
         self._estimator.fit(as_features(features), as_labels(labels))
 
-    def predict_proba(self, features: Features) -> list[float]:
+    def predict_proba(self, features: Features, *, history: Features | None = None) -> list[float]:
         if self._estimator is None:
             raise RuntimeError(f"{self.name} 尚未训练，请先调用 fit")
         probabilities = self._estimator.predict_proba(as_features(features))

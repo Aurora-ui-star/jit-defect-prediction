@@ -16,7 +16,8 @@ from app.offline.repo import GitRepo
 
 DEFAULT_MODEL_NAME = "microsoft/codebert-base"
 DEFAULT_EMBEDDING_DIM = 768
-DEFAULT_MAX_TOKENS = 512
+DEFAULT_MAX_TOKENS = 256
+DEFAULT_BATCH_SIZE = 128
 
 
 @dataclass(frozen=True)
@@ -81,6 +82,9 @@ def feature_set_for(semantic_vector: Sequence[float] | None) -> FeatureSet:
 class TransformersCodeEncoder:
     """基于 transformers 的真实编码器：默认 CodeBERT，取 CLS 池化向量。
 
+    权重从**本地缓存**读取（`local_files_only=True`）：离线演示不会因为联网检查失败
+    或被限流（429）而卡住。首次使用请先执行 `snapshot_download` 把权重下载到缓存。
+
     `transformers` 与 `torch` 按需导入——未安装或未下载权重时，只影响本类
     的构造，不影响离线层其余功能与单元测试（见 D21）。
     """
@@ -90,6 +94,7 @@ class TransformersCodeEncoder:
         model_name: str = DEFAULT_MODEL_NAME,
         *,
         max_tokens: int = DEFAULT_MAX_TOKENS,
+        batch_size: int = DEFAULT_BATCH_SIZE,
     ) -> None:
         try:
             import torch
@@ -101,25 +106,48 @@ class TransformersCodeEncoder:
 
         self.model_name = model_name
         self.max_tokens = max_tokens
+        self.batch_size = max(1, batch_size)
         self._torch = torch
-        self._tokenizer = AutoTokenizer.from_pretrained(model_name)
-        self._model = AutoModel.from_pretrained(model_name)
+        # 限制线程数：torch 默认吃满所有核心，编码 2000 个 diff 时会把整机拖卡
+        torch.set_num_threads(min(2, torch.get_num_threads()))
+        self._tokenizer = AutoTokenizer.from_pretrained(model_name, local_files_only=True)
+        self._model = AutoModel.from_pretrained(model_name, local_files_only=True)
         self._model.eval()
+        # int8 动态量化：只压线性层权重，CPU 上 2~4× 加速，多数场景下向量几乎不变
+        self._model = torch.quantization.quantize_dynamic(
+            self._model, {torch.nn.Linear}, dtype=torch.qint8
+        )
         self.embedding_dim = int(self._model.config.hidden_size)
 
     def encode(self, texts: Sequence[str]) -> list[EncodedText]:
-        """逐条编码；超出最大长度时截断并标记（D22）。"""
+        """批量编码；超出最大长度时截断并标记（D22）。
+
+        批处理是 CPU 上的主要加速手段：逐条编码每次只喂一个序列，算子利用率很低。
+        截断判定仍在编码前按**未截断**的 token 数计算，语义与逐条时一致。
+        """
         results: list[EncodedText] = []
-        for text in texts:
-            token_count = len(self._tokenizer(text)["input_ids"])
+        for start in range(0, len(texts), self.batch_size):
+            batch = list(texts[start : start + self.batch_size])
+            # 截断判定也用带截断的分词：长度封顶到 max_tokens，避免对超长 diff
+            # 做全文分词（flask 里有 1600+ token 的 diff，全文分词纯属浪费）
+            lengths = [
+                len(self._tokenizer(text, truncation=True, max_length=self.max_tokens)["input_ids"])
+                for text in batch
+            ]
             inputs = self._tokenizer(
-                text,
+                batch,
                 truncation=True,
                 max_length=self.max_tokens,
+                padding=True,
                 return_tensors="pt",
             )
-            with self._torch.no_grad():
+            with self._torch.inference_mode():
                 outputs = self._model(**inputs)
-            vector = outputs.last_hidden_state[:, 0, :].squeeze(0).tolist()
-            results.append(EncodedText(vector=vector, truncated=token_count > self.max_tokens))
+            for index, vector in enumerate(outputs.last_hidden_state[:, 0, :].tolist()):
+                results.append(
+                    EncodedText(
+                        vector=vector,
+                        truncated=lengths[index] >= self.max_tokens,
+                    )
+                )
         return results

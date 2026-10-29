@@ -39,6 +39,7 @@ class Repository(Base):
         DateTime, nullable=False, server_default=func.now()
     )
     last_analyzed_at: Mapped[datetime | None] = mapped_column(DateTime)
+    stage: Mapped[str | None] = mapped_column(String(20))
 
     commits: Mapped[list[Commit]] = relationship(
         back_populates="repository", cascade="all, delete-orphan"

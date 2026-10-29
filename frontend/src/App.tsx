@@ -6,6 +6,7 @@ import { apiGet } from "./api/client";
 import { AppLayout } from "./components/AppLayout";
 import type { PageKey } from "./components/AppLayout";
 import { CommitDetailPage } from "./pages/CommitDetailPage";
+import { DebugPage } from "./pages/DebugPage";
 import { RepositoryListPage } from "./pages/RepositoryListPage";
 import { RiskListPage } from "./pages/RiskListPage";
 import {
@@ -50,9 +51,10 @@ function initialCommitHash(): string | null {
   return raw && raw.trim() ? raw.trim() : null;
 }
 
-/** 从 URL 取当前页签（repositories / risks / dashboard）。 */
+/** 从 URL 取当前页签（repositories / risks / dashboard / debug）。 */
 function initialPage(): PageKey {
   if (initialCommitHash()) return "detail";
+  if (currentParams().get("view") === "debug") return "debug";
   if (currentParams().get("view") === "dashboard") return "dashboard";
   if (initialRepositoryId() !== null) return "risks";
   return "repositories";
@@ -62,6 +64,7 @@ function initialPage(): PageKey {
 function syncUrl(page: PageKey, repositoryId: number | null, commitHash: string | null): void {
   if (typeof window === "undefined") return;
   const params = new URLSearchParams();
+  if (page === "debug") params.set("view", "debug");
   if (page === "dashboard") params.set("view", "dashboard");
   if (repositoryId !== null) params.set("repoId", String(repositoryId));
   if (repositoryId !== null && commitHash) params.set("commit", commitHash);
@@ -196,6 +199,8 @@ export default function App() {
               />
             </Suspense>
           )}
+
+          {page === "debug" && <DebugPage initialRepositoryId={repositoryId} />}
 
           {health && health.database !== "ok" && (
             <p className="form-hint">后端数据库状态：{health.database}</p>
