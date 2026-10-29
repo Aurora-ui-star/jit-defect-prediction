@@ -151,3 +151,27 @@ export interface TrendResponse {
   points: TrendPoint[];
   summary: TrendSummary;
 }
+
+/** 单个模块的风险规模（API-07 按模块风险分布的条目）。 */
+export interface ModuleRiskItem {
+  /** 模块名：文件路径第一段目录，仓库根目录文件为 `(root)` */
+  module: string;
+  /** 该模块下的提交总数（一次提交触及多模块时在每个模块各计一次） */
+  commits: number;
+  /** 其中被评为高风险的提交数 */
+  high_risk_commits: number;
+  /** 高风险占比，0~1 */
+  high_risk_share: number;
+}
+
+/** API-07 的响应数据。 */
+export interface ModuleDistributionResponse {
+  repository_id: number;
+  /** 当前生效模型；无生效模型时接口已返回错误，故必有值 */
+  model_run_id: number;
+  /**
+   * 按**提交数降序**返回，并列时按模块名字典序（后端保证顺序稳定）。
+   * 无模块数据时为空数组，不是错误。
+   */
+  modules: ModuleRiskItem[];
+}

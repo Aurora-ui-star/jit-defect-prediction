@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 
 import { asApiError } from "../api/client";
+import { fetchModuleDistribution } from "../api/distribution";
+import { ERROR_CODES } from "../api/errors";
 import { fetchRepositories } from "../api/repositories";
 import {
   DEFAULT_TREND_MONTHS,
@@ -11,9 +13,15 @@ import {
   TREND_WEEK_OPTIONS,
   fetchTrend,
 } from "../api/trend";
-import type { Repository, TrendGranularity, TrendResponse } from "../api/types";
+import type {
+  ModuleRiskItem,
+  Repository,
+  TrendGranularity,
+  TrendResponse,
+} from "../api/types";
 import { PageHeading } from "../components/PageHeading";
 import { StateHint } from "../components/StateHint";
+import { ModuleDistributionChart } from "../components/charts/ModuleDistributionChart";
 import { CommitVolumeChart, DefectRateChart } from "../components/charts/TrendCharts";
 import { RISK_COLOR } from "../theme/tokens";
 
@@ -95,6 +103,12 @@ export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPag
   const [error, setError] = useState<LoadError | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
+  // 模块分布与趋势是两条独立的统计：前者不随粒度/窗口变化，只随仓库变化，
+  // 所以单独维护状态，避免粒度切换时把模块图也一起闪成骨架屏。
+  const [modules, setModules] = useState<ModuleRiskItem[]>([]);
+  const [modulesLoading, setModulesLoading] = useState(false);
+  const [modulesError, setModulesError] = useState<LoadError | null>(null);
+
   const windowOptions =
     granularity === "week" ? TREND_WEEK_OPTIONS : TREND_MONTH_OPTIONS;
 
@@ -145,6 +159,36 @@ export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPag
       cancelled = true;
     };
   }, [repositoryId, granularity, windowSize, reloadKey]);
+
+  // 模块分布：只依赖仓库与刷新键。粒度/窗口切换不该让它重新请求。
+  useEffect(() => {
+    if (repositoryId === null) {
+      setModules([]);
+      setModulesError(null);
+      return;
+    }
+    let cancelled = false;
+    setModulesLoading(true);
+    setModulesError(null);
+    fetchModuleDistribution(repositoryId)
+      .then((result) => {
+        // `?? []`：真实后端必返回数组，但滚动发布期间旧版本可能没有该字段，
+        // 缺字段时按「无数据」展示，而不是让 `modules.length` 抛错白屏
+        if (!cancelled) setModules(result.modules ?? []);
+      })
+      .catch((caught: unknown) => {
+        if (cancelled) return;
+        const apiError = asApiError(caught);
+        setModules([]);
+        setModulesError({ code: apiError.code, message: apiError.message });
+      })
+      .finally(() => {
+        if (!cancelled) setModulesLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [repositoryId, reloadKey]);
 
   const summary = trend?.summary;
   const points = useMemo(() => trend?.points ?? [], [trend]);
@@ -354,6 +398,33 @@ export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPag
               )}
             </Card>
           </div>
+
+          <Card
+            className="panel-card chart-panel"
+            title="按模块的风险分布"
+            extra={<span className="panel-kicker">条长=提交数 · 颜色=高风险占比</span>}
+          >
+            {modulesLoading ? (
+              <Skeleton active paragraph={{ rows: 6 }} />
+            ) : modulesError?.code === ERROR_CODES.PREDICTION_NOT_READY ? (
+              <StateHint
+                kind="empty"
+                message="尚无生效模型，无法统计各模块的风险分布。训练并登记一个模型后即可查看。"
+              />
+            ) : modulesError ? (
+              <StateHint kind="error" message={`模块分布加载失败：${modulesError.message}`} />
+            ) : modules.length === 0 ? (
+              <div className="chart-empty">
+                <p className="chart-empty-title">该仓库暂无模块维度数据</p>
+                <p className="chart-empty-desc">
+                  模块取自变更文件路径的第一段目录，只统计当前生效模型已预测的提交。
+                  若仓库是在此功能上线前解析的，重新分析一次即可回填模块信息。
+                </p>
+              </div>
+            ) : (
+              <ModuleDistributionChart modules={modules} />
+            )}
+          </Card>
 
           <p className="form-hint dashboard-footnote">
             提交数与缺陷引入量按{periodLabel}聚合；缺陷引入依据 SZZ 标注结果，

@@ -25,6 +25,16 @@
 
 ### 变更
 
+- **按模块的风险分布（`add-defect-dashboard` 任务 8.7）**：趋势概览新增「按模块的风险分布」
+  卡片，消费 API-07 `GET /repositories/{id}/risk-distribution`。横向条形图，**条长表示提交数、
+  颜色表示高风险占比**（≥50% 红 / ≥20% 橙 / 其余绿，按团队既有风险色体例跳档取值），
+  条尾标注「N 条 · 占比」。模块数多时图表高度自适应（200~520px）。
+  空态区分三种情形：无生效模型、无模块数据（旧仓库需重新分析回填 `commit.modules`）、
+  加载失败。图表容器逻辑抽为 `components/charts/useAutoResize.ts` 供趋势图复用。
+- **风险清单导出前端（`add-defect-dashboard` 任务 8.6）**：风险列表页新增「导出 CSV」按钮，
+  对接已合并的后端导出接口；筛选参数与列表同源，成功提示「已导出 N 条」，
+  `PREDICTION_NOT_READY` 单独给出可操作提示。新增 `apiDownload`（成功是文件流、
+  失败仍是 JSON 信封，先看 content-type 再分流）与 `utils/download.ts`。
 - **分析进度可视化（`add-defect-dashboard` 任务 7.15 / 8.11）**：`repository` 表新增
   `stage` / `progress_done` / `progress_total` / `progress_updated_at` 四列（迁移
   `0005_repository_progress`）。worker 按「每 100 条 或 每 1 秒」节流写回，使解析途中的
