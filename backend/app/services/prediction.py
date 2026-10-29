@@ -20,6 +20,7 @@ from app.models.feature_vector import FEATURE_NAMES
 from app.models.prediction import Prediction
 from app.repositories import CommitRepo, ModelRunRepo, PredictionRepo
 from app.repositories.feature_vector import FeatureVectorRepo
+from app.services.trend import GRANULARITY_MONTH, period_bounds
 
 #: 列表排序方式：按缺陷概率降序（默认）或按提交时间降序。
 SORT_RISK_DESC = "risk_desc"
@@ -60,17 +61,34 @@ def list_risk_predictions(
     *,
     sort: str = SORT_RISK_DESC,
     risk_level: str | None = None,
+    module: str | None = None,
+    period: str | None = None,
+    granularity: str = GRANULARITY_MONTH,
     page: int = 1,
     size: int | None = None,
 ) -> RiskListPage:
-    """分页查询某仓库的风险提交列表（7.3）。
+    """分页查询某仓库的风险提交列表（7.3 / 7.18）。
 
     - 依当前生效模型取预测；无生效模型或该模型下无预测 → PREDICTION_NOT_READY
     - 越界页码返回空 items 与正确 total，不报错
+
+    三个可选筛选（来自趋势图的下钻）：
+    - `module`：只保留触及该模块的提交
+    - `period` + `granularity`：时间桶标识（`2026-05` / `2026-W18`），
+      边界由 `period_bounds` 统一换算，与趋势图同一套口径
     """
     if sort not in VALID_SORTS:
         # 排序取值由接口层做枚举校验，这里兜底成默认值，避免静默出错。
         sort = SORT_RISK_DESC
+
+    # 时间桶 → 半开区间。放在取模型之前：非法参数应尽早报错，
+    # 而不是先查完数据库再告诉用户「时间格式不对」。
+    period_start = period_end = None
+    if period is not None:
+        try:
+            period_start, period_end = period_bounds(period, granularity)
+        except ValueError as exc:
+            raise ApiError(ErrorCode.PERIOD_INVALID, str(exc)) from exc
 
     model = ModelRunRepo(session).get_active()
     if model is None:
@@ -82,22 +100,29 @@ def list_risk_predictions(
 
     prediction_repo = PredictionRepo(session)
 
-    # 「未就绪」只在该仓库/模型下**完全没有任何预测**时成立；
-    # 筛选条件无匹配应返回空列表 + total 0（见规格「筛选结果为空」场景）。
+    # ⚠️ 「未就绪」只在该仓库/模型下**完全没有任何预测**时成立，所以这次
+    # 计数**刻意不带任何筛选条件**。若把筛选条件带上，那么「筛出 0 条」
+    # 会被误判成「还没有预测结果」，前端就会提示去跑分析——而实际情况是
+    # 用户筛得太窄。规格「筛选结果为空」要求返回空列表 + total 0。
     if prediction_repo.count_by_repository(repository_id, model_run_id=model.id) == 0:
         raise ApiError(ErrorCode.PREDICTION_NOT_READY)
 
-    total = prediction_repo.count_by_repository(
-        repository_id, model_run_id=model.id, risk_level=risk_level
-    )
+    # 总数与当页数据必须用同一组筛选条件，否则会出现「共 325 条却翻不到第 2 页」
+    filters = {
+        "risk_level": risk_level,
+        "module": module,
+        "period_start": period_start,
+        "period_end": period_end,
+    }
+    total = prediction_repo.count_by_repository(repository_id, model_run_id=model.id, **filters)
 
     rows = prediction_repo.page_by_repository(
         repository_id,
         model_run_id=model.id,
-        risk_level=risk_level,
         sort=sort,
         offset=offset,
         limit=page_size,
+        **filters,
     )
     items = [RiskListItem(commit=commit, prediction=prediction) for prediction, commit in rows]
     return RiskListPage(

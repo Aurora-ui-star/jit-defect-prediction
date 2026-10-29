@@ -25,6 +25,7 @@ from app.models.commit import Commit
 from app.models.prediction import Prediction
 from app.models.repository import Repository
 from app.repositories import ModelRunRepo, PredictionRepo
+from app.services.trend import GRANULARITY_MONTH, period_bounds
 
 #: 固定列序（见模块 docstring），一经发布不得随意调整。
 COLUMNS: tuple[str, ...] = (
@@ -51,12 +52,26 @@ def export_risk_list(
     *,
     sort: str = "risk_desc",
     risk_level: str | None = None,
+    module: str | None = None,
+    period: str | None = None,
+    granularity: str = GRANULARITY_MONTH,
 ) -> RiskExport:
-    """导出某仓库在当前筛选条件下的风险清单。
+    """导出某仓库在当前筛选条件下的风险清单（7.19）。
 
     - 无生效模型 → PREDICTION_NOT_READY（与列表接口一致）
     - 筛选后没有匹配行 → 表头完整的空 CSV，不报错
+
+    **筛选条件必须与列表接口完全一致**：这是接口对用户的既有承诺
+    「导出 = 屏幕所见」。若下钻到某模块后导出仍给全仓数据，
+    用户会以为这 600 条都属于该模块，拿去分配评审就出错了。
     """
+    period_start = period_end = None
+    if period is not None:
+        try:
+            period_start, period_end = period_bounds(period, granularity)
+        except ValueError as exc:
+            raise ApiError(ErrorCode.PERIOD_INVALID, str(exc)) from exc
+
     model = ModelRunRepo(session).get_active()
     if model is None:
         raise ApiError(ErrorCode.PREDICTION_NOT_READY)
@@ -66,6 +81,9 @@ def export_risk_list(
         model_run_id=model.id,
         sort=sort,
         risk_level=risk_level,
+        module=module,
+        period_start=period_start,
+        period_end=period_end,
     )
 
     records = [_record(prediction, commit) for prediction, commit in rows]

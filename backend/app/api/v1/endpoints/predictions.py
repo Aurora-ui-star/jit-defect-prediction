@@ -36,6 +36,8 @@ router = APIRouter(tags=["predictions"])
 DbSession = Annotated[Session, Depends(get_db)]
 
 RiskLevelLiteral = Literal["HIGH", "MEDIUM", "LOW"]
+#: 时间桶粒度；与趋势接口的取值一致，下钻时前端原样回传
+GranularityLiteral = Literal["month", "week"]
 SortLiteral = Literal["risk_desc", "time_desc"]
 
 
@@ -70,14 +72,25 @@ def list_predictions(
     repository_id: Annotated[int, Path(ge=1)],
     sort: Annotated[SortLiteral, Query()] = SORT_RISK_DESC,
     risk_level: Annotated[RiskLevelLiteral | None, Query()] = None,
+    module: Annotated[str | None, Query(max_length=255, description="所属模块，精确匹配")] = None,
+    period: Annotated[
+        str | None, Query(max_length=16, description="时间桶标识，如 2026-05 或 2026-W18")
+    ] = None,
+    granularity: Annotated[GranularityLiteral, Query(description="时间桶粒度")] = "month",
     page: Annotated[int, Query(ge=1)] = 1,
     size: Annotated[int | None, Query(ge=1)] = None,
 ) -> dict:
-    """分页查询某仓库的风险提交列表（API-03）。
+    """分页查询某仓库的风险提交列表（API-03 / 7.18）。
 
-    默认按缺陷概率降序；支持按风险等级筛选、按概率或时间排序。
+    默认按缺陷概率降序；支持按风险等级、所属模块、时间桶筛选，按概率或时间排序。
+
+    `module` 与 `period` 是趋势图下钻用的：前者精确匹配模块名，
+    后者由服务端换算成时间范围（与趋势图同一套桶边界，前端不要自己算）。
+
     仓库不存在返回 REPOSITORY_NOT_FOUND；
-    该仓库在当前生效模型下无预测结果时返回 PREDICTION_NOT_READY。
+    该仓库在当前生效模型下无预测结果时返回 PREDICTION_NOT_READY；
+    `period` 无法解析返回 PERIOD_INVALID。
+    筛选结果为空时返回空列表与 total 0，不报错。
     """
     _load_repository(db, repository_id)
     result = list_risk_predictions(
@@ -85,6 +98,9 @@ def list_predictions(
         repository_id,
         sort=sort,
         risk_level=risk_level,
+        module=module,
+        period=period,
+        granularity=granularity,
         page=page,
         size=size,
     )
@@ -109,14 +125,30 @@ def export_predictions(
     repository_id: Annotated[int, Path(ge=1)],
     sort: Annotated[SortLiteral, Query()] = SORT_RISK_DESC,
     risk_level: Annotated[RiskLevelLiteral | None, Query()] = None,
+    module: Annotated[str | None, Query(max_length=255, description="所属模块，精确匹配")] = None,
+    period: Annotated[
+        str | None, Query(max_length=16, description="时间桶标识，如 2026-05 或 2026-W18")
+    ] = None,
+    granularity: Annotated[GranularityLiteral, Query(description="时间桶粒度")] = "month",
 ) -> StreamingResponse:
     """按当前筛选条件导出风险清单 CSV，行集与风险列表一致（导出不分页）。
+
+    **筛选参数与列表接口完全相同**，这是「导出 = 屏幕所见」的保证：
+    下钻到某模块后导出的就是那批行，而不是整仓数据。
 
     响应是 `text/csv` 文件流，不套 JSON 信封；失败时仍返回 JSON 错误信封。
     筛选结果为空时返回表头完整的空 CSV。
     """
     repository = _load_repository(db, repository_id)
-    result = export_risk_list(db, repository, sort=sort, risk_level=risk_level)
+    result = export_risk_list(
+        db,
+        repository,
+        sort=sort,
+        risk_level=risk_level,
+        module=module,
+        period=period,
+        granularity=granularity,
+    )
 
     payload = io.BytesIO(result.content.encode("utf-8"))
     headers = {

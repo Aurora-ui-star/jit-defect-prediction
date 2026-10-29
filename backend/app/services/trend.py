@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -94,6 +94,41 @@ def shift_period(start: date, steps: int, granularity: str) -> date:
     total = start.year * 12 + (start.month - 1) + steps
     year, month = divmod(total, 12)
     return date(year, month + 1, 1)
+
+
+def period_bounds(key: str, granularity: str) -> tuple[datetime, datetime]:
+    """把时间桶标识反向解析为半开区间 `[start, end)` 的 naive UTC 时刻。
+
+    趋势图下钻依赖它：用户在图上点选的是桶标识（`2026-05` / `2026-W18`），
+    而列表筛选需要的是时间范围。**边界必须由这里算，不能让前端各自实现**——
+    两处各算一遍，一旦对「周从周几开始」或「月末含不含」的理解有偏差，
+    就会出现「图上说这月 30 条、点进去只有 28 条」。
+
+    与 `period_start` 保持同一套规则（月取 1 号、周取 ISO 周一）；
+    返回 naive datetime 是因为 `commit.committed_at` 就存 naive UTC。
+
+    `key` 非法时抛 ValueError，由接口层翻译成 400。
+    """
+    if granularity not in VALID_GRANULARITIES:
+        raise ValueError(f"不支持的趋势粒度：{granularity}")
+
+    try:
+        if granularity == GRANULARITY_WEEK:
+            # 形如 2026-W18
+            year_text, week_text = key.split("-W")
+            start = date.fromisocalendar(int(year_text), int(week_text), 1)
+        else:
+            # 形如 2026-05
+            year_text, month_text = key.split("-")
+            start = date(int(year_text), int(month_text), 1)
+    except (ValueError, AttributeError) as exc:
+        raise ValueError(f"无法解析的时间桶标识：{key}") from exc
+
+    end = shift_period(start, 1, granularity)
+    return (
+        datetime.combine(start, time.min),
+        datetime.combine(end, time.min),
+    )
 
 
 def _high_risk_commit_ids(session: Session, repository_id: int) -> set[int]:
