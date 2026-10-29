@@ -80,6 +80,10 @@ def _seed(session: Session, repo_path: Path):
 def test_training_and_prediction_persist_results(
     session: Session, source_repo: Path, tmp_path: Path
 ) -> None:
+    # 本用例要真的训练模型；CI 只装 `.[dev]`（不含 scikit-learn），
+    # 缺依赖时应当 skip 而不是 fail —— 与 tests/test_models.py 的约定一致。
+    pytest.importorskip("sklearn", reason='需要机器学习依赖：pip install -e ".[ml]"')
+
     repository = _seed(session, source_repo)
     models_dir = tmp_path / "models"
 
