@@ -69,7 +69,7 @@ def resolve_clone_url(url: str, mirror_prefix: str | None = None) -> str:
     只改写 http/https 地址：其它形式（`git@host:path`、本地路径）拼镜像没有意义，
     原样返回更安全。前缀末尾有无 `/` 都能正确处理，避免拼出 `//https://`。
     """
-    prefix = (mirror_prefix if mirror_prefix is not None else get_settings().git_mirror_prefix)
+    prefix = mirror_prefix if mirror_prefix is not None else get_settings().git_mirror_prefix
     prefix = (prefix or "").strip()
     if not prefix:
         return url
