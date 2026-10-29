@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from app.db.session import SessionLocal
 from app.models.feature_vector import FeatureSet
 from app.models.repository import AnalysisStage, Repository, TaskStatus
-from app.offline.ingest import CloneError, clone_repository, run_ingestion
+from app.offline.ingest import CloneError, clone_repository
 from app.offline.pipeline import PipelineConfig, run_pipeline
 from app.offline.semantic import CodeEncoder
 from app.repositories import CommitRepo

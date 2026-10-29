@@ -240,7 +240,8 @@ def test_retry_after_worker_failure_reuses_clone_and_succeeds(
     assert second is not None
     assert second.status == TaskStatus.DONE.value
     assert second.commits == 3
-    assert _counts(session) == (3, 0, 0)
+    # 分析管线现在会顺带算 14 维特征，因此特征行数与提交数一致
+    assert _counts(session) == (3, 3, 0)
 
 
 # ================================================================ 10.11 中断恢复
