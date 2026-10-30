@@ -114,6 +114,7 @@ export default function App() {
       risks: "风险提交",
       detail: "提交详情",
       dashboard: "趋势概览",
+      debug: "调试台",
     };
     document.title = `${labels[page]} · 即时软件缺陷预测`;
   }, [page]);
