@@ -175,3 +175,23 @@ export interface ModuleDistributionResponse {
    */
   modules: ModuleRiskItem[];
 }
+
+/** API-07 导入公开数据集的请求体。 */
+export interface DatasetImportRequest {
+  dataset_key: string;
+  name?: string;
+  source_url?: string;
+  label_scheme?: string;
+  clean?: boolean;
+}
+
+/** API-07 导入成功后登记的公开数据集。 */
+export interface ImportedDataset {
+  dataset_key: string;
+  name: string;
+  source_url: string | null;
+  label_scheme: string | null;
+  sample_count: number;
+  quality_note: string;
+  imported_at: string;
+}
