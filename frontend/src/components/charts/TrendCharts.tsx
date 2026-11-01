@@ -9,6 +9,13 @@ import { useAutoResize } from "./useAutoResize";
 
 interface TrendChartsProps {
   points: TrendPoint[];
+  /**
+   * 点击某个时间桶时回调，参数是桶标识（`2026-05` / `2026-W18`）。
+   *
+   * 传**桶标识**而不是日期：时间范围的换算由后端统一做，
+   * 前端各算一遍就会出现「图上说这月 30 条、点进去 28 条」。
+   */
+  onSelectPeriod?: (period: string) => void;
 }
 
 /** 图表高度。宽度一律交给容器实测，不写百分比。 */
@@ -37,7 +44,7 @@ function shortPeriod(period: string): string {
 }
 
 /** 折线图：各月缺陷引入比例。 */
-export function DefectRateChart({ points }: TrendChartsProps) {
+export function DefectRateChart({ points, onSelectPeriod }: TrendChartsProps) {
   const chartRef = useRef<EChartsReactCore | null>(null);
   useAutoResize(chartRef);
 
@@ -118,6 +125,18 @@ export function DefectRateChart({ points }: TrendChartsProps) {
     [points, rateCeiling],
   );
 
+  /**
+   * 点击某个时间桶 → 交给上层下钻。
+   *
+   * 用 `dataIndex` 反查原始桶标识，而不是用 `params.name`：
+   * 横轴显示的是缩写（`5月` / `W18`），拿它反推年份是不可能的。
+   */
+  const handleClick = (params: { dataIndex?: number }) => {
+    if (!onSelectPeriod || params.dataIndex === undefined) return;
+    const point = points[params.dataIndex];
+    if (point) onSelectPeriod(point.period);
+  };
+
   return (
     <ReactEChartsCore
       ref={chartRef}
@@ -127,12 +146,13 @@ export function DefectRateChart({ points }: TrendChartsProps) {
       opts={CHART_OPTS}
       lazyUpdate
       notMerge
+      onEvents={onSelectPeriod ? { click: handleClick } : undefined}
     />
   );
 }
 
 /** 柱状图：各月提交总数。 */
-export function CommitVolumeChart({ points }: TrendChartsProps) {
+export function CommitVolumeChart({ points, onSelectPeriod }: TrendChartsProps) {
   const chartRef = useRef<EChartsReactCore | null>(null);
   useAutoResize(chartRef);
 
@@ -194,6 +214,12 @@ export function CommitVolumeChart({ points }: TrendChartsProps) {
     [points],
   );
 
+  const handleClick = (params: { dataIndex?: number }) => {
+    if (!onSelectPeriod || params.dataIndex === undefined) return;
+    const point = points[params.dataIndex];
+    if (point) onSelectPeriod(point.period);
+  };
+
   return (
     <ReactEChartsCore
       ref={chartRef}
@@ -203,6 +229,7 @@ export function CommitVolumeChart({ points }: TrendChartsProps) {
       opts={CHART_OPTS}
       lazyUpdate
       notMerge
+      onEvents={onSelectPeriod ? { click: handleClick } : undefined}
     />
   );
 }

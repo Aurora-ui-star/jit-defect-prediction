@@ -14,8 +14,16 @@ def test_every_error_code_has_status_and_message() -> None:
 
 
 def test_error_code_count_matches_design_doc() -> None:
-    """设计文档 2.2 表共 15 条错误码。"""
-    assert len(ErrorCode) == 15
+    """错误码数量必须与设计文档 2.2 的表一致。
+
+    这条测试的价值在于**逼着人同步文档**：新增错误码时它会红，
+    提示「你还要去改《产品设计文档》2.2」。
+
+    变更记录：
+    - 15 条：v0.2 基线
+    - 16 条：新增 PERIOD_INVALID（趋势图下钻的时间桶标识非法，400）
+    """
+    assert len(ErrorCode) == 16
 
 
 def test_dataset_and_feature_set_error_codes() -> None:
@@ -25,6 +33,12 @@ def test_dataset_and_feature_set_error_codes() -> None:
     assert HTTP_STATUS[ErrorCode.DATASET_ALREADY_IMPORTED] == 409
     assert HTTP_STATUS[ErrorCode.FEATURE_NOT_READY] == 409
     assert HTTP_STATUS[ErrorCode.DATASET_QUALITY_CHECK_FAILED] == 422
+
+
+def test_period_invalid_error_code() -> None:
+    """时间桶标识非法：400（客户端传错参数，不是服务端问题）。"""
+    assert HTTP_STATUS[ErrorCode.PERIOD_INVALID] == 400
+    assert ERROR_MESSAGES[ErrorCode.PERIOD_INVALID] == "时间桶标识非法"
 
 
 def test_failure_envelope_shape() -> None:

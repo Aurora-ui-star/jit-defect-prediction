@@ -13,10 +13,32 @@ export const DEFAULT_PAGE_SIZE = 20;
  * 只为「已设置」的参数生成键值：未设置的分页参数交给后端用默认值，
  * 未设置的筛选条件不能传空串（后端按枚举校验，空串会被判为非法值）。
  */
-export function buildListQuery(query: RiskListQuery): string {
+/**
+ * 把「筛选条件」拼成查询串，**不含分页**。
+ *
+ * 列表与导出共用这一个函数：导出的行集必须等于当前列表，
+ * 而两边各自拼一次参数，迟早会出现「列表筛了模块、导出忘了带」——
+ * 那会让用户以为导出的全仓数据都属于该模块。
+ */
+export function buildFilterQuery(query: RiskListQuery): string {
   const params = new URLSearchParams();
   if (query.sort) params.set("sort", query.sort);
   if (query.risk_level) params.set("risk_level", query.risk_level);
+  // 多值用 append 而不是 set：`set` 会把同名参数覆盖成最后一个，
+  // 表现为「选了三个模块，只有最后一个生效」——而这种错在界面上看不出来，
+  // 只有比对条数时才会发现对不上。
+  for (const module of query.module ?? []) params.append("module", module);
+  for (const period of query.period ?? []) params.append("period", period);
+  // 只要有 period 就必须带 granularity：桶标识 `2026-W18` 按月解析会直接失败
+  if (query.period && query.period.length > 0) {
+    params.set("granularity", query.granularity ?? "month");
+  }
+  return params.toString();
+}
+
+/** 列表查询串 = 筛选条件 + 分页。 */
+export function buildListQuery(query: RiskListQuery): string {
+  const params = new URLSearchParams(buildFilterQuery(query));
   if (query.page !== undefined) params.set("page", String(query.page));
   if (query.size !== undefined) params.set("size", String(query.size));
   return params.toString();
@@ -40,12 +62,11 @@ export function fetchRiskPredictions(
  */
 export function exportRiskList(
   repositoryId: number,
-  query: Pick<RiskListQuery, "sort" | "risk_level"> = {},
+  query: RiskListQuery = {},
 ): Promise<DownloadResult> {
-  const params = new URLSearchParams();
-  if (query.sort) params.set("sort", query.sort);
-  if (query.risk_level) params.set("risk_level", query.risk_level);
-  const search = params.toString();
+  // 复用 buildFilterQuery：导出与列表用同一份筛选拼装，
+  // 不存在「某天给列表加了新筛选却忘了给导出加」的可能
+  const search = buildFilterQuery(query);
   const path = `/repositories/${repositoryId}/predictions/export${search ? `?${search}` : ""}`;
   return apiDownload(path, {
     fallbackFilename: `risk_commits_${repositoryId}.csv`,

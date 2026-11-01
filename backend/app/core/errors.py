@@ -32,6 +32,7 @@ class ErrorCode(StrEnum):
     DATASET_ALREADY_IMPORTED = "DATASET_ALREADY_IMPORTED"
     FEATURE_NOT_READY = "FEATURE_NOT_READY"
     DATASET_QUALITY_CHECK_FAILED = "DATASET_QUALITY_CHECK_FAILED"
+    PERIOD_INVALID = "PERIOD_INVALID"
 
 
 HTTP_STATUS: dict[ErrorCode, int] = {
@@ -50,6 +51,7 @@ HTTP_STATUS: dict[ErrorCode, int] = {
     ErrorCode.DATASET_ALREADY_IMPORTED: 409,
     ErrorCode.FEATURE_NOT_READY: 409,
     ErrorCode.DATASET_QUALITY_CHECK_FAILED: 422,
+    ErrorCode.PERIOD_INVALID: 400,
 }
 
 ERROR_MESSAGES: dict[ErrorCode, str] = {
@@ -68,6 +70,7 @@ ERROR_MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.DATASET_ALREADY_IMPORTED: "该数据集已导入",
     ErrorCode.FEATURE_NOT_READY: "特征尚未计算完成",
     ErrorCode.DATASET_QUALITY_CHECK_FAILED: "数据集质量校验未通过",
+    ErrorCode.PERIOD_INVALID: "时间桶标识非法",
 }
 
 

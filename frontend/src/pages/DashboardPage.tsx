@@ -29,6 +29,23 @@ interface DashboardPageProps {
   /** 当前选中的仓库；为 null 时自动挑第一个已完成的仓库 */
   repositoryId: number | null;
   onSelectRepository: (repositoryId: number) => void;
+  /**
+   * 图表下钻：点某个时间桶时回调，带上桶标识与当前粒度。
+   *
+   * 粒度要一起传——同一个桶标识在不同粒度下含义不同
+   * （`2026-05` 按月是整月，按周根本解析不了）。
+   */
+  onDrillPeriod?: (period: string, granularity: TrendGranularity) => void;
+  /** 图表下钻：点某个模块时回调，传完整模块名。 */
+  onDrillModule?: (module: string) => void;
+  /**
+   * 「高风险提交」指标卡被点击：跳到风险列表并只筛高风险。
+   *
+   * 那张卡上写着「123 次 · 占全部提交 39.1% · 建议优先审查」，
+   * 用户看完的第一反应就是「是哪 123 条」——卡片不给入口，
+   * 就得自己切到风险列表再手动挑等级，中间的意图断掉了。
+   */
+  onDrillHighRisk?: () => void;
 }
 
 interface LoadError {
@@ -44,6 +61,15 @@ interface MetricCardProps {
   tone: "blue" | "red" | "green";
   marker: string;
   loading?: boolean;
+  /**
+   * 提供时整张卡片成为可点入口。
+   *
+   * 换成 `<button>` 包裹会丢掉 antd Card 的背景与内边距，导致这张卡
+   * 与旁边两张长得不一样（实测过：白底消失、文字贴边）。所以保留 Card，
+   * 用 `role="button"` + `tabIndex` + `onKeyDown` 补齐可访问性——
+   * 三者缺一不可，只加 onClick 的话键盘用户根本用不了。
+   */
+  onClick?: () => void;
 }
 
 function percent(value: number): string {
@@ -58,9 +84,10 @@ function MetricCard({
   tone,
   marker,
   loading = false,
+  onClick,
 }: MetricCardProps) {
-  return (
-    <Card className={`metric-card metric-card--${tone}`}>
+  const body = (
+    <>
       <div className="metric-card-head">
         <span className="metric-card-label">{label}</span>
         <span className="metric-card-marker" aria-hidden="true">
@@ -78,6 +105,30 @@ function MetricCard({
           <div className="metric-card-note">{note}</div>
         </>
       )}
+    </>
+  );
+
+  if (!onClick) {
+    return <Card className={`metric-card metric-card--${tone}`}>{body}</Card>;
+  }
+
+  return (
+    <Card
+      className={`metric-card metric-card--${tone} metric-card--action`}
+      onClick={onClick}
+      role="button"
+      tabIndex={0}
+      aria-label={`${label} ${value}${suffix ?? ""}，点击查看对应的提交列表`}
+      onKeyDown={(event) => {
+        // 只响应 Enter 与 Space：按下 Tab、方向键不该触发跳转。
+        // Space 要 preventDefault，否则页面会先被滚动一下。
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onClick();
+        }
+      }}
+    >
+      {body}
     </Card>
   );
 }
@@ -93,7 +144,13 @@ function repoLabel(repo: Repository): string {
  * 套视觉和接口契约。图表的空数据、全零缺陷、未选择仓库分别给出不同提示，
  * 避免把“数据尚未标注”误读成“质量变好”。
  */
-export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPageProps) {
+export function DashboardPage({
+  repositoryId,
+  onSelectRepository,
+  onDrillPeriod,
+  onDrillModule,
+  onDrillHighRisk,
+}: DashboardPageProps) {
   const [repositories, setRepositories] = useState<Repository[]>([]);
   const [repositoriesError, setRepositoriesError] = useState<string | null>(null);
   const [granularity, setGranularity] = useState<TrendGranularity>("month");
@@ -355,6 +412,12 @@ export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPag
               tone="green"
               marker="↗"
               loading={loading && !summary}
+              // 0 条时不给入口：点进去只会看到空列表，比不给更困惑
+              onClick={
+                onDrillHighRisk && (summary?.high_risk_commits ?? 0) > 0
+                  ? onDrillHighRisk
+                  : undefined
+              }
             />
           </div>
 
@@ -378,7 +441,14 @@ export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPag
                   </p>
                 </div>
               ) : hasData ? (
-                <DefectRateChart points={points} />
+                <DefectRateChart
+                  points={points}
+                  onSelectPeriod={
+                    onDrillPeriod
+                      ? (period) => onDrillPeriod(period, granularity)
+                      : undefined
+                  }
+                />
               ) : (
                 <StateHint kind="empty" message="该仓库暂无提交数据，无法绘制趋势。" />
               )}
@@ -392,7 +462,14 @@ export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPag
               {loading ? (
                 <Skeleton active paragraph={{ rows: 6 }} />
               ) : hasData ? (
-                <CommitVolumeChart points={points} />
+                <CommitVolumeChart
+                  points={points}
+                  onSelectPeriod={
+                    onDrillPeriod
+                      ? (period) => onDrillPeriod(period, granularity)
+                      : undefined
+                  }
+                />
               ) : (
                 <StateHint kind="empty" message="该仓库暂无提交数据，无法绘制分布。" />
               )}
@@ -422,7 +499,7 @@ export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPag
                 </p>
               </div>
             ) : (
-              <ModuleDistributionChart modules={modules} />
+              <ModuleDistributionChart modules={modules} onSelectModule={onDrillModule} />
             )}
           </Card>
 

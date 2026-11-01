@@ -813,11 +813,38 @@ code {
   border-color: #b9c8ee;
 }
 
+/* 输入框高度用**上下对称的 padding** 撑出来，而不是 min-height。
+   这一步是「文字居中」的关键：antd v5 的文字靠固定 line-height 撑高，
+   只要给容器加 min-height，多出来的空间就全落在底部，文字看着贴顶。
+   实测 min-height:36px 时文字中心比框中心偏上 3px（正好是 (36-30)/2）。
+   改成 padding 后，上下内边距相等，文字无论字号多大都自动居中。 */
 .ant-select .ant-select-selector {
-  min-height: 36px;
+  padding-block: 6px;
   background: var(--input-bg) !important;
   border-color: var(--border) !important;
   border-radius: 10px !important;
+}
+
+/* antd 把单选 Select 定死 32px 高，内层 selector `height:100%` 跟随。
+   我们要更高的框，所以外层必须交出高度控制权，否则内层再高也溢在框外。 */
+.ant-select-single {
+  height: auto;
+}
+
+.ant-select-single .ant-select-selector {
+  height: auto;
+}
+
+/* 文字行高回到正常值：antd 用 `line-height: 30px` 顺带撑高，
+   配 padding 撑高后这个行高反而把文字顶出中线。 */
+.ant-select-single .ant-select-selection-item,
+.ant-select-single .ant-select-selection-placeholder {
+  line-height: 1.5;
+}
+
+/* 多选：标签行在框内垂直居中 */
+.risk-filter-card .ant-select-multiple .ant-select-selector {
+  align-items: center;
 }
 
 .ant-select-focused .ant-select-selector {
@@ -2389,4 +2416,128 @@ code {
   .status-track-indeterminate .status-fill {
     animation: none;
   }
+}
+
+
+
+/* 仓库表「高风险提交」数字做成可点入口。
+   用按钮而非链接样式：它触发的是页内导航（切视图 + 带筛选），
+   不是跳到另一个地址，语义上更接近按钮；同时保留键盘可达性。 */
+/* 仓库表「高风险提交」数字：可点入口。
+   刻意保持轻量——它嵌在数字列里，加边框、底色或图标会让这一列
+   和其它数字列对不齐。只保留「能看出可点」的最小信号：下划线 + 手型。 */
+.high-risk-link {
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--high);
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 2px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.high-risk-link:hover {
+  text-decoration-style: solid;
+}
+
+.high-risk-link:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/* ==========================================================================
+   风险列表：模块与时间的多选筛选
+   --------------------------------------------------------------------------
+   这两个控件是趋势图下钻的「落地处」——从图表点进来时值已经在里面了。
+   与普通单行 Select 的区别只有两点：
+   - 多选会堆出若干个标签，需要限制高度，否则侧栏被挤到看不见下面的项
+   - 时间桶旁边要放粒度切换，两者必须同宽对齐
+   ========================================================================== */
+
+/* 「已选 N」：多选时若不显示数量，用户只能靠数标签，
+   标签折叠成「+3」后就完全不知道选了几个 */
+.filter-count {
+  margin-left: 6px;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--brand);
+  letter-spacing: 0;
+  text-transform: none;
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
+  border-radius: 999px;
+}
+
+/* 多选控件：最多显示两行标签，再多就折叠成「+N」。
+   模块名可以长达 30 字符，不限高的话一个模块就占三行，侧栏会被撑到没有底 */
+.risk-filter-card .ant-select-multiple .ant-select-selector {
+  max-height: 72px;
+  overflow-y: auto;
+}
+
+/* 标签本身允许在任意位置断行：`org.eclipse.jgit.lfs.server.test.ee8`
+   这类名字在 240px 宽的侧栏里必须能断，否则会被截成看不出区别的前缀 */
+.risk-filter-card .ant-select-multiple .ant-select-selection-item {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+/* 时间桶 + 粒度并排：时间桶占满剩余宽度，粒度按钮定宽 */
+.period-control {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+.period-control > .ant-select:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.period-granularity.ant-select {
+  flex: 0 0 auto;
+  width: 78px;
+}
+
+/* ==========================================================================
+   趋势页「高风险提交」指标卡：整卡可点
+   --------------------------------------------------------------------------
+   它平时是 antd 的 Card（div），可点形态换成 <button>，所以必须把
+   Card 的默认样式补齐：字体继承、边框、背景、内边距、文字对齐。
+   少写一条就会出现「能点的那张卡和旁边两张长得不一样」。
+   ========================================================================== */
+
+/* ⚠️ 这里只加「可交互」的信号，绝不动背景、内边距、圆角 ——
+   那张卡仍然是 antd Card，改这些会与相邻两张卡对不齐。 */
+
+.metric-card--action {
+  cursor: pointer;
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease;
+}
+
+.metric-card--action:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--brand) 12%, transparent);
+}
+
+.metric-card--action:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+/* 右上角符号从「装饰」变成「入口提示」：悬停时轻微右移，暗示可以点进去 */
+.metric-card--action .metric-card-marker {
+  transition: transform 0.12s ease;
+}
+
+.metric-card--action:hover .metric-card-marker {
+  transform: translate(1px, -1px);
 }

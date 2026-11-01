@@ -11,6 +11,13 @@ interface RepositoryTableProps {
   items: Repository[];
   /** 点击「查看提交」时回调；仅对已完成的仓库可用 */
   onOpenRiskList: (repositoryId: number) => void;
+  /**
+   * 点击「高风险提交」数字时回调。
+   *
+   * 那个红数字本来就该可点——用户看到「223」的第一反应是「是哪 223 条」。
+   * 未提供时数字保持纯文本（保持既有测试与无障碍语义不变）。
+   */
+  onOpenHighRisk?: (repositoryId: number) => void;
   /** 触发一次重新分析（同步）；未提供时不展示该操作 */
   onResync?: (repositoryId: number) => void;
   /**
@@ -101,6 +108,7 @@ const COLUMN_WIDTH = {
 export function RepositoryTable({
   items,
   onOpenRiskList,
+  onOpenHighRisk,
   onResync,
   now = Date.now(),
 }: RepositoryTableProps) {
@@ -149,8 +157,24 @@ export function RepositoryTable({
       dataIndex: "high_risk_commits",
       width: COLUMN_WIDTH.highRisk,
       className: "num-cell",
-      render: (count: number) =>
-        count > 0 ? <span className="text-danger">{count}</span> : <span className="muted">0</span>,
+      render: (count: number, repo) =>
+        count > 0 ? (
+          onOpenHighRisk ? (
+            // 做成可点的按钮：这是本表最想被点的地方
+            <button
+              type="button"
+              className="high-risk-link"
+              title={`查看这 ${count} 条高风险提交`}
+              onClick={() => onOpenHighRisk(repo.id)}
+            >
+              {count}
+            </button>
+          ) : (
+            <span className="text-danger">{count}</span>
+          )
+        ) : (
+          <span className="muted">0</span>
+        ),
     },
     {
       title: "最近同步",

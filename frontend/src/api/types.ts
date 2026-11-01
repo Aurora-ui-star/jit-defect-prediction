@@ -31,6 +31,23 @@ export type RiskSort = "risk_desc" | "time_desc";
 export interface RiskListQuery {
   sort?: RiskSort;
   risk_level?: RiskLevel;
+  /**
+   * 所属模块，可传多个（趋势图「按模块的风险分布」下钻、以及筛选控件多选）。
+   *
+   * 精确匹配很重要：`org.eclipse.jgit` 与 `org.eclipse.jgit.test` 是两个不同模块。
+   * **多个取值是并集**：多勾一个模块应该看到更多，不是更少。
+   */
+  module?: string[];
+  /**
+   * 时间桶标识，可传多个，如 `["2026-05", "2026-06"]`。
+   *
+   * **不要在前端把桶标识换算成日期**：边界由后端 `period_bounds` 统一计算，
+   * 与趋势图同一套规则。前端各算一遍，一旦对「周从周几开始」理解不同，
+   * 就会出现「图上说这月 30 条、点进去 28 条」。
+   */
+  period?: string[];
+  /** 与 `period` 搭配的粒度；不传时后端按月处理。 */
+  granularity?: TrendGranularity;
   page?: number;
   size?: number;
 }
