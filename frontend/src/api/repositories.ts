@@ -1,7 +1,12 @@
-/** API-01 / API-02：仓库接入与仓库列表。契约见《产品设计文档》2.3、2.4。 */
+/** API-01 / API-02 / 仓库移除：仓库接入、仓库列表与删除。契约见《产品设计文档》2.3、2.4。 */
 
-import { apiGet, apiPost } from "./client";
-import type { CreateRepositoryRequest, Repository, RepositoryPage } from "./types";
+import { apiDelete, apiGet, apiPost } from "./client";
+import type {
+  CreateRepositoryRequest,
+  Repository,
+  RepositoryPage,
+  RepositoryRemoval,
+} from "./types";
 
 /** 仓库列表默认每页条数，与后端分页约定一致。 */
 export const REPO_PAGE_SIZE = 20;
@@ -20,4 +25,14 @@ export function createRepository(payload: CreateRepositoryRequest): Promise<Repo
 export function fetchRepositories(page = 1, size = REPO_PAGE_SIZE): Promise<RepositoryPage> {
   const params = new URLSearchParams({ page: String(page), size: String(size) });
   return apiGet<RepositoryPage>(`/repositories?${params.toString()}`);
+}
+
+/**
+ * 删除仓库及其全部派生数据（提交、特征、预测）。
+ *
+ * **不可逆**，调用前必须让用户二次确认。
+ * 分析中的仓库后端会返回 `REPO_ALREADY_ANALYZING`（409），需单独提示。
+ */
+export function deleteRepository(repositoryId: number): Promise<RepositoryRemoval> {
+  return apiDelete<RepositoryRemoval>(`/repositories/${repositoryId}`);
 }

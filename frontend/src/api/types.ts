@@ -91,6 +91,27 @@ export interface RepositoryPage {
   items: Repository[];
 }
 
+/** 仓库移除操作实际删掉的各类记录数。 */
+export interface RepositoryRemovalCounts {
+  commits: number;
+  feature_vectors: number;
+  predictions: number;
+}
+
+/**
+ * 移除仓库的结果。
+ *
+ * `removed` 逐类给出被删行数，前端据此提示「已移除 N 条提交、M 条预测」——
+ * 只说「删除成功」会让用户无从核对到底删掉了什么。
+ */
+export interface RepositoryRemoval {
+  repository_id: number;
+  url: string;
+  removed: RepositoryRemovalCounts;
+  /** 本地克隆目录是否一并清理；false 表示本就没有或清理失败（不影响删除结果） */
+  work_dir_removed: boolean;
+}
+
 /** API-01 的请求体。 */
 export interface CreateRepositoryRequest {
   url: string;

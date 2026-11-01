@@ -5,7 +5,7 @@ import type { Repository, RepoStatus } from "../api/types";
 import { STATUS_COLOR } from "../theme/tokens";
 import { progressViewOf } from "../utils/analysisProgress";
 import { formatDateTime } from "../utils/format";
-import { REPO_STATUS_LABELS } from "../utils/repositories";
+import { REPO_STATUS_LABELS, repoSlug } from "../utils/repositories";
 
 interface RepositoryTableProps {
   items: Repository[];
@@ -21,19 +21,19 @@ interface RepositoryTableProps {
   /** 触发一次重新分析（同步）；未提供时不展示该操作 */
   onResync?: (repositoryId: number) => void;
   /**
+   * 点击「移除」时回调。
+   *
+   * 传整个仓库而不是 id：确认弹窗要显示地址与将删除的数据规模，
+   * 让页面自己去 items 里再查一次既多余又可能查到过期数据。
+   */
+  onRemove?: (repo: Repository) => void;
+  /**
    * 当前时间戳，用于计算「已等待 / 已运行」时长。
    *
    * 由外部注入而非组件内部取 Date.now()：列表页每 2 秒轮询一次并重渲染，
    * 传入新值即可让时长跟着走；测试里也能固定时间。
    */
   now?: number;
-}
-
-/** 从仓库地址里取出 `owner/name`，作为主名称显示。 */
-function repoSlug(url: string): string {
-  const trimmed = url.replace(/\/+$/, "").replace(/\.git$/, "");
-  const parts = trimmed.split("/");
-  return parts.length >= 2 ? `${parts[parts.length - 2]}/${parts[parts.length - 1]}` : trimmed;
 }
 
 /**
@@ -110,6 +110,7 @@ export function RepositoryTable({
   onOpenRiskList,
   onOpenHighRisk,
   onResync,
+  onRemove,
   now = Date.now(),
 }: RepositoryTableProps) {
   const columns: ColumnsType<Repository> = [
@@ -198,32 +199,50 @@ export function RepositoryTable({
       width: COLUMN_WIDTH.actions,
       // 全部左对齐（含本列）。为避免「同步 / 重新连接」宽度差把后面的
       // 「移除」顶得左右跳，给中间那个链接固定宽度，见 .row-actions-resync
-      render: (_, repo) => (
-        <div className="row-actions">
-          <Button
-            type="link"
-            size="small"
-            disabled={repo.status !== "DONE"}
-            title={repo.status !== "DONE" ? "解析尚未完成" : undefined}
-            onClick={() => onOpenRiskList(repo.id)}
-          >
-            查看提交
-          </Button>
-          <Button
-            type="link"
-            size="small"
-            className="row-actions-resync"
-            disabled={!onResync}
-            onClick={() => onResync?.(repo.id)}
-          >
-            {/* Figma：失败的行显示「重新连接」，其余显示「同步」 */}
-            {repo.status === "FAILED" ? "重新连接" : "同步"}
-          </Button>
-          <Button type="link" size="small" disabled onClick={() => undefined}>
-            移除
-          </Button>
-        </div>
-      ),
+      render: (_, repo) => {
+        // 分析中的仓库不能删：worker 此刻正在写这些表，后端也会拒绝
+        // （REPO_ALREADY_ANALYZING）。这里先禁用，避免用户点了才被拒。
+        const removeBlocked = repo.status === "RUNNING";
+        return (
+          <div className="row-actions">
+            <Button
+              type="link"
+              size="small"
+              disabled={repo.status !== "DONE"}
+              title={repo.status !== "DONE" ? "解析尚未完成" : undefined}
+              onClick={() => onOpenRiskList(repo.id)}
+            >
+              查看提交
+            </Button>
+            <Button
+              type="link"
+              size="small"
+              className="row-actions-resync"
+              disabled={!onResync}
+              onClick={() => onResync?.(repo.id)}
+            >
+              {/* Figma：失败的行显示「重新连接」，其余显示「同步」 */}
+              {repo.status === "FAILED" ? "重新连接" : "同步"}
+            </Button>
+            <Button
+              type="link"
+              size="small"
+              danger
+              disabled={!onRemove || removeBlocked}
+              title={
+                removeBlocked
+                  ? "分析进行中，结束后才能移除"
+                  : onRemove
+                    ? "删除该仓库及其全部提交与预测"
+                    : undefined
+              }
+              onClick={() => onRemove?.(repo)}
+            >
+              移除
+            </Button>
+          </div>
+        );
+      },
     },
   ];
 

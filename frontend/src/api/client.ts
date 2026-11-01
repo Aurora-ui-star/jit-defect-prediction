@@ -67,6 +67,16 @@ export async function apiPost<T>(path: string, payload: unknown): Promise<T> {
   return unwrap(resp, await readEnvelope<T>(resp));
 }
 
+/**
+ * 发起 DELETE 请求；信封与错误处理同 {@link apiGet}。
+ *
+ * 不传 body：后端的删除接口只按路径里的标识定位资源，语义上也不该有请求体。
+ */
+export async function apiDelete<T>(path: string): Promise<T> {
+  const resp = await fetch(`${BASE_URL}${path}`, { method: "DELETE" });
+  return unwrap(resp, await readEnvelope<T>(resp));
+}
+
 /** 一次文件下载的结果。 */
 export interface DownloadResult {
   blob: Blob;

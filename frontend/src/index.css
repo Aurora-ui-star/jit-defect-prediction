@@ -2420,9 +2420,6 @@ code {
 
 
 
-/* 仓库表「高风险提交」数字做成可点入口。
-   用按钮而非链接样式：它触发的是页内导航（切视图 + 带筛选），
-   不是跳到另一个地址，语义上更接近按钮；同时保留键盘可达性。 */
 /* 仓库表「高风险提交」数字：可点入口。
    刻意保持轻量——它嵌在数字列里，加边框、底色或图标会让这一列
    和其它数字列对不齐。只保留「能看出可点」的最小信号：下划线 + 手型。 */
@@ -2448,6 +2445,61 @@ code {
   outline-offset: 2px;
   border-radius: 3px;
 }
+
+/* ===================================================================
+}
+
+/* ==========================================================================
+   移除仓库的二次确认框
+   --------------------------------------------------------------------------
+   仓库地址可能很长（owner/repo 加完整 URL），确认框宽度有限，必须可换行，
+   否则会把弹窗撑破或截断——用户看不到自己要删的是哪个仓库，确认就失去意义。
+   ========================================================================== */
+
+.remove-confirm p {
+  margin: 0 0 8px;
+  line-height: 1.6;
+}
+
+.remove-confirm p:last-child {
+  margin-bottom: 0;
+}
+
+.remove-confirm-path {
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--surface-sunken, #f4f5f7);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+  /* 长路径允许在任意位置断行，避免横向溢出 */
+  overflow-wrap: anywhere;
+  color: var(--ink-strong, #1f2430);
+}
+
+.remove-confirm-hint {
+  color: var(--muted, #6b7280);
+  font-size: 12px;
+}
+
+.ant-select-single .ant-select-selector {
+  height: auto;
+}
+
+/* 文字行高回到正常值：antd 用 `line-height: 30px` 顺带撑高，
+   配 padding 撑高后这个行高反而把文字顶出中线。 */
+.ant-select-single .ant-select-selection-item,
+.ant-select-single .ant-select-selection-placeholder {
+  line-height: 1.5;
+}
+
+/* 多选：标签行在框内垂直居中 */
+.risk-filter-card .ant-select-multiple .ant-select-selector {
+  align-items: center;
+}
+
+/* 仓库表「高风险提交」数字：可点入口。
+   刻意保持轻量——它嵌在数字列里，加边框、底色或图标会让这一列
+   和其它数字列对不齐。只保留「能看出可点」的最小信号：下划线 + 手型。 */
 
 /* ==========================================================================
    风险列表：模块与时间的多选筛选

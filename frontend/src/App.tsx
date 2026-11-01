@@ -263,6 +263,19 @@ export default function App() {
     syncUrl("detail", repositoryId, hash, "push");
   };
 
+  /**
+   * 某个仓库被移除后，清掉指向它的选中状态。
+   *
+   * 不清的话，`repositoryId` 会留在一个已不存在的仓库上：切到风险提交页
+   * 只会看到 404，而用户刚刚才在仓库管理页把它删掉，会觉得系统坏了。
+   */
+  const forgetRemovedRepository = (removedId: number) => {
+    if (repositoryId !== removedId) return;
+    setRepositoryId(null);
+    setSelectedCommit(null);
+    syncUrl(page, null, null, "replace");
+  };
+
   const backToRiskList = () => {
     setSelectedCommit(null);
     setPage("risks");
@@ -323,7 +336,7 @@ export default function App() {
             <RepositoryListPage
               onOpenRiskList={openRiskList}
               onOpenHighRisk={drillToHighRisk}
-            />
+onRepositoryRemoved={forgetRemovedRepository}            />
           )}
 
           {page === "risks" && (
