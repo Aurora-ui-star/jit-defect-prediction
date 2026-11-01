@@ -16,6 +16,7 @@ worker 是独立进程，前端只能通过 API 读库。原实现把 2000 次�
 
 from __future__ import annotations
 
+import logging
 import subprocess
 import time
 from collections.abc import Callable, Sequence
@@ -25,11 +26,14 @@ from pathlib import Path
 
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.models.commit import Commit
 from app.models.repository import AnalysisStage, Repository, TaskStatus
 from app.offline.modules import modules_of
 from app.offline.repo import CommitInfo, GitRepo
 from app.repositories import CommitRepo
+
+logger = logging.getLogger(__name__)
 
 #: 克隆进度的回调签名：已处理提交数、总提交数。
 ProgressCallback = Callable[[int, int], None]
@@ -56,6 +60,24 @@ class ParseResult:
     truncated: bool
 
 
+def resolve_clone_url(url: str, mirror_prefix: str | None = None) -> str:
+    """把仓库地址改写为实际用于克隆的地址。
+
+    未配置镜像（或前缀为空）时原样返回。配置后把完整 URL 拼在前缀之后，
+    例如 `https://ghfast.top/` + `https://github.com/a/b.git`。
+
+    只改写 http/https 地址：其它形式（`git@host:path`、本地路径）拼镜像没有意义，
+    原样返回更安全。前缀末尾有无 `/` 都能正确处理，避免拼出 `//https://`。
+    """
+    prefix = mirror_prefix if mirror_prefix is not None else get_settings().git_mirror_prefix
+    prefix = (prefix or "").strip()
+    if not prefix:
+        return url
+    if not url.lower().startswith(("http://", "https://")):
+        return url
+    return f"{prefix.rstrip('/')}/{url}"
+
+
 def clone_repository(url: str, dest: str | Path, *, timeout: int = 600) -> Path:
     """完整克隆到目标目录；已存在则直接复用。
 
@@ -66,9 +88,12 @@ def clone_repository(url: str, dest: str | Path, *, timeout: int = 600) -> Path:
     if (target / ".git").exists():
         return target
     target.mkdir(parents=True, exist_ok=True)
+    clone_url = resolve_clone_url(url)
+    if clone_url != url:
+        logger.info("经镜像克隆：%s → %s", url, clone_url)
     try:
         subprocess.run(
-            ["git", "clone", "--quiet", url, str(target)],
+            ["git", "clone", "--quiet", clone_url, str(target)],
             capture_output=True,
             text=True,
             encoding="utf-8",

@@ -34,6 +34,21 @@ class Settings(BaseSettings):
 
     hf_endpoint: str = "https://hf-mirror.com"
 
+    # ---- 克隆镜像（可选） ----
+    #: 克隆 GitHub 仓库时改用的镜像前缀，留空表示直连。
+    #:
+    #: 用途：部分网络环境访问不了 github.com 主域名（代理返回 502、或被防火墙
+    #: 超时），但镜像站可用。镜像的地址形式是把完整 URL 拼在前缀后面：
+    #:
+    #:     JIT_GIT_MIRROR_PREFIX=https://ghfast.top/
+    #:     https://github.com/apache/activemq.git
+    #:     → https://ghfast.top/https://github.com/apache/activemq.git
+    #:
+    #: **只改写实际用于克隆的地址**：`repository.url` 仍存原始 GitHub 地址，
+    #: 同一份数据换网络环境后无需重新录入仓库。
+    #: 只对 http(s) 地址生效，避免把自定义协议也拼上去。
+    git_mirror_prefix: str = ""
+
 
 @lru_cache
 def get_settings() -> Settings:
