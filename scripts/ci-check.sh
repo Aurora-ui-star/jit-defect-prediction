@@ -115,6 +115,84 @@ check_openspec() {
   else
     fail "未安装 openspec CLI"
   fi
+
+  check_archive_lag
+}
+
+# 已完成却没归档的 change：任务全勾、代码也已经进 dev，但目录还留在
+# openspec/changes/ 下，主规格因此停留在旧版本。
+#
+# 为什么放在本地脚本而不是 CI：
+# CI 的 actions/checkout 默认 fetch-depth=1（浅克隆），拿不到 origin/dev 的树，
+# 无法区分「这个 PR 还没合并所以还没归档（正常）」和「早就合并了一直没归档（漏了）」。
+# 而且 PR 的 base 未必是 dev，据此判断会更不准。
+#
+# 判据刻意用「目录是否已存在于 origin/dev」而不是「任务是否全勾」：
+# 只按完成度判断会把每个刚做完、正在提 PR 的 change 都误报成漏归档。
+check_archive_lag() {
+  echo "[规范] 检查「已完成但未归档」的 change"
+  cd "$REPO_ROOT" || return
+
+  if ! git rev-parse --verify --quiet origin/dev >/dev/null; then
+    printf "  \033[33m-\033[0m %s\n" "跳过：本地没有 origin/dev 引用，先 git fetch"
+    return
+  fi
+
+  local py="$REPO_ROOT/backend/.venv/Scripts/python.exe"
+  [ -x "$py" ] || py="$REPO_ROOT/backend/.venv/bin/python"
+  if [ ! -x "$py" ]; then
+    printf "  \033[33m-\033[0m %s\n" "跳过：未找到 backend/.venv 的 python"
+    return
+  fi
+
+  local report
+  report=$("$py" - <<'PY'
+import glob
+import os
+import re
+import subprocess
+
+lagging = []
+for path in sorted(glob.glob("openspec/changes/*/tasks.md")):
+    name = os.path.basename(os.path.dirname(path))
+    text = open(path, encoding="utf-8").read()
+    done = len(re.findall(r"^- \[x\]", text, re.M))
+    todo = len(re.findall(r"^- \[ \]", text, re.M))
+    if not done or todo:
+        continue  # 还没做完，正常
+
+    # 做完只是必要条件；还必须已经合并进 dev，否则只是「PR 还在路上」
+    probe = "origin/dev:openspec/changes/%s/proposal.md" % name
+    merged = subprocess.run(
+        ["git", "cat-file", "-e", probe],
+        capture_output=True,
+    ).returncode == 0
+    if merged:
+        lagging.append((name, done))
+
+if lagging:
+    for name, done in lagging:
+        print("LAG\t%s\t%d" % (name, done))
+else:
+    print("OK")
+PY
+)
+
+  if [ "$report" = "OK" ]; then
+    pass "没有滞后归档的 change"
+    return
+  fi
+
+  fail "有已完成且已合并、但仍未归档的 change"
+  echo "  这些 change 的任务已全部勾选、代码也已在 dev 上，但目录还在"
+  echo "  openspec/changes/ 下，所以 openspec/specs/ 落后于已实现的功能："
+  echo
+  echo "$report" | while IFS=$'\t' read -r tag name done; do
+    [ "$tag" = "LAG" ] && printf "    - %-38s %s 项任务全勾\n" "$name" "$done"
+  done
+  echo
+  echo "  处理方式：openspec archive <change-name> --yes"
+  echo "  （若该 change 新建了能力域，先归它，再归向它追加需求的 change）"
 }
 
 echo "=============================================="
