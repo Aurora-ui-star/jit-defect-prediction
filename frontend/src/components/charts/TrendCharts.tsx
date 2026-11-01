@@ -41,6 +41,23 @@ export function DefectRateChart({ points }: TrendChartsProps) {
   const chartRef = useRef<EChartsReactCore | null>(null);
   useAutoResize(chartRef);
 
+  /**
+   * Y 轴上限：按数据自适应，而不是写死 100%。
+   *
+   * 缺陷引入率的真实量级是个位数百分比 —— jgit 600 条提交里最高 3.45%。
+   * 固定 `max: 1` 会把整条折线压在坐标轴底部，图上只剩一条贴底的线，
+   * 读者会以为「没有数据」，实际是刻度选错了。
+   *
+   * 上下两个边界：
+   * - 下限 5%：全 0 的窗口也有刻度可读，不退化成一条直线
+   * - 上限 100%：真出现高比例时折线不会被顶出画布
+   */
+  const rateCeiling = useMemo(() => {
+    const peak = points.reduce((max, point) => Math.max(max, point.defect_rate ?? 0), 0);
+    // 留 15% 顶部余量，否则峰值点的圆点会正好压在顶边线上被切掉一半
+    return Math.max(0.05, Math.min(1, peak * 1.15));
+  }, [points]);
+
   const option = useMemo(
     () => ({
       grid: { left: 48, right: 24, top: 24, bottom: 32 },
@@ -65,11 +82,15 @@ export function DefectRateChart({ points }: TrendChartsProps) {
       },
       yAxis: {
         type: "value",
-        max: 1,
+        max: rateCeiling,
+        min: 0,
+        splitNumber: 4,
         axisLabel: {
           color: TEXT_MUTED,
           fontSize: 11,
-          formatter: (value: number) => `${value * 100}%`,
+          // 上限很小时保留一位小数，否则 1% 与 2% 之间无法区分
+          formatter: (value: number) =>
+            rateCeiling <= 0.1 ? `${(value * 100).toFixed(1)}%` : `${Math.round(value * 100)}%`,
         },
         splitLine: {
           lineStyle: { color: "rgba(148, 163, 184, 0.14)", type: "dashed" },
@@ -79,10 +100,13 @@ export function DefectRateChart({ points }: TrendChartsProps) {
         {
           name: "缺陷引入比例",
           type: "line",
-          smooth: true,
+          // 不用平滑曲线：数据是每个月的离散比例，平滑会把「0 → 3% → 0」
+          // 画成连续波浪，看起来像中间月份也有非零值
+          smooth: false,
           symbol: "circle",
           symbolSize: 7,
-          showSymbol: false,
+          // 保留符号：否则「值为 0 的月份」与「没有数据的月份」在图上完全一样
+          showSymbol: true,
           data: points.map((point) => point.defect_rate),
           itemStyle: { color: RISK_COLOR.HIGH, borderWidth: 2, borderColor: "#fff" },
           lineStyle: { width: 3, color: RISK_COLOR.HIGH },
@@ -91,7 +115,7 @@ export function DefectRateChart({ points }: TrendChartsProps) {
         },
       ],
     }),
-    [points],
+    [points, rateCeiling],
   );
 
   return (

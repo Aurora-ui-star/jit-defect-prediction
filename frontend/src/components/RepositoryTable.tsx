@@ -67,6 +67,32 @@ function StatusCell({ repo, now }: { repo: Repository; now: number }) {
 }
 
 /**
+ * 各列宽度（百分比，合计 100）。
+ *
+ * 为什么用百分比而不是固定 px：
+ * 原先只有「仓库」列不设宽度、靠 tableLayout="fixed" 吸收剩余空间。
+ * 固定列合计 890px，而内容区约 1390px —— 于是「仓库」独吞了约 500px，
+ * 在它右侧留下一大块空白，其余列则各自维持窄宽度挤在右半边，
+ * 整行看起来「两头挤、中间空」。
+ *
+ * 改成百分比后，多出来的宽度按比例分摊到每一列，各列之间的间隔也随之均匀。
+ * 合计必须恰好 100：少一点会留白，多一点浏览器会按比例压缩。
+ */
+const COLUMN_WIDTH = {
+  id: "4%",
+  repository: "22%",
+  branch: "8%",
+  commits: "9%",
+  highRisk: "9%",
+  lastSync: "14%",
+  status: "15%",
+  // 操作列必须最优先保足：「查看提交 / 同步 / 移除」三个链接
+  // 加上各自的 7px 内边距，在 1390px 宽的容器里至少要 16%（约 222px）。
+  // 给 11% 时「移除」会被挤出可视区 —— 单元格内容不换行，超出部分被裁掉。
+  actions: "19%",
+} as const;
+
+/**
  * 仓库列表（Figma 画框 1）。
  *
  * 列：ID / 仓库（名称+路径双行）/ 默认分支 / 已采集提交 / 高风险提交 /
@@ -82,16 +108,15 @@ export function RepositoryTable({
     {
       title: "ID",
       dataIndex: "id",
-      width: 56,
+      width: COLUMN_WIDTH.id,
       className: "num-cell",
       render: (id: number) => <span className="muted">#{id}</span>,
     },
     {
       title: "仓库",
       dataIndex: "url",
-      // 不设 width：配 tableLayout="fixed" 时，本列吸收剩余空间。
-      // 它是唯一有双行内容、最长可达 owner/repo + 完整地址的列，
-      // 让余量落在这一列最自然，而不是落在操作列上形成一大片空白。
+      // 本列内容最长（owner/repo + 完整地址双行），占比给到最大
+      width: COLUMN_WIDTH.repository,
       ellipsis: true,
       render: (url: string) => (
         <div className="cell-stack">
@@ -103,7 +128,7 @@ export function RepositoryTable({
     {
       title: "默认分支",
       dataIndex: "default_branch",
-      width: 96,
+      width: COLUMN_WIDTH.branch,
       render: (branch: string | null) =>
         branch ? <span className="branch-pill">{branch}</span> : <span className="muted">—</span>,
     },
@@ -112,7 +137,7 @@ export function RepositoryTable({
       dataIndex: "commits",
       // 5 个字（约 63px）+ 左右内边距 28px + 与相邻 5 字表头的留白。
       // 124 时两列表头只隔 28px，读起来像一整串「已采集提交 高风险提交」
-      width: 108,
+      width: COLUMN_WIDTH.commits,
       // 不设 align（统一左对齐）：数值右对齐虽是通用规范，但本表数值仅 0–600，
       // 右对齐带来的比较优势有限，却让表头一行出现三种对齐方式——
       // 而 5 字表头右对齐后会紧贴相邻列的表头，读起来像一整串文字。
@@ -122,7 +147,7 @@ export function RepositoryTable({
     {
       title: "高风险提交",
       dataIndex: "high_risk_commits",
-      width: 108,
+      width: COLUMN_WIDTH.highRisk,
       className: "num-cell",
       render: (count: number) =>
         count > 0 ? <span className="text-danger">{count}</span> : <span className="muted">0</span>,
@@ -130,7 +155,7 @@ export function RepositoryTable({
     {
       title: "最近同步",
       dataIndex: "last_analyzed_at",
-      width: 158,
+      width: COLUMN_WIDTH.lastSync,
       className: "time-cell",
       render: (value: string | null) =>
         value ? formatDateTime(value) : <span className="muted">尚未同步</span>,
@@ -138,16 +163,15 @@ export function RepositoryTable({
     {
       title: "分析状态",
       dataIndex: "status",
-      // 加宽：原 100px 放不下「条纹进度条 + 已等待 N 天」两行内容
-      width: 168,
+      // 「解析中」需要两行：进度条 + 「解析提交 62% · 1250 / 2000 条」
+      width: COLUMN_WIDTH.status,
       render: (_status: RepoStatus, repo) => <StatusCell repo={repo} now={now} />,
     },
     {
       title: "操作",
       key: "actions",
-      // 固定宽度：三个链接文字的总宽 + 间距。给足即可，
-      // 不要再让它吸收余量——那会让右侧空出一大片。
-      width: 196,
+      // 容纳「查看提交 / 同步 / 移除」三个链接（各带 7px 内边距）
+      width: COLUMN_WIDTH.actions,
       // 全部左对齐（含本列）。为避免「同步 / 重新连接」宽度差把后面的
       // 「移除」顶得左右跳，给中间那个链接固定宽度，见 .row-actions-resync
       render: (_, repo) => (
@@ -189,9 +213,8 @@ export function RepositoryTable({
       // fixed：宽度按声明的列宽分配，弹性列吸收余量。
       // auto 会让浏览器按内容猜宽度，长路径与短文本混在一起时列宽忽宽忽窄。
       tableLayout="fixed"
-      // 1220：固定列合计 1040，低于此宽度改为横向滚动，
-      // 而不是继续压缩「仓库」列（再窄 owner/repo 与 URL 都会截断难看）
-      scroll={{ x: 1000 }}
+      // 最小总宽：百分比列在窄屏上会被等比压窄，低于 1080 就改为横向滚动
+      scroll={{ x: 1080 }}
     />
   );
 }
