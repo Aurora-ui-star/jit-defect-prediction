@@ -82,7 +82,10 @@ jobs:
       - name: pytest（含覆盖率）
         if: steps.detect.outputs.ready == 'true'
         working-directory: backend
-        run: pytest -q --cov=app --cov-report=term-missing --cov-report=xml
+        run: >-
+          pytest -q --cov=app --cov-branch
+          --cov-report=term-missing --cov-report=xml
+          --cov-fail-under=80
 
       - name: 上传覆盖率报告
         if: steps.detect.outputs.ready == 'true'

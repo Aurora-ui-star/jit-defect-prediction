@@ -16,6 +16,12 @@ env/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+# 覆盖率报告：本地生成、交付时单独导出，不入库
+.coverage
+.coverage.*
+coverage.xml
+coverage_html/
+htmlcov/
 .ipynb_checkpoints/
 
 # ===== Node / 前端 =====
