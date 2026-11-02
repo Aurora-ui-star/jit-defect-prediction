@@ -111,6 +111,38 @@ export interface CommitDetail {
   risk_level: RiskLevel;
   features: Record<string, number | string | boolean | null>;
   top_factors: RiskFactor[];
+  /** 高风险提交的修复建议（任务 7.14）；低风险提交为空数组 */
+  fix_suggestions?: FixSuggestion[];
+  /** 无建议时的说明（非高风险 / 缺少归因数据） */
+  fix_suggestion_note?: string | null;
+  /** 修复建议的免责说明：方向性提示，不是可直接应用的补丁 */
+  fix_suggestion_disclaimer?: string;
+}
+
+/** API-04 中的一条修复建议，risk_factors 为它依据的风险因素。 */
+export interface FixSuggestion {
+  suggestion: string;
+  risk_factors: string[];
+}
+
+/** API-09 的一条可疑代码行。 */
+export interface LocalizationLine {
+  file: string;
+  line: number;
+  /** 归一化到 0~1 的可疑度 */
+  score: number;
+  level: RiskLevel;
+}
+
+/** API-09 的响应数据。 */
+export interface LocalizationResponse {
+  commit_hash: string;
+  available: boolean;
+  /** 提示性说明：可疑度由归因分摊，不代表该行存在缺陷 */
+  note: string;
+  /** available=false 时的原因 */
+  reason: string | null;
+  lines: LocalizationLine[];
 }
 
 /** 趋势看板的一个时间桶（API-05）。 */
