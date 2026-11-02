@@ -135,3 +135,26 @@ jobs:
         if: steps.detect.outputs.ready == 'true'
         working-directory: frontend
         run: npm run test -- --run
+
+  docker:
+    name: 容器校验 (compose + 镜像构建)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 准备环境变量
+        run: cp .env.example .env
+
+      - name: 校验 compose 配置
+        run: docker compose config -q
+
+      - name: 构建后端镜像
+        run: docker build -t jit-backend:ci ./backend
+
+      - name: 构建前端镜像
+        run: docker build -t jit-frontend:ci ./frontend
+
+      # 离线镜像要装 torch / transformers，构建耗时较长，只在手动触发时校验
+      - name: 构建离线分析镜像（仅手动触发）
+        if: github.event_name == 'workflow_dispatch'
+        run: docker build -f ./backend/Dockerfile.offline -t jit-offline:ci ./backend
