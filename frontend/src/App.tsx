@@ -5,13 +5,33 @@ import {
   theme as antdTheme,
 } from "antd";
 import zhCN from "antd/locale/zh_CN";
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 
+import {
+  UNAUTHORIZED_EVENT,
+  clearToken,
+  fetchMe,
+  isAuthEnabled,
+  login as loginRequest,
+  readToken,
+  register as registerRequest,
+  saveToken,
+} from "./api/auth";
+import type { AuthUser } from "./api/auth";
 import { apiGet } from "./api/client";
 import { AppLayout } from "./components/AppLayout";
+import { PAGE_LABELS } from "./components/pageLabels";
 import type { HealthSummary, PageKey, ThemeMode } from "./components/AppLayout";
 import { CommitDetailPage } from "./pages/CommitDetailPage";
+import {
+  DatasetPage,
+  EvaluationPage,
+  ModelManagementPage,
+  PredictPage,
+  TrainingPage,
+} from "./pages/ConsolePlaceholders";
 import { DebugPage } from "./pages/DebugPage";
+import { LoginPage, RegisterPage } from "./pages/AuthPages";
 import { RepositoryListPage } from "./pages/RepositoryListPage";
 import { RiskListPage } from "./pages/RiskListPage";
 import {
@@ -49,11 +69,33 @@ function initialCommitHash(): string | null {
   return raw && raw.trim() ? raw.trim() : null;
 }
 
-/** 从 URL 取当前页签（repositories / risks / dashboard / debug）。 */
+/** URL 的 view 参数 → 页面标识；不在表内的返回 null。 */
+const VIEW_TO_PAGE: Record<string, PageKey> = {
+  dashboard: "dashboard",
+  debug: "debug",
+  datasets: "datasets",
+  training: "training",
+  evaluation: "evaluation",
+  models: "models",
+  predict: "predict",
+};
+
+/** 页面标识 → URL 的 view 参数；仓库管理与风险提交靠 repoId/commit 推断，不占 view。 */
+const PAGE_TO_VIEW: Partial<Record<PageKey, string>> = {
+  dashboard: "dashboard",
+  debug: "debug",
+  datasets: "datasets",
+  training: "training",
+  evaluation: "evaluation",
+  models: "models",
+  predict: "predict",
+};
+
+/** 从 URL 取当前页签。 */
 function initialPage(): PageKey {
   if (initialCommitHash()) return "detail";
-  if (currentParams().get("view") === "debug") return "debug";
-  if (currentParams().get("view") === "dashboard") return "dashboard";
+  const view = currentParams().get("view");
+  if (view && VIEW_TO_PAGE[view]) return VIEW_TO_PAGE[view];
   if (initialRepositoryId() !== null) return "risks";
   return "repositories";
 }
@@ -67,8 +109,8 @@ function syncUrl(
 ): void {
   if (typeof window === "undefined") return;
   const params = new URLSearchParams();
-  if (page === "debug") params.set("view", "debug");
-  if (page === "dashboard") params.set("view", "dashboard");
+  const view = PAGE_TO_VIEW[page];
+  if (view) params.set("view", view);
   if (repositoryId !== null) params.set("repoId", String(repositoryId));
   if (commitHash) params.set("commit", commitHash);
   const search = params.toString();
@@ -90,11 +132,55 @@ export default function App() {
     return window.localStorage.getItem("jit-theme") === "dark" ? "dark" : "light";
   });
 
+  // 登录开关关闭时始终视为「无需登录」，不请求 /auth/me，也不做任何拦截。
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [authScreen, setAuthScreen] = useState<"login" | "register">("login");
+  const authEnabled = isAuthEnabled();
+  const [authReady, setAuthReady] = useState(!authEnabled);
+  /** 被守卫拦下来的目标视图，登录成功后回到这里 */
+  const [redirectTo, setRedirectTo] = useState<{
+    page: PageKey;
+    repositoryId: number | null;
+    commitHash: string | null;
+  } | null>(null);
+
   useEffect(() => {
     apiGet<HealthSummary & { app: string }>("/health")
       .then(setHealth)
       .catch(() => setHealth(null));
   }, []);
+
+  // 启动时校验令牌：有令牌就换用户信息，没有或失效就回到登录页。
+  useEffect(() => {
+    if (!authEnabled) return;
+    if (!readToken()) {
+      setRedirectTo({ page, repositoryId, commitHash: selectedCommit });
+      setAuthReady(true);
+      return;
+    }
+    fetchMe()
+      .then((me) => setUser(me))
+      .catch(() => {
+        clearToken();
+        setRedirectTo({ page, repositoryId, commitHash: selectedCommit });
+      })
+      .finally(() => setAuthReady(true));
+    // 只在首次挂载时校验；后续页面切换不需要重新拉用户
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 任意接口返回 401 时，客户端层会广播；这里统一清用户并回登录页。
+  useEffect(() => {
+    // 在 effect 内读取开关，而不是引用外部变量：既避免把开关塞进依赖数组，
+    // 又保证测试里 stubEnv 后重新挂载能拿到新值。
+    if (!isAuthEnabled()) return;
+    const onUnauthorized = () => {
+      setUser(null);
+      setRedirectTo({ page, repositoryId, commitHash: selectedCommit });
+    };
+    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+  }, [page, repositoryId, selectedCommit]);
 
   // 浏览器前进/后退应回到对应视图。此前一律 replaceState，地址栏虽正确，
   // 但浏览器历史里没有独立页面，用户按返回键会直接离开应用。
@@ -109,14 +195,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const labels: Record<PageKey, string> = {
-      repositories: "仓库管理",
-      risks: "风险提交",
-      detail: "提交详情",
-      dashboard: "趋势概览",
-      debug: "调试台",
-    };
-    document.title = `${labels[page]} · 即时软件缺陷预测`;
+    document.title = `${PAGE_LABELS[page]} · 即时软件缺陷预测`;
   }, [page]);
 
   useEffect(() => {
@@ -124,6 +203,41 @@ export default function App() {
     document.documentElement.style.colorScheme = themeMode;
     window.localStorage.setItem("jit-theme", themeMode);
   }, [themeMode]);
+
+  /** 登录成功后进入：有被拦下的目标就回目标，否则回默认首页。 */
+  const enterAfterAuth = useCallback((nextUser: AuthUser) => {
+    setUser(nextUser);
+    const target = redirectTo;
+    setRedirectTo(null);
+    if (target) {
+      setPage(target.page);
+      setRepositoryId(target.repositoryId);
+      setSelectedCommit(target.commitHash);
+      syncUrl(target.page, target.repositoryId, target.commitHash, "replace");
+    }
+  }, [redirectTo]);
+
+  const handleLogin = async (payload: { username: string; password: string }) => {
+    const session = await loginRequest(payload);
+    saveToken(session.token);
+    enterAfterAuth(session.user);
+  };
+
+  const handleRegister = async (payload: {
+    username: string;
+    password: string;
+    display_name: string;
+  }) => {
+    const session = await registerRequest(payload);
+    saveToken(session.token);
+    enterAfterAuth(session.user);
+  };
+
+  const handleSignOut = () => {
+    clearToken();
+    setUser(null);
+    setRedirectTo({ page: "repositories", repositoryId: null, commitHash: null });
+  };
 
   const navigate = (key: PageKey) => {
     if (key === "repositories") {
@@ -142,8 +256,8 @@ export default function App() {
     // 风险提交：仓库由该页自己的筛选栏选择，这里不再以「没选仓库」为由拒绝进入。
     // 原先直接退回仓库管理页，导致从仓库管理点导航像「点了没反应」。
     setSelectedCommit(null);
-    setPage("risks");
-    syncUrl("risks", repositoryId, null, "push");
+    setPage(key);
+    syncUrl(key, repositoryId, null, "push");
   };
 
   const openRiskList = (id: number) => {
@@ -170,6 +284,10 @@ export default function App() {
     setPage("risks");
     syncUrl("risks", repositoryId, null, "push");
   };
+
+  // 登录开关开启且未拿到用户时，只渲染登录/注册页——不渲染外壳，
+  // 避免用户看见一个「什么都点不动」的空控制台。
+  const needsAuth = authEnabled && authReady && user === null;
 
   return (
     <ConfigProvider
@@ -211,45 +329,64 @@ export default function App() {
       }}
     >
       <AntApp>
-        <AppLayout
-          active={page}
-          context={repositoryId !== null ? `仓库 #${repositoryId}` : null}
-          health={health}
-          onNavigate={navigate}
-          themeMode={themeMode}
-          onToggleTheme={() =>
-            setThemeMode((value) => (value === "dark" ? "light" : "dark"))
-          }
-        >
-          {page === "repositories" && <RepositoryListPage onOpenRiskList={openRiskList} />}
-
-          {page === "risks" && (
-            <RiskListPage
-              initialRepositoryId={repositoryId}
-              onRepositoryChange={selectRepository}
-              onSelectCommit={openDetail}
+        {needsAuth ? (
+          authScreen === "login" ? (
+            <LoginPage onLogin={handleLogin} onSwitchToRegister={() => setAuthScreen("register")} />
+          ) : (
+            <RegisterPage
+              onRegister={handleRegister}
+              onSwitchToLogin={() => setAuthScreen("login")}
             />
-          )}
+          )
+        ) : (
+          <AppLayout
+            active={page}
+            context={repositoryId !== null ? `仓库 #${repositoryId}` : null}
+            health={health}
+            onNavigate={navigate}
+            themeMode={themeMode}
+            onToggleTheme={() =>
+              setThemeMode((value) => (value === "dark" ? "light" : "dark"))
+            }
+            user={user}
+            onSignOut={authEnabled ? handleSignOut : undefined}
+          >
+            {page === "repositories" && <RepositoryListPage onOpenRiskList={openRiskList} />}
 
-          {page === "detail" && selectedCommit !== null && (
-            <CommitDetailPage commitHash={selectedCommit} onBack={backToRiskList} />
-          )}
-
-          {page === "dashboard" && (
-            <Suspense fallback={<Skeleton active paragraph={{ rows: 8 }} />}>
-              <DashboardPage
-                repositoryId={repositoryId}
-                onSelectRepository={selectRepository}
+            {page === "risks" && (
+              <RiskListPage
+                initialRepositoryId={repositoryId}
+                onRepositoryChange={selectRepository}
+                onSelectCommit={openDetail}
               />
-            </Suspense>
-          )}
+            )}
 
-          {page === "debug" && <DebugPage initialRepositoryId={repositoryId} />}
+            {page === "detail" && selectedCommit !== null && (
+              <CommitDetailPage commitHash={selectedCommit} onBack={backToRiskList} />
+            )}
 
-          {health && health.database !== "ok" && (
-            <p className="form-hint">后端数据库状态：{health.database}</p>
-          )}
-        </AppLayout>
+            {page === "dashboard" && (
+              <Suspense fallback={<Skeleton active paragraph={{ rows: 8 }} />}>
+                <DashboardPage
+                  repositoryId={repositoryId}
+                  onSelectRepository={selectRepository}
+                />
+              </Suspense>
+            )}
+
+            {page === "datasets" && <DatasetPage />}
+            {page === "training" && <TrainingPage />}
+            {page === "evaluation" && <EvaluationPage />}
+            {page === "models" && <ModelManagementPage />}
+            {page === "predict" && <PredictPage />}
+
+            {page === "debug" && <DebugPage initialRepositoryId={repositoryId} />}
+
+            {health && health.database !== "ok" && (
+              <p className="form-hint">后端数据库状态：{health.database}</p>
+            )}
+          </AppLayout>
+        )}
       </AntApp>
     </ConfigProvider>
   );
