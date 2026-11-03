@@ -34,19 +34,6 @@ function PendingPage({ eyebrow, title, description, waitingFor, gridItem }: Pend
   );
 }
 
-/** 数据集页（图 1 ②③）：样本展示、统计、清洗与前后对比。 */
-export function DatasetPage() {
-  return (
-    <PendingPage
-      eyebrow="数据接入"
-      title="数据集"
-      description="查看已收集的提交样本、标签分布，并对样本执行清洗。"
-      waitingFor="GET /repositories/{id}/samples · /sample-stats · /feature-distribution"
-      gridItem="九宫格 ②③"
-    />
-  );
-}
-
 /** 训练页（图 1 ④）：选算法、调超参、调训练集比例、看每轮曲线。 */
 export function TrainingPage() {
   return (

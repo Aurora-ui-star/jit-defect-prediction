@@ -23,8 +23,8 @@ import { AppLayout } from "./components/AppLayout";
 import { PAGE_LABELS } from "./components/pageLabels";
 import type { HealthSummary, PageKey, ThemeMode } from "./components/AppLayout";
 import { CommitDetailPage } from "./pages/CommitDetailPage";
+import { DatasetPage } from "./pages/DatasetPage";
 import {
-  DatasetPage,
   EvaluationPage,
   ModelManagementPage,
   PredictPage,
