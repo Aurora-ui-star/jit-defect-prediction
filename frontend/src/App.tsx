@@ -28,8 +28,8 @@ import {
   EvaluationPage,
   ModelManagementPage,
   PredictPage,
-  TrainingPage,
 } from "./pages/ConsolePlaceholders";
+import { TrainingPage } from "./pages/TrainingPage";
 import { DebugPage } from "./pages/DebugPage";
 import { LoginPage, RegisterPage } from "./pages/AuthPages";
 import { RepositoryListPage } from "./pages/RepositoryListPage";

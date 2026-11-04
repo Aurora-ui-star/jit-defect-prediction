@@ -1,0 +1,136 @@
+/**
+ * 训练页的接口封装（变更 `add-training-console`）。
+ *
+ * 契约唯一依据：`openspec/changes/add-training-console/design.md`「接口契约」节。
+ * 要改字段先改规格，不要先改这里。
+ */
+
+import { apiGet, apiPost, apiPut } from "./client";
+import type { FeatureSet } from "./samples";
+
+/** 参数控件类型，决定前端渲染哪种输入。 */
+export type ParamType = "int" | "float" | "choice" | "bool";
+
+/** 一个可调参数的元数据。范围类字段对 choice/bool 为 null。 */
+export interface ParamMeta {
+  key: string;
+  label: string;
+  type: ParamType;
+  default: number | string | boolean;
+  min: number | null;
+  max: number | null;
+  step: number | null;
+  choices: string[] | null;
+}
+
+/** 一种已注册算法。 */
+export interface AlgorithmMeta {
+  key: string;
+  name: string;
+  category: "classic" | "deep";
+  description: string;
+  /** 无参数时为空数组（字段存在，不省略） */
+  params: ParamMeta[];
+}
+
+export interface AlgorithmList {
+  algorithms: AlgorithmMeta[];
+}
+
+/** 模型指标；训练未完成时为 null。 */
+export interface ModelMetrics {
+  auc: number | null;
+  f1: number | null;
+  precision: number | null;
+  mcc: number | null;
+  recall_at_20pct_loc: number | null;
+  popt: number | null;
+}
+
+/** 一轮训练记录；经典模型没有轮次概念，其模型下为空数组。 */
+export interface EpochPoint {
+  epoch: number;
+  loss: number | null;
+  val_auc: number | null;
+}
+
+export type TrainingStatus = "QUEUED" | "RUNNING" | "DONE" | "FAILED";
+export type ModelTrainingStatus = "PENDING" | "RUNNING" | "DONE" | "FAILED";
+
+/** 批次中单个模型的状态与结果。 */
+export interface TrainingModelState {
+  model_run_id: number | null;
+  key: string;
+  name: string;
+  status: ModelTrainingStatus;
+  error: string | null;
+  metrics: ModelMetrics | null;
+  history: EpochPoint[];
+  is_active: boolean;
+}
+
+export interface TrainingConfig {
+  feature_set: FeatureSet;
+  models: string[];
+  train_ratio: number;
+  hyperparams: Record<string, Record<string, number | string | boolean>>;
+}
+
+export interface TrainingBatch {
+  batch_id: string;
+  repository_id: number;
+  status: TrainingStatus;
+  message: string | null;
+  config: TrainingConfig;
+  split: { train_samples: number; test_samples: number } | null;
+  models: TrainingModelState[];
+}
+
+/** 已训练模型的完整记录（`PUT /models/{id}/activate` 的返回）。 */
+export interface ModelRunRecord {
+  id: number;
+  name: string;
+  model_type: string;
+  feature_set: string;
+  trained_at: string | null;
+  is_active: boolean;
+  auc: number | null;
+  f1: number | null;
+  precision: number | null;
+  mcc: number | null;
+  recall_at_20pct_loc: number | null;
+  popt: number | null;
+}
+
+export interface TrainRequest {
+  feature_set?: FeatureSet;
+  models?: string[];
+  train_ratio?: number;
+  hyperparams?: Record<string, Record<string, number | string | boolean>>;
+}
+
+/** 查询算法清单及其可调参数元数据（训练页表单完全由它驱动）。 */
+export function fetchAlgorithms(): Promise<AlgorithmList> {
+  return apiGet<AlgorithmList>("/algorithms");
+}
+
+/** 发起一次训练；立即返回批次标识，训练在后台执行。 */
+export function startTraining(
+  repositoryId: number,
+  payload: TrainRequest = {},
+): Promise<{ batch_id: string; status: TrainingStatus }> {
+  return apiPost<{ batch_id: string; status: TrainingStatus }>(
+    `/repositories/${repositoryId}/train`,
+    payload,
+  );
+}
+
+/** 查询批次进度、切分结果、各模型指标与逐轮记录。 */
+export function fetchTrainingBatch(batchId: string): Promise<TrainingBatch> {
+  return apiGet<TrainingBatch>(`/training-batches/${encodeURIComponent(batchId)}`);
+}
+
+/** 把某个已训练模型设为生效；同一时刻只有一个生效模型。 */
+export function activateModel(modelRunId: number): Promise<ModelRunRecord> {
+  return apiPut<ModelRunRecord>(`/models/${modelRunId}/activate`, {});
+}

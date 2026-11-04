@@ -2871,3 +2871,157 @@ code {
   stroke-width: 1;
   stroke-dasharray: 4 4;
 }
+
+/* ==========================================================================
+   训练页（变更 add-training-console）：算法勾选、参数表单、逐轮曲线
+   ========================================================================== */
+
+.algo-groups {
+  display: grid;
+  gap: 22px;
+  margin: 20px 0 18px;
+}
+
+.algo-group-title {
+  margin-bottom: 10px;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--muted);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.algo-card {
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  background: var(--panel-soft);
+  border: 1px solid var(--divider);
+  border-radius: 12px;
+  transition:
+    border-color 0.16s ease,
+    background-color 0.16s ease;
+}
+
+.algo-card.is-checked {
+  background: var(--card-bg);
+  border-color: color-mix(in srgb, var(--brand) 26%, transparent);
+}
+
+.algo-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: baseline;
+  cursor: pointer;
+}
+
+.algo-desc {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.algo-params {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px 16px;
+  padding-top: 12px;
+  margin-top: 10px;
+  border-top: 1px dashed var(--divider);
+}
+
+.algo-param {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.algo-param-label {
+  font-size: 11.5px;
+  font-weight: 560;
+  color: var(--text-2);
+}
+
+.algo-noparam {
+  padding-top: 8px;
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  border-top: 1px dashed var(--divider);
+}
+
+.field-error {
+  font-size: 11px;
+  color: var(--high);
+}
+
+/* ---- 逐轮曲线 ---- */
+
+.epoch-chart {
+  padding: 4px 0 6px;
+}
+
+.epoch-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin-bottom: 8px;
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+
+.epoch-legend-item {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.epoch-legend-item em {
+  font-style: normal;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.epoch-swatch {
+  display: inline-block;
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.epoch-swatch.is-loss {
+  background: var(--medium);
+}
+
+.epoch-swatch.is-auc {
+  background: var(--brand);
+}
+
+.epoch-svg {
+  width: 100%;
+  max-width: 580px;
+  height: auto;
+}
+
+.epoch-axis {
+  stroke: var(--divider);
+  stroke-width: 1;
+}
+
+.epoch-axis-text {
+  font-size: 9.5px;
+  fill: var(--muted);
+}
+
+.epoch-line {
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.epoch-line.is-loss {
+  stroke: var(--medium);
+}
+
+.epoch-line.is-auc {
+  stroke: var(--brand);
+}
