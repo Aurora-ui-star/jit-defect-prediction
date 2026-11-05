@@ -15,9 +15,16 @@ from sqlalchemy.orm import Session
 from app.api.v1.serializers import iso_utc
 from app.core.errors import ApiError, ErrorCode, success
 from app.db.session import get_db
-from app.models.prediction import RiskLevel
+from app.models.commit import Commit
+from app.models.model_run import ModelRun
+from app.models.prediction import Prediction, RiskLevel
 from app.models.repository import Repository
+from app.offline.artifact import load_model
+from app.offline.explain import explain
+from app.offline.features import FEATURE_TO_COLUMN
+from app.offline.pipeline import DEFAULT_MODELS_DIR, input_feature_names
 from app.repositories import CommitRepo, ModelRunRepo, PredictionRepo
+from app.repositories.feature_vector import FeatureVectorRepo
 from app.services.fix_suggestions import DISCLAIMER as FIX_SUGGESTION_DISCLAIMER
 from app.services.fix_suggestions import build_fix_suggestions
 from app.services.localization import NOTE as LOCALIZATION_NOTE
@@ -28,6 +35,7 @@ from app.services.prediction import (
     RiskListItem,
     get_commit_detail,
     list_risk_predictions,
+    model_for_repository,
 )
 from app.services.risk_export import export_risk_list
 
@@ -153,6 +161,51 @@ def _detail_payload(detail: CommitDetail) -> dict:
     }
 
 
+def _ensure_attribution(db: Session, prediction: Prediction, commit: Commit) -> None:
+    """首次查看详情时补算 SHAP 归因并落库；任何失败都不影响详情返回。
+
+    不在批量预测时算：782 维上每条 1~2 秒，2000 条要一小时。改成按需计算后
+    「点开哪个算哪个」，算完写回 ``prediction.top_factors``，下次直接读。
+    """
+    if prediction.top_factors:
+        return
+    run = db.get(ModelRun, prediction.model_run_id)
+    if run is None:
+        return
+    artifact = DEFAULT_MODELS_DIR / f"{run.id}.pkl"
+    if not artifact.exists():
+        return
+    repo = FeatureVectorRepo(db)
+    current = repo.get_by_commit(commit.id)
+    if current is None or current.semantic_vector is None:
+        return
+
+    semantic_dim = len(current.semantic_vector)
+    names = input_feature_names(run.feature_set, semantic_dim)
+
+    def row_of(vector) -> list[float]:
+        values = [float(getattr(vector, column)) for column in FEATURE_TO_COLUMN.values()]
+        values.extend(float(value) for value in (vector.semantic_vector or []))
+        return values[: len(names)]
+
+    try:
+        model = load_model(artifact)
+        background = []
+        for item in repo.list_by_repository(commit.repository_id):
+            if len(background) >= 30:
+                break
+            # list_by_repository 返回 (FeatureVector, Commit) 元组
+            vector = item[0] if isinstance(item, tuple) else item
+            if vector.commit_id == commit.id:
+                continue
+            background.append(row_of(vector))
+        factors = explain(model, row_of(current), background, feature_names=names, nsamples=256)
+    except Exception:  # noqa: BLE001 - 归因是增强信息，失败不应拖垮详情页
+        return
+    prediction.top_factors = factors
+    db.commit()
+
+
 @router.get("/commits/{commit_hash}", summary="查询提交详情与风险解释")
 def get_commit(
     db: DbSession,
@@ -165,6 +218,8 @@ def get_commit(
     提交哈希跨仓库可能重复，可用 `repository_id` 消歧。
     """
     detail = get_commit_detail(db, commit_hash, repository_id=repository_id)
+    # 详情页首次查看时补算 SHAP 归因（按需计算 + 落库缓存）
+    _ensure_attribution(db, detail.prediction, detail.commit)
     return success(_detail_payload(detail))
 
 
@@ -184,7 +239,7 @@ def get_commit_localization(
     if commit is None:
         raise ApiError(ErrorCode.COMMIT_NOT_FOUND)
 
-    model = ModelRunRepo(db).get_active()
+    model = model_for_repository(db, commit.repository_id) or ModelRunRepo(db).get_active()
     if model is None:
         raise ApiError(ErrorCode.PREDICTION_NOT_READY)
     prediction = PredictionRepo(db).get_by_commit_model(commit.id, model.id)

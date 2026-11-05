@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
+
 /** 页面标识：与 App 的视图枚举保持一致（debug 为临时调试页，测试后删除） */
 export type PageKey = "repositories" | "risks" | "detail" | "dashboard" | "debug";
 export type ThemeMode = "light" | "dark";
