@@ -5,6 +5,9 @@
 /产品设计文档.docx
 /工作周报.docx
 
+# ===== 本地工具目录（各人环境不同，不入库）=====
+.workbuddy/
+
 # ===== Python =====
 __pycache__/
 *.py[cod]
