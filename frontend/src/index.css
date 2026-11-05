@@ -3100,3 +3100,209 @@ code {
   font-weight: 400;
   color: var(--muted);
 }
+/* ==========================================================================
+   九宫格功能自检页（验收对照）
+   ========================================================================== */
+
+.grid-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+
+.grid-legend-item {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.grid-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+}
+
+.grid-dot.is-done {
+  background: var(--low);
+}
+
+.grid-dot.is-partial {
+  background: var(--medium);
+}
+
+.grid-dot.is-blocked {
+  background: #b8860b;
+  opacity: 0.7;
+}
+
+.grid-dot.is-out {
+  background: var(--muted);
+}
+
+.grid-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.grid-summary-line {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.grid-summary-line strong {
+  margin: 0 3px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.grid-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.grid-filter {
+  padding: 4px 10px;
+  font-size: 11.5px;
+  color: var(--text-2);
+  cursor: pointer;
+  background: var(--panel-soft);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  transition:
+    color 0.16s ease,
+    border-color 0.16s ease,
+    background-color 0.16s ease;
+}
+
+.grid-filter:hover {
+  color: var(--text);
+  border-color: var(--muted);
+}
+
+.grid-filter.is-active {
+  color: var(--brand);
+  background: var(--brand-soft);
+  border-color: color-mix(in srgb, var(--brand) 32%, transparent);
+}
+
+/* 九宫格：三列，与附图一致 */
+.grid-board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 1200px) {
+  .grid-board {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .grid-board {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.grid-card {
+  height: 100%;
+}
+
+.grid-card .ant-card-body {
+  display: flex;
+  flex-direction: column;
+  height: calc(100% - 57px);
+}
+
+.grid-card-title {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 14px;
+}
+
+.grid-no {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-2);
+  background: var(--panel-soft);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+
+.grid-card.is-done {
+  border-color: color-mix(in srgb, var(--low) 26%, var(--border));
+}
+
+.grid-card.is-partial {
+  border-color: color-mix(in srgb, var(--medium) 24%, var(--border));
+}
+
+.grid-items {
+  padding-left: 0;
+  margin: 0 0 10px;
+  list-style: none;
+}
+
+.grid-items li {
+  position: relative;
+  padding-left: 14px;
+  font-size: 12.5px;
+  line-height: 1.9;
+  color: var(--text);
+}
+
+.grid-items li::before {
+  position: absolute;
+  top: 0;
+  left: 2px;
+  color: var(--muted);
+  content: "·";
+}
+
+.grid-note {
+  padding: 7px 10px;
+  margin: 0 0 10px;
+  font-size: 11.5px;
+  color: var(--text-2);
+  background: var(--panel-soft);
+  border-radius: 8px;
+}
+
+.grid-detail {
+  flex: 1 1 auto;
+  margin: 0 0 12px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--text-2);
+}
+
+.grid-go {
+  align-self: flex-start;
+  padding: 5px 12px;
+  font-size: 12px;
+  color: var(--brand);
+  cursor: pointer;
+  background: var(--brand-soft);
+  border: 1px solid color-mix(in srgb, var(--brand) 24%, transparent);
+  border-radius: 8px;
+  transition: background-color 0.16s ease;
+}
+
+.grid-go:hover {
+  background: color-mix(in srgb, var(--brand) 14%, #fff);
+}

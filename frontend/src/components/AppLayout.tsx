@@ -22,6 +22,7 @@ export type PageKey =
   | "evaluation"
   | "models"
   | "predict"
+  | "gridcheck"
   | "debug";
 
 export type ThemeMode = "light" | "dark";
@@ -56,6 +57,7 @@ type NavIcon =
   | "evaluation"
   | "models"
   | "predict"
+  | "gridcheck"
   | "debug";
 
 interface NavItem {
@@ -101,6 +103,17 @@ const NAV_GROUPS: NavGroup[] = [
       { key: "evaluation", label: "模型评估", hint: "阈值与指标", icon: "evaluation" },
       { key: "models", label: "模型管理", hint: "对比与生效", icon: "models" },
       { key: "predict", label: "预测", hint: "选数据集", icon: "predict" },
+    ],
+  },
+  {
+    title: "验收对照",
+    items: [
+      {
+        key: "gridcheck",
+        label: "九宫格自检",
+        hint: "按项目要求逐格对照",
+        icon: "gridcheck",
+      },
     ],
   },
   {
@@ -174,6 +187,15 @@ function NavGlyph({ kind }: { kind: NavIcon }) {
       return (
         <svg viewBox="0 0 20 20" aria-hidden="true">
           <path d="M3 10h4.2l2-5 2.6 10 2-5H17" />
+        </svg>
+      );
+    case "gridcheck":
+      return (
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <rect x="3" y="3" width="5.4" height="5.4" rx="1.2" />
+          <rect x="11.6" y="3" width="5.4" height="5.4" rx="1.2" />
+          <rect x="3" y="11.6" width="5.4" height="5.4" rx="1.2" />
+          <path d="m12 14.4 1.6 1.6 3-3.2" />
         </svg>
       );
     default:

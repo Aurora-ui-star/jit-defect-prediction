@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RiskListPage } from "./RiskListPage";
+import { renderWithState } from "../test/consoleTestUtils";
 
 afterEach(() => {
   cleanup();
@@ -148,7 +149,7 @@ function lastCall(calls: string[]): string {
 describe("RiskListPage —— 列表展示", () => {
   it("默认按缺陷概率降序请求，并展示当前生效模型", async () => {
     const calls = stubFetch(riskPage());
-    render(<RiskListPage initialRepositoryId={5} onRepositoryChange={() => {}} />);
+    renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
 
     const rows = await screen.findAllByRole("row");
     // 1 行表头 + 2 行数据
@@ -164,7 +165,7 @@ describe("RiskListPage —— 列表展示", () => {
 
   it("顶部显示模型中文名，而不是只有 #id", async () => {
     stubFetch(riskPage());
-    render(<RiskListPage initialRepositoryId={5} onRepositoryChange={() => {}} />);
+    renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
 
     await screen.findByText("aaa111");
     // model_run_id=3 对应 random_forest，应翻成中文名并带特征集
@@ -174,7 +175,7 @@ describe("RiskListPage —— 列表展示", () => {
 
   it("模型清单取不到时退回显示 #id，不影响列表", async () => {
     stubFetch(riskPage(), { modelsFail: true });
-    render(<RiskListPage initialRepositoryId={5} onRepositoryChange={() => {}} />);
+    renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
 
     // 列表照常渲染
     expect(await screen.findByText("aaa111")).toBeTruthy();
@@ -185,7 +186,7 @@ describe("RiskListPage —— 列表展示", () => {
     stubFetch(riskPage(), {
       models: { code: 0, message: "ok", data: { total: 0, items: [] }, traceId: "t" },
     });
-    render(<RiskListPage initialRepositoryId={5} onRepositoryChange={() => {}} />);
+    renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
 
     await screen.findByText("aaa111");
     expect(screen.getByText(/当前生效版本 #3/)).toBeTruthy();
@@ -193,7 +194,7 @@ describe("RiskListPage —— 列表展示", () => {
 
   it("展示规格要求的五个字段，并把概率格式化为百分数", async () => {
     stubFetch(riskPage());
-    render(<RiskListPage initialRepositoryId={1} onRepositoryChange={() => {}} />);
+    renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
     await screen.findByText("aaa111");
 
     // 「高」等文字在筛选下拉里也会出现，因此限定在表格内查找
@@ -208,7 +209,7 @@ describe("RiskListPage —— 列表展示", () => {
 
   it("加载过程中显示加载提示", () => {
     vi.stubGlobal("fetch", () => new Promise(() => {}));
-    render(<RiskListPage initialRepositoryId={1} onRepositoryChange={() => {}} />);
+    renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
     expect(screen.getByText(/正在加载风险提交/)).toBeTruthy();
   });
 });
@@ -216,7 +217,7 @@ describe("RiskListPage —— 列表展示", () => {
 describe("RiskListPage —— 筛选与排序", () => {
   it("选择高风险后只下发 risk_level=HIGH 并把页码重置为 1", async () => {
     const calls = stubFetch(riskPage({ total: 40 }));
-    render(<RiskListPage initialRepositoryId={1} onRepositoryChange={() => {}} />);
+    renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
     await screen.findAllByRole("row");
 
     // 先翻到第 2 页
@@ -239,7 +240,7 @@ describe("RiskListPage —— 筛选与排序", () => {
 
   it("切换排序方式后下发对应的 sort 值", async () => {
     const calls = stubFetch(riskPage());
-    render(<RiskListPage initialRepositoryId={1} onRepositoryChange={() => {}} />);
+    renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
     await screen.findAllByRole("row");
 
     const user = userEvent.setup();
@@ -253,41 +254,53 @@ describe("RiskListPage —— 筛选与排序", () => {
 });
 
 describe("RiskListPage —— 进入详情", () => {
-  it("点击提交哈希回调对应的提交", async () => {
-    const onSelectCommit = vi.fn();
+  it("点击提交哈希进入详情，并把筛选条件带到 URL 里", async () => {
     stubFetch(riskPage());
-    render(<RiskListPage initialRepositoryId={1} onRepositoryChange={() => {}} onSelectCommit={onSelectCommit} />);
+    renderWithState(<RiskListPage />, { view: "risks", repo: 5, level: "HIGH", page: 1 });
     await screen.findByText("aaa111");
 
     fireEvent.click(screen.getByText("aaa111"));
-    expect(onSelectCommit).toHaveBeenCalledWith("aaa111");
+
+    const params = new URLSearchParams(window.location.search);
+    expect(params.get("view")).toBe("detail");
+    expect(params.get("commit")).toBe("aaa111");
+    // 这两项是「返回后能回到原处」的关键，必须跟着走
+    expect(params.get("repo")).toBe("5");
+    expect(params.get("level")).toBe("HIGH");
+    // 第 1 页是默认值，不写进 URL（保持地址栏干净），所以读出来是 null
+    expect(params.get("page")).toBeNull();
   });
 
-  it("点击整行也回调提交，且不会因冒泡触发两次", async () => {
-    const onSelectCommit = vi.fn();
+  it("点击整行也能进详情，且冒泡不会导致跳两次", async () => {
     stubFetch(riskPage());
-    render(<RiskListPage initialRepositoryId={1} onRepositoryChange={() => {}} onSelectCommit={onSelectCommit} />);
+    const pushSpy = vi.spyOn(window.history, "pushState");
+    renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
     await screen.findByText("bbb222");
 
-    // 点击哈希所在的按钮，事件冒泡到行上不应造成重复回调
+    // 点哈希所在的单元格，冒泡到行上时不应再触发一次跳转
     fireEvent.click(screen.getByText("bbb222"));
-    expect(onSelectCommit).toHaveBeenCalledTimes(1);
+
+    expect(new URLSearchParams(window.location.search).get("commit")).toBe("bbb222");
+    expect(pushSpy).toHaveBeenCalledTimes(1);
+    pushSpy.mockRestore();
   });
 
-  it("未提供回调时列表保持只读，哈希不是按钮", async () => {
+  it("列表恒可点：不用外部传回调也能进详情", async () => {
     stubFetch(riskPage());
-    const { container } = render(<RiskListPage initialRepositoryId={1} onRepositoryChange={() => {}} />);
+    const { container } = renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
     await screen.findByText("aaa111");
 
-    expect(screen.queryByRole("button", { name: "aaa111" })).toBeNull();
-    expect(container.querySelectorAll(".row-clickable")).toHaveLength(0);
+    // 改造前要由 App 传 onSelectCommit 才可点；现在页面自己写 URL，永远可点
+    expect(container.querySelectorAll(".row-clickable").length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByText("aaa111"));
+    expect(new URLSearchParams(window.location.search).get("view")).toBe("detail");
   });
 });
 
 describe("RiskListPage —— 分页", () => {
   it("按总数展示分页信息", async () => {
     stubFetch(riskPage({ total: 40 }));
-    render(<RiskListPage initialRepositoryId={1} onRepositoryChange={() => {}} />);
+    renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
     expect(await screen.findByText(/共 40 条，当前显示 1–20 条/)).toBeTruthy();
   });
 });
@@ -295,13 +308,13 @@ describe("RiskListPage —— 分页", () => {
 describe("RiskListPage —— 三种空状态（规格要求区分）", () => {
   it("无筛选且无数据：提示该仓库暂无预测结果", async () => {
     stubFetch(riskPage({ total: 0, items: [] }));
-    render(<RiskListPage initialRepositoryId={1} onRepositoryChange={() => {}} />);
+    renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
     expect(await screen.findByText(/该仓库暂无预测结果/)).toBeTruthy();
   });
 
   it("带筛选且无匹配：提示筛选结果为空", async () => {
     stubFetch(riskPage({ total: 0, items: [] }));
-    render(<RiskListPage initialRepositoryId={1} onRepositoryChange={() => {}} />);
+    renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
     await screen.findByText(/该仓库暂无预测结果/);
 
     const user = userEvent.setup();
@@ -313,7 +326,7 @@ describe("RiskListPage —— 三种空状态（规格要求区分）", () => {
 
   it("总数大于 0 但当前页无数据：提示页码越界并可返回第一页", async () => {
     stubFetch(riskPage({ total: 40, items: [] }));
-    render(<RiskListPage initialRepositoryId={1} onRepositoryChange={() => {}} />);
+    renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
 
     expect(await screen.findByText(/当前页超出范围/)).toBeTruthy();
     expect(screen.getByText("返回第一页")).toBeTruthy();
@@ -328,7 +341,7 @@ describe("RiskListPage —— 错误处理", () => {
       { code: "PREDICTION_NOT_READY", message: "预测结果尚未就绪", data: null, traceId: "t" },
       { ok: false, status: 409 },
     );
-    render(<RiskListPage initialRepositoryId={1} onRepositoryChange={() => {}} />);
+    renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("PREDICTION_NOT_READY");
@@ -340,26 +353,28 @@ describe("RiskListPage —— 错误处理", () => {
       { code: "REPOSITORY_NOT_FOUND", message: "仓库不存在", data: null, traceId: "t" },
       { ok: false, status: 404 },
     );
-    render(<RiskListPage initialRepositoryId={1} onRepositoryChange={() => {}} />);
+    renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
 
     expect(await screen.findByText(/加载失败：仓库不存在/)).toBeTruthy();
   });
 
-  it("网络异常时不白屏，给出可读提示", async () => {
+  it("网络异常时不白屏，并说明是仓库列表加载失败", async () => {
     vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
-    render(<RiskListPage initialRepositoryId={1} onRepositoryChange={() => {}} />);
-    expect(await screen.findByText(/加载失败：Failed to fetch/)).toBeTruthy();
+    renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
+    // 全部请求都挂掉时，用户看到的第一现场是「仓库列表取不到」，
+    // 不能笼统说成「仓库不存在」——那会把人引向错误的排查方向
+    expect(await screen.findByText(/仓库列表加载失败/)).toBeTruthy();
   });
 });
 
 describe("RiskListPage —— 仓库自选（修复导航被拒）", () => {
   it("未指定初始仓库时自动选中第一个已完成的仓库并请求预测", async () => {
     const calls = stubFetch(riskPage());
-    const onChange = vi.fn();
-    render(<RiskListPage initialRepositoryId={null} onRepositoryChange={onChange} />);
+    // 改造后「自动选中」不再通过回调通知父组件，而是直接写进 URL
+    renderWithState(<RiskListPage />, { view: "risks" });
 
     await screen.findAllByRole("row");
-    expect(onChange).toHaveBeenCalledWith(5);
+    expect(new URLSearchParams(window.location.search).get("repo")).toBe("5");
     expect(calls.some((url) => url.includes("/repositories/5/predictions"))).toBe(true);
   });
 
@@ -378,7 +393,7 @@ describe("RiskListPage —— 仓库自选（修复导航被拒）", () => {
       } as unknown as Response);
     });
 
-    render(<RiskListPage initialRepositoryId={null} onRepositoryChange={() => {}} />);
+    renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
 
     expect(await screen.findByText(/还没有可分析的仓库/)).toBeTruthy();
     expect(calls.some((url) => url.includes("/predictions"))).toBe(false);
@@ -386,7 +401,7 @@ describe("RiskListPage —— 仓库自选（修复导航被拒）", () => {
 
   it("筛选栏第一项是仓库，可以在页内切换仓库", async () => {
     const calls = stubFetch(riskPage());
-    render(<RiskListPage initialRepositoryId={5} onRepositoryChange={() => {}} />);
+    renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
     await screen.findAllByRole("row");
 
     const user = userEvent.setup();

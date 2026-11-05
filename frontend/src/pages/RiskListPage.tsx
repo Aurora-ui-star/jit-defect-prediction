@@ -6,15 +6,15 @@ import { asApiError } from "../api/client";
 import { ERROR_CODES } from "../api/errors";
 import { fetchModels, findModelById, modelLabel } from "../api/models";
 import type { ModelRun } from "../api/models";
-import { DEFAULT_PAGE_SIZE, exportRiskList, fetchRiskPredictions } from "../api/predictions";
-import { fetchRepositories } from "../api/repositories";
+import { exportRiskList, fetchRiskPredictions } from "../api/predictions";
 import type {
-  Repository,
   RiskPredictionItem,
   RiskPredictionPage,
   RiskSort,
 } from "../api/types";
 import { PageHeading } from "../components/PageHeading";
+import { goTo, setConsoleState, useConsoleState } from "../state/consoleState";
+import { useRepositories } from "../state/repositories";
 import { TablePagination } from "../components/TablePagination";
 import { ProbabilityBar } from "../components/ProbabilityBar";
 import { RiskLevelTag } from "../components/RiskLevelTag";
@@ -31,15 +31,6 @@ import {
   emptyKindOf,
 } from "../utils/riskList";
 
-interface RiskListPageProps {
-  /** 初始选中的仓库；为 null 时由本页自动挑第一个已完成的仓库 */
-  initialRepositoryId: number | null;
-  /** 用户在本页切换仓库时通知外部（用于同步 URL） */
-  onRepositoryChange: (repositoryId: number) => void;
-  /** 点击某条提交时回调；未提供时列表保持只读。 */
-  onSelectCommit?: (commitHash: string) => void;
-}
-
 interface ListError {
   code: string;
   message: string;
@@ -55,28 +46,26 @@ interface ListError {
  * 默认按缺陷概率降序展示，支持按风险等级筛选、按概率或时间排序、分页，
  * 并区分「尚无预测结果」「筛选为空」「分页越界」三种空状态。
  */
-export function RiskListPage({
-  initialRepositoryId,
-  onRepositoryChange,
-  onSelectCommit,
-}: RiskListPageProps) {
+export function RiskListPage() {
   // 导出成功/失败用消息提示，避免在表格上方插一条持久横幅
   const { message } = AntApp.useApp();
 
-  const [level, setLevel] = useState<RiskLevel | null>(null);
-  const [sort, setSort] = useState<RiskSort>(DEFAULT_RISK_SORT);
-  const [page, setPage] = useState(1);
-  const [size, setSize] = useState<number>(DEFAULT_PAGE_SIZE);
+  // 仓库与筛选条件都存在 URL 里：切页面、进详情再返回、刷新都不会丢
+  const consoleState = useConsoleState();
+  const { level, sort, page, size } = consoleState;
+  const repositoryId = consoleState.repo;
+  const {
+    items: repositories,
+    current: currentRepository,
+    loaded: reposLoaded,
+    error: reposError,
+  } = useRepositories();
 
   const [data, setData] = useState<RiskPredictionPage | null>(null);
   const [error, setError] = useState<ListError | null>(null);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
-
-  // 仓库选择由本页持有：仓库是筛选栏第一项，不该要求外部先选好
-  const [repositories, setRepositories] = useState<Repository[]>([]);
-  const [repositoryId, setRepositoryId] = useState<number | null>(initialRepositoryId);
 
   /**
    * 全库模型清单，用于把 `model_run_id` 翻成模型名。
@@ -102,32 +91,21 @@ export function RiskListPage({
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    fetchRepositories(1, 100)
-      .then((page) => {
-        if (cancelled) return;
-        setRepositories(page.items);
-        if (initialRepositoryId === null) {
-          // 未指定时优先落在已完成的仓库——只有它才可能有预测结果
-          const done = page.items.find((repo) => repo.status === "DONE") ?? page.items[0];
-          if (done) {
-            setRepositoryId(done.id);
-            onRepositoryChange(done.id);
-          }
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setRepositories([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [initialRepositoryId, onRepositoryChange]);
-
-  useEffect(() => {
     // 还没有可用仓库时不要发预测请求，否则会打到一个不存在的 id 上
     if (repositoryId === null) {
       setLoading(false);
+      return;
+    }
+    // 仓库列表尚未就绪：先不发请求，等它回来再判断这个 id 是否真实存在。
+    // 否则会拿一个可能已被移除的 id 去打接口，白跑一次并闪一下错误。
+    if (!reposLoaded) {
+      setLoading(true);
+      return;
+    }
+    // 列表已就绪但找不到该仓库（链接过期、仓库被移除）：不发请求，交给空态提示
+    if (currentRepository === null) {
+      setLoading(false);
+      setData(null);
       return;
     }
     let cancelled = false;
@@ -156,22 +134,28 @@ export function RiskListPage({
     return () => {
       cancelled = true;
     };
-  }, [repositoryId, sort, level, page, size, reloadKey]);
+  }, [repositoryId, sort, level, page, size, reloadKey, reposLoaded, currentRepository]);
 
-  // 改筛选或排序后回到第一页，避免停在一个不再存在的页码上
+  // 改筛选、排序或换仓库都写进 URL；页码回到 1 由状态层的 mergeConsoleState 统一处理，
+  // 不再由每个页面各写一遍（之前漏写就会出现「筛了高风险却停在第 8 页」的空列表）
   const changeLevel = (next: RiskLevel | null) => {
-    setLevel(next);
-    setPage(1);
+    setConsoleState({ level: next });
   };
   const changeSort = (next: RiskSort) => {
-    setSort(next);
-    setPage(1);
+    setConsoleState({ sort: next });
   };
   const changeRepository = (next: number) => {
-    setRepositoryId(next);
-    // 换仓库后旧页码没有意义，回到第一页
-    setPage(1);
-    onRepositoryChange(next);
+    setConsoleState({ repo: next });
+  };
+
+  /**
+   * 进详情：只写 URL。
+   *
+   * 改造前靠 `onSelectCommit` 回调层层传到 App，再由 App 拼 URL；现在页面自己就知道
+   * 该去哪，返回时 URL 里的 level / sort / page 还在，能原样回到刚才那一页。
+   */
+  const openDetail = (commitHash: string) => {
+    goTo({ view: "detail", commit: commitHash });
   };
 
   /**
@@ -258,11 +242,10 @@ export function RiskListPage({
         <Button
           type="link"
           size="small"
-          disabled={!onSelectCommit}
           onClick={(event) => {
             // 整行也可点击，这里阻止冒泡避免触发两次
             event.stopPropagation();
-            onSelectCommit?.(record.commit_hash);
+            openDetail(record.commit_hash);
           }}
         >
           查看详情
@@ -396,10 +379,18 @@ export function RiskListPage({
             </div>
           }
         >
-          {repositoryId === null && (
+          {/* URL 里的仓库在列表里找不到时也要提示：可能链接过期、仓库已被移除，
+              不能拿一个不存在的 id 去请求预测 */}
+          {reposLoaded && currentRepository === null && (
             <StateHint
               kind="empty"
-              message="还没有可分析的仓库。请先在「仓库管理」接入仓库并完成解析，再回来查看风险提交。"
+              message={
+                reposError
+                  ? `仓库列表加载失败：${reposError}`
+                  : repositories.length === 0
+                    ? "还没有可分析的仓库。请先在「仓库管理」接入仓库并完成解析，再回来查看风险提交。"
+                    : `地址栏里的仓库 #${repositoryId} 不存在，可能已被移除。请在左侧重新选择仓库。`
+              }
             />
           )}
 
@@ -431,7 +422,7 @@ export function RiskListPage({
               message={EMPTY_MESSAGES[emptyKind]}
               action={
                 emptyKind === "page-out-of-range" ? (
-                  <Button type="primary" onClick={() => setPage(1)}>
+                  <Button type="primary" onClick={() => setConsoleState({ page: 1 })}>
                     返回第一页
                   </Button>
                 ) : undefined
@@ -452,19 +443,16 @@ export function RiskListPage({
                 tableLayout="fixed"
                 scroll={{ x: 766 }}
                 onRow={(record) => ({
-                  className: onSelectCommit ? "row-clickable" : undefined,
-                  onClick: () => onSelectCommit?.(record.commit_hash),
+                  className: "row-clickable",
+                  onClick: () => openDetail(record.commit_hash),
                 })}
               />
               <TablePagination
                 page={page}
                 size={size}
                 total={data.total}
-                onChangePage={setPage}
-                onChangeSize={(next) => {
-                  setSize(next);
-                  setPage(1);
-                }}
+                onChangePage={(next) => setConsoleState({ page: next })}
+                onChangeSize={(next) => setConsoleState({ size: next })}
               />
             </>
           )}

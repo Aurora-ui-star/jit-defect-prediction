@@ -5,7 +5,6 @@ import { useEffect, useMemo, useState } from "react";
 import { asApiError } from "../api/client";
 import { fetchModuleDistribution } from "../api/distribution";
 import { ERROR_CODES } from "../api/errors";
-import { fetchRepositories } from "../api/repositories";
 import {
   DEFAULT_TREND_MONTHS,
   DEFAULT_TREND_WEEKS,
@@ -20,16 +19,12 @@ import type {
   TrendResponse,
 } from "../api/types";
 import { PageHeading } from "../components/PageHeading";
+import { setConsoleState, useConsoleState } from "../state/consoleState";
+import { useRepositories } from "../state/repositories";
 import { StateHint } from "../components/StateHint";
 import { ModuleDistributionChart } from "../components/charts/ModuleDistributionChart";
 import { CommitVolumeChart, DefectRateChart } from "../components/charts/TrendCharts";
 import { RISK_COLOR } from "../theme/tokens";
-
-interface DashboardPageProps {
-  /** 当前选中的仓库；为 null 时自动挑第一个已完成的仓库 */
-  repositoryId: number | null;
-  onSelectRepository: (repositoryId: number) => void;
-}
 
 interface LoadError {
   code: string | number;
@@ -93,10 +88,17 @@ function repoLabel(repo: Repository): string {
  * 套视觉和接口契约。图表的空数据、全零缺陷、未选择仓库分别给出不同提示，
  * 避免把“数据尚未标注”误读成“质量变好”。
  */
-export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPageProps) {
-  const [repositories, setRepositories] = useState<Repository[]>([]);
-  const [repositoriesError, setRepositoriesError] = useState<string | null>(null);
-  const [granularity, setGranularity] = useState<TrendGranularity>("month");
+export function DashboardPage() {
+  const consoleState = useConsoleState();
+  const repositoryId = consoleState.repo;
+  // 仓库列表与「自动选中已完成仓库」已由 useRepositories 统一负责，本页不再重复实现
+  const { items: repositories, error: repositoriesError } = useRepositories();
+
+  /** 换仓库写进 URL，全站跟随；不需要再通知父组件。 */
+  const setRepo = (next: number) => setConsoleState({ repo: next });
+
+  const granularity = consoleState.granularity;
+  const setGranularity = (next: TrendGranularity) => setConsoleState({ granularity: next });
   const [windowSize, setWindowSize] = useState<number>(DEFAULT_TREND_MONTHS);
   const [trend, setTrend] = useState<TrendResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -111,28 +113,6 @@ export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPag
 
   const windowOptions =
     granularity === "week" ? TREND_WEEK_OPTIONS : TREND_MONTH_OPTIONS;
-
-  useEffect(() => {
-    let cancelled = false;
-    fetchRepositories(1, 100)
-      .then((page) => {
-        if (cancelled) return;
-        setRepositories(page.items);
-        setRepositoriesError(null);
-        if (repositoryId === null) {
-          const done = page.items.find((repo) => repo.status === "DONE") ?? page.items[0];
-          if (done) onSelectRepository(done.id);
-        }
-      })
-      .catch((caught: unknown) => {
-        if (cancelled) return;
-        setRepositories([]);
-        setRepositoriesError(asApiError(caught).message);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [repositoryId, onSelectRepository]);
 
   useEffect(() => {
     if (repositoryId === null) {
@@ -234,7 +214,7 @@ export function DashboardPage({ repositoryId, onSelectRepository }: DashboardPag
             placeholder="选择仓库"
             popupMatchSelectWidth={false}
             className="control-select control-select-repo"
-            onChange={onSelectRepository}
+            onChange={setRepo}
             options={repositories.map((repo) => ({
               value: repo.id,
               label: `#${repo.id} ${repoLabel(repo)}`,

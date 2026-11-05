@@ -3,7 +3,6 @@ import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { asApiError } from "../api/client";
-import { fetchRepositories } from "../api/repositories";
 import type { FeatureSet } from "../api/samples";
 import {
   activateModel,
@@ -18,9 +17,10 @@ import type {
   TrainingBatch,
   TrainingModelState,
 } from "../api/training";
-import type { Repository } from "../api/types";
 import { EpochChart } from "../components/charts/EpochChart";
 import { PageHeading } from "../components/PageHeading";
+import { setConsoleState, useConsoleState } from "../state/consoleState";
+import { useRepositories } from "../state/repositories";
 import { StateHint } from "../components/StateHint";
 
 /** 轮询间隔：训练在 worker 里跑，2 秒足够跟上状态又不至于打爆接口。 */
@@ -143,9 +143,11 @@ function paramInvalid(meta: ParamMeta, value: number | string | boolean | undefi
  * 而不是可扩展的平台。
  */
 export function TrainingPage() {
-  const [repositories, setRepositories] = useState<Repository[]>([]);
-  const [repositoryId, setRepositoryId] = useState<number | null>(null);
-  const [featureSet, setFeatureSet] = useState<FeatureSet>("kamei14");
+  // 与数据集页共用同一份「当前仓库」，切页面不必重选
+  const consoleState = useConsoleState();
+  const repositoryId = consoleState.repo;
+  const featureSet = consoleState.featureSet;
+  const { items: repositories } = useRepositories();
 
   const [algorithms, setAlgorithms] = useState<AlgorithmMeta[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
@@ -161,17 +163,6 @@ export function TrainingPage() {
   const [activating, setActivating] = useState<number | null>(null);
 
   const failuresRef = useRef(0);
-
-  // 仓库列表只取一次
-  useEffect(() => {
-    fetchRepositories(1, 50)
-      .then((data) => {
-        setRepositories(data.items);
-        const done = data.items.find((repo) => repo.status === "DONE");
-        setRepositoryId((current) => current ?? done?.id ?? data.items[0]?.id ?? null);
-      })
-      .catch((cause) => setError(asApiError(cause).message));
-  }, []);
 
   // 算法清单：拿到后用默认值预填参数，并默认全选（与后端「不传即全部」的行为一致）
   useEffect(() => {
@@ -370,7 +361,7 @@ export function TrainingPage() {
               value={repositoryId ?? undefined}
               placeholder="选择仓库"
               onChange={(value) => {
-                setRepositoryId(value);
+                setConsoleState({ repo: value });
                 setBatch(null);
                 setPollStopped(null);
               }}
@@ -386,7 +377,7 @@ export function TrainingPage() {
               aria-label="特征集"
               style={{ minWidth: 180 }}
               value={featureSet}
-              onChange={setFeatureSet}
+              onChange={(value) => setConsoleState({ featureSet: value })}
               options={FEATURE_SET_OPTIONS}
             />
           </div>

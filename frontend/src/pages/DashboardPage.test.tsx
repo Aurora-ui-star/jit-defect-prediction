@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DashboardPage } from "./DashboardPage";
+import { renderWithState } from "../test/consoleTestUtils";
 
 // ECharts 依赖 canvas，jsdom 无实现；这里只验证数据流与文案，图表本身用替身
 vi.mock("../components/charts/TrendCharts", () => ({
@@ -124,7 +125,7 @@ beforeEach(() => {
 describe("DashboardPage —— 指标卡", () => {
   it("展示提交总数与缺陷引入比例", async () => {
     stubFetch(trendPayload());
-    render(<DashboardPage repositoryId={1} onSelectRepository={() => {}} />);
+    renderWithState(<DashboardPage />, { view: "dashboard", repo: 1 });
 
     expect(await screen.findByText("已分析提交总数")).toBeTruthy();
     expect(screen.getByText("6")).toBeTruthy();
@@ -134,7 +135,7 @@ describe("DashboardPage —— 指标卡", () => {
 
   it("环比为正时用上升箭头", async () => {
     stubFetch(trendPayload({ defect_rate_delta: 0.25 }));
-    render(<DashboardPage repositoryId={1} onSelectRepository={() => {}} />);
+    renderWithState(<DashboardPage />, { view: "dashboard", repo: 1 });
 
     expect(await screen.findByText(/↑/)).toBeTruthy();
     expect(screen.getByText(/25.0 个百分点/)).toBeTruthy();
@@ -142,7 +143,7 @@ describe("DashboardPage —— 指标卡", () => {
 
   it("环比为负时用下降箭头", async () => {
     stubFetch(trendPayload({ defect_rate_delta: -0.08 }));
-    render(<DashboardPage repositoryId={1} onSelectRepository={() => {}} />);
+    renderWithState(<DashboardPage />, { view: "dashboard", repo: 1 });
 
     expect(await screen.findByText(/↓/)).toBeTruthy();
     expect(screen.getByText(/8.0 个百分点/)).toBeTruthy();
@@ -150,14 +151,14 @@ describe("DashboardPage —— 指标卡", () => {
 
   it("不足两期时说明暂无环比，而不是显示 0", async () => {
     stubFetch(trendPayload({ defect_rate_delta: null }));
-    render(<DashboardPage repositoryId={1} onSelectRepository={() => {}} />);
+    renderWithState(<DashboardPage />, { view: "dashboard", repo: 1 });
 
     expect(await screen.findByText(/数据不足两期，暂无环比/)).toBeTruthy();
   });
 
   it("展示高风险提交数与占比", async () => {
     stubFetch(trendPayload());
-    render(<DashboardPage repositoryId={1} onSelectRepository={() => {}} />);
+    renderWithState(<DashboardPage />, { view: "dashboard", repo: 1 });
 
     expect(await screen.findByText("高风险提交")).toBeTruthy();
     expect(screen.getByText(/占全部提交 16.7%/)).toBeTruthy();
@@ -167,7 +168,7 @@ describe("DashboardPage —— 指标卡", () => {
 describe("DashboardPage —— 图表", () => {
   it("有提交数据时渲染两张图", async () => {
     stubFetch(trendPayload());
-    render(<DashboardPage repositoryId={1} onSelectRepository={() => {}} />);
+    renderWithState(<DashboardPage />, { view: "dashboard", repo: 1 });
 
     expect(await screen.findByTestId("defect-chart")).toBeTruthy();
     expect(screen.getByTestId("volume-chart")).toBeTruthy();
@@ -191,7 +192,7 @@ describe("DashboardPage —— 图表", () => {
         defect_rate_delta: 0,
       },
     });
-    render(<DashboardPage repositoryId={1} onSelectRepository={() => {}} />);
+    renderWithState(<DashboardPage />, { view: "dashboard", repo: 1 });
 
     expect(await screen.findByText(/该观察周期内没有标注为缺陷引入的提交/)).toBeTruthy();
     expect(screen.queryByTestId("defect-chart")).toBeNull();
@@ -215,7 +216,7 @@ describe("DashboardPage —— 图表", () => {
         defect_rate_delta: null,
       },
     });
-    render(<DashboardPage repositoryId={1} onSelectRepository={() => {}} />);
+    renderWithState(<DashboardPage />, { view: "dashboard", repo: 1 });
 
     expect(await screen.findByText(/暂无提交数据，无法绘制趋势/)).toBeTruthy();
     expect(screen.queryByTestId("defect-chart")).toBeNull();
@@ -223,12 +224,14 @@ describe("DashboardPage —— 图表", () => {
 });
 
 describe("DashboardPage —— 仓库选择", () => {
-  it("未指定仓库时自动选第一个已完成的仓库", async () => {
+  it("未指定仓库时自动选第一个已完成的仓库并写进 URL", async () => {
     stubFetch(trendPayload());
-    const onSelect = vi.fn();
-    render(<DashboardPage repositoryId={null} onSelectRepository={onSelect} />);
+    renderWithState(<DashboardPage />);
 
-    await waitFor(() => expect(onSelect).toHaveBeenCalledWith(1));
+    // 改造后「自动选中」直接落到 URL，不再通过回调通知父组件
+    await waitFor(() =>
+      expect(new URLSearchParams(window.location.search).get("repo")).toBe("1"),
+    );
   });
 
   it("切换仓库后重新拉取趋势", async () => {
@@ -240,7 +243,7 @@ describe("DashboardPage —— 仓库选择", () => {
       return original(input as RequestInfo);
     });
 
-    render(<DashboardPage repositoryId={1} onSelectRepository={() => {}} />);
+    renderWithState(<DashboardPage />, { view: "dashboard", repo: 1 });
     await screen.findByText("已分析提交总数");
 
     const user = userEvent.setup();
@@ -260,7 +263,7 @@ describe("DashboardPage —— 仓库选择", () => {
       return original(input as RequestInfo);
     });
 
-    render(<DashboardPage repositoryId={1} onSelectRepository={() => {}} />);
+    renderWithState(<DashboardPage />, { view: "dashboard", repo: 1 });
     await screen.findByText("已分析提交总数");
 
     const user = userEvent.setup();
@@ -289,7 +292,7 @@ describe("DashboardPage —— 仓库选择", () => {
           }),
       } as unknown as Response),
     );
-    render(<DashboardPage repositoryId={9} onSelectRepository={() => {}} />);
+    renderWithState(<DashboardPage />, { view: "dashboard", repo: 9 });
 
     expect(await screen.findByText(/仓库不存在（REPOSITORY_NOT_FOUND）/)).toBeTruthy();
   });
@@ -298,7 +301,7 @@ describe("DashboardPage —— 仓库选择", () => {
 describe("DashboardPage —— 按模块的风险分布（任务 8.7）", () => {
   it("有模块数据时渲染分布图，条数等于模块数", async () => {
     stubFetch(trendPayload(), MODULES);
-    render(<DashboardPage repositoryId={1} onSelectRepository={() => {}} />);
+    renderWithState(<DashboardPage />, { view: "dashboard", repo: 1 });
 
     const chart = await screen.findByTestId("module-chart");
     expect(chart.textContent).toBe("2");
@@ -306,7 +309,7 @@ describe("DashboardPage —— 按模块的风险分布（任务 8.7）", () => 
 
   it("模块为空时说明原因，而不是画一张空图", async () => {
     stubFetch(trendPayload(), { repository_id: 1, model_run_id: 1, modules: [] });
-    render(<DashboardPage repositoryId={1} onSelectRepository={() => {}} />);
+    renderWithState(<DashboardPage />, { view: "dashboard", repo: 1 });
 
     expect(await screen.findByText("该仓库暂无模块维度数据")).toBeTruthy();
     // 空态要给出可操作的解释：旧数据未回填 modules
@@ -347,14 +350,14 @@ describe("DashboardPage —— 按模块的风险分布（任务 8.7）", () => 
       } as unknown as Response);
     });
 
-    render(<DashboardPage repositoryId={1} onSelectRepository={() => {}} />);
+    renderWithState(<DashboardPage />, { view: "dashboard", repo: 1 });
 
     expect(await screen.findByText(/尚无生效模型，无法统计各模块的风险分布/)).toBeTruthy();
   });
 
   it("响应缺少 modules 字段时不白屏（滚动发布兼容）", async () => {
     stubFetch(trendPayload(), { repository_id: 1, model_run_id: 1 });
-    render(<DashboardPage repositoryId={1} onSelectRepository={() => {}} />);
+    renderWithState(<DashboardPage />, { view: "dashboard", repo: 1 });
 
     expect(await screen.findByText("该仓库暂无模块维度数据")).toBeTruthy();
   });
