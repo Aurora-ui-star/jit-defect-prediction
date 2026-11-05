@@ -33,9 +33,7 @@ def upgrade() -> None:
         sa.Column("steps", sa.JSON(), nullable=False),
         sa.Column("before", sa.JSON(), nullable=False),
         sa.Column("after", sa.JSON(), nullable=False),
-        sa.Column(
-            "executed_at", sa.DateTime(), nullable=False, server_default=sa.func.now()
-        ),
+        sa.Column("executed_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
     )
     op.add_column(
         "feature_vector",

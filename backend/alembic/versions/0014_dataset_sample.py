@@ -32,13 +32,9 @@ def upgrade() -> None:
         ),
         sa.Column("commit_hash", sa.String(40), nullable=False),
         sa.Column("is_defect_introducing", sa.Boolean(), nullable=True),
-        sa.Column(
-            "created_at", sa.DateTime(), nullable=False, server_default=sa.func.now()
-        ),
+        sa.Column("created_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
     )
-    op.create_index(
-        "ix_dataset_sample_dataset_id", "dataset_sample", ["dataset_id"]
-    )
+    op.create_index("ix_dataset_sample_dataset_id", "dataset_sample", ["dataset_id"])
 
 
 def downgrade() -> None:
