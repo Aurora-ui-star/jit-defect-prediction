@@ -45,7 +45,8 @@ def _make_commit(session: Session, repo: Repository, commit_hash: str = HASH_A) 
     return commit
 
 
-def test_six_tables_registered(engine) -> None:
+def test_core_tables_registered(engine) -> None:
+    """六张业务表 + B1 新增的 user 表。"""
     from app.db.base import Base
 
     assert set(Base.metadata.tables) == {
@@ -55,6 +56,7 @@ def test_six_tables_registered(engine) -> None:
         "model_run",
         "prediction",
         "dataset",
+        "user",
     }
 
 

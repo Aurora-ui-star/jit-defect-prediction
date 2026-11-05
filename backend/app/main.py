@@ -22,6 +22,7 @@ from app.models import (  # noqa: F401 - 导入以注册全部表元数据
     ModelRun,
     Prediction,
     Repository,
+    User,
 )
 from app.offline.builtin_datasets import register_builtin_datasets
 
