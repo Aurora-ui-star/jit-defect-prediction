@@ -15,12 +15,13 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.models.commit import Commit
 from app.models.feature_vector import FeatureSet
 from app.models.model_run import ModelRun
+from app.models.prediction import Prediction
 from app.models.repository import AnalysisStage, Repository, TaskStatus
 from app.offline.artifact import load_model, save_model
 from app.offline.features import ALL_FEATURES, FEATURE_TO_COLUMN, commit_features
@@ -60,6 +61,9 @@ STAGE_TO_ANALYSIS = {
     STAGE_TRAINING: AnalysisStage.TRAIN.value,
     STAGE_PREDICTING: AnalysisStage.PREDICT.value,
 }
+
+#: 测试集至少需要的正例数；低于该值时指标不可信，跳过训练
+MIN_TEST_POSITIVES = 15
 
 #: 模型产物目录（`.pkl`，已被 .gitignore 忽略）
 DEFAULT_MODELS_DIR = Path(__file__).resolve().parents[3] / "data" / "models"
@@ -113,6 +117,9 @@ class PipelineConfig:
     train_only: bool = False
     """只训练/预测，跳过解析、标注与特征计算（复用已入库的特征）。"""
 
+    min_test_positives: int = MIN_TEST_POSITIVES
+    """测试集正例数下限；低于该值跳过训练，避免 AUC 失真。"""
+
     def feature_names(self, semantic_dim: int | None) -> list[str]:
         """本配置下的模型输入列序。"""
         return input_feature_names(self.feature_set, semantic_dim)
@@ -129,6 +136,7 @@ class PipelineContext:
     config: PipelineConfig
     encoder: CodeEncoder | None = None
     samples: list[Sample] = field(default_factory=list)
+    active_local: ModelRun | None = None
     notes: list[str] = field(default_factory=list)
     semantic_dim: int | None = None
 
@@ -223,20 +231,22 @@ def _semantic(context: PipelineContext) -> None:
         context.notes.append("语义特征已存在，跳过重复编码")
         return
     _report_progress(context, 0, len(commits))
-    batch = extract_semantic_vectors(
-        context.encoder, context.git, [commit.commit_hash for commit in commits]
-    )
-    for commit in commits:
-        encoded = batch.vectors[commit.commit_hash]
-        # 只写语义向量与特征集标识：14 维已由上一阶段写入，merge 只更新显式赋值的字段
-        save_features(
-            context.session,
-            commit.id,
-            {},
-            semantic_vector=encoded.vector,
+    # 分段编码：整段一次编码要 4~8 分钟，心跳会过期，前端会误判为「卡死」
+    chunk = 200
+    truncated = 0
+    for start in range(0, len(commits), chunk):
+        part = commits[start : start + chunk]
+        batch = extract_semantic_vectors(
+            context.encoder, context.git, [commit.commit_hash for commit in part]
         )
-    if batch.truncated_count:
-        context.notes.append(f"{batch.truncated_count} 条变更文本被截断")
+        for commit in part:
+            encoded = batch.vectors[commit.commit_hash]
+            # 只写语义向量：14 维已由上一阶段写入，merge 只更新显式赋值的字段
+            save_features(context.session, commit.id, {}, semantic_vector=encoded.vector)
+        truncated += batch.truncated_count
+        _report_progress(context, min(start + chunk, len(commits)), len(commits))
+    if truncated:
+        context.notes.append(f"{truncated} 条变更文本被截断")
     # 语义编码完成后清掉管线内的编码器引用（CodeBERT 约 600MB），给训练阶段腾内存
     context.encoder = None
     gc.collect()
@@ -303,6 +313,14 @@ def _training(context: PipelineContext) -> None:
         return
 
     train, test = split_by_time(context.samples, min_samples=context.config.min_samples)
+    test_positives = sum(1 for sample in test if sample.label)
+    if test_positives < context.config.min_test_positives:
+        # 最近的一批提交往往还没等到「修复提交」，标签被 SZZ 记成 False，
+        # 测试集正例过少时 AUC 只反映少数样本的排序，容易虚高（实测出现过 0.94）
+        context.notes.append(
+            f"测试集正例仅 {test_positives} 个（门槛 {context.config.min_test_positives}），跳过训练以免指标失真"
+        )
+        return
     feature_names = context.config.feature_names(context.semantic_dim)
     data_train = training_data_from_samples(train, feature_names=feature_names)
     data_test = training_data_from_samples(test, feature_names=feature_names)
@@ -324,6 +342,8 @@ def _training(context: PipelineContext) -> None:
             name=f"{model_type}-{context.repository.id}-{index}",
             model_type=model_type,
             feature_set=context.config.feature_set,
+            # 每个仓库独立建模：风险列表与生效模型都按仓库解析
+            repository_id=context.repository.id,
             auc=unaware.auc,
             f1=unaware.f1,
             precision=unaware.precision,
@@ -345,6 +365,9 @@ def _training(context: PipelineContext) -> None:
             f"{len(unsaved)} 个模型的产物无法序列化（不参与生效选择）：{'、'.join(unsaved)}"
         )
 
+    # 本仓库自己的最佳模型：预测阶段只用它，绝不串用别的仓库的模型
+    if candidates:
+        context.active_local = max(candidates, key=lambda run: run.auc or 0.0)
     outcome = register_best_model(context.session, candidates)
     active = outcome.activated
     context.notes.append(
@@ -354,9 +377,20 @@ def _training(context: PipelineContext) -> None:
 
 def _predicting(context: PipelineContext) -> None:
     """用生效模型的产物给全部已算特征的提交打分并落库（11.8）。"""
-    active = ModelRunRepo(context.session).get_active()
+    # 优先用本仓库自己的模型：全局生效模型可能属于别的仓库
+    active = context.active_local
     if active is None:
-        context.notes.append("没有生效模型，跳过预测")
+        candidate = context.session.scalars(
+            select(ModelRun)
+            .where(ModelRun.repository_id == context.repository.id)
+            .where(ModelRun.auc.is_not(None))
+            .order_by(ModelRun.auc.desc(), ModelRun.id.desc())
+        ).first()
+        active = candidate
+    if active is None:
+        active = ModelRunRepo(context.session).get_active()
+    if active is None or active.repository_id not in (None, context.repository.id):
+        context.notes.append("本仓库还没有可用模型，跳过预测")
         return
 
     artifact = Path(context.config.models_dir or DEFAULT_MODELS_DIR) / f"{active.id}.pkl"
@@ -394,10 +428,15 @@ def _predicting(context: PipelineContext) -> None:
         context.notes.append("没有可预测的提交")
         return
 
+    # 每次分析先清掉本仓库的旧预测：历史模型的预测不应该混进统计与列表
+    ids = [commit.id for commit in context.commits()]
+    if ids:
+        context.session.execute(delete(Prediction).where(Prediction.commit_id.in_(ids)))
+        context.session.commit()
     batch = predict_and_persist(
         context.session, model, active, features, commit_ids, history=history
     )
-    context.notes.append(f"预测 {batch.predicted} 条提交")
+    context.notes.append(f"预测 {batch.predicted} 条提交（按分位数分级）")
 
 
 def default_steps(config: PipelineConfig) -> list[PipelineStep]:
@@ -444,10 +483,14 @@ def run_pipeline(
         for step in default_steps(effective):
             if not step.enabled:
                 continue
-            repository.stage = STAGE_TO_ANALYSIS.get(step.name, step.name)
-            repository.progress_done = 0
-            repository.progress_total = None
-            session.commit()
+            # 只写有对外含义的阶段：SAMPLES 这类瞬时步骤沿用上一个阶段，
+            # 否则库里会残留内部名，前端无法映射成文案
+            mapped = STAGE_TO_ANALYSIS.get(step.name)
+            if mapped is not None:
+                repository.stage = mapped
+                repository.progress_done = 0
+                repository.progress_total = None
+                session.commit()
             executed.append(step.name)
             step.run(context)
     except Exception:

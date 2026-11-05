@@ -24,6 +24,7 @@ from app.models.feature_vector import FeatureVector
 from app.models.model_run import ModelRun
 from app.models.prediction import Prediction
 from app.models.repository import Repository
+from app.services.prediction import model_for_repository
 from app.offline.features import ALL_FEATURES, FEATURE_TO_COLUMN
 from app.offline.metrics import effort_unaware_metrics
 from app.offline.samples import Sample
@@ -166,9 +167,13 @@ def debug_overview(
             with_semantic += 1
             semantic_dim = max(semantic_dim, dim)
 
-    models = db.execute(
+    # 每次训练都会追加 8 条记录；按模型类型只保留最新一条，避免重复展示
+    latest_by_type: dict[str, ModelRun] = {}
+    for run in db.scalars(
         select(ModelRun).where(ModelRun.name.like(f"%-{repository_id}-%")).order_by(ModelRun.id)
-    ).scalars()
+    ):
+        latest_by_type[run.model_type] = run
+    models = [latest_by_type[key] for key in sorted(latest_by_type)]
 
     prediction_counts = dict(
         db.execute(
@@ -178,6 +183,9 @@ def debug_overview(
             .group_by(Prediction.risk_level)
         ).all()
     )
+
+    # 风险列表与统计实际使用的模型（本仓库 AUC 最高、已产出预测）
+    current_model = model_for_repository(db, repository_id)
 
     payload = {
         "repository": {
@@ -207,6 +215,7 @@ def debug_overview(
                 "model_type": run.model_type,
                 "feature_set": run.feature_set,
                 "is_active": run.is_active,
+                "is_current": current_model is not None and run.id == current_model.id,
                 "auc": run.auc,
                 "f1": run.f1,
                 "precision": run.precision,

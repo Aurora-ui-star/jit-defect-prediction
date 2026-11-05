@@ -18,6 +18,7 @@ from app.db.session import get_db
 from app.models.prediction import RiskLevel
 from app.models.repository import Repository, TaskStatus
 from app.repositories import PredictionRepo
+from app.services.prediction import model_for_repository
 from app.services.repository import commit_count, list_repositories, register_repository
 
 router = APIRouter(tags=["repositories"])
@@ -36,6 +37,7 @@ class CreateRepositoryRequest(BaseModel):
     """
 
     url: str = Field(max_length=255)
+    # 与《产品设计文档》一致：上限 10000 条（前端输入框同样限制在 100~10000）
     max_commits: int | None = Field(default=None)
 
 
@@ -100,6 +102,9 @@ def create_repository(payload: CreateRepositoryRequest, db: DbSession) -> dict:
 
     校验地址与提交数上限；已接入的仓库复用既有记录并重新排队。
     """
+    # 与《产品设计文档》一致：上限 10000 条，校验放在业务层以返回 400（而非 Pydantic 的 422）
+    if payload.max_commits is not None and not 1 <= payload.max_commits <= 10000:
+        raise ApiError(ErrorCode.MAX_COMMITS_OUT_OF_RANGE, "max_commits 需在 1~10000 之间")
     result = register_repository(db, payload.url, max_commits=payload.max_commits)
     return success(_repository_payload(result.repository))
 
@@ -154,7 +159,15 @@ def get_repository(
         _repository_payload(
             repository,
             commits=commit_count(db, repository.id),
-            high_risk_commits=predictions.count_by_risk_level(repository.id, RiskLevel.HIGH.value),
+            high_risk_commits=predictions.count_by_risk_level(
+                repository.id,
+                RiskLevel.HIGH.value,
+                model_run_id=(
+                    model_for_repository(db, repository.id).id
+                    if model_for_repository(db, repository.id)
+                    else None
+                ),
+            ),
         )
     )
 

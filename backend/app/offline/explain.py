@@ -164,14 +164,45 @@ def attribute(
     )
 
 
-def build_top_factors(factors: Sequence[RiskFactor]) -> list[dict[str, Any]]:
-    """把风险因素转成存储结构；没有风险因素时给出兜底说明，绝不返回空列表。
+SEMANTIC_FACTOR_LABEL = "语义特征（768 维合计）"
+"""语义维度合并后展示的名称：单个 ``s583`` 没有业务含义，合起来才有。"""
 
-    对应规格「特征贡献度全部为零 → 系统给出兜底的自然语言说明，而不是返回空列表」。
+
+def _is_semantic(feature: str) -> bool:
+    """语义向量各维的列名形如 ``s583``。"""
+    return len(feature) > 1 and feature[0] == "s" and feature[1:].isdigit()
+
+
+def build_top_factors(
+    factors: Sequence[RiskFactor],
+    *,
+    top_k: int = TOP_FACTORS,
+) -> list[dict[str, Any]]:
+    """把风险因素转成存储结构：14 个专家特征各自保留，语义维度合并成一项。
+
+    对应规格「给出各 Kamei 特征的贡献度」——语义维度不属于 Kamei 特征，
+    且单维没有业务含义，因此只作为一项汇总展示。
     """
     if not factors:
         return [dict(FALLBACK_FACTOR)]
-    return [factor.as_dict() for factor in factors]
+
+    experts = [factor for factor in factors if not _is_semantic(factor.name)]
+    semantic = [factor for factor in factors if _is_semantic(factor.name)]
+
+    items = [factor.as_dict() for factor in experts]
+    if semantic:
+        total = sum(factor.contribution for factor in semantic)
+        items.append(
+            {
+                "feature": SEMANTIC_FACTOR_LABEL,
+                "value": len(semantic),
+                "contribution": total,
+                "description": f"代码语义向量 {len(semantic)} 个维度合计贡献 {total:+.4f}",
+            }
+        )
+
+    items.sort(key=lambda item: abs(item["contribution"]), reverse=True)
+    return items[:top_k]
 
 
 def explain(
@@ -189,7 +220,8 @@ def explain(
         features,
         background,
         feature_names=feature_names,
-        top_k=top_k,
+        # 先拿到全部维度：若只取前 7 名，语义维度会把 14 个专家特征全部挤掉
+        top_k=len(feature_names),
         nsamples=nsamples,
     )
-    return build_top_factors(factors)
+    return build_top_factors(factors, top_k=top_k)

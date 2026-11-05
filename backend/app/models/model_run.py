@@ -6,7 +6,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, DateTime, Float, Index, String, func
+from sqlalchemy import BigInteger, Boolean, DateTime, Float, ForeignKey, Index, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, BigIntPK
@@ -56,6 +56,12 @@ class ModelRun(Base):
     popt: Mapped[float | None] = mapped_column(Float)
 
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+    # 模型归属：每个仓库独立建模（参考 CodeScene 的做法）；
+    # NULL 表示跨仓库的全局模型，为将来切换预留
+    repository_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("repository.id", ondelete="SET NULL"), index=True
+    )
 
     predictions: Mapped[list[Prediction]] = relationship(back_populates="model_run")
 
