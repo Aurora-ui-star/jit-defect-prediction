@@ -115,6 +115,41 @@ def test_password_hash_is_salted_and_verifiable() -> None:
     assert not verify_password("other-password", first)
 
 
+def test_settings_roundtrip(client) -> None:
+    assert client.get("/api/v1/me/settings").json()["data"] == {}
+
+    saved = client.put(
+        "/api/v1/me/settings",
+        json={"repoId": "3", "featureSet": "kamei14"},
+    ).json()["data"]
+
+    assert saved == {"repoId": "3", "featureSet": "kamei14"}
+    assert client.get("/api/v1/me/settings").json()["data"] == saved
+
+
+def test_settings_partial_update_keeps_other_keys(client) -> None:
+    client.put("/api/v1/me/settings", json={"a": "1", "b": "2"})
+
+    client.put("/api/v1/me/settings", json={"a": "9"})
+
+    assert client.get("/api/v1/me/settings").json()["data"] == {"a": "9", "b": "2"}
+
+
+def test_settings_are_isolated_between_users(client) -> None:
+    client.put("/api/v1/me/settings", json={"owner": "tester"})
+    registered = client.post(
+        "/api/v1/auth/register",
+        json={"username": "bob", "password": "secret123"},
+    ).json()["data"]
+
+    response = client.get(
+        "/api/v1/me/settings",
+        headers={"Authorization": f"Bearer {registered['token']}"},
+    )
+
+    assert response.json()["data"] == {}
+
+
 def test_user_fixture_exists(session) -> None:
     user = session.query(User).filter_by(username="tester").one_or_none()
 

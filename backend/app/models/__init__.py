@@ -7,6 +7,7 @@ from app.models.model_run import ModelRun, ModelType
 from app.models.prediction import Prediction, RiskLevel
 from app.models.repository import Repository, TaskStatus
 from app.models.user import User
+from app.models.user_setting import UserSetting
 
 __all__ = [
     "FEATURE_LABELS",
@@ -22,4 +23,5 @@ __all__ = [
     "RiskLevel",
     "TaskStatus",
     "User",
+    "UserSetting",
 ]

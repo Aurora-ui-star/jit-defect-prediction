@@ -5,7 +5,7 @@
 
 ## 2. 领域与服务
 
-- [ ] 2.1 实现样本分页查询（按 feature_set 过滤、labeled_only 过滤、label 保留 null），验证：单测覆盖「未标注样本 label 为 null 而非 false」
+- [x] 2.1 实现样本分页查询（按 feature_set 过滤、labeled_only 过滤、label 保留 null），验证：单测覆盖「未标注样本 label 为 null 而非 false」
 - [ ] 2.2 实现样本统计（total/labeled/defects/positive_rate/duplicates/missing/inconsistent），验证：单测断言 labeled=0 时 positive_rate 为 null
 - [ ] 2.3 实现重复样本检测（14 维特征完全相同），验证：单测断言特征相同判重、有一项不同不判重
 - [ ] 2.4 实现按所选步骤执行清洗并写 `cleaning_run`，验证：单测覆盖只勾一项时不改动未勾项对应的数据
@@ -16,8 +16,8 @@
 
 ## 3. 接口与在线服务
 
-- [ ] 3.1 实现 `GET /repositories/{id}/samples`，验证：接口测试覆盖分页、feature_set 过滤、labeled_only、仓库不存在
-- [ ] 3.2 实现 `GET /repositories/{id}/sample-stats`，验证：接口测试断言四个计数与库内一致
+- [x] 3.1 实现 `GET /repositories/{id}/samples`，验证：接口测试覆盖分页、feature_set 过滤、labeled_only、仓库不存在
+- [x] 3.2 实现 `GET /repositories/{id}/sample-stats`，验证：接口测试断言四个计数与库内一致
 - [ ] 3.3 实现 `GET /repositories/{id}/feature-distribution`，验证：接口测试覆盖 before/after、未清洗时 after 返回 available=false
 - [ ] 3.4 实现 `GET /commits/{hash}/szz`，验证：接口测试覆盖有链路、无链路、提交不存在
 - [ ] 3.5 实现 `GET /repositories/{id}/label-stats`，验证：接口测试断言年份升序、空年 positive_rate 为 null

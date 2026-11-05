@@ -1,6 +1,6 @@
-"""B1 用户注册 / 登录 / 当前用户。
+"""B1 用户注册 / 登录 / 当前用户 / 用户设置。
 
-契约见 `openspec/changes/add-platform-foundation/specs/authentication/spec.md`。
+契约见 `openspec/changes/add-auth-and-console-shell/specs/user-access/spec.md`。
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from app.core.errors import ApiError, ErrorCode, success
 from app.core.security import create_token, hash_password, verify_password
 from app.db.session import get_db
 from app.models.user import User
-from app.repositories import UserRepo
+from app.repositories import UserRepo, UserSettingRepo
 
 router = APIRouter(tags=["auth"])
 
@@ -81,6 +81,27 @@ def login(payload: LoginRequest, db: DbSession) -> dict:
 def me(user: Annotated[User, Depends(get_current_user)]) -> dict:
     """返回当前登录用户信息。"""
     return success(_user_payload(user))
+
+
+@router.get("/me/settings", summary="读取用户设置")
+def get_settings(
+    db: DbSession,
+    user: Annotated[User, Depends(get_current_user)],
+) -> dict:
+    """返回当前用户保存的全部设置；未保存过时为空对象。"""
+    return success(UserSettingRepo(db).get_all(user.id))
+
+
+@router.put("/me/settings", summary="保存用户设置")
+def put_settings(
+    payload: dict[str, str],
+    db: DbSession,
+    user: Annotated[User, Depends(get_current_user)],
+) -> dict:
+    """按 key 合并式保存：只覆盖提交的键，未提交的键保持不变。"""
+    merged = UserSettingRepo(db).merge(user.id, payload)
+    db.commit()
+    return success(merged)
 
 
 __all__ = ["router"]

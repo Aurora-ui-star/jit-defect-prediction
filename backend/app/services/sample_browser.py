@@ -43,8 +43,9 @@ class SampleStats:
     defects: int
 
     @property
-    def positive_rate(self) -> float:
-        return self.defects / self.labeled if self.labeled else 0.0
+    def positive_rate(self) -> float | None:
+        """无已标注样本时返回 None，页面据此显示「无数据」而不是 0%。"""
+        return self.defects / self.labeled if self.labeled else None
 
 
 def list_samples(
@@ -78,13 +79,15 @@ def list_samples(
     )
 
 
-def sample_stats(session: Session, repository: Repository) -> SampleStats:
-    """返回数据集页顶部的四个统计数字。"""
+def sample_stats(
+    session: Session, repository: Repository, *, feature_set: str | None = None
+) -> SampleStats:
+    """返回数据集页顶部的统计数字，可按特征集过滤。"""
     repo = FeatureVectorRepo(session)
     return SampleStats(
-        total=repo.count_by_repository(repository.id),
-        labeled=repo.count_by_repository(repository.id, labeled_only=True),
-        defects=repo.count_by_repository(repository.id, defects_only=True),
+        total=repo.count_by_repository(repository.id, feature_set=feature_set),
+        labeled=repo.count_by_repository(repository.id, feature_set=feature_set, labeled_only=True),
+        defects=repo.count_by_repository(repository.id, feature_set=feature_set, defects_only=True),
     )
 
 

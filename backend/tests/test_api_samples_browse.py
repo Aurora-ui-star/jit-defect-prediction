@@ -56,7 +56,7 @@ def test_samples_returns_paged_rows(client, session: Session) -> None:
     first = data["items"][0]
     assert first["commit_hash"] == f"{1:040d}"
     assert first["author"] == "dev1"
-    assert first["is_defect_introducing"] is True
+    assert first["label"] is True
     assert set(first["features"]) == set(FEATURE_NAMES)
 
 
@@ -80,7 +80,7 @@ def test_samples_labeled_only(client, session: Session) -> None:
     ).json()["data"]
 
     assert data["total"] == 2
-    assert all(item["is_defect_introducing"] is not None for item in data["items"])
+    assert all(item["label"] is not None for item in data["items"])
 
 
 def test_samples_invalid_feature_set(client, session: Session) -> None:
@@ -100,12 +100,25 @@ def test_sample_stats(client, session: Session) -> None:
     data = client.get(f"/api/v1/repositories/{repository.id}/sample-stats").json()["data"]
 
     assert data == {
-        "repository_id": repository.id,
         "total": 3,
         "labeled": 2,
         "defects": 1,
         "positive_rate": 0.5,
+        "duplicates": 0,
+        "missing": 0,
+        "inconsistent": 0,
+        "last_cleaning_at": None,
     }
+
+
+def test_sample_stats_positive_rate_is_null_without_labels(client, session: Session) -> None:
+    repository = RepositoryRepo(session).upsert(URL)
+    session.commit()
+
+    data = client.get(f"/api/v1/repositories/{repository.id}/sample-stats").json()["data"]
+
+    assert data["labeled"] == 0
+    assert data["positive_rate"] is None
 
 
 def test_sample_stats_unknown_repository(client) -> None:

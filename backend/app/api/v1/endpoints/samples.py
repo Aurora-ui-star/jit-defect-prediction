@@ -75,7 +75,7 @@ def list_sample_rows(
                     "commit_hash": row.commit.commit_hash,
                     "author": row.commit.author,
                     "committed_at": iso(row.commit.committed_at),
-                    "is_defect_introducing": row.commit.is_defect_introducing,
+                    "label": row.commit.is_defect_introducing,
                     "defect_type": row.commit.defect_type,
                     "features": row.features(),
                 }
@@ -89,17 +89,29 @@ def list_sample_rows(
 def get_sample_stats(
     db: DbSession,
     repository_id: Annotated[int, Path(ge=1, description="仓库标识")],
+    feature_set: Annotated[str | None, Query()] = None,
 ) -> dict:
-    """返回总数、已标注数、缺陷数与正例率（数据集页顶部四个数字）。"""
+    """返回总数、已标注数、缺陷数与正例率；清洗相关计数待 A4 落库后填充。"""
     repository = _load_repository(db, repository_id)
-    stats = sample_stats(db, repository)
+
+    if feature_set is not None:
+        try:
+            parse_feature_set(feature_set)
+        except InvalidFeatureSetError as exc:
+            raise ApiError(ErrorCode.INVALID_FEATURE_SET, str(exc)) from exc
+
+    stats = sample_stats(db, repository, feature_set=feature_set)
     return success(
         {
-            "repository_id": repository.id,
             "total": stats.total,
             "labeled": stats.labeled,
             "defects": stats.defects,
-            "positive_rate": round(stats.positive_rate, 4),
+            "positive_rate": None if stats.labeled == 0 else round(stats.positive_rate, 4),
+            # 清洗相关计数在 A4 清洗流程落库前保持 0 / null，前端据此显示「尚未清洗」
+            "duplicates": 0,
+            "missing": 0,
+            "inconsistent": 0,
+            "last_cleaning_at": None,
         }
     )
 

@@ -1,7 +1,7 @@
 """新增 user 表（B1 登录注册）。
 
-Revision ID: 0008_user
-Revises: 0007_repository_progress
+Revision ID: 0009_user
+Revises: 0008_model_run_repository
 Create Date: 2026-11-05
 
 密码只存 PBKDF2 加盐哈希；用户名唯一。
@@ -14,8 +14,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0008_user"
-down_revision: str | None = "0007_repository_progress"
+revision: str = "0009_user"
+down_revision: str | None = "0008_model_run_repository"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

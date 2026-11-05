@@ -11,6 +11,7 @@ from app.repositories.model_run import ModelRunRepo
 from app.repositories.prediction import PredictionRepo
 from app.repositories.repository import RepositoryRepo
 from app.repositories.user import UserRepo
+from app.repositories.user_setting import UserSettingRepo
 
 __all__ = [
     "BaseRepo",
@@ -21,4 +22,5 @@ __all__ = [
     "PredictionRepo",
     "RepositoryRepo",
     "UserRepo",
+    "UserSettingRepo",
 ]
