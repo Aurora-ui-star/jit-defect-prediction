@@ -51,6 +51,9 @@ class Commit(Base):
     # 新增行的新文件侧行范围：{path: [[起始行, 行数], ...]}，供行级定位（API-09）使用。
     # 只存新增行：删除行在最新代码里没有可高亮的目标。旧记录为 NULL，重新分析后回填。
     changed_lines: Mapped[dict[str, list[list[int]]] | None] = mapped_column(JSON)
+    # 文件 diff：{path: [{line, type, content, in_change}]}，供源码展示与行级高亮（B6）。
+    # 旧数据为 NULL，重新分析后回填。
+    file_diffs: Mapped[dict[str, list[dict]] | None] = mapped_column(JSON)
     is_defect_introducing: Mapped[bool | None] = mapped_column(Boolean)
     defect_type: Mapped[str | None] = mapped_column(String(40))
     # SZZ 溯源：回溯到该提交的修复提交列表（哈希 / 时间 / 作者 / 改动行数）。

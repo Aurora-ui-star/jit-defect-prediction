@@ -213,30 +213,90 @@ class GitRepo:
                     ranges.setdefault(current, []).append((int(hunk.group(1)), count))
         return ranges
 
-    def added_line_ranges(self, commit_hash: str) -> dict[str, list[list[int]]]:
-        """返回新增行在**新文件侧**的行范围：文件 → [[起始行, 行数], ...]。
+    def diff_snapshot(
+        self, commit_hash: str
+    ) -> tuple[dict[str, list[list[int]]], dict[str, list[dict]]]:
+        """一次解析同时得到「新增行范围」与「文件 diff 行」（B6）。
 
-        供行级可疑度定位使用（API-09）：只有新增行能在最新代码里高亮，删除行没有
-        可指向的目标。根提交没有父提交，改用 `git show` 取全量新增。
+        - 新增行范围：文件 → [[起始行, 行数], ...]，供行级定位使用；
+        - diff 行：文件 → [{line, type, content, in_change}]，供源码展示与高亮。
+
+        根提交没有父提交，改用 `git show` 取全量新增。只保留统一 diff 的 3 行上下文。
         """
         parent = self.parent(commit_hash)
         if parent is None:
-            output = self._git("show", "--unified=0", "--format=", commit_hash)
+            output = self._git("show", "--unified=3", "--format=", commit_hash)
         else:
-            output = self._git("diff", "--unified=0", parent, commit_hash)
+            output = self._git("diff", "--unified=3", parent, commit_hash)
 
         ranges: dict[str, list[list[int]]] = {}
+        files: dict[str, list[dict]] = {}
         current: str | None = None
+        old_path: str | None = None
+        in_file = False
+        in_hunk = False
+        old_line = new_line = 0
+
         for line in output.splitlines():
-            if line.startswith("+++ "):
+            if line.startswith("diff --git "):
+                in_file = True
+                in_hunk = False
+                old_path = None
+                continue
+            if in_file and not in_hunk and line.startswith("--- "):
+                old_path = line[4:].strip().removeprefix("a/")
+                continue
+            if in_file and not in_hunk and line.startswith("+++ "):
                 target = line[4:].strip()
-                current = None if target == "/dev/null" else target.removeprefix("b/")
-            elif current is not None and (hunk := _HUNK.match(line)):
-                start = int(hunk.group(3))
-                count = int(hunk.group(4)) if hunk.group(4) else 1
-                if count > 0:
-                    ranges.setdefault(current, []).append([start, count])
-        return ranges
+                current = old_path if target == "/dev/null" else target.removeprefix("b/")
+                if current is not None:
+                    files.setdefault(current, [])
+                    ranges.setdefault(current, [])
+                continue
+            if in_file and (hunk := _HUNK.match(line)):
+                old_line = int(hunk.group(1))
+                new_line = int(hunk.group(3))
+                in_hunk = True
+                continue
+            if not in_hunk or current is None:
+                continue
+
+            if line.startswith("+"):
+                files[current].append(
+                    {"line": new_line, "type": "add", "content": line[1:], "in_change": True}
+                )
+                spans = ranges[current]
+                if spans and spans[-1][0] + spans[-1][1] == new_line:
+                    spans[-1][1] += 1
+                else:
+                    spans.append([new_line, 1])
+                new_line += 1
+            elif line.startswith("-"):
+                files[current].append(
+                    {"line": old_line, "type": "del", "content": line[1:], "in_change": True}
+                )
+                old_line += 1
+            elif line.startswith(" "):
+                files[current].append(
+                    {
+                        "line": new_line,
+                        "type": "context",
+                        "content": line[1:],
+                        "in_change": False,
+                    }
+                )
+                new_line += 1
+                old_line += 1
+            # "\ No newline at end of file" 等元信息行直接跳过
+
+        return ranges, files
+
+    def added_line_ranges(self, commit_hash: str) -> dict[str, list[list[int]]]:
+        """返回新增行在**新文件侧**的行范围（行级定位用）。
+
+        委托给 `diff_snapshot`，避免两套解析口径产生偏差。
+        """
+        return self.diff_snapshot(commit_hash)[0]
 
     def blame(self, rev: str, path: str, start: int, count: int) -> set[str]:
         """返回指定 rev 下某文件 [start, start + count) 行的归属提交哈希集合。"""

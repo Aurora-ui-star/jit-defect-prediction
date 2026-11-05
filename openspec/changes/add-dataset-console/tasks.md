@@ -12,7 +12,7 @@
 - [ ] 2.5 实现特征分布分桶（before 用等频分位点、after 复用同一组边界），验证：单测断言两次返回的 from/to 完全一致
 - [x] 2.6 实现 SZZ 溯源查询（修复提交清单 + 缺陷类型），验证：单测覆盖有链路、无标签、标签为 false 三种情形
 - [x] 2.7 实现按年/月标签分布，验证：单测断言无已标注样本的期间 positive_rate 为 null
-- [ ] 2.8 实现变更 diff 查询（行号、行类型、行内容、in_change 标志），验证：单测覆盖文件在变更内、不在变更内、提交不存在
+- [x] 2.8 实现变更 diff 查询（行号、行类型、行内容、in_change 标志），验证：单测覆盖文件在变更内、不在变更内、提交不存在
 
 ## 3. 接口与在线服务
 
@@ -21,7 +21,7 @@
 - [ ] 3.3 实现 `GET /repositories/{id}/feature-distribution`，验证：接口测试覆盖 before/after、未清洗时 after 返回 available=false
 - [x] 3.4 实现 `GET /commits/{hash}/szz`，验证：接口测试覆盖有链路、无链路、提交不存在
 - [x] 3.5 实现 `GET /repositories/{id}/label-stats`，验证：接口测试断言年份升序、空年 positive_rate 为 null
-- [ ] 3.6 实现 `GET /commits/{hash}/diff`，验证：接口测试覆盖 in_change 真/假、提交不存在
+- [x] 3.6 实现 `GET /commits/{hash}/diff`，验证：接口测试覆盖 in_change 真/假、提交不存在
 - [ ] 3.7 实现 `POST /repositories/{id}/clean`（只执行所选步骤、写 cleaning_run），验证：接口测试覆盖只勾一项、步骤为空返回参数错误、仓库不存在
 - [ ] 3.8 在错误码表登记本变更新增的两个错误码（CLEANING_OPTION_INVALID 400、FEATURE_UNKNOWN 400），验证：错误码总数同步到文档
 

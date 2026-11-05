@@ -74,6 +74,14 @@ def test_parse_persists_modules(session: Session, multi_module_repo: Path) -> No
         "core/a.py": [[1, 1]],
         "web/b.js": [[1, 1]],
     }
+    # B6：同一次解析还要落 diff 行，供源码展示与行级高亮
+    assert set(commit.file_diffs) == {"README.md", "core/a.py", "web/b.js"}
+    assert commit.file_diffs["core/a.py"][0] == {
+        "line": 1,
+        "type": "add",
+        "content": "print('a')",
+        "in_change": True,
+    }
 
 
 def test_reanalysis_updates_modules_in_place(session: Session, multi_module_repo: Path) -> None:

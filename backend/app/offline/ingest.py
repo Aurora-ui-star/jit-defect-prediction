@@ -207,6 +207,7 @@ def _to_commit(repository_id: int, info: CommitInfo, git: GitRepo) -> Commit:
     for change in git.changed_files(info.hash):
         added += change.added
         deleted += change.deleted
+    changed_lines, file_diffs = git.diff_snapshot(info.hash)
     return Commit(
         repository_id=repository_id,
         commit_hash=info.hash,
@@ -216,7 +217,8 @@ def _to_commit(repository_id: int, info: CommitInfo, git: GitRepo) -> Commit:
         lines_deleted=deleted,
         files_changed=len(info.files),
         modules=modules_of(info.files),
-        changed_lines=git.added_line_ranges(info.hash),
+        changed_lines=changed_lines,
+        file_diffs=file_diffs,
     )
 
 
