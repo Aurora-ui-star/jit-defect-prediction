@@ -6,8 +6,10 @@ from datetime import datetime
 
 from sqlalchemy.orm import Session
 
+from app.models.cleaning_run import CleaningRun
 from app.models.commit import Commit
 from app.models.dataset import Dataset
+from app.models.dataset_sample import DatasetSample
 from app.models.feature_vector import FeatureVector
 from app.models.model_run import ModelRun
 from app.models.prediction import Prediction
@@ -73,6 +75,8 @@ def test_delete_active_model_is_rejected(client, session: Session, tmp_path, mon
 def test_delete_dataset(client, session: Session) -> None:
     dataset = Dataset(dataset_key="demo", name="Demo")
     session.add(dataset)
+    session.flush()
+    session.add(DatasetSample(dataset_id=dataset.id, commit_hash="a" * 40))
     session.commit()
     dataset_id = dataset.id
 
@@ -81,6 +85,7 @@ def test_delete_dataset(client, session: Session) -> None:
     assert response.status_code == 200
     session.expire_all()
     assert session.get(Dataset, dataset_id) is None
+    assert session.query(DatasetSample).filter_by(dataset_id=dataset_id).count() == 0
 
 
 def test_delete_unknown_dataset(client) -> None:
@@ -106,6 +111,14 @@ def test_delete_repository_cascades(client, session: Session, tmp_path, monkeypa
     session.flush()
     session.add(FeatureVector(commit_id=commit.id))
     session.add(
+        CleaningRun(
+            repository_id=repository.id,
+            steps=["dedupe"],
+            before={"total": 1, "labeled": 1, "defects": 0},
+            after={"total": 1, "labeled": 1, "defects": 0},
+        )
+    )
+    session.add(
         Prediction(
             commit_id=commit.id,
             model_run_id=model.id,
@@ -125,6 +138,7 @@ def test_delete_repository_cascades(client, session: Session, tmp_path, monkeypa
     session.expire_all()
     assert session.get(Repository, repository_id) is None
     assert session.get(ModelRun, model_id) is None
+    assert session.query(CleaningRun).filter_by(repository_id=repository_id).count() == 0
     assert not artifact.exists()
 
 

@@ -19,8 +19,10 @@ from sqlalchemy import update as sql_update
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError, ErrorCode
+from app.models.cleaning_run import CleaningRun
 from app.models.commit import Commit
 from app.models.dataset import Dataset
+from app.models.dataset_sample import DatasetSample
 from app.models.feature_vector import FeatureVector
 from app.models.model_run import ModelRun
 from app.models.prediction import Prediction
@@ -70,10 +72,12 @@ def delete_model(session: Session, model_id: int) -> None:
 
 
 def delete_dataset(session: Session, dataset_id: int) -> None:
-    """删除数据集登记；不存在返回 DATASET_NOT_FOUND。"""
+    """删除数据集登记及其上传样本；不存在返回 DATASET_NOT_FOUND。"""
     dataset = session.get(Dataset, dataset_id)
     if dataset is None:
         raise ApiError(ErrorCode.DATASET_NOT_FOUND)
+    # SQLite 默认不启用外键级联，显式删除避免留下孤儿样本
+    session.execute(sql_delete(DatasetSample).where(DatasetSample.dataset_id == dataset_id))
     session.delete(dataset)
     session.commit()
 
@@ -92,6 +96,8 @@ def delete_repository(session: Session, repository_id: int) -> list[int]:
     session.execute(sql_delete(FeatureVector).where(FeatureVector.commit_id.in_(commit_ids)))
     session.execute(sql_delete(Commit).where(Commit.repository_id == repository_id))
     session.execute(sql_delete(ModelRun).where(ModelRun.repository_id == repository_id))
+    # 清洗记录同样依赖外键级联；SQLite 下需显式删除
+    session.execute(sql_delete(CleaningRun).where(CleaningRun.repository_id == repository_id))
     session.delete(repository)
     session.commit()
 
