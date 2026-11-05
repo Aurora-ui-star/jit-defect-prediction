@@ -39,6 +39,7 @@ class ErrorCode(StrEnum):
     MODEL_ACTIVE = "MODEL_ACTIVE"
     CLEANING_OPTION_INVALID = "CLEANING_OPTION_INVALID"
     FEATURE_UNKNOWN = "FEATURE_UNKNOWN"
+    DATASET_UPLOAD_INVALID = "DATASET_UPLOAD_INVALID"
 
 
 HTTP_STATUS: dict[ErrorCode, int] = {
@@ -64,6 +65,7 @@ HTTP_STATUS: dict[ErrorCode, int] = {
     ErrorCode.MODEL_ACTIVE: 409,
     ErrorCode.CLEANING_OPTION_INVALID: 400,
     ErrorCode.FEATURE_UNKNOWN: 400,
+    ErrorCode.DATASET_UPLOAD_INVALID: 400,
 }
 
 ERROR_MESSAGES: dict[ErrorCode, str] = {
@@ -89,6 +91,7 @@ ERROR_MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.MODEL_ACTIVE: "该模型是当前生效模型，请先切换后再删除",
     ErrorCode.CLEANING_OPTION_INVALID: "清洗步骤取值非法",
     ErrorCode.FEATURE_UNKNOWN: "未知特征名",
+    ErrorCode.DATASET_UPLOAD_INVALID: "上传文件格式不正确",
 }
 
 

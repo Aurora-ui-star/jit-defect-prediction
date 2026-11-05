@@ -3,6 +3,7 @@
 from app.models.cleaning_run import CleaningRun
 from app.models.commit import Commit
 from app.models.dataset import Dataset
+from app.models.dataset_sample import DatasetSample
 from app.models.feature_vector import FEATURE_LABELS, FEATURE_NAMES, FeatureSet, FeatureVector
 from app.models.model_run import ModelRun, ModelType
 from app.models.prediction import Prediction, RiskLevel
@@ -16,6 +17,7 @@ __all__ = [
     "CleaningRun",
     "Commit",
     "Dataset",
+    "DatasetSample",
     "FeatureSet",
     "FeatureVector",
     "ModelRun",

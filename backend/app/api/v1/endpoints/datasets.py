@@ -4,13 +4,15 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends, Path, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.core.errors import success
+from app.core.errors import ApiError, ErrorCode, success
 from app.db.session import get_db
+from app.models.dataset import Dataset
 from app.offline.datasets import import_dataset
+from app.services.dataset_upload import dataset_samples, import_csv_samples
 from app.services.model_management import delete_dataset
 
 router = APIRouter(tags=["datasets"])
@@ -48,6 +50,66 @@ def import_public_dataset(payload: ImportDatasetRequest, db: DbSession) -> dict:
             "sample_count": dataset.sample_count,
             "quality_note": dataset.quality_note,
             "imported_at": dataset.imported_at.isoformat(),
+        }
+    )
+
+
+@router.post(
+    "/datasets/upload",
+    summary="上传 CSV 样本",
+    status_code=status.HTTP_201_CREATED,
+)
+async def upload_dataset(
+    request: Request,
+    db: DbSession,
+    name: Annotated[str, Query(min_length=1, max_length=200, description="数据集名称")],
+    source: Annotated[str | None, Query(max_length=255, description="来源说明")] = None,
+) -> dict:
+    """接收两列 CSV（commit_hash、is_defect_introducing）并解析入库。
+
+    请求体为 `text/csv` 原始内容。返回数据集登记信息与质量结论。
+    """
+    content = await request.body()
+    dataset, report = import_csv_samples(db, name=name, source=source, content=content)
+    return success(
+        {
+            "dataset": {
+                "id": dataset.id,
+                "dataset_key": dataset.dataset_key,
+                "name": dataset.name,
+                "source_url": dataset.source_url,
+                "label_scheme": dataset.label_scheme,
+                "sample_count": dataset.sample_count,
+                "quality_note": dataset.quality_note,
+            },
+            "quality": report.as_dict(),
+        }
+    )
+
+
+@router.get("/datasets/{dataset_id}/samples", summary="查询上传样本")
+def list_dataset_samples(
+    db: DbSession,
+    dataset_id: Annotated[int, Path(ge=1, description="数据集标识")],
+    page: Annotated[int, Query(ge=1)] = 1,
+    size: Annotated[int, Query(ge=1, le=200)] = 20,
+) -> dict:
+    """分页返回某上传数据集解析出的样本。"""
+    if db.get(Dataset, dataset_id) is None:
+        raise ApiError(ErrorCode.DATASET_NOT_FOUND)
+    total, items = dataset_samples(db, dataset_id, page=page, size=size)
+    return success(
+        {
+            "total": total,
+            "page": page,
+            "size": size,
+            "items": [
+                {
+                    "commit_hash": item.commit_hash,
+                    "is_defect_introducing": item.is_defect_introducing,
+                }
+                for item in items
+            ],
         }
     )
 

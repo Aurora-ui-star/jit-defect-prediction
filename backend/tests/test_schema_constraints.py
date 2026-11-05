@@ -59,6 +59,7 @@ def test_core_tables_registered(engine) -> None:
         "user",
         "user_setting",
         "cleaning_run",
+        "dataset_sample",
     }
 
 
