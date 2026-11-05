@@ -17,5 +17,6 @@ export const PAGE_LABELS: Record<PageKey, string> = {
   evaluation: "模型评估",
   models: "模型管理",
   predict: "预测",
+  gridcheck: "九宫格自检",
   debug: "调试台",
 };

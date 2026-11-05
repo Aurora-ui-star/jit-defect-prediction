@@ -1,0 +1,131 @@
+/**
+ * 仓库列表：全站取一次，并负责「没选仓库时自动落到第一个已完成的仓库」。
+ *
+ * 此前这段逻辑在 `RiskListPage` 与 `DashboardPage` 里各写了一遍：
+ * 拉列表 → `find(status === "DONE")` → `setRepositoryId` → 回头通知父组件同步 URL。
+ * 两份代码迟早会漂移，而且每加一个需要仓库的页面就要写第三遍。
+ *
+ * 现在收敛到这里：拉一次、缓存住、自动选中的结果直接写进 URL（`repo` 参数），
+ * 所有页面从 `useConsoleState().repo` 读，物理上只有一份。
+ */
+
+import { useEffect, useSyncExternalStore } from "react";
+
+import { asApiError } from "../api/client";
+import { fetchRepositories } from "../api/repositories";
+import type { Repository } from "../api/types";
+import { useConsoleState, writeConsoleState } from "../state/consoleState";
+
+/** 只取一次，避免切页面时重复请求；参数不随页面变化。 */
+const PAGE = 1;
+const SIZE = 100;
+
+interface RepositoriesStore {
+  items: Repository[];
+  loading: boolean;
+  error: string | null;
+  loaded: boolean;
+}
+
+let store: RepositoriesStore = { items: [], loading: false, error: null, loaded: false };
+let listeners: (() => void)[] = [];
+let inflight: Promise<void> | null = null;
+
+function emit(): void {
+  for (const listener of listeners) listener();
+}
+
+function update(patch: Partial<RepositoriesStore>): void {
+  store = { ...store, ...patch };
+  emit();
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners = [...listeners, listener];
+  return () => {
+    listeners = listeners.filter((item) => item !== listener);
+  };
+}
+
+function getSnapshot(): RepositoriesStore {
+  return store;
+}
+
+/**
+ * 拉取仓库列表（幂等：并发调用共享同一个请求）。
+ *
+ * 失败时不抛错，只把错误写进 store——仓库列表挂了不该让整页白屏，
+ * 各页面仍能显示自己的空态。
+ */
+export function loadRepositories(force = false): Promise<void> {
+  if (inflight) return inflight;
+  if (store.loaded && !force) return Promise.resolve();
+
+  update({ loading: true, error: null });
+  inflight = fetchRepositories(PAGE, SIZE)
+    .then((page) => {
+      update({ items: page.items, loading: false, loaded: true, error: null });
+    })
+    .catch((cause: unknown) => {
+      update({ loading: false, loaded: true, error: asApiError(cause).message });
+    })
+    .finally(() => {
+      inflight = null;
+    });
+  return inflight;
+}
+
+/** 测试用：清掉缓存的仓库列表。 */
+export function resetRepositoriesStore(): void {
+  store = { items: [], loading: false, error: null, loaded: false };
+  listeners = [];
+  inflight = null;
+  emit();
+}
+
+/** 从列表里挑一个默认仓库：优先已完成的（只有它才可能有预测结果），否则第一个。 */
+export function pickDefaultRepository(items: Repository[]): Repository | null {
+  return items.find((repo) => repo.status === "DONE") ?? items[0] ?? null;
+}
+
+/**
+ * 组件里用仓库列表。
+ *
+ * 同时负责自动选中：URL 上没有 `repo` 而列表已就绪时，选一个默认仓库写回 URL。
+ * 用 `replace` 而不是 `push`——这是修正地址栏，不是用户的一次跳转，
+ * 否则用户按返回键会退回到「没有 repo」的同一页面。
+ */
+export function useRepositories(): RepositoriesStore & {
+  current: Repository | null;
+  reload: () => Promise<void>;
+} {
+  const state = useConsoleState();
+  const snapshot = useSnapshotStore();
+
+  useEffect(() => {
+    void loadRepositories();
+  }, []);
+
+  useEffect(() => {
+    if (snapshot.loading || snapshot.items.length === 0) return;
+    if (state.repo !== null) return;
+    const fallback = pickDefaultRepository(snapshot.items);
+    if (fallback) writeConsoleState({ repo: fallback.id }, "replace");
+  }, [snapshot.loading, snapshot.items, state.repo]);
+
+  const current =
+    state.repo === null
+      ? null
+      : (snapshot.items.find((repo) => repo.id === state.repo) ?? null);
+
+  return {
+    ...snapshot,
+    current,
+    reload: () => loadRepositories(true),
+  };
+}
+
+/** 订阅模块级 store；与 consoleState 同一套做法。 */
+function useSnapshotStore(): RepositoriesStore {
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}

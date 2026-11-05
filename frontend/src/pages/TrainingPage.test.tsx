@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { renderWithState } from "../test/consoleTestUtils";
 
 import { TrainingPage } from "./TrainingPage";
 
@@ -216,7 +218,7 @@ function stubApi(options: StubOptions = {}) {
 describe("训练页", () => {
   it("算法与参数表单由接口驱动，无参数算法的 params 为空不报错", async () => {
     stubApi();
-    render(<TrainingPage />);
+    renderWithState(<TrainingPage />, { view: "training", repo: 7 });
 
     expect(await screen.findByText("随机森林")).toBeTruthy();
     expect(screen.getByText("深度神经网络")).toBeTruthy();
@@ -236,7 +238,8 @@ describe("训练页", () => {
     stubApi({
       repositories: { code: 0, message: "ok", traceId: "t", data: { total: 0, page: 1, size: 50, items: [] } },
     });
-    render(<TrainingPage />);
+    // 显式清空状态：否则上一个用例留在 URL 里的 repo 会让按钮变成可点
+    renderWithState(<TrainingPage />);
 
     const button = await screen.findByRole("button", { name: "开始训练" });
     expect((button as HTMLButtonElement).disabled).toBe(true);
@@ -245,7 +248,7 @@ describe("训练页", () => {
 
   it("训练集比例超出 0.5~0.9 时拦下并提示", async () => {
     stubApi();
-    render(<TrainingPage />);
+    renderWithState(<TrainingPage />, { view: "training", repo: 7 });
 
     const ratio = await screen.findByLabelText("训练集比例");
     fireEvent.change(ratio, { target: { value: "0.3" } });
@@ -260,7 +263,7 @@ describe("训练页", () => {
 
   it("超参越界时标错并禁止提交", async () => {
     stubApi();
-    render(<TrainingPage />);
+    renderWithState(<TrainingPage />, { view: "training", repo: 7 });
 
     const trees = await screen.findByLabelText("树的数量");
     fireEvent.change(trees, { target: { value: "5" } });
@@ -273,7 +276,7 @@ describe("训练页", () => {
 
   it("取消勾选算法后不再提交该模型", async () => {
     const calls = stubApi();
-    render(<TrainingPage />);
+    renderWithState(<TrainingPage />, { view: "training", repo: 7 });
 
     await screen.findByLabelText("树的数量");
     await userEvent.click(screen.getByLabelText("逻辑回归"));
@@ -288,7 +291,7 @@ describe("训练页", () => {
 
   it("训练完成后展示切分结果、指标与生效标记", async () => {
     stubApi();
-    render(<TrainingPage />);
+    renderWithState(<TrainingPage />, { view: "training", repo: 7 });
 
     await screen.findByLabelText("树的数量");
     await userEvent.click(screen.getByRole("button", { name: "开始训练" }));
@@ -302,7 +305,7 @@ describe("训练页", () => {
 
   it("逐轮曲线与「无轮次」提示分别对应两类算法", async () => {
     stubApi();
-    render(<TrainingPage />);
+    renderWithState(<TrainingPage />, { view: "training", repo: 7 });
 
     await screen.findByLabelText("树的数量");
     await userEvent.click(screen.getByRole("button", { name: "开始训练" }));
@@ -323,7 +326,7 @@ describe("训练页", () => {
 
   it("轮询连续失败 5 次后停止并给出提示", async () => {
     stubApi({ batchFails: true });
-    render(<TrainingPage />);
+    renderWithState(<TrainingPage />, { view: "training", repo: 7 });
 
     await screen.findByLabelText("树的数量");
     await userEvent.click(screen.getByRole("button", { name: "开始训练" }));
@@ -335,7 +338,7 @@ describe("训练页", () => {
 
   it("点击设为生效会下发对应的 model_run_id", async () => {
     const calls = stubApi();
-    render(<TrainingPage />);
+    renderWithState(<TrainingPage />, { view: "training", repo: 7 });
 
     await screen.findByLabelText("树的数量");
     await userEvent.click(screen.getByRole("button", { name: "开始训练" }));
@@ -357,7 +360,7 @@ describe("训练页", () => {
         traceId: "t",
       },
     });
-    render(<TrainingPage />);
+    renderWithState(<TrainingPage />, { view: "training", repo: 7 });
 
     await screen.findByLabelText("树的数量");
     await userEvent.click(screen.getByRole("button", { name: "开始训练" }));

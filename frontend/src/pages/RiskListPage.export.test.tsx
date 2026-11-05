@@ -1,18 +1,20 @@
 // @vitest-environment jsdom
 import { App as AntApp } from "antd";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RiskListPage } from "./RiskListPage";
 import { sanitizeFilename, saveBlob } from "../utils/download";
+import { renderWithState } from "../test/consoleTestUtils";
 
 /** message 由 antd 的 App 上下文提供，缺了它提示不会渲染出来。 */
 function renderPage() {
-  return render(
+  return renderWithState(
     <AntApp>
-      <RiskListPage initialRepositoryId={5} onRepositoryChange={() => {}} />
+      <RiskListPage />
     </AntApp>,
+    { view: "risks", repo: 5 },
   );
 }
 

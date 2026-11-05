@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CommitDetailPage } from "./CommitDetailPage";
 import { FEATURE_META } from "../utils/features";
+import { renderWithState } from "../test/consoleTestUtils";
 
 afterEach(() => {
   cleanup();
@@ -56,7 +57,7 @@ function detailEnvelope(overrides: Record<string, unknown> = {}): unknown {
 describe("CommitDetailPage —— 正常展示", () => {
   it("请求 API-04 并展示提交哈希、概率与等级", async () => {
     const calls = stubFetch(detailEnvelope());
-    render(<CommitDetailPage commitHash="a1b2c3d" onBack={() => {}} />);
+    renderWithState(<CommitDetailPage />, { view: "detail", commit: "a1b2c3d" });
 
     expect(await screen.findByText("a1b2c3d")).toBeTruthy();
     expect(calls[0]).toBe("/api/v1/commits/a1b2c3d");
@@ -67,7 +68,7 @@ describe("CommitDetailPage —— 正常展示", () => {
 
   it("特征明细始终展示 14 行，后端只返回 3 项时其余补占位符", async () => {
     stubFetch(detailEnvelope());
-    render(<CommitDetailPage commitHash="a1b2c3d" onBack={() => {}} />);
+    renderWithState(<CommitDetailPage />, { view: "detail", commit: "a1b2c3d" });
     await screen.findByText("a1b2c3d");
 
     // 页面含多张表格（提交信息 / 14 维），限定到最后一张 14 维表
@@ -88,7 +89,7 @@ describe("CommitDetailPage —— 正常展示", () => {
 
   it("展示 14 维的编号与名称，便于对照设计文档", async () => {
     stubFetch(detailEnvelope());
-    render(<CommitDetailPage commitHash="a1b2c3d" onBack={() => {}} />);
+    renderWithState(<CommitDetailPage />, { view: "detail", commit: "a1b2c3d" });
     await screen.findByText("a1b2c3d");
 
     expect(screen.getAllByText("NS").length).toBeGreaterThan(0);
@@ -98,7 +99,7 @@ describe("CommitDetailPage —— 正常展示", () => {
 
   it("展示风险因素的自然语言说明（任务 8.3 的核心验收点）", async () => {
     stubFetch(detailEnvelope());
-    render(<CommitDetailPage commitHash="a1b2c3d" onBack={() => {}} />);
+    renderWithState(<CommitDetailPage />, { view: "detail", commit: "a1b2c3d" });
     // SHAP 归因图展示特征短名与贡献值，下方必须给出可直接阅读的风险说明
     expect((await screen.findAllByText("NF")).length).toBeGreaterThan(0);
     expect(screen.getByText("+0.82")).toBeTruthy();
@@ -109,13 +110,13 @@ describe("CommitDetailPage —— 正常展示", () => {
 
   it("归因数据为空时给出说明而非空白", async () => {
     stubFetch(detailEnvelope({ top_factors: [] }));
-    render(<CommitDetailPage commitHash="a1b2c3d" onBack={() => {}} />);
+    renderWithState(<CommitDetailPage />, { view: "detail", commit: "a1b2c3d" });
     expect(await screen.findByText(/暂无可用的风险因素归因数据/)).toBeTruthy();
   });
 
   it("加载过程中提示加载中", () => {
     vi.stubGlobal("fetch", () => new Promise(() => {}));
-    render(<CommitDetailPage commitHash="abc" onBack={() => {}} />);
+    renderWithState(<CommitDetailPage />, { view: "detail", commit: "abc" });
     expect(screen.getByText(/正在加载提交详情/)).toBeTruthy();
   });
 });
@@ -126,7 +127,7 @@ describe("CommitDetailPage —— 错误处理", () => {
       { code: "COMMIT_NOT_FOUND", message: "提交不存在", data: null, traceId: "t" },
       { ok: false, status: 404 },
     );
-    render(<CommitDetailPage commitHash="deadbeef" onBack={() => {}} />);
+    renderWithState(<CommitDetailPage />, { view: "detail", commit: "deadbeef" });
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("COMMIT_NOT_FOUND");
@@ -138,31 +139,44 @@ describe("CommitDetailPage —— 错误处理", () => {
       { code: "INTERNAL_ERROR", message: "服务异常", data: null, traceId: "t" },
       { ok: false, status: 500 },
     );
-    render(<CommitDetailPage commitHash="abc" onBack={() => {}} />);
+    renderWithState(<CommitDetailPage />, { view: "detail", commit: "abc" });
     expect(await screen.findByText(/加载失败：服务异常/)).toBeTruthy();
   });
 
   it("网络异常时不白屏", async () => {
     vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
-    render(<CommitDetailPage commitHash="abc" onBack={() => {}} />);
+    renderWithState(<CommitDetailPage />, { view: "detail", commit: "abc" });
     expect(await screen.findByText(/加载失败：Failed to fetch/)).toBeTruthy();
   });
 });
 
 describe("CommitDetailPage —— 导航", () => {
-  it("提供返回按钮并触发回调", async () => {
-    const onBack = vi.fn();
+  it("返回列表时只改 view，保留筛选条件", async () => {
     stubFetch(detailEnvelope());
-    render(<CommitDetailPage commitHash="a1b2c3d" onBack={onBack} />);
+    // 从「筛了高风险、停在第 3 页」的状态进详情，返回后这些条件必须还在
+    renderWithState(<CommitDetailPage />, {
+      view: "detail",
+      commit: "a1b2c3d",
+      repo: 7,
+      level: "HIGH",
+      page: 3,
+    });
     await screen.findByText("a1b2c3d");
 
     fireEvent.click(screen.getByText("返回列表"));
-    expect(onBack).toHaveBeenCalledTimes(1);
+
+    const params = new URLSearchParams(window.location.search);
+    expect(params.get("view")).toBe("risks");
+    expect(params.get("repo")).toBe("7");
+    expect(params.get("level")).toBe("HIGH");
+    expect(params.get("page")).toBe("3");
+    // 返回列表后不再停留在详情视图
+    expect(params.get("commit")).toBeNull();
   });
 
   it("提交哈希会做 URL 编码，避免特殊字符破坏路径", async () => {
     const calls = stubFetch(detailEnvelope());
-    render(<CommitDetailPage commitHash="a b/c" onBack={() => {}} />);
+    renderWithState(<CommitDetailPage />, { view: "detail", commit: "a b/c" });
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0]).toBe("/api/v1/commits/a%20b%2Fc");
   });

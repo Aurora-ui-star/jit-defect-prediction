@@ -7,6 +7,7 @@ import { createRepository, fetchRepositories } from "../api/repositories";
 import type { Repository } from "../api/types";
 import { DatasetImportCard } from "../components/DatasetImportCard";
 import { PageHeading } from "../components/PageHeading";
+import { goTo } from "../state/consoleState";
 import { RepositoryForm } from "../components/RepositoryForm";
 import { RepositoryTable } from "../components/RepositoryTable";
 import { StateHint } from "../components/StateHint";
@@ -18,11 +19,6 @@ import {
   validateRepositoryForm,
 } from "../utils/repositories";
 import type { RepositoryFormErrors } from "../utils/repositories";
-
-interface RepositoryListPageProps {
-  /** 点击已完成的仓库时回调，进入其风险列表 */
-  onOpenRiskList: (repositoryId: number) => void;
-}
 
 /** 把后端错误码映射为表单字段级提示；无对应字段时返回空对象。 */
 function toFieldErrors(code: string, message: string): RepositoryFormErrors {
@@ -42,7 +38,12 @@ function toFieldErrors(code: string, message: string): RepositoryFormErrors {
  * 提供仓库接入表单与仓库列表，并在存在未完成仓库时轮询进度——
  * 让评审员能看到解析从 QUEUED 经 RUNNING 走到 DONE，而不是刷新页面等结果。
  */
-export function RepositoryListPage({ onOpenRiskList }: RepositoryListPageProps) {
+export function RepositoryListPage() {
+  /** 点「查看风险」直接跳到该仓库的风险列表；URL 一改，页面自然切换。 */
+  const openRiskList = (repositoryId: number) => {
+    goTo({ view: "risks", repo: repositoryId });
+  };
+
   const [items, setItems] = useState<Repository[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -243,7 +244,7 @@ export function RepositoryListPage({ onOpenRiskList }: RepositoryListPageProps) 
         {!loading && !loadError && items.length > 0 && (
           <RepositoryTable
             items={items}
-            onOpenRiskList={onOpenRiskList}
+            onOpenRiskList={openRiskList}
             onResync={(id) => {
               void handleResync(id);
             }}

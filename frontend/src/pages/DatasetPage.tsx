@@ -3,7 +3,6 @@ import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { asApiError } from "../api/client";
-import { fetchRepositories } from "../api/repositories";
 import {
   fetchFeatureDistribution,
   fetchLabelStats,
@@ -23,10 +22,11 @@ import type {
   SampleStats,
   SzzTrace,
 } from "../api/samples";
-import type { Repository } from "../api/types";
 import { DistributionCompare } from "../components/charts/DistributionCompare";
 import { LabelRateChart } from "../components/charts/LabelRateChart";
 import { PageHeading } from "../components/PageHeading";
+import { setConsoleState, useConsoleState } from "../state/consoleState";
+import { useRepositories } from "../state/repositories";
 import { StateHint } from "../components/StateHint";
 import { TablePagination } from "../components/TablePagination";
 import { FEATURE_META, formatFeatureValue } from "../utils/features";
@@ -142,9 +142,12 @@ function SzzPanel({ trace, loading }: { trace: SzzTrace | undefined; loading: bo
  * 契约见 `openspec/changes/add-dataset-console/design.md`。
  */
 export function DatasetPage() {
-  const [repositories, setRepositories] = useState<Repository[]>([]);
-  const [repositoryId, setRepositoryId] = useState<number | null>(null);
-  const [featureSet, setFeatureSet] = useState<FeatureSet>("kamei14");
+  // 仓库与特征集都来自 URL：从数据集页切到训练页再切回来，选择的仓库还在，
+  // 这正是九宫格 ① 要求的「重开后自动填充用户已做的设置」
+  const consoleState = useConsoleState();
+  const repositoryId = consoleState.repo;
+  const featureSet = consoleState.featureSet;
+  const { items: repositories } = useRepositories();
   const [labeledOnly, setLabeledOnly] = useState(false);
 
   const [page, setPage] = useState(1);
@@ -166,17 +169,6 @@ export function DatasetPage() {
 
   const [traces, setTraces] = useState<Record<string, SzzTrace | null>>({});
   const [traceLoading, setTraceLoading] = useState<string | null>(null);
-
-  // 仓库列表只在挂载时取一次；页面关注的是「哪个仓库」，不是仓库本身的状态
-  useEffect(() => {
-    fetchRepositories(1, 50)
-      .then((data) => {
-        setRepositories(data.items);
-        const completed = data.items.find((repo) => repo.status === "DONE");
-        setRepositoryId((current) => current ?? completed?.id ?? data.items[0]?.id ?? null);
-      })
-      .catch((cause) => setError(asApiError(cause).message));
-  }, []);
 
   /** 统计与样本一起刷新，保证「四个数字」与「表格总数」不矛盾。 */
   const loadSamples = useCallback(
@@ -253,16 +245,14 @@ export function DatasetPage() {
 
   /** 切换仓库 / 特征集时把分页与清洗结果复位，避免带着上一个仓库的痕迹。 */
   const handleRepositoryChange = (value: number) => {
-    setRepositoryId(value);
-    setPage(1);
+    setConsoleState({ repo: value });
     setCleaning(null);
     setTraces({});
     setSteps([]);
   };
 
   const handleFeatureSetChange = (value: FeatureSet) => {
-    setFeatureSet(value);
-    setPage(1);
+    setConsoleState({ featureSet: value });
   };
 
   const toggleStep = (step: CleaningStep, checked: boolean) => {
