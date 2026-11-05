@@ -16,9 +16,12 @@
 
 ## B3 数据集展示与统计（图 3②③）
 
-- [ ] B3.1 实现 `GET /repositories/{id}/samples` 分页（哈希/作者/时间/标签/14 维）
-- [ ] B3.2 实现 `GET /repositories/{id}/sample-stats`
+- [x] B3.1 实现 `GET /repositories/{id}/samples` 分页（哈希/作者/时间/标签/14 维）
+  - 支持 `feature_set` 与 `labeled_only` 过滤；见 `backend/app/services/sample_browser.py`。
+- [x] B3.2 实现 `GET /repositories/{id}/sample-stats`
+  - 返回总数 / 已标注 / 缺陷数 / 正例率，与列表同口径。
 - [ ] B3.3 实现 `GET /repositories/{id}/feature-distribution?feature=&stage=before|after`
+  - 依赖 A4 清洗流程数据，待吴琦的清洗落库后实现。
 
 ## B4 SZZ 标注溯源（图 3②）
 

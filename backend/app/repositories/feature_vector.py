@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.models.commit import Commit
 from app.models.feature_vector import FEATURE_NAMES, FeatureVector
@@ -41,6 +41,64 @@ class FeatureVectorRepo(BaseRepo[FeatureVector]):
         if feature_set is not None:
             stmt = stmt.where(FeatureVector.feature_set == feature_set)
         return [tuple(row) for row in self.session.execute(stmt).all()]
+
+    def _filtered_stmt(
+        self,
+        repository_id: int,
+        *,
+        feature_set: str | None,
+        labeled_only: bool,
+        defects_only: bool = False,
+    ):
+        """构造「某仓库的特征 + 提交」过滤条件（列表、统计共用）。"""
+        stmt = (
+            select(FeatureVector, Commit)
+            .join(Commit, FeatureVector.commit_id == Commit.id)
+            .where(Commit.repository_id == repository_id)
+        )
+        if feature_set is not None:
+            stmt = stmt.where(FeatureVector.feature_set == feature_set)
+        if labeled_only or defects_only:
+            stmt = stmt.where(Commit.is_defect_introducing.is_not(None))
+        if defects_only:
+            stmt = stmt.where(Commit.is_defect_introducing.is_(True))
+        return stmt
+
+    def page_by_repository(
+        self,
+        repository_id: int,
+        *,
+        feature_set: str | None = None,
+        labeled_only: bool = False,
+        offset: int = 0,
+        limit: int = 20,
+    ) -> list[tuple[FeatureVector, Commit]]:
+        """分页返回某仓库的特征向量与提交，按提交时间升序（数据集页用）。"""
+        stmt = (
+            self._filtered_stmt(repository_id, feature_set=feature_set, labeled_only=labeled_only)
+            .order_by(Commit.committed_at, Commit.id)
+            .offset(offset)
+            .limit(limit)
+        )
+        return [(row[0], row[1]) for row in self.session.execute(stmt).all()]
+
+    def count_by_repository(
+        self,
+        repository_id: int,
+        *,
+        feature_set: str | None = None,
+        labeled_only: bool = False,
+        defects_only: bool = False,
+    ) -> int:
+        """统计某仓库的特征行数，可按已标注 / 缺陷过滤。"""
+        base = self._filtered_stmt(
+            repository_id,
+            feature_set=feature_set,
+            labeled_only=labeled_only,
+            defects_only=defects_only,
+        )
+        stmt = select(func.count()).select_from(base.subquery())
+        return int(self.session.scalar(stmt) or 0)
 
     def upsert(self, feature_vector: FeatureVector) -> FeatureVector:
         """按 commit_id 幂等写入：重复计算覆盖既有特征，不产生重复行。"""
