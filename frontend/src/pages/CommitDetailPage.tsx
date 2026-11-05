@@ -11,14 +11,10 @@ import { PageHeading } from "../components/PageHeading";
 import { RiskLevelTag } from "../components/RiskLevelTag";
 import { ShapChart } from "../components/ShapChart";
 import { StateHint } from "../components/StateHint";
+import { goTo, useConsoleState } from "../state/consoleState";
 import { RISK_COLOR } from "../theme/tokens";
 import { FEATURE_META, formatFeatureValue } from "../utils/features";
 import { formatAuthor, formatDateTime } from "../utils/format";
-
-interface CommitDetailPageProps {
-  commitHash: string;
-  onBack: () => void;
-}
 
 interface DetailError {
   code: string;
@@ -31,7 +27,16 @@ interface DetailError {
  * 左侧回答“为什么危险”，右侧回答“有多危险”，底部给出完整的 14 维证据。
  * 风险因素同时展示贡献图和自然语言说明，避免评审员只看到一组抽象数字。
  */
-export function CommitDetailPage({ commitHash, onBack }: CommitDetailPageProps) {
+export function CommitDetailPage() {
+  const { commit: commitHash } = useConsoleState();
+
+  /**
+   * 返回风险列表：只改 view，**不动 level / sort / page**。
+   * 改造前这里会重建 URL，把筛选条件全丢掉，用户回到第 1 页全量——
+   * 而评审员的实际动作就是「筛完、翻页、逐条点进去看、返回继续」。
+   */
+  const onBack = () => goTo({ view: "risks" });
+
   const [detail, setDetail] = useState<CommitDetail | null>(null);
   const [error, setError] = useState<DetailError | null>(null);
   const [loading, setLoading] = useState(true);
@@ -43,6 +48,13 @@ export function CommitDetailPage({ commitHash, onBack }: CommitDetailPageProps) 
 
   useEffect(() => {
     let cancelled = false;
+    // 地址栏只有 view=detail 而没有 commit（手改 URL 或旧链接）时，给出提示而不是拿 null 去请求
+    if (commitHash === null) {
+      setDetail(null);
+      setLoading(false);
+      setError({ code: "MISSING_COMMIT", message: "未指定要查看的提交，请从风险列表进入。" });
+      return;
+    }
     setLoading(true);
     setError(null);
     setLocalization(null);
@@ -68,6 +80,7 @@ export function CommitDetailPage({ commitHash, onBack }: CommitDetailPageProps) 
   }, [commitHash]);
 
   const handleLocalize = async () => {
+    if (commitHash === null) return;
     setLocalizationLoading(true);
     setLocalizationError(null);
     try {

@@ -2,6 +2,7 @@ import { Alert, Card, Col, Row, Select, Statistic, Table, Tag } from "antd";
 import { useEffect, useState } from "react";
 
 import { apiGet, asApiError } from "../api/client";
+import { useConsoleState } from "../state/consoleState";
 
 /**
  * 临时调试页（变更 `add-debug-console`，skip_specs）。
@@ -72,7 +73,9 @@ function fmt(value: number | undefined): string {
   return value == null ? "—" : value.toFixed(4);
 }
 
-export function DebugPage({ initialRepositoryId }: { initialRepositoryId: number | null }) {
+export function DebugPage() {
+  // 调试台原先收一个 initialRepositoryId prop，现在与其它页面共用 URL 里的仓库
+  const initialRepositoryId = useConsoleState().repo;
   const [repos, setRepos] = useState<RepoOption[]>([]);
   const [repoId, setRepoId] = useState<number | null>(initialRepositoryId);
   const [data, setData] = useState<DebugOverview | null>(null);

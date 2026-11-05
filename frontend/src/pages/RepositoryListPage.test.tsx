@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RepositoryListPage } from "./RepositoryListPage";
 import { POLL_INTERVAL_MS } from "../utils/repositories";
 import type { RepoStatus } from "../api/types";
+import { renderWithState } from "../test/consoleTestUtils";
 
 afterEach(() => {
   cleanup();
@@ -92,7 +93,7 @@ function stubFetch(responses: Array<{ payload: unknown; ok?: boolean; status?: n
 describe("RepositoryListPage —— 列表展示", () => {
   it("加载后渲染仓库及其状态标签", async () => {
     stubFetch([{ payload: page([repo(1, "DONE"), repo(2, "RUNNING")]) }]);
-    render(<RepositoryListPage onOpenRiskList={() => {}} />);
+    renderWithState(<RepositoryListPage />);
 
     expect(await screen.findByText("https://github.com/owner/repo1")).toBeTruthy();
     expect(screen.getByText("已完成")).toBeTruthy();
@@ -101,25 +102,25 @@ describe("RepositoryListPage —— 列表展示", () => {
 
   it("加载中显示提示", () => {
     vi.stubGlobal("fetch", () => new Promise(() => {}));
-    render(<RepositoryListPage onOpenRiskList={() => {}} />);
+    renderWithState(<RepositoryListPage />);
     expect(screen.getByText(/正在加载仓库列表/)).toBeTruthy();
   });
 
   it("无仓库时提示如何开始", async () => {
     stubFetch([{ payload: page([]) }]);
-    render(<RepositoryListPage onOpenRiskList={() => {}} />);
+    renderWithState(<RepositoryListPage />);
     expect(await screen.findByText(/还没有接入任何仓库/)).toBeTruthy();
   });
 
   it("加载失败时给出错误提示而不是空白", async () => {
     stubFetch([{ payload: envelope(null), ok: false, status: 500 }]);
-    render(<RepositoryListPage onOpenRiskList={() => {}} />);
+    renderWithState(<RepositoryListPage />);
     expect(await screen.findByText(/加载失败/)).toBeTruthy();
   });
 
   it("只有已完成的仓库可进入风险列表", async () => {
     stubFetch([{ payload: page([repo(1, "DONE"), repo(2, "QUEUED")]) }]);
-    render(<RepositoryListPage onOpenRiskList={() => {}} />);
+    renderWithState(<RepositoryListPage />);
     await screen.findByText("https://github.com/owner/repo1");
 
     const rows = screen.getAllByRole("row").slice(1);
@@ -129,14 +130,16 @@ describe("RepositoryListPage —— 列表展示", () => {
     expect(queuedButton?.hasAttribute("disabled")).toBe(true);
   });
 
-  it("点击已完成仓库触发回调", async () => {
-    const onOpen = vi.fn();
+  it("点击已完成仓库直接切到该仓库的风险列表", async () => {
     stubFetch([{ payload: page([repo(7, "DONE")]) }]);
-    render(<RepositoryListPage onOpenRiskList={onOpen} />);
+    renderWithState(<RepositoryListPage />);
     await screen.findByText("https://github.com/owner/repo7");
 
     fireEvent.click(screen.getByText("查看提交"));
-    expect(onOpen).toHaveBeenCalledWith(7);
+
+    const params = new URLSearchParams(window.location.search);
+    expect(params.get("view")).toBe("risks");
+    expect(params.get("repo")).toBe("7");
   });
 });
 
@@ -148,7 +151,7 @@ describe("RepositoryListPage —— 进度轮询（任务 8.1 的核心验收点
       { payload: page([repo(1, "RUNNING")]) },
       { payload: page([repo(1, "DONE")]) },
     ]);
-    render(<RepositoryListPage onOpenRiskList={() => {}} />);
+    renderWithState(<RepositoryListPage />);
 
     // 首次加载：QUEUED，并注册了轮询
     expect(await screen.findByText("排队中")).toBeTruthy();
@@ -172,7 +175,7 @@ describe("RepositoryListPage —— 进度轮询（任务 8.1 的核心验收点
   it("全部进入终态后停止轮询，不再注册定时器", async () => {
     const callbacks = captureIntervals();
     const calls = stubFetch([{ payload: page([repo(1, "DONE"), repo(2, "FAILED")]) }]);
-    render(<RepositoryListPage onOpenRiskList={() => {}} />);
+    renderWithState(<RepositoryListPage />);
 
     expect(await screen.findByText("已完成")).toBeTruthy();
     const callsAfterLoad = calls.length;
@@ -185,7 +188,7 @@ describe("RepositoryListPage —— 进度轮询（任务 8.1 的核心验收点
   it("列表为空时不轮询", async () => {
     const callbacks = captureIntervals();
     stubFetch([{ payload: page([]) }]);
-    render(<RepositoryListPage onOpenRiskList={() => {}} />);
+    renderWithState(<RepositoryListPage />);
 
     expect(await screen.findByText(/还没有接入任何仓库/)).toBeTruthy();
     expect(callbacks).toHaveLength(0);
@@ -198,7 +201,7 @@ describe("RepositoryListPage —— 进度轮询（任务 8.1 的核心验收点
       { payload: envelope(repo(2, "QUEUED")) },
       { payload: page([repo(1, "FAILED"), repo(2, "QUEUED")]) },
     ]);
-    render(<RepositoryListPage onOpenRiskList={() => {}} />);
+    renderWithState(<RepositoryListPage />);
 
     expect(await screen.findByText("失败")).toBeTruthy();
     expect(callbacks).toHaveLength(0);
@@ -216,7 +219,7 @@ describe("RepositoryListPage —— 进度轮询（任务 8.1 的核心验收点
   it("卸载后不再轮询，避免在已卸载组件上回写状态", async () => {
     const callbacks = captureIntervals();
     stubFetch([{ payload: page([repo(1, "QUEUED")]) }]);
-    const { unmount } = render(<RepositoryListPage onOpenRiskList={() => {}} />);
+    const { unmount } = renderWithState(<RepositoryListPage />);
 
     expect(await screen.findByText("排队中")).toBeTruthy();
     expect(callbacks).toHaveLength(1);
@@ -229,7 +232,7 @@ describe("RepositoryListPage —— 进度轮询（任务 8.1 的核心验收点
 describe("RepositoryListPage —— 接入表单", () => {
   it("先用本地校验拦住非法输入，不发请求", async () => {
     const calls = stubFetch([{ payload: page([]) }]);
-    render(<RepositoryListPage onOpenRiskList={() => {}} />);
+    renderWithState(<RepositoryListPage />);
     await screen.findByText(/还没有接入任何仓库/);
     const callsAfterLoad = calls.length;
 
@@ -246,7 +249,7 @@ describe("RepositoryListPage —— 接入表单", () => {
       { payload: envelope(repo(9, "QUEUED")) },
       { payload: page([repo(9, "QUEUED")]) },
     ]);
-    render(<RepositoryListPage onOpenRiskList={() => {}} />);
+    renderWithState(<RepositoryListPage />);
     await screen.findByText(/还没有接入任何仓库/);
 
     fireEvent.change(screen.getByLabelText("仓库地址"), {
@@ -267,7 +270,7 @@ describe("RepositoryListPage —— 接入表单", () => {
       { payload: envelope(repo(9, "QUEUED")) },
       { payload: page([]) },
     ]);
-    render(<RepositoryListPage onOpenRiskList={() => {}} />);
+    renderWithState(<RepositoryListPage />);
     await screen.findByText(/还没有接入任何仓库/);
 
     fireEvent.change(screen.getByLabelText("仓库地址"), { target: { value: "https://a.com/b" } });
@@ -280,7 +283,7 @@ describe("RepositoryListPage —— 接入表单", () => {
 
   it("后端的 INVALID_URL 映射到地址字段", async () => {
     stubFetch([{ payload: page([]) }, { payload: { code: "INVALID_URL", message: "仓库地址格式非法", data: null, traceId: "t" }, ok: false, status: 400 }]);
-    render(<RepositoryListPage onOpenRiskList={() => {}} />);
+    renderWithState(<RepositoryListPage />);
     await screen.findByText(/还没有接入任何仓库/);
 
     fireEvent.change(screen.getByLabelText("仓库地址"), { target: { value: "https://a.com/b" } });
@@ -298,7 +301,7 @@ describe("RepositoryListPage —— 接入表单", () => {
         status: 400,
       },
     ]);
-    render(<RepositoryListPage onOpenRiskList={() => {}} />);
+    renderWithState(<RepositoryListPage />);
     await screen.findByText(/还没有接入任何仓库/);
 
     fireEvent.change(screen.getByLabelText("仓库地址"), { target: { value: "https://a.com/b" } });
@@ -317,7 +320,7 @@ describe("RepositoryListPage —— 接入表单", () => {
         status: 502,
       },
     ]);
-    render(<RepositoryListPage onOpenRiskList={() => {}} />);
+    renderWithState(<RepositoryListPage />);
     await screen.findByText(/还没有接入任何仓库/);
 
     fireEvent.change(screen.getByLabelText("仓库地址"), { target: { value: "https://a.com/b" } });

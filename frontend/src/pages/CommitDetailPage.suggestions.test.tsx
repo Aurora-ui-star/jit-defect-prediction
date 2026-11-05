@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CommitDetailPage } from "./CommitDetailPage";
+import { renderWithState } from "../test/consoleTestUtils";
 
 afterEach(() => {
   cleanup();
@@ -68,7 +69,7 @@ describe("CommitDetailPage 修复建议与行级定位", () => {
       fix_suggestion_disclaimer: "以下为方向性提示，不代表可直接应用的代码补丁。",
     });
 
-    render(<CommitDetailPage commitHash="a1b2c3d" onBack={() => {}} />);
+    renderWithState(<CommitDetailPage />, { view: "detail", commit: "a1b2c3d" });
 
     await waitFor(() =>
       expect(screen.getByText(/缩小单次提交的文件范围/)).toBeTruthy(),
@@ -84,7 +85,7 @@ describe("CommitDetailPage 修复建议与行级定位", () => {
       fix_suggestion_note: "该提交未被判为高风险，不生成修复建议",
     });
 
-    render(<CommitDetailPage commitHash="a1b2c3d" onBack={() => {}} />);
+    renderWithState(<CommitDetailPage />, { view: "detail", commit: "a1b2c3d" });
 
     await waitFor(() =>
       expect(screen.getByText(/未被判为高风险/)).toBeTruthy(),
@@ -94,7 +95,7 @@ describe("CommitDetailPage 修复建议与行级定位", () => {
   it("点击按钮后按需加载可疑代码行并展示等级", async () => {
     stubFetch({});
 
-    render(<CommitDetailPage commitHash="a1b2c3d" onBack={() => {}} />);
+    renderWithState(<CommitDetailPage />, { view: "detail", commit: "a1b2c3d" });
     await waitFor(() => expect(screen.getByText("NF 修改文件数")).toBeTruthy());
 
     fireEvent.click(screen.getByRole("button", { name: "查看可疑代码行" }));
@@ -115,7 +116,7 @@ describe("CommitDetailPage 修复建议与行级定位", () => {
       lines: [],
     });
 
-    render(<CommitDetailPage commitHash="a1b2c3d" onBack={() => {}} />);
+    renderWithState(<CommitDetailPage />, { view: "detail", commit: "a1b2c3d" });
     await waitFor(() => expect(screen.getByText("NF 修改文件数")).toBeTruthy());
 
     fireEvent.click(screen.getByRole("button", { name: "查看可疑代码行" }));
