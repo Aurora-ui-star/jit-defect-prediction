@@ -1,9 +1,29 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
+import type { AuthUser } from "../api/auth";
 
-/** 页面标识：与 App 的视图枚举保持一致（debug 为临时调试页，测试后删除） */
-export type PageKey = "repositories" | "risks" | "detail" | "dashboard" | "debug";
+import { PAGE_LABELS } from "./pageLabels";
+
+/**
+ * 页面标识：与 App 的视图枚举保持一致。
+ *
+ * 扩展而不重命名既有值——`App.tsx` 的 `PAGE_LABELS`、URL 参数与既有用例都引用这些字面量，
+ * 改名会牵出一串与本变更无关的改动。
+ * `debug` 为临时调试页（变更 add-debug-console，测试后删除）。
+ */
+export type PageKey =
+  | "repositories"
+  | "risks"
+  | "detail"
+  | "dashboard"
+  | "datasets"
+  | "training"
+  | "evaluation"
+  | "models"
+  | "predict"
+  | "debug";
+
 export type ThemeMode = "light" | "dark";
 
 export interface HealthSummary {
@@ -20,68 +40,149 @@ interface AppLayoutProps {
   health?: HealthSummary | null;
   themeMode: ThemeMode;
   onToggleTheme: () => void;
+  /** 已登录用户；未启用登录或未登录时为 null */
+  user?: AuthUser | null;
+  /** 退出登录；未启用登录时不传，侧栏不显示退出入口 */
+  onSignOut?: () => void;
   children: ReactNode;
 }
+
+type NavIcon =
+  | "dashboard"
+  | "repositories"
+  | "risks"
+  | "datasets"
+  | "training"
+  | "evaluation"
+  | "models"
+  | "predict"
+  | "debug";
 
 interface NavItem {
   key: PageKey;
   label: string;
   hint: string;
-  icon: "dashboard" | "repositories" | "risks";
+  icon: NavIcon;
+  /** 临时页面的标识，如「临时」 */
+  badge?: string;
 }
 
-const NAV_ITEMS: NavItem[] = [
+interface NavGroup {
+  /** 分组标题，侧栏收起时不显示 */
+  title: string;
+  items: NavItem[];
+}
+
+/**
+ * 导航按业务分组：数据接入 → 风险分析 → 模型与评估 → 调试。
+ *
+ * 分组而不是平铺，是因为页面已从 5 个涨到 10 个：平铺时长列表难以扫读，
+ * 也看不出「这些页面属于同一条链路」。
+ */
+const NAV_GROUPS: NavGroup[] = [
   {
-    key: "repositories",
-    label: "仓库管理",
-    hint: "接入与解析",
-    icon: "repositories",
+    title: "数据接入",
+    items: [
+      { key: "repositories", label: "仓库管理", hint: "接入与解析", icon: "repositories" },
+      { key: "datasets", label: "数据集", hint: "样本与清洗", icon: "datasets" },
+    ],
   },
   {
-    key: "risks",
-    label: "风险提交",
-    hint: "优先审查清单",
-    icon: "risks",
+    title: "风险分析",
+    items: [
+      { key: "risks", label: "风险提交", hint: "优先审查清单", icon: "risks" },
+      { key: "dashboard", label: "趋势概览", hint: "质量走向", icon: "dashboard" },
+    ],
   },
   {
-    key: "dashboard",
-    label: "趋势概览",
-    hint: "质量走向",
-    icon: "dashboard",
+    title: "模型与评估",
+    items: [
+      { key: "training", label: "模型训练", hint: "算法与超参", icon: "training" },
+      { key: "evaluation", label: "模型评估", hint: "阈值与指标", icon: "evaluation" },
+      { key: "models", label: "模型管理", hint: "对比与生效", icon: "models" },
+      { key: "predict", label: "预测", hint: "选数据集", icon: "predict" },
+    ],
+  },
+  {
+    title: "调试",
+    items: [
+      { key: "debug", label: "调试台", hint: "临时，测试后删除", icon: "debug", badge: "临时" },
+    ],
   },
 ];
 
-const PAGE_LABELS: Record<PageKey, string> = {
-  repositories: "仓库管理",
-  risks: "风险提交",
-  detail: "提交详情",
-  dashboard: "趋势概览",
-  debug: "调试台",
-};
+/** 详情页在导航里归属「风险提交」，高亮那一项而不是自己。 */
+function navKeyOf(active: PageKey): PageKey {
+  return active === "detail" ? "risks" : active;
+}
 
-function NavGlyph({ kind }: { kind: NavItem["icon"] }) {
-  if (kind === "repositories") {
-    return (
-      <svg viewBox="0 0 20 20" aria-hidden="true">
-        <path d="M4 5.2 10 2l6 3.2-6 3.2-6-3.2Z" />
-        <path d="m4 10 6 3.2 6-3.2M4 14.5l6 3.2 6-3.2" />
-      </svg>
-    );
+function NavGlyph({ kind }: { kind: NavIcon }) {
+  switch (kind) {
+    case "repositories":
+      return (
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M4 5.2 10 2l6 3.2-6 3.2-6-3.2Z" />
+          <path d="m4 10 6 3.2 6-3.2M4 14.5l6 3.2 6-3.2" />
+        </svg>
+      );
+    case "datasets":
+      return (
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <ellipse cx="10" cy="5" rx="6.2" ry="2.6" />
+          <path d="M3.8 5v10c0 1.4 2.8 2.6 6.2 2.6s6.2-1.2 6.2-2.6V5" />
+          <path d="M3.8 10c0 1.4 2.8 2.6 6.2 2.6s6.2-1.2 6.2-2.6" />
+        </svg>
+      );
+    case "risks":
+      return (
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M10 2.5 17 5.4v4.4c0 3.7-2.7 6.4-7 7.7-4.3-1.3-7-4-7-7.7V5.4L10 2.5Z" />
+          <path d="M10 6.5v4.2M10 13.5h.01" />
+        </svg>
+      );
+    case "dashboard":
+      return (
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M3 17V9M10 17V3M17 17v-5" />
+          <path d="M2 17h16" />
+        </svg>
+      );
+    case "training":
+      return (
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M10 3.2a5.4 5.4 0 0 0-3 9.9v2.1h6v-2.1a5.4 5.4 0 0 0-3-9.9Z" />
+          <path d="M8 18h4M8.4 12.6h3.2" />
+        </svg>
+      );
+    case "evaluation":
+      return (
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M4 16V4M4 16h13" />
+          <path d="m7 13 3-3.4 2.4 2L17 6" />
+        </svg>
+      );
+    case "models":
+      return (
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <rect x="2.6" y="6.4" width="6" height="6" rx="1.2" />
+          <rect x="11.4" y="2.6" width="6" height="6" rx="1.2" />
+          <rect x="11.4" y="11.4" width="6" height="6" rx="1.2" />
+          <path d="M8.6 9.4h2.8M8.6 9.4V14h2.8" />
+        </svg>
+      );
+    case "predict":
+      return (
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M3 10h4.2l2-5 2.6 10 2-5H17" />
+        </svg>
+      );
+    default:
+      return (
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M7.2 6.4 3.6 10l3.6 3.6M12.8 6.4 16.4 10l-3.6 3.6" />
+        </svg>
+      );
   }
-  if (kind === "risks") {
-    return (
-      <svg viewBox="0 0 20 20" aria-hidden="true">
-        <path d="M10 2.5 17 5.4v4.4c0 3.7-2.7 6.4-7 7.7-4.3-1.3-7-4-7-7.7V5.4L10 2.5Z" />
-        <path d="M10 6.5v4.2M10 13.5h.01" />
-      </svg>
-    );
-  }
-  return (
-    <svg viewBox="0 0 20 20" aria-hidden="true">
-      <path d="M3 17V9M10 17V3M17 17v-5" />
-      <path d="M2 17h16" />
-    </svg>
-  );
 }
 
 function ThemeGlyph({ mode }: { mode: ThemeMode }) {
@@ -122,9 +223,11 @@ export function AppLayout({
   health,
   themeMode,
   onToggleTheme,
+  user,
+  onSignOut,
   children,
 }: AppLayoutProps) {
-  const selectedKey = active === "detail" ? "risks" : active;
+  const selectedKey = navKeyOf(active);
   const online = health?.status === "ok";
   const [collapsed, setCollapsed] = useState(() => {
     if (typeof window === "undefined") return false;
@@ -174,31 +277,41 @@ export function AppLayout({
           </div>
         </div>
 
-        <div className="sidebar-section-label">工作台</div>
-        <nav className="sidebar-nav" aria-label="主导航">
-          {NAV_ITEMS.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              className={
-                item.key === selectedKey
-                  ? "sidebar-nav-item is-active"
-                  : "sidebar-nav-item"
-              }
-              aria-current={item.key === selectedKey ? "page" : undefined}
-              onClick={() => onNavigate(item.key)}
-              title={collapsed ? item.label : undefined}
-            >
-              <span className="sidebar-nav-icon">
-                <NavGlyph kind={item.icon} />
-              </span>
-              <span className="sidebar-nav-copy">
-                <strong>{item.label}</strong>
-                <span>{item.hint}</span>
-              </span>
-            </button>
-          ))}
-        </nav>
+        {/* 10 个条目在矮屏上会超出侧栏高度，这里单独滚动，避免把运行状态区挤出视口 */}
+        <div className="sidebar-nav-scroll">
+          <nav className="sidebar-nav" aria-label="主导航">
+            {NAV_GROUPS.map((group) => (
+              <div className="sidebar-nav-group" key={group.title}>
+                <div className="sidebar-section-label">{group.title}</div>
+                {group.items.map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    className={
+                      item.key === selectedKey
+                        ? "sidebar-nav-item is-active"
+                        : "sidebar-nav-item"
+                    }
+                    aria-current={item.key === selectedKey ? "page" : undefined}
+                    onClick={() => onNavigate(item.key)}
+                    title={collapsed ? item.label : undefined}
+                  >
+                    <span className="sidebar-nav-icon">
+                      <NavGlyph kind={item.icon} />
+                    </span>
+                    <span className="sidebar-nav-copy">
+                      <strong>
+                        {item.label}
+                        {item.badge && <span className="sidebar-nav-badge">{item.badge}</span>}
+                      </strong>
+                      <span>{item.hint}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ))}
+          </nav>
+        </div>
 
         <div className="sidebar-spacer" />
 
@@ -225,12 +338,23 @@ export function AppLayout({
 
         <div className="sidebar-account">
           <span className="sidebar-avatar" aria-hidden="true">
-            J
+            {(user?.display_name || user?.username || "评").slice(0, 1)}
           </span>
           <span className="sidebar-account-copy">
-            <strong>评审工作区</strong>
-            <span>本地演示环境</span>
+            <strong>{user ? user.display_name || user.username : "评审工作区"}</strong>
+            <span>{user ? user.username : "本地演示环境"}</span>
           </span>
+          {onSignOut && (
+            <button
+              type="button"
+              className="sidebar-signout"
+              onClick={onSignOut}
+              aria-label="退出登录"
+              title="退出登录"
+            >
+              退出
+            </button>
+          )}
         </div>
       </aside>
 

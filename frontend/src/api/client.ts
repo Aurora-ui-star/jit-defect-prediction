@@ -34,6 +34,36 @@ export function asApiError(error: unknown): ApiError {
 
 const BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
 
+/** 后端表示「未登录 / 令牌失效」的错误码；HTTP 401 也按它处理。 */
+const UNAUTHORIZED_CODE = "UNAUTHORIZED";
+
+/**
+ * 构造请求头：有令牌就带上 `Authorization`，否则原样返回。
+ *
+ * 令牌直接从 localStorage 读、不引入模块级缓存——退出登录与清理令牌发生在
+ * 其它模块里，缓存会导致「已退出但仍带着旧令牌发请求」。
+ */
+function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  const headers: Record<string, string> = { ...extra };
+  const token =
+    typeof window === "undefined" ? null : window.localStorage.getItem("jit-token");
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return headers;
+}
+
+/**
+ * 401 时清掉本地令牌并广播，交由 App 跳登录页。
+ *
+ * 这里只做「清理与广播」，不做跳转——客户端层不该知道路由长什么样。
+ */
+function handleUnauthorized(resp: Response, body: Envelope<unknown>): void {
+  const isAuthFailure = resp.status === 401 || String(body.code) === UNAUTHORIZED_CODE;
+  if (!isAuthFailure) return;
+  if (typeof window === "undefined") return;
+  window.localStorage.removeItem("jit-token");
+  window.dispatchEvent(new Event("jit:unauthorized"));
+}
+
 /** 把响应体解析为统一信封；空响应体或非 JSON 时按状态码回退，不抛解析异常。 */
 async function readEnvelope<T>(resp: Response): Promise<Envelope<T>> {
   try {
@@ -53,18 +83,34 @@ function unwrap<T>(resp: Response, body: Envelope<T>): T {
 
 /** 发起 GET 请求并解开统一响应信封；失败时抛出带后端错误码的 ApiError。 */
 export async function apiGet<T>(path: string): Promise<T> {
-  const resp = await fetch(`${BASE_URL}${path}`);
-  return unwrap(resp, await readEnvelope<T>(resp));
+  const resp = await fetch(`${BASE_URL}${path}`, { headers: authHeaders() });
+  const body = await readEnvelope<T>(resp);
+  handleUnauthorized(resp, body);
+  return unwrap(resp, body);
 }
 
 /** 发起 JSON 格式的 POST 请求；信封与错误处理同 {@link apiGet}。 */
 export async function apiPost<T>(path: string, payload: unknown): Promise<T> {
   const resp = await fetch(`${BASE_URL}${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify(payload),
   });
-  return unwrap(resp, await readEnvelope<T>(resp));
+  const body = await readEnvelope<T>(resp);
+  handleUnauthorized(resp, body);
+  return unwrap(resp, body);
+}
+
+/** 发起 JSON 格式的 PUT 请求；信封与错误处理同 {@link apiGet}。 */
+export async function apiPut<T>(path: string, payload: unknown): Promise<T> {
+  const resp = await fetch(`${BASE_URL}${path}`, {
+    method: "PUT",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(payload),
+  });
+  const body = await readEnvelope<T>(resp);
+  handleUnauthorized(resp, body);
+  return unwrap(resp, body);
 }
 
 /** 一次文件下载的结果。 */
@@ -103,11 +149,12 @@ export async function apiDownload(
   path: string,
   options: { fallbackFilename: string; countHeader?: string } = { fallbackFilename: "download.csv" },
 ): Promise<DownloadResult> {
-  const resp = await fetch(`${BASE_URL}${path}`);
+  const resp = await fetch(`${BASE_URL}${path}`, { headers: authHeaders() });
   const contentType = resp.headers.get("content-type") ?? "";
 
   if (!resp.ok || contentType.includes("application/json")) {
     const body = await readEnvelope<unknown>(resp);
+    handleUnauthorized(resp, body);
     throw new ApiError(
       body.code,
       body.message || `HTTP ${resp.status}`,

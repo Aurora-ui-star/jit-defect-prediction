@@ -2318,9 +2318,785 @@ code {
   }
 }
 
+/* ==========================================================================
+   控制台外壳：导航分组 + 登录页（变更 add-auth-and-console-shell）
+   ========================================================================== */
+
+/* 页面从 5 个涨到 10 个，导航会超出侧栏高度。
+   单独给导航区滚动，避免把「运行状态」和「用户区」挤出视口。 */
+.sidebar-nav-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0 -6px;
+  padding: 0 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* 导航已可滚动，spacer 不再抢空间，只保留一点呼吸距离 */
+.sidebar-nav-scroll + .sidebar-spacer {
+  flex: 0 0 auto;
+  min-height: 14px;
+}
+
+.sidebar-nav-group + .sidebar-nav-group .sidebar-section-label {
+  margin-top: 18px;
+}
+
+.sidebar-nav-group .sidebar-section-label {
+  margin-bottom: 7px;
+}
+
+/* 临时页面的角标：与对外功能清单区分开 */
+.sidebar-nav-badge {
+  display: inline-block;
+  padding: 0 5px;
+  margin-left: 6px;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 15px;
+  color: var(--medium);
+  vertical-align: 1px;
+  background: var(--soft-amber);
+  border-radius: 4px;
+}
+
+.sidebar-signout {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  font-size: 11px;
+  color: var(--sidebar-muted);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--sidebar-line);
+  border-radius: 7px;
+  transition:
+    color 0.16s ease,
+    border-color 0.16s ease;
+}
+
+.sidebar-signout:hover {
+  color: var(--sidebar-text);
+  border-color: var(--sidebar-muted);
+}
+
+.app-sidebar.is-collapsed .sidebar-signout {
+  display: none;
+}
+
+/* 窄屏时侧栏改成横向，导航区不能再滚动，直接放开高度 */
+@media (max-width: 900px) {
+  .sidebar-nav-scroll {
+    flex: 0 0 auto;
+    overflow-y: visible;
+  }
+}
+
+/* ---- 登录 / 注册 ---- */
+
+.auth-screen {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: 32px 20px;
+  background:
+    radial-gradient(1100px 460px at 12% -8%, var(--hero-bg), transparent 62%),
+    var(--surface);
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 404px;
+  padding: 30px 30px 26px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: var(--shadow-card);
+}
+
+.auth-brand {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 22px;
+}
+
+.auth-brand-mark {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+  letter-spacing: 0.02em;
+  background: var(--brand);
+  border-radius: 10px;
+}
+
+.auth-brand-copy {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+}
+
+.auth-brand-copy strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.auth-brand-copy span {
+  font-size: 10.5px;
+  color: var(--muted);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.auth-title {
+  margin: 0 0 4px;
+  font-size: 21px;
+  font-weight: 620;
+  color: var(--text);
+}
+
+.auth-desc {
+  margin: 0 0 20px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.auth-field-label {
+  font-size: 12.5px;
+  font-weight: 560;
+  color: var(--text-2);
+}
+
+.auth-field input {
+  width: 100%;
+  padding: 10px 12px;
+  font-size: 14px;
+  color: var(--text);
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  transition:
+    border-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.auth-field input:focus {
+  outline: none;
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px var(--brand-soft);
+}
+
+.auth-submit {
+  width: 100%;
+  padding: 10px 14px;
+  margin-top: 4px;
+  font-size: 14px;
+  font-weight: 560;
+  color: #fff;
+  cursor: pointer;
+  background: var(--brand);
+  border: 1px solid var(--brand);
+  border-radius: 10px;
+  transition: background-color 0.16s ease;
+}
+
+.auth-submit:hover:not(:disabled) {
+  background: var(--brand-deep);
+}
+
+.auth-submit:disabled {
+  cursor: progress;
+  opacity: 0.72;
+}
+
+.auth-alt {
+  margin: 18px 0 0;
+  font-size: 12.5px;
+  color: var(--text-2);
+  text-align: center;
+}
+
+.auth-alt button {
+  padding: 0;
+  margin-left: 4px;
+  font-size: 12.5px;
+  font-weight: 560;
+  color: var(--brand);
+  cursor: pointer;
+  background: none;
+  border: none;
+}
+
+.auth-hint {
+  padding: 9px 11px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-2);
+  background: var(--panel-soft);
+  border: 1px dashed var(--border);
+  border-radius: 9px;
+}
+
+.auth-error {
+  padding: 9px 11px;
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--high);
+  background: var(--soft-red);
+  border: 1px solid color-mix(in srgb, var(--high) 18%, transparent);
+  border-radius: 9px;
+}
+
+/* ==========================================================================
+   数据集页（变更 add-dataset-console）：统计卡、清洗区、分布对比、溯源
+   ========================================================================== */
+
+.dataset-filter {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 20px;
+  align-items: flex-end;
+}
+
+.dataset-filter .filter-block {
+  margin-right: 0;
+}
+
+.filter-check {
+  padding-bottom: 6px;
+}
+
+/* ---- 统计四宫格 ---- */
+
+.stat-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+@media (max-width: 900px) {
+  .stat-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.stat-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 16px 18px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.stat-tile-label {
+  font-size: 11.5px;
+  font-weight: 560;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+}
+
+.stat-tile-value {
+  font-size: 24px;
+  font-weight: 620;
+  line-height: 1.2;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-tile-hint {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* ---- 展开行里的特征表 ---- */
+
+.feature-detail {
+  padding: 4px 0 8px;
+}
+
+.feature-detail-table {
+  width: 100%;
+  max-width: 560px;
+  font-size: 12.5px;
+  border-collapse: collapse;
+}
+
+.feature-detail-table th,
+.feature-detail-table td {
+  padding: 5px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--divider);
+}
+
+.feature-detail-table th {
+  font-weight: 560;
+  color: var(--muted);
+}
+
+.feature-detail-table td:last-child {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- 溯源链路 ---- */
+
+.szz-panel {
+  padding: 10px 0 4px;
+  margin-top: 6px;
+  border-top: 1px dashed var(--divider);
+}
+
+.szz-head {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.szz-chain {
+  padding-left: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.szz-node {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+  padding: 7px 10px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  background: var(--panel-soft);
+  border: 1px solid var(--divider);
+  border-radius: 9px;
+}
+
+.szz-node-kicker {
+  padding: 0 6px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--brand);
+  background: var(--brand-soft);
+  border-radius: 4px;
+}
+
+/* ---- 清洗区 ---- */
+
+.cleaning-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.cleaning-option {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.cleaning-option .muted {
+  font-size: 11.5px;
+}
+
+.cleaning-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.cleaning-result {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 12px;
+  margin-bottom: 16px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  background: var(--soft-green);
+  border-radius: 9px;
+}
+
+.cleaning-arrow {
+  color: var(--muted);
+}
+
+.distribution-head {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+/* ---- 分布对比柱 ---- */
+
+.dist-legend {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 10px;
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+
+.dist-legend-item {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.dist-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.dist-swatch.is-before {
+  background: color-mix(in srgb, var(--brand) 32%, #fff);
+}
+
+.dist-swatch.is-after {
+  background: var(--brand);
+}
+
+.dist-plot {
+  display: flex;
+  gap: 4px;
+  align-items: flex-end;
+  height: 168px;
+  padding: 0 2px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--divider);
+}
+
+.dist-group {
+  display: flex;
+  flex: 1 0 44px;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+}
+
+.dist-bars {
+  display: flex;
+  gap: 3px;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.dist-bar {
+  width: 14px;
+  min-height: 1px;
+  border-radius: 3px 3px 0 0;
+  transition: height 0.2s ease;
+}
+
+.dist-bar.is-before {
+  background: color-mix(in srgb, var(--brand) 32%, #fff);
+}
+
+.dist-bar.is-after {
+  background: var(--brand);
+}
+
+.dist-tick {
+  margin-top: 6px;
+  font-size: 9.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* ---- 按年正例率 ---- */
+
+.label-rate {
+  width: 100%;
+  max-width: 660px;
+  height: auto;
+}
+
+.label-rate-grid {
+  stroke: var(--divider);
+  stroke-width: 1;
+}
+
+.label-rate-axis {
+  font-size: 10px;
+  fill: var(--muted);
+}
+
+.label-rate-line {
+  fill: none;
+  stroke: var(--brand);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.label-rate-dot {
+  fill: var(--brand);
+}
+
+.label-rate-dot.is-empty {
+  fill: var(--card-bg);
+  stroke: var(--muted);
+  stroke-width: 1.4;
+}
+
+.label-rate-avg {
+  stroke: var(--medium);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+
+
+
 /* 模型徽标里的次要信息（模型 id 与特征集），弱化但不隐藏 */
 .model-badge-meta {
   font-weight: 450;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   训练页（变更 add-training-console）：算法勾选、参数表单、逐轮曲线
+   ========================================================================== */
+
+.algo-groups {
+  display: grid;
+  gap: 22px;
+  margin: 20px 0 18px;
+}
+
+.algo-group-title {
+  margin-bottom: 10px;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--muted);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.algo-card {
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  background: var(--panel-soft);
+  border: 1px solid var(--divider);
+  border-radius: 12px;
+  transition:
+    border-color 0.16s ease,
+    background-color 0.16s ease;
+}
+
+.algo-card.is-checked {
+  background: var(--card-bg);
+  border-color: color-mix(in srgb, var(--brand) 26%, transparent);
+}
+
+.algo-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: baseline;
+  cursor: pointer;
+}
+
+.algo-desc {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.algo-params {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px 16px;
+  padding-top: 12px;
+  margin-top: 10px;
+  border-top: 1px dashed var(--divider);
+}
+
+.algo-param {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.algo-param-label {
+  font-size: 11.5px;
+  font-weight: 560;
+  color: var(--text-2);
+}
+
+.algo-noparam {
+  padding-top: 8px;
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  border-top: 1px dashed var(--divider);
+}
+
+.field-error {
+  font-size: 11px;
+  color: var(--high);
+}
+
+/* ---- 逐轮曲线 ---- */
+
+.epoch-chart {
+  padding: 4px 0 6px;
+}
+
+.epoch-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin-bottom: 8px;
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+
+.epoch-legend-item {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.epoch-legend-item em {
+  font-style: normal;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.epoch-swatch {
+  display: inline-block;
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.epoch-swatch.is-loss {
+  background: var(--medium);
+}
+
+.epoch-swatch.is-auc {
+  background: var(--brand);
+}
+
+.epoch-svg {
+  width: 100%;
+  max-width: 580px;
+  height: auto;
+}
+
+.epoch-axis {
+  stroke: var(--divider);
+  stroke-width: 1;
+}
+
+.epoch-axis-text {
+  font-size: 9.5px;
+  fill: var(--muted);
+}
+
+.epoch-line {
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.epoch-line.is-loss {
+  stroke: var(--medium);
+}
+
+.epoch-line.is-auc {
+  stroke: var(--brand);
+}
+
+/* ==========================================================================
+   模型管理页（变更 add-model-management）：清单、对比表
+   ========================================================================== */
+
+.model-name {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.model-actions {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.compare-wrap {
+  overflow-x: auto;
+}
+
+/* 「指标为行、模型为列」：横向对比时人眼扫的是同一指标的不同模型 */
+.compare-table {
+  width: 100%;
+  min-width: 520px;
+  font-size: 12.5px;
+  border-collapse: collapse;
+}
+
+.compare-table th,
+.compare-table td {
+  padding: 9px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--divider);
+}
+
+.compare-table thead th {
+  font-size: 12px;
+  font-weight: 620;
+  color: var(--text);
+  background: var(--panel-soft);
+  border-bottom: 1px solid var(--border);
+}
+
+.compare-table tbody th {
+  font-weight: 560;
+  color: var(--text-2);
+}
+
+.compare-table td {
+  font-variant-numeric: tabular-nums;
+}
+
+.compare-sub {
+  display: block;
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.compare-hint {
+  display: block;
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--muted);
 }
