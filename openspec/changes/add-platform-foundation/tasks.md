@@ -47,4 +47,5 @@
 
 ## B10 算法清单（图 3①④）
 
-- [ ] B10.1 实现 `GET /algorithms`，返回 8 种算法的名称、类别、可调参数与简介
+- [x] B10.1 实现 `GET /algorithms`，返回 8 种算法的名称、类别、可调参数与简介
+  - 见 `backend/app/services/algorithms.py` 与 `backend/app/api/v1/endpoints/algorithms.py`；经典 / 深度各 4 种。
