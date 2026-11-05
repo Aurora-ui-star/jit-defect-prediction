@@ -53,6 +53,9 @@ class Commit(Base):
     changed_lines: Mapped[dict[str, list[list[int]]] | None] = mapped_column(JSON)
     is_defect_introducing: Mapped[bool | None] = mapped_column(Boolean)
     defect_type: Mapped[str | None] = mapped_column(String(40))
+    # SZZ 溯源：回溯到该提交的修复提交列表（哈希 / 时间 / 作者 / 改动行数）。
+    # 旧数据为 NULL，重新分析后回填；结构见 app/offline/pipeline.py 的 _label。
+    szz_fix_commits: Mapped[list[dict] | None] = mapped_column(JSON)
 
     repository: Mapped[Repository] = relationship(back_populates="commits")
     feature_vector: Mapped[FeatureVector | None] = relationship(

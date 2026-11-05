@@ -17,6 +17,7 @@ from app.api.v1.endpoints import (
     predictions,
     repositories,
     samples,
+    szz,
     trend,
 )
 
@@ -36,6 +37,7 @@ api_router.include_router(samples.router, dependencies=PROTECTED_DEPENDENCIES)
 api_router.include_router(models.router, dependencies=PROTECTED_DEPENDENCIES)
 api_router.include_router(distribution.router, dependencies=PROTECTED_DEPENDENCIES)
 api_router.include_router(algorithms.router, dependencies=PROTECTED_DEPENDENCIES)
+api_router.include_router(szz.router, dependencies=PROTECTED_DEPENDENCIES)
 
 # 临时调试接口（变更 add-debug-console，skip_specs）：测试完成后连同此 import 一起删除。
 api_router.include_router(debug.router, dependencies=PROTECTED_DEPENDENCIES)
