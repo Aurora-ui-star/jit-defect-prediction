@@ -137,8 +137,9 @@ jobs:
         run: npm run test -- --run
 
   docker:
-    name: 容器校验 (compose + 镜像构建)
+    name: 容器校验 (compose + 镜像构建 + 一键启动)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -158,3 +159,33 @@ jobs:
       - name: 构建离线分析镜像（仅手动触发）
         if: github.event_name == 'workflow_dispatch'
         run: docker build -f ./backend/Dockerfile.offline -t jit-offline:ci ./backend
+
+      # B7 验收要求「docker compose up 能跑通」：CI 里真实启动一次，
+      # 只起 mysql / backend / frontend（离线 worker 镜像体积大，单独手动校验）。
+      - name: 一键启动 compose 服务
+        run: docker compose up -d --build mysql backend frontend
+
+      - name: 等待后端健康
+        run: |
+          for i in $(seq 1 80); do
+            if curl -fsS http://localhost:8000/api/v1/health >/dev/null; then
+              echo "backend healthy after ${i} checks"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "backend did not become healthy"
+          docker compose ps
+          docker compose logs backend
+          exit 1
+
+      - name: 校验前端可访问
+        run: curl -fsS -o /dev/null -w 'frontend http %{http_code}\n' http://localhost:5173
+
+      - name: 启动失败时输出全部日志
+        if: failure()
+        run: docker compose logs
+
+      - name: 停止并清理
+        if: always()
+        run: docker compose down -v

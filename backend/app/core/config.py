@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     #: 登录 token 有效期（小时）。
     token_ttl_hours: int = 24
 
+    #: 启动时清理没有对应模型记录的孤儿 `.pkl` 产物（B8）。
+    #: 测试环境自动跳过，避免误删仓库目录下的真实模型。
+    cleanup_orphans_on_start: bool = True
+
     # ---- 克隆镜像（可选） ----
     #: 克隆 GitHub 仓库时改用的镜像前缀，留空表示直连。
     #:
