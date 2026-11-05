@@ -60,3 +60,17 @@ export function findModelById(models: ModelRun[], id: number | null): ModelRun |
   if (id === null) return null;
   return models.find((model) => model.id === id) ?? null;
 }
+
+/**
+ * 可排序的指标键，与后端 `_model_payload` 的指标字段一致。
+ *
+ * 单独列出而不是用 `keyof ModelRun`：ModelRun 还含 id / name 等非指标字段，
+ * 用整体 keyof 会让「按 name 排序」这类误用也能通过类型检查。
+ */
+export type MetricKey =
+  | "auc"
+  | "f1"
+  | "precision"
+  | "mcc"
+  | "recall_at_20pct_loc"
+  | "popt";

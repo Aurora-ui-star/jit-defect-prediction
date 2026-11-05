@@ -34,19 +34,6 @@ function PendingPage({ eyebrow, title, description, waitingFor, gridItem }: Pend
   );
 }
 
-/** 训练页（图 1 ④）：选算法、调超参、调训练集比例、看每轮曲线。 */
-export function TrainingPage() {
-  return (
-    <PendingPage
-      eyebrow="模型与评估"
-      title="模型训练"
-      description="选择特征集与算法、调整超参数与训练集比例，训练过程中查看每轮 loss 与 AUC。"
-      waitingFor="POST /repositories/{id}/train · GET /algorithms"
-      gridItem="九宫格 ④"
-    />
-  );
-}
-
 /** 评估页（图 1 ⑥）：阈值滑块、指标多选、随阈值重算。 */
 export function EvaluationPage() {
   return (
@@ -56,19 +43,6 @@ export function EvaluationPage() {
       description="调整缺陷判定阈值、勾选关注指标，查看指标随阈值的变化。"
       waitingFor="PUT /repositories/{id}/threshold · 模型指标落库"
       gridItem="九宫格 ⑥"
-    />
-  );
-}
-
-/** 模型管理页（图 1 ①④）：模型清单、对比、切换生效、删除。 */
-export function ModelManagementPage() {
-  return (
-    <PendingPage
-      eyebrow="模型与评估"
-      title="模型管理"
-      description="查看全部已训练模型的类型、特征集与指标，对比后切换生效模型。"
-      waitingFor="GET /models · PUT /models/{id}/activate · DELETE /models/{id}"
-      gridItem="九宫格 ①④"
     />
   );
 }
