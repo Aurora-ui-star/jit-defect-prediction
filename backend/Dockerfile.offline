@@ -1,0 +1,23 @@
+# 离线分析镜像：在基础依赖之外安装语义特征所需的 ML 依赖（torch / transformers / shap 等）。
+# 在线服务镜像保持轻量（Dockerfile），worker 使用本镜像，见 docker-compose.yml。
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    HF_ENDPOINT=https://hf-mirror.com
+
+WORKDIR /app
+
+COPY pyproject.toml README.md ./
+COPY app ./app
+COPY alembic ./alembic
+COPY alembic.ini ./
+
+# 包含 scikit-learn / xgboost / shap / torch / transformers，镜像体积较大
+RUN pip install --no-cache-dir ".[ml]"
+
+# 数据集目录由 compose 挂载；默认与内置登记（builtin_datasets）保持一致
+ENV JIT_DATASETS_DIR=/datasets
+
+CMD ["python", "-m", "app.offline.worker"]

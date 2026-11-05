@@ -23,6 +23,7 @@ from app.models import (  # noqa: F401 - 导入以注册全部表元数据
     Prediction,
     Repository,
 )
+from app.offline.builtin_datasets import register_builtin_datasets
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +45,8 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 def create_app() -> FastAPI:
     """构建并配置 FastAPI 应用。"""
     settings = get_settings()
+    # 注册内置公开数据集，供 API-07 / 数据集导入页使用（幂等，测试可自行覆盖同名 key）。
+    register_builtin_datasets()
     app = FastAPI(
         title=settings.app_name,
         version=__version__,

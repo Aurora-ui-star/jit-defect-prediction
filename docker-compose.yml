@@ -25,19 +25,25 @@ services:
       context: ./backend
     environment:
       JIT_DATABASE_URL: mysql+pymysql://${MYSQL_USER}:${MYSQL_PASSWORD}@mysql:3306/${MYSQL_DATABASE}?charset=utf8mb4
+      JIT_DATASETS_DIR: /datasets
     depends_on:
       mysql:
         condition: service_healthy
     ports:
       - "8000:8000"
+    # 公开数据集原始文件不入库，运行时从宿主目录挂载进来（API-07 导入用）
+    volumes:
+      - ./datasets:/datasets:ro
 
   # 离线分析 worker（见 design D1：数据库任务状态 + 独立进程轮询）
   # 与 backend 用同一镜像，只是入口换成 worker；它消费 QUEUED 任务并把状态推到 DONE/FAILED。
   worker:
     build:
       context: ./backend
+      dockerfile: Dockerfile.offline
     environment:
       JIT_DATABASE_URL: mysql+pymysql://${MYSQL_USER}:${MYSQL_PASSWORD}@mysql:3306/${MYSQL_DATABASE}?charset=utf8mb4
+      JIT_DATASETS_DIR: /datasets
     command: ["sh", "-c", "alembic upgrade head && python -m app.offline.worker"]
     depends_on:
       mysql:
@@ -45,6 +51,7 @@ services:
     # 克隆下来的仓库留在卷里，容器重启后重试可复用，不必重新克隆
     volumes:
       - worker_repos:/app/var
+      - ./datasets:/datasets:ro
 
   frontend:
     build:

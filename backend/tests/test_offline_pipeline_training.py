@@ -95,6 +95,8 @@ def test_training_and_prediction_persist_results(
             training=True,
             prediction=True,
             models_dir=models_dir,
+            # 样例仓库只有 12 条提交，测试集可能没有正例，这里关闭门槛以验证训练链路
+            min_test_positives=0,
         ),
     )
 

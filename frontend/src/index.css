@@ -2871,3 +2871,11 @@ code {
   stroke-width: 1;
   stroke-dasharray: 4 4;
 }
+
+
+/* 模型徽标里的次要信息（模型 id 与特征集），弱化但不隐藏 */
+.model-badge-meta {
+  font-weight: 450;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}

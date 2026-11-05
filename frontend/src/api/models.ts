@@ -1,0 +1,62 @@
+/**
+ * API-06：查询模型评估结果。契约见《产品设计文档》2.8。
+ *
+ * 前端此前从未调用过该接口，导致风险列表只能显示「当前生效版本 #1」——
+ * 用户看不出是哪个算法打的分。本文件补齐这一环。
+ */
+
+import { apiGet } from "./client";
+
+/** 一条模型记录。指标可能为 null（训练失败或尚未评估），原样保留不省略。 */
+export interface ModelRun {
+  id: number;
+  name: string;
+  /** 模型键名，如 `random_forest` / `dnn` */
+  model_type: string;
+  feature_set: string;
+  trained_at: string | null;
+  auc: number | null;
+  f1: number | null;
+  precision: number | null;
+  mcc: number | null;
+  recall_at_20pct_loc: number | null;
+  popt: number | null;
+  is_active: boolean;
+}
+
+export interface ModelList {
+  total: number;
+  items: ModelRun[];
+}
+
+/** 模型键名 → 中文显示名。未收录的键名原样显示，不猜。 */
+const MODEL_LABELS: Record<string, string> = {
+  logistic: "逻辑回归",
+  random_forest: "随机森林",
+  xgboost: "XGBoost",
+  naive_bayes: "朴素贝叶斯",
+  dnn: "深度神经网络",
+  lstm: "LSTM",
+  cnn: "卷积神经网络",
+  transformer: "Transformer",
+};
+
+/** 把模型键名翻成中文；未收录时回退到键名本身。 */
+export function modelLabel(modelType: string): string {
+  return MODEL_LABELS[modelType] ?? modelType;
+}
+
+/**
+ * 查询全部模型记录（API-06）。
+ *
+ * 后端当前不支持按仓库过滤，返回的是全库模型；调用方需按 id 自行匹配。
+ */
+export function fetchModels(): Promise<ModelList> {
+  return apiGet<ModelList>("/models");
+}
+
+/** 在模型列表中按 id 找出当前生效的那条；找不到返回 null。 */
+export function findModelById(models: ModelRun[], id: number | null): ModelRun | null {
+  if (id === null) return null;
+  return models.find((model) => model.id === id) ?? null;
+}

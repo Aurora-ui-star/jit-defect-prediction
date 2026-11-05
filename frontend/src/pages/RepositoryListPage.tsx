@@ -5,6 +5,7 @@ import { asApiError } from "../api/client";
 import { ERROR_CODES } from "../api/errors";
 import { createRepository, fetchRepositories } from "../api/repositories";
 import type { Repository } from "../api/types";
+import { DatasetImportCard } from "../components/DatasetImportCard";
 import { PageHeading } from "../components/PageHeading";
 import { RepositoryForm } from "../components/RepositoryForm";
 import { RepositoryTable } from "../components/RepositoryTable";
@@ -249,6 +250,8 @@ export function RepositoryListPage({ onOpenRiskList }: RepositoryListPageProps) 
           />
         )}
       </Card>
+
+      <DatasetImportCard />
     </>
   );
 }

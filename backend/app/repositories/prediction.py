@@ -122,10 +122,13 @@ class PredictionRepo(BaseRepo[Prediction]):
         )
         return [(row[0], row[1]) for row in self.session.execute(stmt).all()]
 
-    def count_by_risk_level(self, repository_id: int, risk_level: str) -> int:
+    def count_by_risk_level(
+        self, repository_id: int, risk_level: str, *, model_run_id: int | None = None
+    ) -> int:
         """统计某仓库指定风险等级的预测条数（API-02 的 high_risk_commits 用）。
 
         只统计有预测结果的提交；尚无预测时返回 0，不把「未预测」误算成低风险。
+        `model_run_id` 用于把统计限定在**当前模型**上——否则历史模型的预测会一起被算进来。
         """
         stmt = (
             select(func.count())
@@ -133,6 +136,8 @@ class PredictionRepo(BaseRepo[Prediction]):
             .join(Commit, Prediction.commit_id == Commit.id)
             .where(Commit.repository_id == repository_id, Prediction.risk_level == risk_level)
         )
+        if model_run_id is not None:
+            stmt = stmt.where(Prediction.model_run_id == model_run_id)
         return int(self.session.scalar(stmt) or 0)
 
     def existing_commit_ids(self, model_run_id: int, commit_ids: Sequence[int]) -> set[int]:

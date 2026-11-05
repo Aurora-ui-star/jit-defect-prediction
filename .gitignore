@@ -5,6 +5,9 @@
 /产品设计文档.docx
 /工作周报.docx
 
+# ===== 本地工具目录（各人环境不同，不入库）=====
+.workbuddy/
+
 # ===== Python =====
 __pycache__/
 *.py[cod]
@@ -16,6 +19,12 @@ env/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+# 覆盖率报告：本地生成、交付时单独导出，不入库
+.coverage
+.coverage.*
+coverage.xml
+coverage_html/
+htmlcov/
 .ipynb_checkpoints/
 
 # ===== Node / 前端 =====
@@ -80,3 +89,6 @@ desktop.ini
 
 # 本地一次性脚本（生成演示数据等），不随产品提交
 scripts/local/
+
+# 第三方技能（Anthropic proprietary 许可，仅本地使用）
+.opencode/skills/pptx/

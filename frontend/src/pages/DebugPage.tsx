@@ -28,6 +28,7 @@ interface ModelRow {
   model_type: string;
   feature_set: string;
   is_active: boolean;
+  is_current?: boolean;
   auc: number;
   f1: number;
   precision: number;
@@ -105,7 +106,8 @@ export function DebugPage({ initialRepositoryId }: { initialRepositoryId: number
         <span>
           {row.name} <Tag>{row.model_type}</Tag>{" "}
           <Tag color="blue">{row.feature_set}</Tag>
-          {row.is_active && <Tag color="green">生效</Tag>}
+          {row.is_active && <Tag color="green">全局生效</Tag>}
+          {row.is_current && <Tag color="gold">当前使用</Tag>}
         </span>
       ),
     },
