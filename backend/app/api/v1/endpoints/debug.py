@@ -24,11 +24,11 @@ from app.models.feature_vector import FeatureVector
 from app.models.model_run import ModelRun
 from app.models.prediction import Prediction
 from app.models.repository import Repository
-from app.services.prediction import model_for_repository
 from app.offline.features import ALL_FEATURES, FEATURE_TO_COLUMN
 from app.offline.metrics import effort_unaware_metrics
 from app.offline.samples import Sample
 from app.offline.training import training_data_from_samples
+from app.services.prediction import model_for_repository
 
 router = APIRouter(tags=["debug"])
 
