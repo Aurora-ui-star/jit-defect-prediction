@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AppLayout } from "./AppLayout";
@@ -54,5 +54,85 @@ describe("AppLayout", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /趋势概览/ }));
     expect(onNavigate).toHaveBeenCalledWith("dashboard");
+  });
+
+  it("十个页面条目齐全，并按业务分组", () => {
+    renderLayout();
+
+    const nav = screen.getByRole("navigation", { name: "主导航" });
+    for (const label of [
+      "仓库管理",
+      "数据集",
+      "风险提交",
+      "趋势概览",
+      "模型训练",
+      "模型评估",
+      "模型管理",
+      "预测",
+      "调试台",
+    ]) {
+      // 锚定开头：否则「数据集」会同时匹配到「预测 / 选数据集」这一条的说明文字
+      expect(within(nav).getByRole("button", { name: new RegExp(`^${label}`) })).toBeTruthy();
+    }
+
+    for (const group of ["数据接入", "风险分析", "模型与评估", "调试"]) {
+      expect(within(nav).getByText(group)).toBeTruthy();
+    }
+  });
+
+  it("调试台标注为临时页面", () => {
+    renderLayout();
+
+    const nav = screen.getByRole("navigation", { name: "主导航" });
+    const debugItem = within(nav).getByRole("button", { name: /调试台/ });
+    expect(within(debugItem).getByText("临时")).toBeTruthy();
+  });
+
+  it("详情页高亮「风险提交」而不是自己", () => {
+    renderLayout({ active: "detail" });
+
+    const active = screen
+      .getByRole("navigation", { name: "主导航" })
+      .querySelector(".sidebar-nav-item.is-active");
+    expect(active?.textContent).toContain("风险提交");
+  });
+
+  it("传入用户时侧栏显示昵称，未传时显示本地演示环境", () => {
+    const { rerender } = renderLayout();
+    expect(screen.getByText("本地演示环境")).toBeTruthy();
+
+    rerender(
+      <AppLayout
+        active="repositories"
+        onNavigate={() => {}}
+        themeMode="light"
+        onToggleTheme={() => {}}
+        user={{ username: "evaluator", display_name: "评审员甲" }}
+        onSignOut={() => {}}
+      >
+        <div>页面内容</div>
+      </AppLayout>,
+    );
+    expect(screen.getByText("评审员甲")).toBeTruthy();
+  });
+
+  it("提供了退出回调才显示退出按钮", () => {
+    const onSignOut = vi.fn();
+    const { rerender } = renderLayout({ onSignOut });
+
+    fireEvent.click(screen.getByRole("button", { name: "退出登录" }));
+    expect(onSignOut).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <AppLayout
+        active="repositories"
+        onNavigate={() => {}}
+        themeMode="light"
+        onToggleTheme={() => {}}
+      >
+        <div>页面内容</div>
+      </AppLayout>,
+    );
+    expect(screen.queryByRole("button", { name: "退出登录" })).toBeNull();
   });
 });

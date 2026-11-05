@@ -11,12 +11,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import ApiError, ErrorCode
 from app.models.commit import Commit
 from app.models.feature_vector import FEATURE_NAMES
+from app.models.model_run import ModelRun
 from app.models.prediction import Prediction
 from app.repositories import CommitRepo, ModelRunRepo, PredictionRepo
 from app.repositories.feature_vector import FeatureVectorRepo
@@ -54,6 +56,31 @@ def _page_size(requested: int | None) -> int:
     return min(requested, settings.page_size_max)
 
 
+def model_for_repository(session: Session, repository_id: int) -> ModelRun | None:
+    """返回该仓库自己效果最好（AUC 最高）、且**已经产出预测**的模型记录。
+
+    只看名称里的仓库 ID（模型名形如 ``dnn-4-2``），避免串用别的仓库的模型；
+    同时要求该模型确实有预测行——刚重训完还没预测的模型不能拿来查列表。
+    """
+    from app.models.commit import Commit
+    from app.models.prediction import Prediction
+
+    stmt = (
+        select(Prediction.model_run_id)
+        .join(ModelRun, ModelRun.id == Prediction.model_run_id)
+        .join(Commit, Commit.id == Prediction.commit_id)
+        .where(Commit.repository_id == repository_id)
+        .where(
+            (ModelRun.repository_id == repository_id) | (ModelRun.name.like(f"%-{repository_id}-%"))
+        )
+        # 取本仓库**效果最好**的模型（AUC 降序）：训练顺序固定为 cnn→dnn→lstm→…，
+        # 按 id 取会拿到最后训练的那个（往往不是最优）
+        .order_by(ModelRun.auc.desc(), Prediction.model_run_id.desc())
+    )
+    model_id = session.scalars(stmt).first()
+    return session.get(ModelRun, model_id) if model_id is not None else None
+
+
 def list_risk_predictions(
     session: Session,
     repository_id: int,
@@ -72,7 +99,9 @@ def list_risk_predictions(
         # 排序取值由接口层做枚举校验，这里兜底成默认值，避免静默出错。
         sort = SORT_RISK_DESC
 
-    model = ModelRunRepo(session).get_active()
+    # 风险列表用「该仓库自己最新训练的模型」，避免串用别的仓库的模型；
+    # 没有本仓库模型时退回全局生效模型
+    model = model_for_repository(session, repository_id) or ModelRunRepo(session).get_active()
     if model is None:
         raise ApiError(ErrorCode.PREDICTION_NOT_READY)
 
@@ -145,7 +174,11 @@ def get_commit_detail(
     if commit is None:
         raise ApiError(ErrorCode.COMMIT_NOT_FOUND)
 
-    model = ModelRunRepo(session).get_active()
+    # 与风险列表保持一致：用本仓库自己的模型，而不是全局生效模型；
+    # 否则列表里看得到的提交，点进详情却报「预测尚未生成」
+    model = model_for_repository(session, commit.repository_id)
+    if model is None:
+        model = ModelRunRepo(session).get_active()
     if model is None:
         raise ApiError(ErrorCode.PREDICTION_NOT_READY)
 

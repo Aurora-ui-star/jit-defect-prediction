@@ -40,6 +40,9 @@ LEARNING_RATE = 0.01
 HIDDEN = 16
 """隐层维度（各类模型共用，样本规模不大取较小值）。"""
 
+DNN_HIDDEN = 64
+"""DNN 的隐层维度：16 维太窄，输出会退化成分段阶跃（概率只有 0 或 1）。"""
+
 BATCH_SIZE = 64
 """训练批大小。全批量时 782 个 token 的注意力矩阵是 O(批 × token²)，
 1600 × 782² 约 8GB；改成分批后内存降到几百 MB，AUC 基本不变。"""
@@ -61,15 +64,17 @@ SEMANTIC_GROUP_SIZE = 32
 
 
 def positive_weight(target: Any, torch: Any) -> Any | None:
-    """按「负例数 / 正例数」计算 `pos_weight`；没有正例时返回 None。
+    """按「负例数 / 正例数」的**平方根**计算 `pos_weight`；没有正例时返回 None。
 
-    单测可直接调用它验证权重方向，不必训练网络。
+    用平方根而不是原始比值：原始比值在 5% 正例下约 19，会把输出推到 0/1 饱和，
+    既让概率失去分辨力，也让「按分位数分级」退化成任意划分。取平方根后仍能纠正
+    类别不平衡，但输出分布更平滑。单测可直接调用它验证方向。
     """
     positives = float(target.sum())
     total = float(target.numel())
     if positives <= 0:
         return None
-    return torch.tensor((total - positives) / positives, dtype=torch.float32)
+    return torch.tensor(((total - positives) / positives) ** 0.5, dtype=torch.float32)
 
 
 class _TorchModel(DefectModel):
@@ -178,7 +183,9 @@ class _TorchModel(DefectModel):
             for start in range(0, len(order), BATCH_SIZE):
                 index = order[start : start + BATCH_SIZE]
                 batch_x = torch.as_tensor(train_x[index], dtype=torch.float32)
-                batch_y = torch.as_tensor(train_y[index], dtype=torch.float32).view(-1, 1)
+                batch_y = (
+                    torch.as_tensor(train_y[index], dtype=torch.float32).view(-1, 1) * 0.9 + 0.05
+                )  # 标签平滑：目标 0/1 -> 0.05/0.95
                 batch_h = history_tensor[index] if history_tensor is not None else None
                 optimizer.zero_grad()
                 loss = criterion(self._forward(self._network, batch_x, batch_h), batch_y)
@@ -226,7 +233,7 @@ class DNNModel(_TorchModel):
     def _build_network(self, input_dim: int, torch: Any, *, history_dim: int = 0) -> Any:
         from app.offline.torch_networks import DnnNetwork
 
-        return DnnNetwork(input_dim, HIDDEN)
+        return DnnNetwork(input_dim, DNN_HIDDEN)
 
 
 class LSTMModel(_TorchModel):

@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 
 import { asApiError } from "../api/client";
 import { ERROR_CODES } from "../api/errors";
+import { fetchModels, findModelById, modelLabel } from "../api/models";
+import type { ModelRun } from "../api/models";
 import { DEFAULT_PAGE_SIZE, exportRiskList, fetchRiskPredictions } from "../api/predictions";
 import { fetchRepositories } from "../api/repositories";
 import type {
@@ -75,6 +77,29 @@ export function RiskListPage({
   // 仓库选择由本页持有：仓库是筛选栏第一项，不该要求外部先选好
   const [repositories, setRepositories] = useState<Repository[]>([]);
   const [repositoryId, setRepositoryId] = useState<number | null>(initialRepositoryId);
+
+  /**
+   * 全库模型清单，用于把 `model_run_id` 翻成模型名。
+   *
+   * 只取一次：同一批预测共用同一个生效模型，翻页不需要重查。
+   * 取不到时不影响列表本身——顶部退回显示 `#id`，不因为一个展示项拖垮整页。
+   */
+  const [models, setModels] = useState<ModelRun[]>([]);
+
+  // 模型清单与仓库列表并行取；失败就保持空数组，顶部退回显示 #id
+  useEffect(() => {
+    let cancelled = false;
+    fetchModels()
+      .then((data) => {
+        if (!cancelled) setModels(data.items);
+      })
+      .catch(() => {
+        if (!cancelled) setModels([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -182,6 +207,9 @@ export function RiskListPage({
     }
   };
 
+  // 把列表返回的 model_run_id 翻成具体模型；查不到时为 null，顶部退回 #id
+  const activeModel = findModelById(models, data?.model_run_id ?? null);
+
   const notReady = error?.code === ERROR_CODES.PREDICTION_NOT_READY;
   const emptyKind = data
     ? emptyKindOf({ total: data.total, itemCount: data.items.length, filterLevel: level })
@@ -253,7 +281,16 @@ export function RiskListPage({
           data ? (
             <span className="model-badge">
               <span className="model-badge-dot" aria-hidden="true" />
-              当前生效版本 #{data.model_run_id}
+              {activeModel ? (
+                <>
+                  当前生效模型 {modelLabel(activeModel.model_type)}
+                  <span className="model-badge-meta">
+                    #{activeModel.id} · {activeModel.feature_set}
+                  </span>
+                </>
+              ) : (
+                <>当前生效版本 #{data.model_run_id}</>
+              )}
             </span>
           ) : undefined
         }

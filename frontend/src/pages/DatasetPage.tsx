@@ -1,0 +1,553 @@
+import { Alert, Button, Card, Checkbox, Empty, Select, Table, Tag } from "antd";
+import type { ColumnsType } from "antd/es/table";
+import { useCallback, useEffect, useMemo, useState } from "react";
+
+import { asApiError } from "../api/client";
+import { fetchRepositories } from "../api/repositories";
+import {
+  fetchFeatureDistribution,
+  fetchLabelStats,
+  fetchSampleStats,
+  fetchSamples,
+  fetchSzzTrace,
+  runCleaning,
+} from "../api/samples";
+import type {
+  CleaningResult,
+  CleaningStep,
+  FeatureDistribution,
+  FeatureSet,
+  LabelStats,
+  SampleItem,
+  SamplePage,
+  SampleStats,
+  SzzTrace,
+} from "../api/samples";
+import type { Repository } from "../api/types";
+import { DistributionCompare } from "../components/charts/DistributionCompare";
+import { LabelRateChart } from "../components/charts/LabelRateChart";
+import { PageHeading } from "../components/PageHeading";
+import { StateHint } from "../components/StateHint";
+import { TablePagination } from "../components/TablePagination";
+import { FEATURE_META, formatFeatureValue } from "../utils/features";
+import { formatAuthor, formatDateTime } from "../utils/format";
+
+/** 每页条数，与后端分页约定一致。 */
+const PAGE_SIZE = 20;
+
+/** 页面上可选的清洗步骤；顺序即展示顺序。 */
+const CLEANING_STEPS: { value: CleaningStep; label: string; hint: string }[] = [
+  { value: "dedupe", label: "去除重复样本", hint: "Kamei 14 维特征完全相同的提交视为重复" },
+  { value: "drop_missing", label: "处理缺失特征", hint: "特征取不到的样本不再以 0 顶替，单独处理" },
+  {
+    value: "resolve_inconsistent",
+    label: "处理不一致标注",
+    hint: "同一提交存在冲突标注时保留最新一条，并记录冲突次数",
+  },
+];
+
+const FEATURE_SET_OPTIONS: { value: FeatureSet; label: string }[] = [
+  { value: "kamei14", label: "仅 Kamei 14 维" },
+  { value: "kamei14+semantic", label: "14 维 + 代码语义" },
+];
+
+/** 标签的三态展示：「未标注」不能被显示成「非缺陷」。 */
+function LabelTag({ label }: { label: boolean | null }) {
+  if (label === null) return <Tag>未标注</Tag>;
+  if (label) return <Tag color="red">缺陷</Tag>;
+  return <Tag color="green">非缺陷</Tag>;
+}
+
+/** 百分比格式化；null 显示「—」而不是 0%。 */
+function formatRate(rate: number | null): string {
+  return rate === null ? "—" : `${(rate * 100).toFixed(1)}%`;
+}
+
+/** 统计数字卡片。 */
+function StatTile({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  return (
+    <div className="stat-tile">
+      <span className="stat-tile-label">{label}</span>
+      <strong className="stat-tile-value">{value}</strong>
+      {hint && <span className="stat-tile-hint">{hint}</span>}
+    </div>
+  );
+}
+
+/** 展开行里的 14 维特征表。 */
+function FeatureDetail({ features }: { features: SampleItem["features"] }) {
+  return (
+    <div className="feature-detail">
+      <table className="feature-detail-table">
+        <thead>
+          <tr>
+            <th>特征</th>
+            <th>名称</th>
+            <th>取值</th>
+          </tr>
+        </thead>
+        <tbody>
+          {FEATURE_META.map((meta) => (
+            <tr key={meta.key}>
+              <td>{meta.short}</td>
+              <td>{meta.name}</td>
+              <td>{formatFeatureValue(features[meta.key], meta.kind)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** 标注溯源区块：按需加载，避免一次拉满整页。 */
+function SzzPanel({ trace, loading }: { trace: SzzTrace | undefined; loading: boolean }) {
+  if (loading) return <p className="muted">正在读取标注溯源…</p>;
+  if (!trace) return null;
+
+  if (!trace.labeled || trace.fix_commits.length === 0) {
+    return (
+      <p className="muted">
+        无溯源链路：该提交{!trace.labeled ? "尚未标注" : "未被判定为引入缺陷"}，没有可用于回溯的修复提交。
+      </p>
+    );
+  }
+
+  return (
+    <div className="szz-panel">
+      <p className="szz-head">
+        缺陷类型：<strong>{trace.defect_type ?? "未分类"}</strong>
+        <span className="muted">（由 {trace.fix_commits.length} 个修复提交回溯得到）</span>
+      </p>
+      <ol className="szz-chain">
+        {trace.fix_commits.map((commit) => (
+          <li className="szz-node" key={commit.commit_hash}>
+            <span className="szz-node-kicker">修复提交</span>
+            <code className="mono">{commit.commit_hash.slice(0, 10)}</code>
+            <span className="muted">
+              {formatAuthor(commit.author)} · {formatDateTime(commit.committed_at)} · 改动{" "}
+              {commit.changed_lines} 行
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+/**
+ * 数据集页（九宫格 ②③）。
+ *
+ * 一页四件事：看样本、看统计、跑清洗并对比前后、查标注溯源。
+ * 契约见 `openspec/changes/add-dataset-console/design.md`。
+ */
+export function DatasetPage() {
+  const [repositories, setRepositories] = useState<Repository[]>([]);
+  const [repositoryId, setRepositoryId] = useState<number | null>(null);
+  const [featureSet, setFeatureSet] = useState<FeatureSet>("kamei14");
+  const [labeledOnly, setLabeledOnly] = useState(false);
+
+  const [page, setPage] = useState(1);
+  const [samples, setSamples] = useState<SamplePage | null>(null);
+  const [stats, setStats] = useState<SampleStats | null>(null);
+  const [labelStats, setLabelStats] = useState<LabelStats | null>(null);
+
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const [steps, setSteps] = useState<CleaningStep[]>([]);
+  const [cleaning, setCleaning] = useState<CleaningResult | null>(null);
+  const [cleaningError, setCleaningError] = useState<string | null>(null);
+  const [cleaningPending, setCleaningPending] = useState(false);
+
+  const [feature, setFeature] = useState<string>("f7_lt");
+  const [before, setBefore] = useState<FeatureDistribution | null>(null);
+  const [after, setAfter] = useState<FeatureDistribution | null>(null);
+
+  const [traces, setTraces] = useState<Record<string, SzzTrace | null>>({});
+  const [traceLoading, setTraceLoading] = useState<string | null>(null);
+
+  // 仓库列表只在挂载时取一次；页面关注的是「哪个仓库」，不是仓库本身的状态
+  useEffect(() => {
+    fetchRepositories(1, 50)
+      .then((data) => {
+        setRepositories(data.items);
+        const completed = data.items.find((repo) => repo.status === "DONE");
+        setRepositoryId((current) => current ?? completed?.id ?? data.items[0]?.id ?? null);
+      })
+      .catch((cause) => setError(asApiError(cause).message));
+  }, []);
+
+  /** 统计与样本一起刷新，保证「四个数字」与「表格总数」不矛盾。 */
+  const loadSamples = useCallback(
+    async (targetPage: number) => {
+      if (repositoryId === null) return;
+      setLoading(true);
+      setError(null);
+      try {
+        const [pageData, statsData] = await Promise.all([
+          fetchSamples(repositoryId, {
+            page: targetPage,
+            size: PAGE_SIZE,
+            featureSet,
+            labeledOnly,
+          }),
+          fetchSampleStats(repositoryId, featureSet),
+        ]);
+        setSamples(pageData);
+        setStats(statsData);
+      } catch (cause) {
+        setError(asApiError(cause).message);
+        setSamples(null);
+        setStats(null);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [repositoryId, featureSet, labeledOnly],
+  );
+
+  // 未选仓库前不发起样本查询（规格：选定后才查询）
+  useEffect(() => {
+    if (repositoryId === null) return;
+    void loadSamples(page);
+  }, [repositoryId, page, loadSamples]);
+
+  // 按年正例率与样本表分开加载：它是概览，不该拖慢主表
+  useEffect(() => {
+    if (repositoryId === null) {
+      setLabelStats(null);
+      return;
+    }
+    fetchLabelStats(repositoryId, "year")
+      .then(setLabelStats)
+      .catch(() => setLabelStats(null));
+  }, [repositoryId]);
+
+  /** 分布对比：两个 stage 都查一次，只有 before 也可用。 */
+  const loadDistribution = useCallback(
+    async (repositoryIdValue: number, featureKey: string) => {
+      try {
+        const [beforeData, afterData] = await Promise.all([
+          fetchFeatureDistribution(repositoryIdValue, featureKey, "before"),
+          fetchFeatureDistribution(repositoryIdValue, featureKey, "after").catch(() => null),
+        ]);
+        setBefore(beforeData);
+        setAfter(afterData);
+      } catch {
+        setBefore(null);
+        setAfter(null);
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (repositoryId === null) {
+      setBefore(null);
+      setAfter(null);
+      return;
+    }
+    void loadDistribution(repositoryId, feature);
+  }, [repositoryId, feature, loadDistribution]);
+
+  /** 切换仓库 / 特征集时把分页与清洗结果复位，避免带着上一个仓库的痕迹。 */
+  const handleRepositoryChange = (value: number) => {
+    setRepositoryId(value);
+    setPage(1);
+    setCleaning(null);
+    setTraces({});
+    setSteps([]);
+  };
+
+  const handleFeatureSetChange = (value: FeatureSet) => {
+    setFeatureSet(value);
+    setPage(1);
+  };
+
+  const toggleStep = (step: CleaningStep, checked: boolean) => {
+    setSteps((current) =>
+      checked ? [...current, step] : current.filter((item) => item !== step),
+    );
+  };
+
+  const handleCleaning = async () => {
+    if (repositoryId === null || steps.length === 0) return;
+    setCleaningPending(true);
+    setCleaningError(null);
+    try {
+      const result = await runCleaning(repositoryId, steps);
+      setCleaning(result);
+      await loadSamples(page);
+      await loadDistribution(repositoryId, feature);
+    } catch (cause) {
+      setCleaningError(asApiError(cause).message);
+    } finally {
+      setCleaningPending(false);
+    }
+  };
+
+  const handleTrace = async (commitHash: string) => {
+    if (repositoryId === null) return;
+    setTraceLoading(commitHash);
+    try {
+      const trace = await fetchSzzTrace(commitHash, repositoryId);
+      setTraces((current) => ({ ...current, [commitHash]: trace }));
+    } catch (cause) {
+      setTraces((current) => ({ ...current, [commitHash]: null }));
+      setError(asApiError(cause).message);
+    } finally {
+      setTraceLoading(null);
+    }
+  };
+
+  const columns = useMemo<ColumnsType<SampleItem>>(
+    () => [
+      {
+        title: "提交",
+        dataIndex: "commit_hash",
+        render: (hash: string) => <code className="mono">{hash.slice(0, 10)}</code>,
+      },
+      {
+        title: "作者",
+        dataIndex: "author",
+        render: (author: string | null) => formatAuthor(author),
+      },
+      {
+        title: "提交时间",
+        dataIndex: "committed_at",
+        render: (value: string) => formatDateTime(value),
+      },
+      {
+        title: "缺陷标签",
+        dataIndex: "label",
+        width: 110,
+        render: (label: boolean | null) => <LabelTag label={label} />,
+      },
+    ],
+    // handleTrace 依赖 repositoryId，随之下面的依赖足够
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [repositoryId],
+  );
+
+  const distributionBins = FEATURE_META.map((meta) => ({
+    value: meta.key,
+    label: `${meta.short} · ${meta.name}`,
+  }));
+
+  return (
+    <>
+      <PageHeading
+        eyebrow="数据接入"
+        title="数据集"
+        description="查看已收集的提交样本与标签分布，按需执行清洗并对比清洗前后的差异。"
+        extra={
+          stats && (
+            <span className="muted">
+              最近清洗：{stats.last_cleaning_at ? formatDateTime(stats.last_cleaning_at) : "从未"}
+            </span>
+          )
+        }
+      />
+
+      <Card className="panel-card">
+        <div className="filter-stack dataset-filter">
+          <div className="filter-block">
+            <span className="filter-label">仓库</span>
+            <Select
+              aria-label="仓库"
+              style={{ minWidth: 280 }}
+              value={repositoryId ?? undefined}
+              placeholder="选择仓库"
+              onChange={handleRepositoryChange}
+              options={repositories.map((repo) => ({
+                value: repo.id,
+                label: `#${repo.id} ${repo.url.split("/").slice(-2).join("/")}`,
+              }))}
+            />
+          </div>
+          <div className="filter-block">
+            <span className="filter-label">特征集</span>
+            <Select
+              aria-label="特征集"
+              style={{ minWidth: 180 }}
+              value={featureSet}
+              onChange={handleFeatureSetChange}
+              options={FEATURE_SET_OPTIONS}
+            />
+          </div>
+          <div className="filter-block filter-check">
+            <Checkbox
+              checked={labeledOnly}
+              onChange={(event) => {
+                setLabeledOnly(event.target.checked);
+                setPage(1);
+              }}
+            >
+              只看已标注
+            </Checkbox>
+          </div>
+        </div>
+      </Card>
+
+      {error && (
+        <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />
+      )}
+
+      <div className="stat-row">
+        <StatTile label="样本总数" value={stats ? String(stats.total) : "—"} hint="该仓库已构建样本" />
+        <StatTile label="已标注" value={stats ? String(stats.labeled) : "—"} hint="含 SZZ 或导入标签" />
+        <StatTile label="缺陷样本" value={stats ? String(stats.defects) : "—"} hint="label = 引入缺陷" />
+        <StatTile
+          label="正例率"
+          value={stats ? formatRate(stats.positive_rate) : "—"}
+          hint={stats && stats.labeled === 0 ? "尚无已标注样本" : "缺陷数 / 已标注数"}
+        />
+      </div>
+
+      <Card
+        title="样本浏览"
+        className="panel-card"
+        extra={<span className="panel-kicker">② 缺陷数据收集</span>}
+      >
+        {repositoryId === null ? (
+          <StateHint kind="empty" message="请先在顶部选择一个仓库。" />
+        ) : loading && !samples ? (
+          <StateHint kind="loading" message="正在读取样本…" />
+        ) : samples && samples.total === 0 ? (
+          <Empty description="该仓库尚无样本，需要先完成仓库解析与分析。" />
+        ) : (
+          <>
+            <Table<SampleItem>
+              rowKey="commit_hash"
+              size="small"
+              loading={loading}
+              dataSource={samples?.items ?? []}
+              columns={columns}
+              pagination={false}
+              expandable={{
+                expandedRowRender: (row) => {
+                  const requested = Object.prototype.hasOwnProperty.call(
+                    traces,
+                    row.commit_hash,
+                  );
+                  return (
+                    <>
+                      <FeatureDetail features={row.features} />
+                      {requested ? (
+                        <SzzPanel
+                          trace={traces[row.commit_hash] ?? undefined}
+                          loading={traceLoading === row.commit_hash}
+                        />
+                      ) : (
+                        <Button
+                          size="small"
+                          loading={traceLoading === row.commit_hash}
+                          onClick={() => void handleTrace(row.commit_hash)}
+                        >
+                          查看标注溯源
+                        </Button>
+                      )}
+                    </>
+                  );
+                },
+              }}
+            />
+            {samples && samples.total > PAGE_SIZE && (
+              <TablePagination
+                page={page}
+                size={PAGE_SIZE}
+                total={samples.total}
+                onChangePage={setPage}
+                onChangeSize={() => setPage(1)}
+              />
+            )}
+          </>
+        )}
+      </Card>
+
+      <Card
+        title="数据清洗"
+        className="panel-card"
+        extra={<span className="panel-kicker">③ 数据清洗与预处理</span>}
+      >
+        <div className="cleaning-form">
+          {CLEANING_STEPS.map((step) => (
+            <label className="cleaning-option" key={step.value}>
+              <Checkbox
+                checked={steps.includes(step.value)}
+                onChange={(event) => toggleStep(step.value, event.target.checked)}
+              >
+                {step.label}
+              </Checkbox>
+              <span className="muted">{step.hint}</span>
+            </label>
+          ))}
+        </div>
+
+        <div className="cleaning-actions">
+          <Button
+            type="primary"
+            disabled={repositoryId === null || steps.length === 0}
+            loading={cleaningPending}
+            onClick={() => void handleCleaning()}
+          >
+            执行清洗
+          </Button>
+          <span className="muted">
+            {steps.length === 0 ? "请至少勾选一项清洗步骤" : `将执行 ${steps.length} 项`}
+          </span>
+        </div>
+
+        {cleaningError && (
+          <Alert type="error" showIcon message={cleaningError} style={{ marginTop: 12 }} />
+        )}
+
+        {cleaning && (
+          <div className="cleaning-result" role="status">
+            <span>清洗前 {cleaning.before.total} 条（已标注 {cleaning.before.labeled}）</span>
+            <span className="cleaning-arrow" aria-hidden="true">
+              →
+            </span>
+            <span>
+              清洗后 {cleaning.after.total} 条（已标注 {cleaning.after.labeled}）
+            </span>
+          </div>
+        )}
+
+        <div className="distribution-head">
+          <span className="filter-label">选择特征查看清洗前后分布</span>
+          <Select
+            aria-label="分布特征"
+            style={{ minWidth: 240 }}
+            value={feature}
+            onChange={setFeature}
+            options={distributionBins}
+          />
+        </div>
+        <DistributionCompare
+          feature={feature}
+          before={before}
+          after={after}
+          afterReason={after?.reason}
+        />
+      </Card>
+
+      <Card
+        title="按年正例率"
+        className="panel-card"
+        extra={<span className="panel-kicker">标签分布</span>}
+      >
+        {labelStats ? (
+          <LabelRateChart buckets={labelStats.buckets} />
+        ) : (
+          <p className="muted">暂无按年的标签统计。</p>
+        )}
+        <p className="muted">
+          没有已标注样本的年份显示为空心断点，不按 0% 处理——否则曲线会出现不存在的谷底。
+        </p>
+      </Card>
+
+    </>
+  );
+}

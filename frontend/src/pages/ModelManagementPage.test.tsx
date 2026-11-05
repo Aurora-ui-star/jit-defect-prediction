@@ -1,0 +1,198 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { ModelManagementPage } from "./ModelManagementPage";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+/** 两个模型：一个指标齐全且生效，一个指标全空。 */
+const MODELS = {
+  code: 0,
+  message: "ok",
+  traceId: "t",
+  data: {
+    total: 2,
+    items: [
+      {
+        id: 1,
+        name: "random_forest-7-1",
+        model_type: "random_forest",
+        feature_set: "kamei14",
+        trained_at: "2026-10-20T11:18:48",
+        auc: 0.812,
+        f1: 0.55,
+        precision: 0.5,
+        mcc: 0.31,
+        recall_at_20pct_loc: 0.42,
+        popt: 0.63,
+        is_active: true,
+      },
+      {
+        id: 2,
+        name: "dnn-7-2",
+        model_type: "dnn",
+        feature_set: "kamei14+semantic",
+        trained_at: null,
+        auc: null,
+        f1: null,
+        precision: null,
+        mcc: null,
+        recall_at_20pct_loc: null,
+        popt: null,
+        is_active: false,
+      },
+    ],
+  },
+};
+
+function stubApi(models: unknown = MODELS, activateFails = false): string[] {
+  const calls: string[] = [];
+  vi.stubGlobal("fetch", (url: string, init: RequestInit = {}) => {
+    const path = String(url);
+    calls.push(`${init.method ?? "GET"} ${path}`);
+
+    if (path.includes("/activate")) {
+      return Promise.resolve({
+        ok: !activateFails,
+        status: activateFails ? 404 : 200,
+        json: () =>
+          Promise.resolve(
+            activateFails
+              ? { code: "MODEL_RUN_NOT_FOUND", message: "模型不存在", data: null, traceId: "t" }
+              : { code: 0, message: "ok", data: {}, traceId: "t" },
+          ),
+      } as unknown as Response);
+    }
+
+    return Promise.resolve({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve(models),
+    } as unknown as Response);
+  });
+  return calls;
+}
+
+describe("模型管理页", () => {
+  it("列出全部模型，算法显示中文名而不是后端键名", async () => {
+    stubApi();
+    render(<ModelManagementPage />);
+
+    expect(await screen.findByText("随机森林")).toBeTruthy();
+    expect(screen.getByText("深度神经网络")).toBeTruthy();
+    expect(screen.queryByText("random_forest")).toBeNull();
+  });
+
+  it("指标为空显示「—」，不显示成 0", async () => {
+    stubApi();
+    render(<ModelManagementPage />);
+
+    await screen.findByText("随机森林");
+    // 第 2 个模型 6 个指标全空
+    expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(6);
+    expect(screen.getByText("0.812")).toBeTruthy();
+  });
+
+  it("生效模型有标记，且不提供「设为生效」入口", async () => {
+    stubApi();
+    render(<ModelManagementPage />);
+
+    await screen.findByText("随机森林");
+    expect(screen.getByText("生效")).toBeTruthy();
+    // 只有非生效的 dnn 有「设为生效」
+    expect(screen.getAllByRole("button", { name: "设为生效" })).toHaveLength(1);
+  });
+
+  it("点击设为生效会下发对应 id 并刷新清单", async () => {
+    const calls = stubApi();
+    render(<ModelManagementPage />);
+
+    await screen.findByText("随机森林");
+    await userEvent.click(screen.getByRole("button", { name: "设为生效" }));
+
+    await waitFor(() =>
+      expect(calls.some((c) => c.includes("PUT") && c.includes("/models/2/activate"))).toBe(true),
+    );
+    // 切换后重新拉清单，而不是本地打补丁
+    await waitFor(() => expect(calls.filter((c) => c.endsWith("/models")).length).toBeGreaterThan(1));
+  });
+
+  it("切换失败时给出可读原因", async () => {
+    stubApi(MODELS, true);
+    render(<ModelManagementPage />);
+
+    await screen.findByText("随机森林");
+    await userEvent.click(screen.getByRole("button", { name: "设为生效" }));
+
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByText(/模型不存在/)).toBeTruthy();
+  });
+
+  it("勾选不足两个时给出提示而不是空对比表", async () => {
+    stubApi();
+    render(<ModelManagementPage />);
+
+    await screen.findByText("随机森林");
+    expect(screen.getByText(/勾选两个及以上模型即可横向对比/)).toBeTruthy();
+  });
+
+  it("勾选两个模型后展示「指标 × 模型」对比表", async () => {
+    stubApi();
+    render(<ModelManagementPage />);
+
+    await screen.findByText("随机森林");
+    // 用 data-row-key 精确定位数据行，避免把表头的全选框算进来
+    const rows = document.querySelectorAll("tr[data-row-key]");
+    expect(rows.length).toBe(2);
+    for (const row of Array.from(rows)) {
+      await userEvent.click(row.querySelector(".ant-checkbox-input") as HTMLElement);
+    }
+
+    // 对比表用自定义 table，从表头文本确认存在两列模型
+    await waitFor(() =>
+      expect(document.querySelectorAll(".compare-table thead th").length).toBe(3),
+    );
+    const headers = Array.from(document.querySelectorAll(".compare-table thead th")).map(
+      (th) => th.textContent ?? "",
+    );
+    expect(headers.length).toBe(3); // 指标 + 2 个模型
+    expect(headers[1]).toContain("随机森林");
+    expect(headers[2]).toContain("深度神经网络");
+  });
+
+  it("删除按钮禁用并说明原因，不是点了没反应", async () => {
+    stubApi();
+    render(<ModelManagementPage />);
+
+    await screen.findByText("随机森林");
+    const deletes = screen.getAllByRole("button", { name: "删除" });
+    expect(deletes.length).toBe(2);
+    for (const button of deletes) {
+      expect((button as HTMLButtonElement).disabled).toBe(true);
+    }
+    expect(screen.getByText(/需后端提供删除接口/)).toBeTruthy();
+  });
+
+  it("空清单给出空态与去训练页入口", async () => {
+    const onGoTraining = vi.fn();
+    stubApi({ code: 0, message: "ok", traceId: "t", data: { total: 0, items: [] } });
+    render(<ModelManagementPage onGoTraining={onGoTraining} />);
+
+    expect(await screen.findByText(/还没有已训练模型/)).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "去训练页" }));
+    expect(onGoTraining).toHaveBeenCalledTimes(1);
+  });
+
+  it("未传训练页回调时不渲染该按钮", async () => {
+    stubApi({ code: 0, message: "ok", traceId: "t", data: { total: 0, items: [] } });
+    render(<ModelManagementPage />);
+
+    await screen.findByText(/还没有已训练模型/);
+    expect(screen.queryByRole("button", { name: "去训练页" })).toBeNull();
+  });
+});

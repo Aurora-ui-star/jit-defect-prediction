@@ -197,7 +197,8 @@ def test_positive_weight_matches_class_imbalance() -> None:
     weight = positive_weight(target, torch)
 
     assert weight is not None
-    assert float(weight) == pytest.approx(3.0)
+    # 取平方根：原始比值 3.0 会把输出推饱和，sqrt(3) ≈ 1.732 更平滑
+    assert float(weight) == pytest.approx(3.0**0.5)
     assert positive_weight(torch.zeros(4, 1), torch) is None
 
 

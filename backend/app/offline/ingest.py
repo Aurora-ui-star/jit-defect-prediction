@@ -17,6 +17,8 @@ worker 是独立进程，前端只能通过 API 读库。原实现把 2000 次�
 from __future__ import annotations
 
 import logging
+import os
+import shutil
 import subprocess
 import time
 from collections.abc import Callable, Sequence
@@ -78,32 +80,68 @@ def resolve_clone_url(url: str, mirror_prefix: str | None = None) -> str:
     return f"{prefix.rstrip('/')}/{url}"
 
 
+def _git_proxy_args() -> list[str]:
+    """从环境变量读取 HTTP(S) 代理，转成 git 的 -c 参数。
+
+    国内直连 GitHub 经常超时或中断，设置 HTTPS_PROXY 后 clone/pull 会自动走代理；
+    没设置时返回空列表，行为与之前一致。
+    """
+    proxy = (
+        os.environ.get("HTTPS_PROXY")
+        or os.environ.get("https_proxy")
+        or os.environ.get("HTTP_PROXY")
+        or os.environ.get("http_proxy")
+    )
+    if not proxy:
+        return []
+    return ["-c", f"http.proxy={proxy}", "-c", f"https.proxy={proxy}"]
+
+
+def _run_git(args: list[str], *, timeout: int) -> None:
+    subprocess.run(
+        ["git", *_git_proxy_args(), *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=True,
+        timeout=timeout,
+    )
+
+
 def clone_repository(url: str, dest: str | Path, *, timeout: int = 600) -> Path:
-    """完整克隆到目标目录；已存在则直接复用。
+    """完整克隆到目标目录；已存在则拉取增量。
 
     不使用 `--depth` 浅克隆：SZZ 回溯与年龄/经验类特征都需要完整历史。
-    仅用于离线分析，失败抛 CloneError，由调用方置任务为 FAILED。
+
+    健壮性处理：
+    - 已存在克隆时先 `git pull`，失败不中断（用本地快照继续，离线也能重跑）；
+    - 克隆失败会**清理半成品目录并重试一次**，避免残留的 .git 让下次直接复用坏目录；
+    - 设置了 `HTTPS_PROXY` 时自动走代理。
     """
     target = Path(dest)
     if (target / ".git").exists():
+        try:
+            _run_git(["-C", str(target), "pull", "--ff-only", "--quiet"], timeout=120)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            logger.warning("拉取 %s 失败，改用本地快照继续分析", url)
         return target
+
     target.mkdir(parents=True, exist_ok=True)
     clone_url = resolve_clone_url(url)
     if clone_url != url:
         logger.info("经镜像克隆：%s → %s", url, clone_url)
-    try:
-        subprocess.run(
-            ["git", "clone", "--quiet", clone_url, str(target)],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            check=True,
-            timeout=timeout,
-        )
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
-        raise CloneError(f"克隆失败：{url}") from exc
-    return target
+    last_error: Exception | None = None
+    for attempt in range(1, 3):
+        try:
+            _run_git(["clone", "--quiet", clone_url, str(target)], timeout=timeout)
+            return target
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+            last_error = exc
+            logger.warning("克隆 %s 第 %d 次失败，清理残留后重试", url, attempt)
+            shutil.rmtree(target, ignore_errors=True)
+            target.mkdir(parents=True, exist_ok=True)
+    raise CloneError(f"克隆失败：{url}") from last_error
 
 
 def parse_and_persist(

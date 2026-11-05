@@ -22,11 +22,52 @@ interface StubOptions {
  * 本页现在会先请求仓库列表（筛选栏第一项），再请求预测列表，
  * 因此桩必须按 URL 分流，否则仓库列表会拿到预测响应的结构。
  */
-function stubFetch(payload: unknown, options: StubOptions = {}): string[] {
+function stubFetch(
+  payload: unknown,
+  options: StubOptions & { models?: unknown; modelsFail?: boolean } = {},
+): string[] {
   const calls: string[] = [];
   vi.stubGlobal("fetch", (url: string) => {
     const target = String(url);
     calls.push(target);
+
+    // 顶部徽标要显示模型名，会额外请求一次 /models
+    if (/\/models(\?|$)/.test(target)) {
+      if (options.modelsFail) {
+        return Promise.resolve({
+          ok: false,
+          status: 500,
+          json: () => Promise.resolve({ code: "INTERNAL_ERROR", message: "x", data: null, traceId: "t" }),
+        } as unknown as Response);
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () =>
+          Promise.resolve(
+            options.models ??
+              okEnvelope({
+                total: 1,
+                items: [
+                  {
+                    id: 3,
+                    name: "random_forest-5-1",
+                    model_type: "random_forest",
+                    feature_set: "kamei14",
+                    trained_at: "2026-10-01T12:00:00+08:00",
+                    auc: 0.81,
+                    f1: 0.5,
+                    precision: 0.48,
+                    mcc: 0.3,
+                    recall_at_20pct_loc: 0.4,
+                    popt: 0.6,
+                    is_active: true,
+                  },
+                ],
+              }),
+          ),
+      } as unknown as Response);
+    }
 
     // 仓库列表：给一个已完成的仓库，使页面能自动选中并继续请求预测
     if (target.includes("/repositories?") || /\/repositories(\?|$)/.test(target)) {
@@ -113,10 +154,40 @@ describe("RiskListPage —— 列表展示", () => {
     // 1 行表头 + 2 行数据
     expect(rows).toHaveLength(3);
 
-    // 第 1 个请求是仓库列表（筛选栏第一项），预测请求在它之后
-    expect(calls[0]).toContain("/repositories?");
-    expect(calls[1]).toContain("/repositories/5/predictions");
-    expect(calls[1]).toContain("sort=risk_desc");
+    // 仓库列表必须先于预测请求发出（筛选栏第一项要先就绪）
+    const repoIndex = calls.findIndex((c) => c.includes("/repositories?"));
+    const predIndex = calls.findIndex((c) => c.includes("/repositories/5/predictions"));
+    expect(repoIndex).toBeGreaterThanOrEqual(0);
+    expect(predIndex).toBeGreaterThan(repoIndex);
+    expect(calls[predIndex]).toContain("sort=risk_desc");
+  });
+
+  it("顶部显示模型中文名，而不是只有 #id", async () => {
+    stubFetch(riskPage());
+    render(<RiskListPage initialRepositoryId={5} onRepositoryChange={() => {}} />);
+
+    await screen.findByText("aaa111");
+    // model_run_id=3 对应 random_forest，应翻成中文名并带特征集
+    expect(await screen.findByText(/随机森林/)).toBeTruthy();
+    expect(screen.getByText(/kamei14/)).toBeTruthy();
+  });
+
+  it("模型清单取不到时退回显示 #id，不影响列表", async () => {
+    stubFetch(riskPage(), { modelsFail: true });
+    render(<RiskListPage initialRepositoryId={5} onRepositoryChange={() => {}} />);
+
+    // 列表照常渲染
+    expect(await screen.findByText("aaa111")).toBeTruthy();
+    expect(screen.getByText(/当前生效版本 #3/)).toBeTruthy();
+  });
+
+  it("模型清单里没有对应 id 时也退回 #id", async () => {
+    stubFetch(riskPage(), {
+      models: { code: 0, message: "ok", data: { total: 0, items: [] }, traceId: "t" },
+    });
+    render(<RiskListPage initialRepositoryId={5} onRepositoryChange={() => {}} />);
+
+    await screen.findByText("aaa111");
     expect(screen.getByText(/当前生效版本 #3/)).toBeTruthy();
   });
 
