@@ -68,19 +68,74 @@ export const STATUS_COLOR = {
   FAILED: "#d92d20",
 } as const;
 
+/* ---------- 尺寸刻度（与 index.css 的 :root 变量一一对应）----------
+
+   ⚠️ 这里曾出过问题：tokens.ts 写 fontSize 15 / CARD_RADIUS 18 / paddingLG 22，
+   而 CSS 变量写 14 / 16 / 24，两套数字谁也不知道对方的存在。
+   结果是 antd 组件（按钮、表格、输入框）比原生元素大一圈，
+   同一页面里两种字号混排——这才是「看起来不统一」的真正原因，
+   不是配色问题。
+
+   从现在起：**CSS 变量是唯一数值来源**，这里的常量只是给 JS 用的镜像，
+   改一个必须同时改另一个。下方注释标了对应的 CSS 变量名。 */
+
+/** 字号阶梯，对应 --fs-3xs … --fs-4xl */
+export const FS = {
+  x3s: 10, // --fs-3xs
+  x2s: 11, // --fs-2xs
+  xs: 12, // --fs-xs
+  sm: 13, // --fs-sm
+  md: 14, // --fs-md  ← 正文基准（antd fontSize 也用它）
+  lg: 16, // --fs-lg
+  xl: 20, // --fs-xl
+  x2l: 26, // --fs-2xl
+  x3l: 34, // --fs-3xl
+  x4l: 46, // --fs-4xl
+} as const;
+
+/** 间距刻度，对应 --sp-1 … --sp-10 */
+export const SPACE = {
+  1: 2, // --sp-1
+  2: 4, // --sp-2
+  3: 6, // --sp-3
+  4: 8, // --sp-4
+  5: 10, // --sp-5
+  6: 12, // --sp-6
+  7: 16, // --sp-7
+  8: 20, // --sp-8
+  9: 24, // --sp-9
+  10: 32, // --sp-10
+} as const;
+
+/** 圆角刻度，对应 --radius-xs … --radius-2xl */
+export const RADIUS = {
+  xs: 4, // --radius-xs
+  sm: 6, // --radius-sm
+  md: 8, // --radius-md  ← 输入框、按钮
+  lg: 12, // --radius-lg
+  xl: 16, // --radius-xl   ← 卡片
+  x2l: 20, // --radius-2xl
+} as const;
+
 /* ---------- 尺寸 ---------- */
 
 /** 内容区左右内边距：随视口放大，宽屏不显得空、窄屏不局促 */
 export const PAGE_PADDING = "clamp(20px, 2.2vw, 36px)";
 
-/** 卡片圆角（app 化观感：比 8px 更圆） */
-export const CARD_RADIUS = 18;
+/** 卡片圆角：与 --radius-xl 一致 */
+export const CARD_RADIUS = RADIUS.xl;
 
-/** 卡片之间的间距 */
-export const GAP = 20;
+/** 卡片之间的间距：与 --sp-8 一致 */
+export const GAP = SPACE[8];
 
 /** 表格行高：容纳「名称 + 路径」双行且留出呼吸感 */
 export const ROW_HEIGHT = 60;
+
+/** 表格单元格纵向内边距：与 --sp-6 一致 */
+export const CELL_PADDING_BLOCK = SPACE[6];
+
+/** 卡片内边距：与 --sp-8 一致 */
+export const CARD_PADDING = SPACE[8];
 
 /* ---------- 字体 ---------- */
 
