@@ -16,7 +16,14 @@ import { apiGet, apiPost, apiPut } from "./client";
  * 「开关关闭时行为不变」这条验收场景会变得没法测。
  */
 export function isAuthEnabled(): boolean {
-  return import.meta.env.VITE_AUTH_ENABLED === "true";
+  // 未配置时默认**启用**。
+  //
+  // 语义变更（B1 落地后）：后端已给全部业务路由挂上登录依赖，
+  // 此时「前端不启用登录」不再是「跳过校验」，而是「每个请求都 401、全站空白」。
+  // 而 .env 被 .gitignore 忽略、仓库里只有 .env.example —— 新克隆的人根本不会有
+  // .env，VITE_AUTH_ENABLED 为 undefined。若仍按 `=== "true"` 判断，
+  // 每个人默认都进不去。所以改为「只有显式写 false 才关闭」。
+  return import.meta.env.VITE_AUTH_ENABLED !== "false";
 }
 
 const TOKEN_KEY = "jit-token";

@@ -45,7 +45,14 @@ describe("令牌存取", () => {
 });
 
 describe("登录开关", () => {
-  it("未配置时默认关闭", () => {
+  it("未配置时默认启用：新克隆没有 .env，也必须能进控制台", () => {
+    // 后端强制登录后，「未配置」不能理解为「不校验」，
+    // 否则每个请求 401、且连登录页都不渲染，用户没有自救路径
+    expect(isAuthEnabled()).toBe(true);
+  });
+
+  it("显式配置为 false 时才关闭", () => {
+    vi.stubEnv("VITE_AUTH_ENABLED", "false");
     expect(isAuthEnabled()).toBe(false);
   });
 
