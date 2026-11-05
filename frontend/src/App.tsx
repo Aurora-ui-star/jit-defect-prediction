@@ -24,12 +24,9 @@ import { PAGE_LABELS } from "./components/pageLabels";
 import type { HealthSummary, PageKey, ThemeMode } from "./components/AppLayout";
 import { CommitDetailPage } from "./pages/CommitDetailPage";
 import { DatasetPage } from "./pages/DatasetPage";
-import {
-  EvaluationPage,
-  ModelManagementPage,
-  PredictPage,
-  TrainingPage,
-} from "./pages/ConsolePlaceholders";
+import { EvaluationPage, PredictPage } from "./pages/ConsolePlaceholders";
+import { ModelManagementPage } from "./pages/ModelManagementPage";
+import { TrainingPage } from "./pages/TrainingPage";
 import { DebugPage } from "./pages/DebugPage";
 import { LoginPage, RegisterPage } from "./pages/AuthPages";
 import { RepositoryListPage } from "./pages/RepositoryListPage";
@@ -377,7 +374,7 @@ export default function App() {
             {page === "datasets" && <DatasetPage />}
             {page === "training" && <TrainingPage />}
             {page === "evaluation" && <EvaluationPage />}
-            {page === "models" && <ModelManagementPage />}
+            {page === "models" && <ModelManagementPage onGoTraining={() => navigate("training")} />}
             {page === "predict" && <PredictPage />}
 
             {page === "debug" && <DebugPage initialRepositoryId={repositoryId} />}

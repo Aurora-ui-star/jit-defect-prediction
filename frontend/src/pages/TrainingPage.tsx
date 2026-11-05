@@ -1,0 +1,532 @@
+import { Alert, Button, Card, Checkbox, InputNumber, Select, Switch, Table, Tag } from "antd";
+import type { ColumnsType } from "antd/es/table";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import { asApiError } from "../api/client";
+import { fetchRepositories } from "../api/repositories";
+import type { FeatureSet } from "../api/samples";
+import {
+  activateModel,
+  fetchAlgorithms,
+  fetchTrainingBatch,
+  startTraining,
+} from "../api/training";
+import type {
+  AlgorithmMeta,
+  ModelMetrics,
+  ParamMeta,
+  TrainingBatch,
+  TrainingModelState,
+} from "../api/training";
+import type { Repository } from "../api/types";
+import { EpochChart } from "../components/charts/EpochChart";
+import { PageHeading } from "../components/PageHeading";
+import { StateHint } from "../components/StateHint";
+
+/** 轮询间隔：训练在 worker 里跑，2 秒足够跟上状态又不至于打爆接口。 */
+const POLL_INTERVAL_MS = 2000;
+/** 连续失败多少次后停止轮询——避免断网时无限重试。 */
+const MAX_POLL_FAILURES = 5;
+
+/** 允许的训练集比例区间，与后端校验一致。 */
+const TRAIN_RATIO_MIN = 0.5;
+const TRAIN_RATIO_MAX = 0.9;
+
+const FEATURE_SET_OPTIONS: { value: FeatureSet; label: string }[] = [
+  { value: "kamei14", label: "仅 Kamei 14 维" },
+  { value: "kamei14+semantic", label: "14 维 + 代码语义" },
+];
+
+/**
+ * 指标列定义：键名与后端 metrics 字段一致。
+ *
+ * 用 `keyof ModelMetrics` 而不是 `keyof TrainingModelState["metrics"]`——
+ * 后者的类型是 `ModelMetrics | null`，`keyof` 会塌缩成 `never`，赋值全部报错。
+ */
+const METRIC_COLUMNS: { key: keyof ModelMetrics; label: string }[] = [
+  { key: "auc", label: "AUC" },
+  { key: "f1", label: "F1" },
+  { key: "precision", label: "Precision" },
+  { key: "mcc", label: "MCC" },
+  { key: "recall_at_20pct_loc", label: "Recall@20%LOC" },
+  { key: "popt", label: "Popt" },
+];
+
+/** 指标格式化：null 显示「—」，不能当 0 显示。 */
+function formatMetric(value: number | null | undefined): string {
+  return value === null || value === undefined ? "—" : value.toFixed(3);
+}
+
+/** 状态色：与既有风险等级体例区分开，这里表达的是任务状态而非风险。 */
+function statusTag(status: string) {
+  const color =
+    status === "DONE" ? "green" : status === "FAILED" ? "red" : status === "RUNNING" ? "blue" : "default";
+  return <Tag color={color}>{status}</Tag>;
+}
+
+/** 单个参数的输入控件，完全按元数据的 type 决定。 */
+function ParamInput({
+  meta,
+  value,
+  onChange,
+  invalid,
+}: {
+  meta: ParamMeta;
+  value: number | string | boolean;
+  onChange: (next: number | string | boolean) => void;
+  invalid: boolean;
+}) {
+  if (meta.type === "bool") {
+    return (
+      <Switch
+        aria-label={meta.label}
+        checked={Boolean(value)}
+        onChange={(checked) => onChange(checked)}
+      />
+    );
+  }
+  if (meta.type === "choice") {
+    return (
+      <Select
+        aria-label={meta.label}
+        style={{ width: "100%" }}
+        value={String(value)}
+        onChange={(next) => onChange(next)}
+        options={(meta.choices ?? []).map((choice) => ({ value: choice, label: choice }))}
+      />
+    );
+  }
+  return (
+    <InputNumber
+      aria-label={meta.label}
+      style={{ width: "100%" }}
+      status={invalid ? "error" : undefined}
+      value={typeof value === "number" ? value : Number(value)}
+      // 不传 min/max：由页面校验统一拦并给出可读提示。
+      // 交给组件硬拦的话，用户连越界数字都敲不进去，也就看不到"为什么"。
+      step={meta.step ?? undefined}
+      precision={meta.type === "int" ? 0 : undefined}
+      onChange={(next) => {
+        if (next === null) return;
+        onChange(next);
+      }}
+      addonAfter={
+        meta.min !== null && meta.max !== null ? `${meta.min}~${meta.max}` : undefined
+      }
+    />
+  );
+}
+
+/** 判断一个参数值是否越界 / 非法。 */
+function paramInvalid(meta: ParamMeta, value: number | string | boolean | undefined): boolean {
+  if (value === undefined) return true;
+  if (meta.type === "int" || meta.type === "float") {
+    const num = Number(value);
+    if (!Number.isFinite(num)) return true;
+    if (meta.min !== null && num < meta.min) return true;
+    if (meta.max !== null && num > meta.max) return true;
+    return false;
+  }
+  if (meta.type === "choice") {
+    return !(meta.choices ?? []).includes(String(value));
+  }
+  return false;
+}
+
+/**
+ * 训练页（九宫格 ④）。
+ *
+ * 契约见 `openspec/changes/add-training-console/design.md`。
+ *
+ * 算法勾选与参数表单**完全由 `GET /algorithms` 驱动**——后端新增算法或参数时，
+ * 这里一行都不用改。硬编码算法名会让「算法库」这一格看起来是写死的页面，
+ * 而不是可扩展的平台。
+ */
+export function TrainingPage() {
+  const [repositories, setRepositories] = useState<Repository[]>([]);
+  const [repositoryId, setRepositoryId] = useState<number | null>(null);
+  const [featureSet, setFeatureSet] = useState<FeatureSet>("kamei14");
+
+  const [algorithms, setAlgorithms] = useState<AlgorithmMeta[]>([]);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [params, setParams] = useState<Record<string, Record<string, number | string | boolean>>>(
+    {},
+  );
+  const [trainRatio, setTrainRatio] = useState(0.8);
+
+  const [batch, setBatch] = useState<TrainingBatch | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [pollStopped, setPollStopped] = useState<string | null>(null);
+  const [activating, setActivating] = useState<number | null>(null);
+
+  const failuresRef = useRef(0);
+
+  // 仓库列表只取一次
+  useEffect(() => {
+    fetchRepositories(1, 50)
+      .then((data) => {
+        setRepositories(data.items);
+        const done = data.items.find((repo) => repo.status === "DONE");
+        setRepositoryId((current) => current ?? done?.id ?? data.items[0]?.id ?? null);
+      })
+      .catch((cause) => setError(asApiError(cause).message));
+  }, []);
+
+  // 算法清单：拿到后用默认值预填参数，并默认全选（与后端「不传即全部」的行为一致）
+  useEffect(() => {
+    fetchAlgorithms()
+      .then((data) => {
+        setAlgorithms(data.algorithms);
+        setSelected(data.algorithms.map((item) => item.key));
+        const defaults: Record<string, Record<string, number | string | boolean>> = {};
+        for (const algorithm of data.algorithms) {
+          defaults[algorithm.key] = Object.fromEntries(
+            algorithm.params.map((param) => [param.key, param.default]),
+          );
+        }
+        setParams(defaults);
+      })
+      .catch((cause) => setError(asApiError(cause).message));
+  }, []);
+
+  const ratioInvalid = trainRatio < TRAIN_RATIO_MIN || trainRatio > TRAIN_RATIO_MAX;
+
+  /** 任一被选中算法的参数非法即不可提交。 */
+  const paramsInvalid = useMemo(() => {
+    const bad = new Set<string>();
+    for (const algorithm of algorithms) {
+      if (!selected.includes(algorithm.key)) continue;
+      for (const param of algorithm.params) {
+        if (paramInvalid(param, params[algorithm.key]?.[param.key])) {
+          bad.add(`${algorithm.key}.${param.key}`);
+        }
+      }
+    }
+    return bad;
+  }, [algorithms, selected, params]);
+
+  const canSubmit =
+    repositoryId !== null && selected.length > 0 && !ratioInvalid && paramsInvalid.size === 0;
+
+  const setParamValue = (modelKey: string, paramKey: string, value: number | string | boolean) => {
+    setParams((current) => ({
+      ...current,
+      [modelKey]: { ...(current[modelKey] ?? {}), [paramKey]: value },
+    }));
+  };
+
+  const toggleAlgorithm = (key: string, checked: boolean) => {
+    setSelected((current) =>
+      checked ? [...current, key] : current.filter((item) => item !== key),
+    );
+  };
+
+  /** 轮询批次进度；进入终态或失败次数达阈值后停止。 */
+  const poll = useCallback(async (batchId: string) => {
+    try {
+      const data = await fetchTrainingBatch(batchId);
+      failuresRef.current = 0;
+      setBatch(data);
+      if (data.status === "DONE" || data.status === "FAILED") {
+        setPollStopped("finished");
+      }
+    } catch (cause) {
+      failuresRef.current += 1;
+      if (failuresRef.current >= MAX_POLL_FAILURES) {
+        setPollStopped(asApiError(cause).message || "连续多次读取训练进度失败");
+      }
+    }
+  }, []);
+
+  // 轮询：只在「已发起且未终态」时启动；组件卸载自动清理（切走页面即停止）
+  useEffect(() => {
+    if (!batch || pollStopped) return;
+    const batchId = batch.batch_id;
+    const timer = window.setInterval(() => {
+      void poll(batchId);
+    }, POLL_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [batch, pollStopped, poll]);
+
+  const handleTrain = async () => {
+    if (repositoryId === null || !canSubmit) return;
+    setSubmitting(true);
+    setError(null);
+    setPollStopped(null);
+    failuresRef.current = 0;
+    try {
+      const hyperparams = Object.fromEntries(
+        selected.map((key) => [key, params[key] ?? {}]),
+      );
+      const started = await startTraining(repositoryId, {
+        feature_set: featureSet,
+        models: selected,
+        train_ratio: trainRatio,
+        hyperparams,
+      });
+      setBatch({
+        batch_id: started.batch_id,
+        repository_id: repositoryId,
+        status: started.status,
+        message: null,
+        config: { feature_set: featureSet, models: selected, train_ratio: trainRatio, hyperparams },
+        split: null,
+        models: [],
+      });
+    } catch (cause) {
+      setError(asApiError(cause).message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleActivate = async (modelRunId: number) => {
+    setActivating(modelRunId);
+    setError(null);
+    try {
+      await activateModel(modelRunId);
+      // 生效状态是全局唯一的，重新拉一次批次比本地打补丁更可靠
+      if (batch) setBatch(await fetchTrainingBatch(batch.batch_id));
+    } catch (cause) {
+      setError(asApiError(cause).message);
+    } finally {
+      setActivating(null);
+    }
+  };
+
+  const columns = useMemo<ColumnsType<TrainingModelState>>(
+    () => [
+      { title: "模型", dataIndex: "name", render: (name: string) => <strong>{name}</strong> },
+      {
+        title: "状态",
+        dataIndex: "status",
+        width: 100,
+        render: (status: string, row) =>
+          row.error ? (
+            <Tag color="red" title={row.error}>
+              失败
+            </Tag>
+          ) : (
+            statusTag(status)
+          ),
+      },
+      ...METRIC_COLUMNS.map((metric) => ({
+        title: metric.label,
+        key: metric.key,
+        width: 110,
+        render: (_: unknown, row: TrainingModelState) =>
+          formatMetric(row.metrics?.[metric.key]),
+      })),
+      {
+        title: "生效",
+        key: "active",
+        width: 110,
+        render: (_: unknown, row: TrainingModelState) =>
+          row.is_active ? (
+            <Tag color="blue">当前生效</Tag>
+          ) : (
+            <Button
+              size="small"
+              disabled={row.model_run_id === null || row.status !== "DONE"}
+              loading={activating === row.model_run_id}
+              onClick={() => row.model_run_id !== null && void handleActivate(row.model_run_id)}
+            >
+              设为生效
+            </Button>
+          ),
+      },
+    ],
+    // handleActivate 只依赖 batch 与 activating，随下面两个依赖即可
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [batch, activating],
+  );
+
+  const classicAlgorithms = algorithms.filter((item) => item.category === "classic");
+  const deepAlgorithms = algorithms.filter((item) => item.category === "deep");
+
+  return (
+    <>
+      <PageHeading
+        eyebrow="模型与评估"
+        title="模型训练"
+        description="选择特征集、算法与超参数，指定训练集比例后发起训练；训练过程中可查看逐轮曲线，完成后可切换生效模型。"
+        extra={
+          batch?.split && (
+            <span className="muted">
+              实际切分：训练 {batch.split.train_samples} 条 / 测试 {batch.split.test_samples} 条
+            </span>
+          )
+        }
+      />
+
+      <Card className="panel-card" title="训练配置" extra={<span className="panel-kicker">④ 模型训练</span>}>
+        <div className="filter-stack dataset-filter">
+          <div className="filter-block">
+            <span className="filter-label">仓库</span>
+            <Select
+              aria-label="仓库"
+              style={{ minWidth: 280 }}
+              value={repositoryId ?? undefined}
+              placeholder="选择仓库"
+              onChange={(value) => {
+                setRepositoryId(value);
+                setBatch(null);
+                setPollStopped(null);
+              }}
+              options={repositories.map((repo) => ({
+                value: repo.id,
+                label: `#${repo.id} ${repo.url.split("/").slice(-2).join("/")}`,
+              }))}
+            />
+          </div>
+          <div className="filter-block">
+            <span className="filter-label">特征集</span>
+            <Select
+              aria-label="特征集"
+              style={{ minWidth: 180 }}
+              value={featureSet}
+              onChange={setFeatureSet}
+              options={FEATURE_SET_OPTIONS}
+            />
+          </div>
+          <div className="filter-block">
+            <span className="filter-label">训练集比例</span>
+            <InputNumber
+              aria-label="训练集比例"
+              style={{ width: 150 }}
+              // 同上：不用 min/max 硬拦，越界时给出「允许 0.5 ~ 0.9」的明确提示
+              step={0.05}
+              precision={2}
+              status={ratioInvalid ? "error" : undefined}
+              value={trainRatio}
+              onChange={(next) => next !== null && setTrainRatio(next)}
+            />
+            <span className={ratioInvalid ? "field-error" : "muted"}>
+              允许 {TRAIN_RATIO_MIN} ~ {TRAIN_RATIO_MAX}
+            </span>
+          </div>
+        </div>
+
+        <div className="algo-groups">
+          {[
+            { title: "经典机器学习", items: classicAlgorithms },
+            { title: "深度学习", items: deepAlgorithms },
+          ].map((group) => (
+            <div className="algo-group" key={group.title}>
+              <div className="algo-group-title">{group.title}</div>
+              {group.items.map((algorithm) => {
+                const checked = selected.includes(algorithm.key);
+                return (
+                  <div className={`algo-card${checked ? " is-checked" : ""}`} key={algorithm.key}>
+                    <label className="algo-head">
+                      <Checkbox
+                        checked={checked}
+                        onChange={(event) => toggleAlgorithm(algorithm.key, event.target.checked)}
+                      >
+                        {algorithm.name}
+                      </Checkbox>
+                      <span className="algo-desc">{algorithm.description}</span>
+                    </label>
+                    {checked && algorithm.params.length > 0 && (
+                      <div className="algo-params">
+                        {algorithm.params.map((param) => {
+                          const key = `${algorithm.key}.${param.key}`;
+                          return (
+                            <label className="algo-param" key={param.key}>
+                              <span className="algo-param-label">{param.label}</span>
+                              <ParamInput
+                                meta={param}
+                                value={params[algorithm.key]?.[param.key] ?? param.default}
+                                invalid={paramsInvalid.has(key)}
+                                onChange={(next) => setParamValue(algorithm.key, param.key, next)}
+                              />
+                            </label>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {checked && algorithm.params.length === 0 && (
+                      <p className="muted algo-noparam">该算法无可用超参数</p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+
+        <div className="cleaning-actions">
+          <Button
+            type="primary"
+            loading={submitting}
+            disabled={!canSubmit}
+            onClick={() => void handleTrain()}
+          >
+            开始训练
+          </Button>
+          <span className="muted">
+            {repositoryId === null
+              ? "请先选择仓库"
+              : selected.length === 0
+                ? "请至少勾选一个算法"
+                : paramsInvalid.size > 0
+                  ? "有参数取值不合法，请先修正"
+                  : ratioInvalid
+                    ? "训练集比例超出允许区间"
+                    : `将训练 ${selected.length} 个模型`}
+          </span>
+        </div>
+
+        {error && <Alert type="error" showIcon message={error} style={{ marginTop: 12 }} />}
+      </Card>
+
+      {batch && (
+        <Card
+          title="训练进度与结果"
+          className="panel-card"
+          extra={statusTag(batch.status)}
+        >
+          {batch.message && (
+            <Alert
+              type={batch.status === "FAILED" ? "error" : "info"}
+              showIcon
+              message={batch.message}
+              style={{ marginBottom: 12 }}
+            />
+          )}
+
+          {pollStopped && pollStopped !== "finished" && (
+            <Alert
+              type="warning"
+              showIcon
+              message={`已停止读取进度：${pollStopped}`}
+              style={{ marginBottom: 12 }}
+            />
+          )}
+
+          {batch.models.length === 0 ? (
+            <StateHint kind="loading" message="训练已排队，正在等待 worker 执行…" />
+          ) : (
+            <Table<TrainingModelState>
+              rowKey="key"
+              size="small"
+              dataSource={batch.models}
+              columns={columns}
+              pagination={false}
+              expandable={{
+                expandedRowRender: (row) => (
+                  <EpochChart history={row.history} label={row.name} />
+                ),
+              }}
+            />
+          )}
+
+          <p className="muted" style={{ marginTop: 12 }}>
+            展开任一行可看该模型的逐轮训练曲线。
+          </p>
+        </Card>
+      )}
+    </>
+  );
+}
