@@ -34,6 +34,12 @@ class Settings(BaseSettings):
 
     hf_endpoint: str = "https://hf-mirror.com"
 
+    # ---- 登录（B1） ----
+    #: token 的 HMAC 密钥；生产环境必须通过 `JIT_SECRET_KEY` 覆盖。
+    secret_key: str = "dev-secret-change-me"
+    #: 登录 token 有效期（小时）。
+    token_ttl_hours: int = 24
+
     # ---- 克隆镜像（可选） ----
     #: 克隆 GitHub 仓库时改用的镜像前缀，留空表示直连。
     #:

@@ -14,8 +14,8 @@ def test_every_error_code_has_status_and_message() -> None:
 
 
 def test_error_code_count_matches_design_doc() -> None:
-    """设计文档 2.2 表共 15 条错误码。"""
-    assert len(ErrorCode) == 15
+    """设计文档 2.2 表 15 条 + 登录相关 3 条（UNAUTHORIZED / INVALID_CREDENTIALS / USERNAME_TAKEN）。"""
+    assert len(ErrorCode) == 18
 
 
 def test_dataset_and_feature_set_error_codes() -> None:

@@ -1,25 +1,25 @@
 ## 1. 数据层
 
-- [ ] 1.1 新增 `user` 表（id、username 唯一、password_hash、display_name、created_at），验证：迁移正反向可执行，插入重复 username 触发唯一约束
-- [ ] 1.2 新增 `user_setting` 表（user_id + key 联合主键、value 文本），验证：同一用户同一 key 只能有一条；不同用户同 key 互不影响
-- [ ] 1.3 生成 alembic 迁移并核对既有 6 张表不受影响，验证：`alembic upgrade head` 在既有本地库上执行成功，表数由 6 变 8
+- [x] 1.1 新增 `user` 表（id、username 唯一、password_hash、display_name、created_at），验证：迁移正反向可执行，插入重复 username 触发唯一约束
+- [x] 1.2 新增 `user_setting` 表（user_id + key 联合主键、value 文本），验证：同一用户同一 key 只能有一条；不同用户同 key 互不影响
+- [x] 1.3 生成 alembic 迁移并核对既有 6 张表不受影响，验证：`alembic upgrade head` 在既有本地库上执行成功，表数由 6 变 8
 
 ## 2. 领域与服务
 
-- [ ] 2.1 实现密码加盐哈希与校验（pbkdf2 + 随机盐），验证：单测断言同一密码两次哈希结果不同、且均能校验通过
-- [ ] 2.2 实现访问令牌的签发与解析，验证：单测覆盖签名正确、签名被篡改、已过期三种情形
-- [ ] 2.3 实现用户注册服务（用户名唯一性检查、密码长度校验），验证：单测覆盖注册成功、用户名已存在、密码过短
-- [ ] 2.4 实现用户设置的读写（按 key 合并式更新），验证：单测覆盖部分更新不影响其他 key、缺失 key 返回空值
+- [x] 2.1 实现密码加盐哈希与校验（pbkdf2 + 随机盐），验证：单测断言同一密码两次哈希结果不同、且均能校验通过
+- [x] 2.2 实现访问令牌的签发与解析，验证：单测覆盖签名正确、签名被篡改、已过期三种情形
+- [x] 2.3 实现用户注册服务（用户名唯一性检查、密码长度校验），验证：单测覆盖注册成功、用户名已存在、密码过短
+- [x] 2.4 实现用户设置的读写（按 key 合并式更新），验证：单测覆盖部分更新不影响其他 key、缺失 key 返回空值
 
 ## 3. 接口与在线服务
 
-- [ ] 3.1 实现 `POST /auth/register`，验证：接口测试断言返回令牌与用户信息；用户名重复返回 USERNAME_TAKEN(409)；密码过短返回参数错误
-- [ ] 3.2 实现 `POST /auth/login`，验证：接口测试断言正确凭据返回令牌；错误凭据返回 INVALID_CREDENTIALS(401)，且用户名不存在与密码错误返回相同提示
-- [ ] 3.3 实现 `GET /auth/me`，验证：携带有效令牌返回用户名与昵称；无令牌返回 UNAUTHORIZED(401)
-- [ ] 3.4 实现 `GET /me/settings` 与 `PUT /me/settings`，验证：接口测试覆盖保存后读取一致、只更新单个 key、未保存的 key 返回空值
-- [ ] 3.5 为业务接口挂载登录依赖，放行 /health、/auth/*、/docs，验证：接口测试断言未带令牌访问业务接口返回 UNAUTHORIZED，访问 /health 正常
-- [ ] 3.6 在错误码表登记 UNAUTHORIZED(401)、USERNAME_TAKEN(409)、INVALID_CREDENTIALS(401)，验证：错误码总数由 16 变 19，且三个码在表内可查
-- [ ] 3.7 `tests/conftest.py` 的 client fixture 携带测试令牌，验证：既有后端用例在登录依赖生效后仍全绿
+- [x] 3.1 实现 `POST /auth/register`，验证：接口测试断言返回令牌与用户信息；用户名重复返回 USERNAME_TAKEN(409)；密码过短返回参数错误
+- [x] 3.2 实现 `POST /auth/login`，验证：接口测试断言正确凭据返回令牌；错误凭据返回 INVALID_CREDENTIALS(401)，且用户名不存在与密码错误返回相同提示
+- [x] 3.3 实现 `GET /auth/me`，验证：携带有效令牌返回用户名与昵称；无令牌返回 UNAUTHORIZED(401)
+- [x] 3.4 实现 `GET /me/settings` 与 `PUT /me/settings`，验证：接口测试覆盖保存后读取一致、只更新单个 key、未保存的 key 返回空值
+- [x] 3.5 为业务接口挂载登录依赖，放行 /health、/auth/*、/docs，验证：接口测试断言未带令牌访问业务接口返回 UNAUTHORIZED，访问 /health 正常
+- [x] 3.6 在错误码表登记 UNAUTHORIZED(401)、USERNAME_TAKEN(409)、INVALID_CREDENTIALS(401)，验证：错误码总数由 16 变 19，且三个码在表内可查
+- [x] 3.7 `tests/conftest.py` 的 client fixture 携带测试令牌，验证：既有后端用例在登录依赖生效后仍全绿
 
 ## 4. 前端外壳
 

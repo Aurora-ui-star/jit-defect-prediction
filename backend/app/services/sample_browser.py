@@ -1,0 +1,95 @@
+"""数据集浏览与统计（B3）。
+
+数据集页需要分页查看样本、看四个统计数字（总数 / 已标注 / 缺陷数 / 正例率），
+后续还要看单个特征清洗前后的分布。本模块只做查询编排，不写数据库。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+
+from sqlalchemy.orm import Session
+
+from app.models.commit import Commit
+from app.models.feature_vector import FEATURE_NAMES, FeatureVector
+from app.models.repository import Repository
+from app.repositories import FeatureVectorRepo
+
+
+@dataclass(frozen=True)
+class SampleRow:
+    """数据集页的一行：提交元数据 + 14 维特征。"""
+
+    commit: Commit
+    vector: FeatureVector
+
+    def features(self) -> dict[str, float]:
+        return {name: float(getattr(self.vector, name)) for name in FEATURE_NAMES}
+
+
+@dataclass(frozen=True)
+class SamplePage:
+    total: int
+    page: int
+    size: int
+    items: list[SampleRow]
+
+
+@dataclass(frozen=True)
+class SampleStats:
+    total: int
+    labeled: int
+    defects: int
+
+    @property
+    def positive_rate(self) -> float | None:
+        """无已标注样本时返回 None，页面据此显示「无数据」而不是 0%。"""
+        return self.defects / self.labeled if self.labeled else None
+
+
+def list_samples(
+    session: Session,
+    repository: Repository,
+    *,
+    page: int = 1,
+    size: int = 20,
+    feature_set: str | None = None,
+    labeled_only: bool = False,
+) -> SamplePage:
+    """分页查询某仓库已算出特征的样本，按提交时间升序。"""
+    repo = FeatureVectorRepo(session)
+    total = repo.count_by_repository(
+        repository.id, feature_set=feature_set, labeled_only=labeled_only
+    )
+    page = max(page, 1)
+    offset = (page - 1) * size
+    rows = repo.page_by_repository(
+        repository.id,
+        feature_set=feature_set,
+        labeled_only=labeled_only,
+        offset=offset,
+        limit=size,
+    )
+    return SamplePage(
+        total=total,
+        page=page,
+        size=size,
+        items=[SampleRow(commit=commit, vector=vector) for vector, commit in rows],
+    )
+
+
+def sample_stats(
+    session: Session, repository: Repository, *, feature_set: str | None = None
+) -> SampleStats:
+    """返回数据集页顶部的统计数字，可按特征集过滤。"""
+    repo = FeatureVectorRepo(session)
+    return SampleStats(
+        total=repo.count_by_repository(repository.id, feature_set=feature_set),
+        labeled=repo.count_by_repository(repository.id, feature_set=feature_set, labeled_only=True),
+        defects=repo.count_by_repository(repository.id, feature_set=feature_set, defects_only=True),
+    )
+
+
+def iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value else None

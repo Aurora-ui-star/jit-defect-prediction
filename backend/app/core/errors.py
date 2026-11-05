@@ -32,6 +32,9 @@ class ErrorCode(StrEnum):
     DATASET_ALREADY_IMPORTED = "DATASET_ALREADY_IMPORTED"
     FEATURE_NOT_READY = "FEATURE_NOT_READY"
     DATASET_QUALITY_CHECK_FAILED = "DATASET_QUALITY_CHECK_FAILED"
+    UNAUTHORIZED = "UNAUTHORIZED"
+    INVALID_CREDENTIALS = "INVALID_CREDENTIALS"
+    USERNAME_TAKEN = "USERNAME_TAKEN"
 
 
 HTTP_STATUS: dict[ErrorCode, int] = {
@@ -50,6 +53,9 @@ HTTP_STATUS: dict[ErrorCode, int] = {
     ErrorCode.DATASET_ALREADY_IMPORTED: 409,
     ErrorCode.FEATURE_NOT_READY: 409,
     ErrorCode.DATASET_QUALITY_CHECK_FAILED: 422,
+    ErrorCode.UNAUTHORIZED: 401,
+    ErrorCode.INVALID_CREDENTIALS: 401,
+    ErrorCode.USERNAME_TAKEN: 409,
 }
 
 ERROR_MESSAGES: dict[ErrorCode, str] = {
@@ -68,6 +74,9 @@ ERROR_MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.DATASET_ALREADY_IMPORTED: "该数据集已导入",
     ErrorCode.FEATURE_NOT_READY: "特征尚未计算完成",
     ErrorCode.DATASET_QUALITY_CHECK_FAILED: "数据集质量校验未通过",
+    ErrorCode.UNAUTHORIZED: "未登录或登录已过期",
+    ErrorCode.INVALID_CREDENTIALS: "用户名或密码错误",
+    ErrorCode.USERNAME_TAKEN: "用户名已被占用",
 }
 
 

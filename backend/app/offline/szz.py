@@ -49,17 +49,25 @@ def suspect_commits(repo: GitRepo, fix_hash: str) -> set[str]:
     return suspects
 
 
-def defect_introducing_commits(repo: GitRepo) -> set[str]:
-    """返回被判为「引入缺陷」的提交集合（D19 步骤 4~5）。"""
+def defect_introducing_map(repo: GitRepo) -> dict[str, set[str]]:
+    """返回「引入缺陷的提交 → 回溯到它的修复提交哈希集合」（D19 步骤 4~5）。
+
+    同时保留多对多关系：一个引入提交可能被多个修复提交回溯到，溯源接口需要完整链路。
+    """
     history = repo.timeline()
     fixes = fix_commits(history)
     fix_hashes = {commit.hash for commit in fixes}
-    introduced: set[str] = set()
+    mapping: dict[str, set[str]] = {}
     for fix in fixes:
         for candidate in suspect_commits(repo, fix.hash):
             if candidate not in fix_hashes:
-                introduced.add(candidate)
-    return introduced
+                mapping.setdefault(candidate, set()).add(fix.hash)
+    return mapping
+
+
+def defect_introducing_commits(repo: GitRepo) -> set[str]:
+    """返回被判为「引入缺陷」的提交集合（D19 步骤 4~5）。"""
+    return set(defect_introducing_map(repo))
 
 
 def label_defect_introducing(repo: GitRepo) -> dict[str, bool]:
@@ -67,14 +75,16 @@ def label_defect_introducing(repo: GitRepo) -> dict[str, bool]:
 
     分析范围之外、尚未标注的提交不在结果中，由调用方保持其为空。
     """
-    introduced = defect_introducing_commits(repo)
-    return {commit.hash: commit.hash in introduced for commit in repo.timeline()}
+    mapping = defect_introducing_map(repo)
+    return {commit.hash: commit.hash in mapping for commit in repo.timeline()}
 
 
 def label_defect_types(repo: GitRepo) -> dict[str, str]:
     """为被标为引入缺陷的提交给出缺陷类型；无法判定者不出现在结果中（3.10）。"""
     by_hash = {commit.hash: commit for commit in repo.timeline()}
     labels = label_defect_introducing(repo)
+    # 只在引入提交上分类，避免对全部提交重复做关键词匹配
+
     types: dict[str, str] = {}
     for commit_hash, is_introducing in labels.items():
         if not is_introducing:

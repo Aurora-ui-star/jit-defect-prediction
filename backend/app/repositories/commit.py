@@ -15,6 +15,7 @@ UPDATABLE_FIELDS: tuple[str, ...] = (
     "files_changed",
     "modules",
     "changed_lines",
+    "file_diffs",
     "is_defect_introducing",
     "defect_type",
 )

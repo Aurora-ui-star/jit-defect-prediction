@@ -38,7 +38,7 @@ from app.offline.samples import (
     split_by_time,
 )
 from app.offline.semantic import CodeEncoder, extract_semantic_vectors
-from app.offline.szz import label_defect_introducing, label_defect_types
+from app.offline.szz import classify_defect_type, defect_introducing_map
 from app.offline.training import train_all, training_data_from_samples
 from app.repositories import ModelRunRepo
 from app.repositories.feature_vector import FeatureVectorRepo
@@ -195,12 +195,42 @@ def _parse(context: PipelineContext) -> None:
 
 
 def _label(context: PipelineContext) -> None:
-    labels = label_defect_introducing(context.git)
-    types = label_defect_types(context.git)
+    """SZZ 标注 + 溯源链路落库（B4）。
+
+    一次计算得到「引入提交 → 修复提交集合」，同时回填缺陷类型与每一对链路的
+    修复提交信息，供 `/commits/{hash}/szz` 直接查询，不再重复回溯。
+    """
+    mapping = defect_introducing_map(context.git)
+    timeline = context.git.timeline()
+    by_hash = {info.hash: info for info in timeline}
+
+    fix_details: dict[str, dict] = {}
+    for fix_hash in {item for fixes in mapping.values() for item in fixes}:
+        info = by_hash.get(fix_hash)
+        if info is None:
+            continue
+        changed = sum(change.changed_lines for change in context.git.changed_files(fix_hash))
+        fix_details[fix_hash] = {
+            "commit_hash": fix_hash,
+            "committed_at": info.committed_at.isoformat(),
+            "author": info.author,
+            "changed_lines": changed,
+        }
+
+    labels = {info.hash: info.hash in mapping for info in timeline}
     for commit in context.commits():
-        if commit.commit_hash in labels:
-            commit.is_defect_introducing = labels[commit.commit_hash]
-            commit.defect_type = types.get(commit.commit_hash)
+        if commit.commit_hash not in labels:
+            continue
+        commit.is_defect_introducing = labels[commit.commit_hash]
+        info = by_hash.get(commit.commit_hash)
+        commit.defect_type = (
+            classify_defect_type(info.message) if labels[commit.commit_hash] and info else None
+        )
+        commit.szz_fix_commits = (
+            [fix_details[fix] for fix in sorted(mapping[commit.commit_hash]) if fix in fix_details]
+            if labels[commit.commit_hash]
+            else None
+        )
     context.session.commit()
 
 
