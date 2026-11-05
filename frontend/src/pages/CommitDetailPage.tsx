@@ -1,11 +1,12 @@
-import { Alert, Button, Card, Progress, Table } from "antd";
+import { Alert, Button, Card, Progress, Space, Table, Tag } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useEffect, useState } from "react";
 
 import { asApiError } from "../api/client";
-import { fetchCommitDetail } from "../api/commits";
+import { fetchCommitDetail, fetchLocalization } from "../api/commits";
 import { ERROR_CODES } from "../api/errors";
-import type { CommitDetail } from "../api/types";
+import type { CommitDetail, LocalizationResponse } from "../api/types";
+import type { RiskLevel } from "../utils/risk";
 import { PageHeading } from "../components/PageHeading";
 import { RiskLevelTag } from "../components/RiskLevelTag";
 import { ShapChart } from "../components/ShapChart";
@@ -35,10 +36,17 @@ export function CommitDetailPage({ commitHash, onBack }: CommitDetailPageProps) 
   const [error, setError] = useState<DetailError | null>(null);
   const [loading, setLoading] = useState(true);
 
+  // 行级定位是按需拉取的：一次提交可能有几百条变更行，不能拖慢详情首屏。
+  const [localization, setLocalization] = useState<LocalizationResponse | null>(null);
+  const [localizationLoading, setLocalizationLoading] = useState(false);
+  const [localizationError, setLocalizationError] = useState<string | null>(null);
+
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setError(null);
+    setLocalization(null);
+    setLocalizationError(null);
 
     fetchCommitDetail(commitHash)
       .then((result) => {
@@ -58,6 +66,18 @@ export function CommitDetailPage({ commitHash, onBack }: CommitDetailPageProps) 
       cancelled = true;
     };
   }, [commitHash]);
+
+  const handleLocalize = async () => {
+    setLocalizationLoading(true);
+    setLocalizationError(null);
+    try {
+      setLocalization(await fetchLocalization(commitHash));
+    } catch (cause) {
+      setLocalizationError(asApiError(cause).message);
+    } finally {
+      setLocalizationLoading(false);
+    }
+  };
 
   const notFound = error?.code === ERROR_CODES.COMMIT_NOT_FOUND;
   const riskColor = detail ? RISK_COLOR[detail.risk_level] : RISK_COLOR.LOW;
@@ -186,6 +206,45 @@ export function CommitDetailPage({ commitHash, onBack }: CommitDetailPageProps) 
               </Card>
 
               <Card
+                title="修复建议"
+                className="panel-card"
+                extra={<span className="panel-kicker">FIX</span>}
+              >
+                {detail.fix_suggestions && detail.fix_suggestions.length > 0 ? (
+                  <>
+                    <p className="muted" style={{ marginBottom: 12 }}>
+                      {detail.fix_suggestion_disclaimer}
+                    </p>
+                    <div className="reason-list">
+                      {detail.fix_suggestions.map((item, index) => (
+                        <div className="reason-item" key={`${item.suggestion}-${index}`}>
+                          <span className="reason-index">
+                            {String(index + 1).padStart(2, "0")}
+                          </span>
+                          <div>
+                            <p>{item.suggestion}</p>
+                            <Space size={4} wrap>
+                              {item.risk_factors.map((factor) => (
+                                <Tag key={factor} color="volcano">
+                                  {factor}
+                                </Tag>
+                              ))}
+                            </Space>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <Alert
+                    type="info"
+                    showIcon
+                    message={detail.fix_suggestion_note ?? "该提交暂无修复建议"}
+                  />
+                )}
+              </Card>
+
+              <Card
                 title="Kamei 14 维特征明细"
                 className="panel-card feature-panel"
                 extra={<span className="panel-kicker">MODEL INPUT</span>}
@@ -247,6 +306,58 @@ export function CommitDetailPage({ commitHash, onBack }: CommitDetailPageProps) 
               </Card>
             </aside>
           </div>
+
+          <Card
+            title="可疑代码行定位"
+            className="panel-card"
+            extra={
+              <Button size="small" onClick={() => void handleLocalize()} loading={localizationLoading}>
+                查看可疑代码行
+              </Button>
+            }
+          >
+            <p className="muted">
+              {localization?.note ??
+                "可疑度由风险归因分摊得到，仅作评审优先级提示，不代表该行存在缺陷。"}
+            </p>
+
+            {localizationError && (
+              <Alert type="error" showIcon message={`定位失败：${localizationError}`} />
+            )}
+
+            {localization && !localization.available && (
+              <Alert type="warning" showIcon message={localization.reason ?? "该提交无法定位"} />
+            )}
+
+            {localization?.available && (
+              <Table
+                rowKey={(row) => `${row.file}:${row.line}`}
+                size="small"
+                dataSource={localization.lines}
+                pagination={localization.lines.length > 10 ? { pageSize: 10 } : false}
+                columns={[
+                  { title: "文件", dataIndex: "file" },
+                  { title: "行号", dataIndex: "line", width: 100 },
+                  {
+                    title: "可疑度",
+                    dataIndex: "score",
+                    width: 120,
+                    render: (value: number) => value.toFixed(2),
+                  },
+                  {
+                    title: "等级",
+                    dataIndex: "level",
+                    width: 100,
+                    render: (value: RiskLevel) => <RiskLevelTag level={value} />,
+                  },
+                ]}
+              />
+            )}
+
+            {!localization && !localizationLoading && !localizationError && (
+              <p className="muted">点击右上角按钮，按风险归因分摊出本次提交的可疑行。</p>
+            )}
+          </Card>
         </div>
       )}
     </>
