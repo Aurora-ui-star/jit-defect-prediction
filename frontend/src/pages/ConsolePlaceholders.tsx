@@ -47,19 +47,6 @@ export function EvaluationPage() {
   );
 }
 
-/** 模型管理页（图 1 ①④）：模型清单、对比、切换生效、删除。 */
-export function ModelManagementPage() {
-  return (
-    <PendingPage
-      eyebrow="模型与评估"
-      title="模型管理"
-      description="查看全部已训练模型的类型、特征集与指标，对比后切换生效模型。"
-      waitingFor="GET /models · PUT /models/{id}/activate · DELETE /models/{id}"
-      gridItem="九宫格 ①④"
-    />
-  );
-}
-
 /** 预测页（图 1 ⑤）：选模型 + 选待预测仓库，支持跨仓库预测。 */
 export function PredictPage() {
   return (
