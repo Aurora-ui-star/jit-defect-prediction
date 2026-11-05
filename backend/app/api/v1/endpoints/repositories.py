@@ -18,6 +18,7 @@ from app.db.session import get_db
 from app.models.prediction import RiskLevel
 from app.models.repository import Repository, TaskStatus
 from app.repositories import PredictionRepo
+from app.services.model_management import delete_repository
 from app.services.prediction import model_for_repository
 from app.services.repository import commit_count, list_repositories, register_repository
 
@@ -170,6 +171,16 @@ def get_repository(
             ),
         )
     )
+
+
+@router.delete("/repositories/{repository_id}", summary="删除仓库")
+def remove_repository(
+    db: DbSession,
+    repository_id: Annotated[int, Path(ge=1, description="仓库标识")],
+) -> dict:
+    """删除仓库及其提交、特征、预测与模型产物（级联清理）。"""
+    model_ids = delete_repository(db, repository_id)
+    return success({"deleted": repository_id, "deleted_models": model_ids})
 
 
 __all__ = [

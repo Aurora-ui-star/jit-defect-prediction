@@ -1,0 +1,41 @@
+## ADDED Requirements
+
+### Requirement: 生效模型切换
+
+系统 SHALL 允许把任一已训练模型切换为当前生效模型，切换后原生效模型 MUST 变为非生效。
+
+#### Scenario: 切换生效模型
+- **WHEN** 用户对某条模型记录执行「设为生效」
+- **THEN** 该模型 `is_active` 为真，其余模型为假
+
+#### Scenario: 模型不存在
+- **WHEN** 用户切换一个不存在的模型
+- **THEN** 系统返回 MODEL_RUN_NOT_FOUND
+
+### Requirement: 资源删除
+
+系统 SHALL 支持删除模型、数据集与仓库。删除模型时 MUST 同步删除其产物文件；当前生效模型 MUST 拒绝删除并返回 MODEL_ACTIVE；删除仓库 MUST 级联清理其提交、特征、预测与该仓库训练的模型。
+
+#### Scenario: 删除非生效模型
+- **WHEN** 用户删除一条非生效模型记录
+- **THEN** 记录与对应 `.pkl` 产物都被删除
+
+#### Scenario: 删除生效模型
+- **WHEN** 用户删除当前生效模型
+- **THEN** 系统拒绝并返回 MODEL_ACTIVE
+
+#### Scenario: 删除仓库
+- **WHEN** 用户删除一个仓库
+- **THEN** 该仓库的提交、特征、预测、模型与产物都不残留
+
+#### Scenario: 删除不存在的数据集
+- **WHEN** 用户删除不存在的数据集
+- **THEN** 系统返回 DATASET_NOT_FOUND
+
+### Requirement: 孤儿产物清理
+
+系统 SHALL 能清理没有对应 model_run 记录的模型产物文件，且不得删除仍有记录的产物。
+
+#### Scenario: 清理孤儿产物
+- **WHEN** 产物目录中存在 `999.pkl` 但没有 id 为 999 的模型记录
+- **THEN** 该文件被删除，仍有记录的产物保留

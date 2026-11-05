@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Path
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.errors import success
 from app.db.session import get_db
 from app.offline.datasets import import_dataset
+from app.services.model_management import delete_dataset
 
 router = APIRouter(tags=["datasets"])
 
@@ -49,3 +50,13 @@ def import_public_dataset(payload: ImportDatasetRequest, db: DbSession) -> dict:
             "imported_at": dataset.imported_at.isoformat(),
         }
     )
+
+
+@router.delete("/datasets/{dataset_id}", summary="删除数据集登记")
+def remove_dataset(
+    dataset_id: Annotated[int, Path(ge=1, description="数据集标识")],
+    db: DbSession,
+) -> dict:
+    """删除数据集登记记录；不存在返回 DATASET_NOT_FOUND。"""
+    delete_dataset(db, dataset_id)
+    return success({"deleted": dataset_id})
