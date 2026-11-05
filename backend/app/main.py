@@ -17,6 +17,7 @@ from app.core.errors import ApiError, ErrorCode, failure
 from app.db.base import Base
 from app.db.session import engine
 from app.models import (  # noqa: F401 - 导入以注册全部表元数据
+    CleaningRun,
     Commit,
     FeatureVector,
     ModelRun,

@@ -7,17 +7,24 @@
 from __future__ import annotations
 
 import io
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Path, Query
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import ApiError, ErrorCode, success
 from app.db.session import get_db
 from app.models.repository import Repository
-from app.services.sample_browser import iso, list_samples, sample_stats
+from app.services.cleaning import (
+    DEFAULT_FEATURE_SET,
+    compute_stats,
+    feature_distribution,
+    run_cleaning,
+)
+from app.services.sample_browser import iso, list_samples
 from app.services.sample_export import (
     FeatureNotReadyError,
     InvalidFeatureSetError,
@@ -91,7 +98,7 @@ def get_sample_stats(
     repository_id: Annotated[int, Path(ge=1, description="仓库标识")],
     feature_set: Annotated[str | None, Query()] = None,
 ) -> dict:
-    """返回总数、已标注数、缺陷数与正例率；清洗相关计数待 A4 落库后填充。"""
+    """返回四个统计数字 + 重复 / 缺失 / 冲突计数与最近清洗时间。"""
     repository = _load_repository(db, repository_id)
 
     if feature_set is not None:
@@ -100,20 +107,60 @@ def get_sample_stats(
         except InvalidFeatureSetError as exc:
             raise ApiError(ErrorCode.INVALID_FEATURE_SET, str(exc)) from exc
 
-    stats = sample_stats(db, repository, feature_set=feature_set)
+    stats = compute_stats(db, repository, feature_set=feature_set or DEFAULT_FEATURE_SET)
     return success(
         {
-            "total": stats.total,
-            "labeled": stats.labeled,
-            "defects": stats.defects,
-            "positive_rate": None if stats.labeled == 0 else round(stats.positive_rate, 4),
-            # 清洗相关计数在 A4 清洗流程落库前保持 0 / null，前端据此显示「尚未清洗」
-            "duplicates": 0,
-            "missing": 0,
-            "inconsistent": 0,
-            "last_cleaning_at": None,
+            "total": stats["total"],
+            "labeled": stats["labeled"],
+            "defects": stats["defects"],
+            "positive_rate": (
+                None if stats["positive_rate"] is None else round(stats["positive_rate"], 4)
+            ),
+            "duplicates": stats["duplicates"],
+            "missing": stats["missing"],
+            "inconsistent": stats["inconsistent"],
+            "last_cleaning_at": stats["last_cleaning_at"],
         }
     )
+
+
+class CleanRequest(BaseModel):
+    """清洗请求：只执行 steps 中列出的步骤。"""
+
+    steps: list[str] = Field(min_length=1)
+
+
+@router.post("/repositories/{repository_id}/clean", summary="执行数据清洗")
+def clean_samples(
+    payload: CleanRequest,
+    db: DbSession,
+    repository_id: Annotated[int, Path(ge=1, description="仓库标识")],
+) -> dict:
+    """按所选步骤执行清洗并记录前后计数；步骤非法返回 CLEANING_OPTION_INVALID。"""
+    repository = _load_repository(db, repository_id)
+    run = run_cleaning(db, repository, payload.steps)
+    return success(
+        {
+            "steps": run.steps,
+            "before": run.before,
+            "after": run.after,
+            "executed_at": run.executed_at.isoformat(),
+        }
+    )
+
+
+@router.get("/repositories/{repository_id}/feature-distribution", summary="特征分布")
+def get_feature_distribution(
+    db: DbSession,
+    repository_id: Annotated[int, Path(ge=1, description="仓库标识")],
+    feature: Annotated[str, Query(min_length=1, description="14 维特征键")],
+    stage: Annotated[Literal["before", "after"], Query()],
+    bins: Annotated[int, Query(ge=2, le=50)] = 10,
+) -> dict:
+    """返回某特征清洗前 / 后的分桶分布；未清洗时 after 返回 available=false。"""
+    repository = _load_repository(db, repository_id)
+    result = feature_distribution(db, repository, feature=feature, stage=stage, bins=bins)
+    return success(result)
 
 
 @router.get(
