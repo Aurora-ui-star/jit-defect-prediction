@@ -47,7 +47,10 @@ function stubFetch(): string[] {
 }
 
 describe("登录开关", () => {
-  it("关闭时不拦截、不请求当前用户", async () => {
+  it("显式关闭时不拦截、不请求当前用户", async () => {
+    // 必须显式写 false：默认已改为「未配置=启用」，因为后端强制登录后
+    // 「不启用」等同于「全站 401」
+    vi.stubEnv("VITE_AUTH_ENABLED", "false");
     const paths = stubFetch();
 
     render(<App />);
