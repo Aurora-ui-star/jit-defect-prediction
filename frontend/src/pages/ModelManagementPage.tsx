@@ -14,13 +14,23 @@ import { DEMO_MODELS } from "../demo/mockConsoleData";
 import { formatDateTime } from "../utils/format";
 
 /** 指标列定义：键名与 `GET /models` 的字段一致，顺序即展示顺序。 */
-const METRIC_COLUMNS: { key: MetricKey; label: string; hint: string }[] = [
-  { key: "auc", label: "AUC", hint: "整体排序能力" },
-  { key: "f1", label: "F1", hint: "精确率与召回率的调和平均" },
-  { key: "precision", label: "Precision", hint: "判为风险的提交中真正有缺陷的比例" },
-  { key: "mcc", label: "MCC", hint: "类别不平衡下更稳健的相关系数" },
-  { key: "recall_at_20pct_loc", label: "Recall@20%LOC", hint: "effort-aware：审查前 20% 代码行时的召回" },
-  { key: "popt", label: "Popt", hint: "effort-aware：与最优排序的差距，越接近 1 越好" },
+const METRIC_COLUMNS: { key: MetricKey; label: string; hint: string; width: number }[] = [
+  { key: "auc", label: "AUC", hint: "整体排序能力", width: 84 },
+  { key: "f1", label: "F1", hint: "精确率与召回率的调和平均", width: 72 },
+  { key: "precision", label: "Precision", hint: "判为风险的提交中真正有缺陷的比例", width: 104 },
+  { key: "mcc", label: "MCC", hint: "类别不平衡下更稳健的相关系数", width: 82 },
+  {
+    key: "recall_at_20pct_loc",
+    label: "Recall@20%LOC",
+    hint: "effort-aware：审查前 20% 代码行时的召回",
+    width: 136,
+  },
+  {
+    key: "popt",
+    label: "Popt",
+    hint: "effort-aware：与最优排序的差距，越接近 1 越好",
+    width: 74,
+  },
 ];
 
 /** 指标格式化：null 显示「—」，不当 0 显示。 */
@@ -137,7 +147,8 @@ export function ModelManagementPage({ onGoTraining }: ModelManagementPageProps) 
       {
         title: "模型",
         dataIndex: "name",
-        width: 210,
+        width: 220,
+        fixed: "left",
         className: "model-name-column",
         render: (name: string, row) => (
           <span className="model-name">
@@ -149,21 +160,30 @@ export function ModelManagementPage({ onGoTraining }: ModelManagementPageProps) 
       {
         title: "算法",
         dataIndex: "model_type",
-        width: 130,
+        width: 140,
+        className: "model-algorithm-column",
         render: (type: string) => modelLabel(type),
       },
-      { title: "特征集", dataIndex: "feature_set", width: 150 },
+      {
+        title: "特征集",
+        dataIndex: "feature_set",
+        width: 160,
+        className: "model-feature-column",
+      },
       {
         title: "训练时间",
         dataIndex: "trained_at",
-        width: 140,
+        width: 132,
+        align: "center" as const,
         className: "time-cell model-time-column",
         render: (value: string | null) => (value ? formatDateTime(value) : "—"),
       },
       ...METRIC_COLUMNS.map((column) => ({
         title: column.label,
         key: column.key,
-        width: 116,
+        width: column.width,
+        align: "right" as const,
+        className: "num-cell",
         // 排序在前端做：模型数量是个位到几十的量级，不值得为此改接口
         sorter: (a: ModelRun, b: ModelRun) => {
           const left = a[column.key];
@@ -178,7 +198,10 @@ export function ModelManagementPage({ onGoTraining }: ModelManagementPageProps) 
       {
         title: "操作",
         key: "actions",
-        width: 200,
+        width: 170,
+        align: "center" as const,
+        fixed: "right",
+        className: "model-action-column",
         render: (_: unknown, row: ModelRun) => (
           <span className="model-actions">
             {row.is_active ? (
@@ -270,8 +293,10 @@ export function ModelManagementPage({ onGoTraining }: ModelManagementPageProps) 
               dataSource={models}
               columns={columns}
               pagination={false}
-              scroll={{ x: 1200 }}
+              tableLayout="fixed"
+              scroll={{ x: 1420 }}
               rowSelection={{
+                fixed: true,
                 selectedRowKeys: selected,
                 onChange: (keys) => setSelected(keys as number[]),
               }}

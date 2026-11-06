@@ -358,12 +358,14 @@ export function DatasetPage() {
       {
         title: "提交时间",
         dataIndex: "committed_at",
+        align: "center",
         render: (value: string) => formatDateTime(value),
       },
       {
         title: "缺陷标签",
         dataIndex: "label",
         width: 110,
+        align: "center",
         render: (label: boolean | null) => <LabelTag label={label} />,
       },
     ],

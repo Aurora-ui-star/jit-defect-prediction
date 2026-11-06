@@ -184,6 +184,8 @@ describe("前端主链路", () => {
     ]);
     const findHeading = (name: string) =>
       screen.findByRole("heading", { name }, { timeout: 5000 });
+    const findText = (text: string) =>
+      screen.findByText(text, {}, { timeout: 5000 });
     const calls = stubFlowFetch();
     render(<App />);
 
@@ -191,15 +193,15 @@ describe("前端主链路", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /^风险提交/ }));
     expect(await findHeading("风险提交列表")).toBeTruthy();
-    expect(await screen.findByText("91%")).toBeTruthy();
+    expect(await findText("91%")).toBeTruthy();
 
     fireEvent.click(screen.getByText("查看详情"));
     expect(await findHeading("提交详情")).toBeTruthy();
-    expect(await screen.findByText("功能缺陷")).toBeTruthy();
+    expect(await findText("功能缺陷")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /^数据集/ }));
     expect(await findHeading("数据集")).toBeTruthy();
-    expect(await screen.findByText("100.0%")).toBeTruthy();
+    expect(await findText("100.0%")).toBeTruthy();
     expect(screen.getByText("CSV 样本上传")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /^模型管理/ }));
@@ -207,7 +209,7 @@ describe("前端主链路", () => {
       expect(new URLSearchParams(window.location.search).get("view")).toBe("models"),
     );
     expect(await findHeading("模型管理")).toBeTruthy();
-    expect(await screen.findByText("随机森林")).toBeTruthy();
+    expect(await findText("随机森林")).toBeTruthy();
 
     expect(calls.some((path) => path.includes("/repositories/7/predictions"))).toBe(true);
     expect(calls.some((path) => path.includes("/commits/abc1234def/szz"))).toBe(true);

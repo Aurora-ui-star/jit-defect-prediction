@@ -15,7 +15,7 @@
 | 项目 | 结果 |
 |---|---|
 | `npm run lint` | 通过 |
-| `npm run test -- --run` | 47 个测试文件、340 个用例全部通过 |
+| `npm run test -- --run` | 47 个测试文件、341 个用例全部通过 |
 | `npm run build` | 通过；CSS 约 110 kB，Roboto 仅打包 latin 子集 |
 | `openspec validate adopt-material-design-console --strict` | 通过 |
 
@@ -39,6 +39,9 @@
 | 夜间主题 | 深海军蓝背景，卡片与页面有层级差异，文字、图表、表格和弹层可读 |
 | 登录页 | 冷白背景、tonal 装饰面、圆角 24px 登录卡和 primary 按钮 |
 | 演示模式 | 顶栏红色“演示数据”Chip、全局提示条和页面内标识一致 |
+| 页面表面层级 | 页面使用更深的冷蓝底，普通卡片、KPI、指标卡和侧栏使用独立浅色表面，避免与背景混色 |
+| 顶栏对齐 | 顶栏与演示条的左右外缘对齐内容区，而不是贴住 app 主列边缘 |
+| 表格对齐 | 文本左对齐；概率、指标右对齐；状态、时间和操作居中；操作按钮不换行 |
 
 截图保存在本地 `output/playwright/`（已加入 `.gitignore`，不随代码提交）。关键截图包括：
 
@@ -55,6 +58,11 @@
 - `m3-bright-training-768.png`
 - `m3-bright-dataset-768.png`
 - `m3-bright-dashboard-dark-1440.png`
+- `fix-dataset-aligned-1440.png`
+- `fix-models-after-v2.png`
+- `fix-repositories-after-v2.png`
+- `fix-risk-card-after-v3.png`
+- `topbar-hidden.png`
 
 ## 可访问性与动效
 
@@ -62,6 +70,15 @@
 - `prefers-reduced-motion: reduce` 下页面进入动画为 `none`。
 - 导航按钮保留 `aria-label` / `aria-expanded` / `aria-pressed`，状态不只用颜色表达。
 - 风险、错误、警告和成功均使用“文字 + 图形 + 容器色”组合，不只依赖颜色。
+
+## 顶栏滚动行为
+
+- 页面位于顶部时顶栏保持可见，不播放隐藏动画。
+- 向下滚动超过 24px 且继续向下时，顶栏添加 `is-hidden` 并向上平移出视口。
+- 向上滚动超过 8px 或回到顶部时，顶栏恢复显示。
+- 隐藏时同时设置 `aria-hidden="true"` 和 `inert`，顶部主题、演示模式与用户菜单不会进入 Tab 顺序。
+- 焦点仍停留在顶栏内部时不会强制隐藏，避免可见控件突然失去焦点。
+- Playwright 在 1440 视口验证：滚动到 900px 后 `transform=translateY(-88px)`、`opacity=0`、`inert=true`；向上滚动后恢复 `transform=none`、`opacity=1`。
 
 ## 已知边界
 

@@ -328,6 +328,7 @@ export function TrainingPage() {
         title: "状态",
         dataIndex: "status",
         width: 100,
+        align: "center" as const,
         render: (status: string, row) =>
           row.error ? (
             <Tag color="red" title={row.error}>
@@ -341,6 +342,8 @@ export function TrainingPage() {
         title: metric.label,
         key: metric.key,
         width: 110,
+        align: "right" as const,
+        className: "num-cell",
         render: (_: unknown, row: TrainingModelState) =>
           formatMetric(row.metrics?.[metric.key]),
       })),
@@ -348,6 +351,7 @@ export function TrainingPage() {
         title: "生效",
         key: "active",
         width: 110,
+        align: "center" as const,
         render: (_: unknown, row: TrainingModelState) =>
           row.is_active ? (
             <Tag color="blue">当前生效</Tag>

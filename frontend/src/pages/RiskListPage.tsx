@@ -252,6 +252,7 @@ export function RiskListPage() {
       title: "提交时间",
       dataIndex: "committed_at",
       width: 160,
+      align: "center",
       className: "time-cell risk-col-time",
       render: (value: string) => formatDateTime(value),
     },
@@ -259,6 +260,7 @@ export function RiskListPage() {
       title: "缺陷概率",
       dataIndex: "risk_probability",
       width: 170,
+      align: "center",
       render: (value: number, record) => (
         <ProbabilityBar value={value} level={record.risk_level} />
       ),
@@ -267,6 +269,7 @@ export function RiskListPage() {
       title: "风险等级",
       dataIndex: "risk_level",
       width: 96,
+      align: "center",
       render: (level_: RiskLevel) => <RiskLevelTag level={level_} />,
     },
     {
@@ -289,6 +292,8 @@ export function RiskListPage() {
       title: "操作",
       key: "actions",
       width: 96,
+      align: "center",
+      fixed: "right",
       render: (_, record) => (
         <Button
           type="link"

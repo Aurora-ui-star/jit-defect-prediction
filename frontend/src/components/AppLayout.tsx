@@ -1,5 +1,5 @@
 import { Drawer, Dropdown } from "antd";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import type { AuthUser } from "../api/auth";
@@ -369,7 +369,56 @@ export function AppLayout({
     return window.localStorage.getItem("jit-sidebar-collapsed") === "true";
   });
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [topbarHidden, setTopbarHidden] = useState(false);
+  const topbarRef = useRef<HTMLElement | null>(null);
   const collapsed = controlledCollapsed ?? internalCollapsed;
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let lastY = Math.max(0, window.scrollY);
+    let frame = 0;
+
+    const update = () => {
+      frame = 0;
+      const y = Math.max(0, window.scrollY);
+      const delta = y - lastY;
+      if (y <= 24) {
+        setTopbarHidden(false);
+      } else if (
+        delta > 8 &&
+        !topbarRef.current?.contains(document.activeElement)
+      ) {
+        setTopbarHidden(true);
+      } else if (delta < -8) {
+        setTopbarHidden(false);
+      }
+      lastY = y;
+    };
+
+    const onScroll = () => {
+      if (frame !== 0) return;
+      frame =
+        typeof window.requestAnimationFrame === "function"
+          ? window.requestAnimationFrame(update)
+          : window.setTimeout(update, 16);
+    };
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (frame !== 0) {
+        if (typeof window.cancelAnimationFrame === "function") {
+          window.cancelAnimationFrame(frame);
+        } else {
+          window.clearTimeout(frame);
+        }
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    setTopbarHidden(false);
+  }, [active]);
 
   useEffect(() => {
     if (controlledCollapsed !== undefined) return;
@@ -449,7 +498,12 @@ export function AppLayout({
       </Drawer>
 
       <div className="app-main">
-        <header className="app-topbar">
+        <header
+          ref={topbarRef}
+          className={topbarHidden ? "app-topbar is-hidden" : "app-topbar"}
+          aria-hidden={topbarHidden || undefined}
+          inert={topbarHidden || undefined}
+        >
           <div className="app-topbar-left">
             <button
               type="button"

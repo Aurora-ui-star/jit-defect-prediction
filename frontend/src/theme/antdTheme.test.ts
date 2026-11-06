@@ -12,7 +12,7 @@ describe("createAntdTheme", () => {
     expect(theme.token?.colorBgContainer).toBe(MATERIAL_LIGHT.surfaceContainerLowest);
     expect(theme.token?.colorBorder).toBe(MATERIAL_LIGHT.outlineVariant);
     expect(theme.components?.Button?.borderRadius).toBe(999);
-    expect(theme.components?.Table?.headerBg).toBe(MATERIAL_LIGHT.surfaceContainer);
+    expect(theme.components?.Table?.headerBg).toBe(MATERIAL_LIGHT.surfaceContainerLow);
   });
 
   it("夜间模式使用更亮的表面层级与对应 on-color", () => {

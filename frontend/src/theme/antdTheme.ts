@@ -122,7 +122,7 @@ export function createAntdTheme(
         multipleItemHeight: 26,
       },
       Table: {
-        headerBg: scheme.surfaceContainer,
+        headerBg: scheme.surfaceContainerLow,
         headerColor: scheme.onSurfaceVariant,
         headerSortActiveBg: scheme.surfaceContainerHigh,
         headerSortHoverBg: scheme.surfaceContainerHigh,
@@ -131,7 +131,7 @@ export function createAntdTheme(
         rowSelectedBg: scheme.primaryContainer,
         rowSelectedHoverBg: scheme.primaryContainer,
         headerSplitColor: "transparent",
-        borderColor: scheme.surfaceVariant,
+        borderColor: scheme.surfaceContainerLow,
         footerBg: scheme.surfaceContainerLow,
         footerColor: scheme.onSurfaceVariant,
         headerBorderRadius: 12,

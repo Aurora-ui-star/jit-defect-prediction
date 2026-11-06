@@ -48,6 +48,7 @@ src/
 - `src/theme/antdTheme.ts` 把同一组角色色映射到 Ant Design 的全局与组件 token；改按钮、表格、输入框主题时优先改这里，不要在页面里覆盖 AntD 内部 class。
 - 字体使用自托管 Roboto Variable，中文回落到 Noto Sans SC、微软雅黑 UI 或苹方；正文 14px，页面标题 28–32px，辅助文字 12px。
 - 形状只使用 4 / 8 / 12 / 16 / 24 / full 六档；卡片默认 20–24px、输入框 12px、按钮 full、状态 Chip 8px 或 full。
+- 顶栏在页面顶部始终显示；向下滚动后自动收起、向上滚动或回到顶部时呼出，隐藏时通过 `inert` 防止焦点进入。
 - 页面专属样式放在 `src/styles/pages.css` 或页面同目录的局部样式文件中，禁止在页面里堆叠新的全局选择器。
 - 新增页面优先使用 `PageFrame`、`SectionCard`、`FilterBar`、`DataState`，不要再手写一套页头、空态和错误块。
 

@@ -1,11 +1,16 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AppLayout } from "./AppLayout";
 
 beforeEach(() => {
   window.localStorage.clear();
+  Object.defineProperty(window, "scrollY", {
+    configurable: true,
+    writable: true,
+    value: 0,
+  });
 });
 
 afterEach(cleanup);
@@ -46,6 +51,26 @@ describe("AppLayout", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "切换到深色模式" }));
     expect(onToggleTheme).toHaveBeenCalledTimes(1);
+  });
+
+  it("向下滚动隐藏顶栏，向上滚动恢复且隐藏时不可聚焦", async () => {
+    const { container } = renderLayout();
+    const topbar = container.querySelector(".app-topbar");
+
+    window.scrollY = 600;
+    fireEvent.scroll(window);
+    await waitFor(() => expect(topbar?.classList.contains("is-hidden")).toBe(true));
+    expect(topbar?.getAttribute("aria-hidden")).toBe("true");
+    expect(topbar?.hasAttribute("inert")).toBe(true);
+
+    window.scrollY = 420;
+    fireEvent.scroll(window);
+    await waitFor(() => expect(topbar?.classList.contains("is-hidden")).toBe(false));
+    expect(topbar?.hasAttribute("inert")).toBe(false);
+
+    window.scrollY = 0;
+    fireEvent.scroll(window);
+    expect(topbar?.classList.contains("is-hidden")).toBe(false);
   });
 
   it("演示模式有持续标识并可关闭", () => {

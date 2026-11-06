@@ -37,11 +37,16 @@ export function DemoPredictPage() {
       {
         title: "缺陷概率",
         dataIndex: "probability",
+        width: 110,
+        align: "right",
+        className: "num-cell",
         render: (value: number) => `${(value * 100).toFixed(1)}%`,
       },
       {
         title: "预测标签",
         key: "label",
+        width: 120,
+        align: "center",
         render: (_, row) =>
           row.probability >= threshold ? (
             <Tag color="red">引入缺陷</Tag>
@@ -52,6 +57,8 @@ export function DemoPredictPage() {
       {
         title: "风险等级",
         dataIndex: "risk_level",
+        width: 110,
+        align: "center",
         render: (value: DemoPrediction["risk_level"]) => <RiskLevelTag level={value} />,
       },
       { title: "模型来源", dataIndex: "model_source" },

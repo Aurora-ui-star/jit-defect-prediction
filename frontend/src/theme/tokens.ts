@@ -74,18 +74,18 @@ export const MATERIAL_LIGHT: MaterialScheme = {
   onSuccess: "#ffffff",
   successContainer: "#b8f5ea",
   onSuccessContainer: "#002e28",
-  surface: "#f7f9ff",
-  surfaceDim: "#e2e7f2",
+  surface: "#edf2fb",
+  surfaceDim: "#dce4f0",
   surfaceContainerLowest: "#ffffff",
-  surfaceContainerLow: "#f2f5fc",
-  surfaceContainer: "#ecf1fa",
-  surfaceContainerHigh: "#e5ebf7",
-  surfaceContainerHighest: "#dde5f3",
-  surfaceVariant: "#dfe6f2",
+  surfaceContainerLow: "#f6f8fd",
+  surfaceContainer: "#eef3fb",
+  surfaceContainerHigh: "#e6edf8",
+  surfaceContainerHighest: "#dfe8f5",
+  surfaceVariant: "#d7e1f0",
   onSurface: "#162033",
-  onSurfaceVariant: "#52627a",
-  outline: "#7a889e",
-  outlineVariant: "#cdd6e6",
+  onSurfaceVariant: "#4d5e78",
+  outline: "#73839a",
+  outlineVariant: "#c3cfe2",
   inverseSurface: "#2b3445",
   inverseOnSurface: "#f0f4ff",
   scrim: "rgba(20, 32, 52, 0.32)",
@@ -139,7 +139,7 @@ export const MATERIAL_DARK: MaterialScheme = {
 export const BRAND = MATERIAL_LIGHT.primary;
 export const BRAND_SOFT = MATERIAL_LIGHT.primaryContainer;
 export const BRAND_DEEP = MATERIAL_LIGHT.onPrimaryContainer;
-export const SIDEBAR_BG = MATERIAL_LIGHT.surfaceContainerLow;
+export const SIDEBAR_BG = MATERIAL_LIGHT.surfaceContainerLowest;
 
 /* ---------- 底色与描边兼容导出 ---------- */
 

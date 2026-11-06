@@ -61,7 +61,10 @@ export function RepositoryForm({
         <Input placeholder={String(MAX_COMMITS_RANGE.defaultValue)} allowClear />
       </Form.Item>
 
-      <Form.Item className="repo-form-submit-item">
+      <Form.Item
+        className="repo-form-submit-item"
+        label={<span className="sr-only">提交操作</span>}
+      >
         <Button type="primary" htmlType="submit" loading={submitting} disabled={submitting}>
           {submitting ? "提交中…" : "开始分析"}
         </Button>

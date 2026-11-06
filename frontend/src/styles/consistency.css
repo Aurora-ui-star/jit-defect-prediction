@@ -10,13 +10,13 @@ body {
 }
 
 .ant-card {
-  border-color: var(--md-outline-variant);
+  border-color: var(--md-card-outline);
   border-radius: var(--md-shape-xl);
   box-shadow: var(--md-elevation-1);
 }
 
 .ant-card > .ant-card-head {
-  border-bottom-color: var(--md-outline-variant);
+  border-bottom-color: transparent;
 }
 
 .ant-card > .ant-card-head .ant-card-head-title {
@@ -129,19 +129,20 @@ body {
 }
 
 .risk-result-card > .ant-card-head {
-  min-height: 62px;
+  min-height: 64px;
 }
 
 .risk-result-card > .ant-card-body {
-  padding: 0 0 16px;
+  padding: 0 24px 16px;
 }
 
 .risk-result-card .ant-table-wrapper {
-  padding: 0 4px;
+  padding: 0;
 }
 
 .risk-table {
-  min-width: 760px;
+  width: 100%;
+  min-width: 0;
 }
 
 .risk-model-cell {

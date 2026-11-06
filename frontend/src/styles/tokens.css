@@ -42,18 +42,18 @@
   --md-on-success-container: #002e28;
 
   /* Surface */
-  --md-surface: #f7f9ff;
-  --md-surface-dim: #e2e7f2;
+  --md-surface: #edf2fb;
+  --md-surface-dim: #dce4f0;
   --md-surface-container-lowest: #ffffff;
-  --md-surface-container-low: #f2f5fc;
-  --md-surface-container: #ecf1fa;
-  --md-surface-container-high: #e5ebf7;
-  --md-surface-container-highest: #dde5f3;
-  --md-surface-variant: #dfe6f2;
+  --md-surface-container-low: #f6f8fd;
+  --md-surface-container: #eef3fb;
+  --md-surface-container-high: #e6edf8;
+  --md-surface-container-highest: #dfe8f5;
+  --md-surface-variant: #d7e1f0;
   --md-on-surface: #162033;
-  --md-on-surface-variant: #52627a;
-  --md-outline: #7a889e;
-  --md-outline-variant: #cdd6e6;
+  --md-on-surface-variant: #4d5e78;
+  --md-outline: #73839a;
+  --md-outline-variant: #c3cfe2;
   --md-inverse-surface: #2b3445;
   --md-inverse-on-surface: #f0f4ff;
   --md-scrim: rgb(20 32 52 / 32%);
@@ -160,7 +160,7 @@
   --warning: var(--md-warning);
   --warning-soft: var(--md-warning-container);
 
-  --sidebar-bg: var(--md-surface-container-low);
+  --sidebar-bg: var(--md-surface-container-lowest);
   --sidebar-raised: var(--md-surface-container);
   --sidebar-text: var(--md-on-surface);
   --sidebar-muted: var(--md-on-surface-variant);
@@ -168,6 +168,12 @@
   --sidebar-hover: var(--md-surface-container-high);
   --sidebar-active: var(--md-primary-container);
   --sidebar-active-text: var(--md-on-primary-container);
+
+  /* 卡片与内部分隔：比控件描边更轻，避免页面出现过多硬边框 */
+  --md-card-outline: color-mix(in srgb, var(--md-outline-variant) 52%, transparent);
+  --md-card-divider: color-mix(in srgb, var(--md-outline-variant) 36%, transparent);
+  --md-card-surface: var(--md-surface-container-lowest);
+  --md-card-surface-muted: var(--md-surface-container-low);
 
   --shadow-xs: var(--md-elevation-1);
   --shadow-sm: var(--md-elevation-2);

@@ -1,13 +1,13 @@
 .app-shell {
   display: grid;
-  grid-template-columns: calc(var(--sidebar-width) + 12px) minmax(0, 1fr);
+  grid-template-columns: calc(var(--sidebar-width) + 24px) minmax(0, 1fr);
   min-height: 100vh;
   background: var(--md-surface);
   transition: grid-template-columns var(--md-motion-medium) var(--md-ease-standard);
 }
 
 .app-shell.is-collapsed {
-  grid-template-columns: calc(var(--sidebar-width-collapsed) + 12px) minmax(0, 1fr);
+  grid-template-columns: calc(var(--sidebar-width-collapsed) + 24px) minmax(0, 1fr);
 }
 
 .app-sidebar {
@@ -19,11 +19,11 @@
   width: auto;
   height: calc(100vh - 24px);
   padding: 14px 12px 12px;
-  margin: 12px 0 12px 12px;
+  margin: 12px;
   overflow: hidden;
   color: var(--md-on-surface);
   background: var(--md-surface-container-low);
-  border: 1px solid var(--md-outline-variant);
+  border: 1px solid var(--md-card-outline);
   border-radius: var(--md-shape-xl);
   box-shadow: var(--md-elevation-1);
   transition:
@@ -45,7 +45,7 @@
   min-height: 48px;
   padding: 2px 4px 12px;
   margin-bottom: 6px;
-  border-bottom: 1px solid var(--md-outline-variant);
+  border-bottom: 1px solid var(--md-card-divider);
 }
 
 .sidebar-head-actions {
@@ -277,7 +277,7 @@
   flex: 0 0 auto;
   padding: 12px 4px 0;
   margin-top: 8px;
-  border-top: 1px solid var(--md-outline-variant);
+  border-top: 1px solid var(--md-card-divider);
 }
 
 .sidebar-runtime {
@@ -362,12 +362,23 @@
   align-items: center;
   justify-content: space-between;
   height: var(--topbar-height);
-  padding: 0 18px 0 22px;
-  margin: 12px clamp(16px, 2vw, 28px) 0 0;
+  padding: 0 14px 0 12px;
+  margin: 12px clamp(20px, 2.4vw, 36px) 0;
   background: var(--md-surface-container-lowest);
-  border: 1px solid var(--md-outline-variant);
+  border: 1px solid var(--md-card-outline);
   border-radius: var(--md-shape-xl);
   box-shadow: var(--md-elevation-1);
+  transition:
+    transform var(--md-motion-medium) var(--md-ease-standard),
+    opacity var(--md-motion-medium) var(--md-ease-standard),
+    border-color var(--md-motion-short) var(--md-ease-standard);
+  will-change: transform;
+}
+
+.app-topbar.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(calc(-100% - 24px));
 }
 
 .app-topbar-left,
@@ -499,7 +510,7 @@
 
 .demo-mode-banner {
   padding: 10px 16px;
-  margin: 10px clamp(16px, 2vw, 28px) 0 0;
+  margin: 10px clamp(20px, 2.4vw, 36px) 0;
   font-size: var(--text-xs);
   font-weight: 500;
   line-height: 18px;
@@ -560,7 +571,7 @@
 }
 
 .mobile-nav-drawer .ant-drawer-header {
-  border-bottom-color: var(--md-outline-variant);
+  border-bottom-color: var(--md-card-divider);
 }
 
 .mobile-nav-drawer .ant-drawer-body {
@@ -607,11 +618,12 @@
 
   .app-topbar {
     top: 8px;
-    margin: 8px 12px 0;
+    margin: 8px 16px 0;
   }
 
   .demo-mode-banner {
-    margin-right: 12px;
+    margin-right: 16px;
+    margin-left: 16px;
   }
 
   .topbar-menu-button {

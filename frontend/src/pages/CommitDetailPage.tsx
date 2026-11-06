@@ -366,17 +366,20 @@ export function CommitDetailPage() {
                 pagination={localization.lines.length > 10 ? { pageSize: 10 } : false}
                 columns={[
                   { title: "文件", dataIndex: "file" },
-                  { title: "行号", dataIndex: "line", width: 100 },
+                  { title: "行号", dataIndex: "line", width: 100, align: "center" },
                   {
                     title: "可疑度",
                     dataIndex: "score",
                     width: 120,
+                    align: "right",
+                    className: "num-cell",
                     render: (value: number) => value.toFixed(2),
                   },
                   {
                     title: "等级",
                     dataIndex: "level",
                     width: 100,
+                    align: "center",
                     render: (value: RiskLevel) => <RiskLevelTag level={value} />,
                   },
                 ]}
