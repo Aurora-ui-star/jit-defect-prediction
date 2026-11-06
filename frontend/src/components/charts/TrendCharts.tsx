@@ -83,7 +83,8 @@ export function DefectRateChart({ points }: TrendChartsProps) {
           smooth: true,
           symbol: "circle",
           symbolSize: 7,
-          showSymbol: false,
+          // 只有一个观察点时，隐藏 symbol 会让折线完全不可见。
+          showSymbol: points.length <= 1,
           data: points.map((point) => point.defect_rate),
           itemStyle: { color: theme.high, borderWidth: 2, borderColor: theme.surface },
           lineStyle: { width: 3, color: theme.high },

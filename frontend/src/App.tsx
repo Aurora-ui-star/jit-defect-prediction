@@ -2,7 +2,6 @@ import {
   App as AntApp,
   ConfigProvider,
   Skeleton,
-  theme as antdTheme,
 } from "antd";
 import zhCN from "antd/locale/zh_CN";
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
@@ -31,18 +30,7 @@ import {
 } from "./state/consoleState";
 import type { ConsoleView } from "./state/consoleState";
 import { useConsolePreferences } from "./state/preferences";
-import {
-  BORDER,
-  BRAND,
-  CARD_BG,
-  CARD_RADIUS,
-  DIVIDER,
-  FONT_STACK,
-  SURFACE,
-  TEXT,
-  TEXT_MUTED,
-  TEXT_SECONDARY,
-} from "./theme/tokens";
+import { createAntdTheme } from "./theme/antdTheme";
 
 // 业务页面全部按需加载；首屏只包含登录页、工作台外壳和当前页面。
 const RepositoryListPage = lazy(() =>
@@ -189,52 +177,7 @@ export default function App() {
   return (
     <ConfigProvider
       locale={zhCN}
-      theme={{
-        algorithm:
-          preferences.themeMode === "dark"
-            ? antdTheme.darkAlgorithm
-            : antdTheme.defaultAlgorithm,
-        token: {
-          colorPrimary: BRAND,
-          colorText: preferences.themeMode === "dark" ? "#eef3fc" : TEXT,
-          colorTextSecondary:
-            preferences.themeMode === "dark" ? "#a7b4c8" : TEXT_SECONDARY,
-          colorBorder: preferences.themeMode === "dark" ? "#223047" : BORDER,
-          colorBgContainer:
-            preferences.themeMode === "dark" ? "#111a2b" : CARD_BG,
-          colorBgLayout: preferences.themeMode === "dark" ? "#0b1220" : SURFACE,
-          borderRadius: 10,
-          borderRadiusLG: CARD_RADIUS,
-          fontSize: 14,
-          fontSizeSM: 12,
-          fontSizeLG: 16,
-          lineHeight: 1.6,
-          fontFamily: FONT_STACK,
-          // 卡片与表格的分隔靠描边而非阴影，与「无阴影」的设计口径一致
-          boxShadow: "none",
-          boxShadowSecondary:
-            "0 8px 24px rgba(16, 17, 20, 0.08), 0 2px 6px rgba(16, 17, 20, 0.04)",
-        },
-        components: {
-          Table: {
-            headerBg: preferences.themeMode === "dark" ? "#0f1828" : "transparent",
-            headerColor: preferences.themeMode === "dark" ? "#8d9bb2" : TEXT_MUTED,
-            rowHoverBg:
-              preferences.themeMode === "dark"
-                ? "#162238"
-                : "rgba(255, 255, 255, 0.82)",
-            borderColor: preferences.themeMode === "dark" ? "#1c283b" : DIVIDER,
-            cellPaddingBlock: 11,
-            cellFontSize: 13,
-          },
-          Card: {
-            colorBgContainer: preferences.themeMode === "dark" ? "#111a2b" : CARD_BG,
-            borderRadiusLG: CARD_RADIUS,
-            paddingLG: 22,
-          },
-          Button: { primaryShadow: "0 1px 2px rgba(37, 99, 235, 0.24)" },
-        },
-      }}
+      theme={createAntdTheme(preferences.themeMode)}
     >
       <AntApp>
         {needsAuth ? (

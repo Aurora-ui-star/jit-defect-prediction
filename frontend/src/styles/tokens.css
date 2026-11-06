@@ -1,70 +1,82 @@
 /* ==========================================================================
-   JIT Console design tokens
+   JIT Console · Material 3-inspired tokens
    --------------------------------------------------------------------------
-   CSS custom properties are the single source of truth for the visual system.
-   Components and pages must consume these variables instead of hard-coded
-   colours, radii or spacing values.
+   角色色采用 primary / on-primary / *-container / surface / outline 成对定义。
+   页面只能消费语义变量；旧变量在文件末尾作为迁移期别名保留。
    ========================================================================== */
 
 :root {
   color-scheme: light;
 
-  --brand: #3558e8;
-  --brand-hover: #2747ca;
-  --brand-deep: #203aa5;
-  --brand-soft: #edf1ff;
-  --brand-softer: #f6f8ff;
+  /* Primary */
+  --md-primary: #3b63f3;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #e4eaff;
+  --md-on-primary-container: #0a1e64;
+  --md-primary-state: rgb(59 99 243 / 8%);
 
-  --surface: #f4f6fa;
-  --surface-raised: #f8f9fc;
-  --card-bg: #ffffff;
-  --card-muted: #fafbfd;
-  --input-bg: #fbfcfe;
+  /* Secondary */
+  --md-secondary: #007f70;
+  --md-on-secondary: #ffffff;
+  --md-secondary-container: #b8f5ea;
+  --md-on-secondary-container: #002e28;
 
-  --border: #e3e7ef;
-  --border-strong: #d4dae6;
-  --divider: #edf0f5;
-  --track: #e9edf4;
+  /* Tertiary */
+  --md-tertiary: #8a4f7d;
+  --md-on-tertiary: #ffffff;
+  --md-tertiary-container: #ffd9ec;
+  --md-on-tertiary-container: #3a0f2d;
 
-  --text: #111827;
-  --text-2: #566174;
-  --muted: #818b9c;
-  --text-inverse: #ffffff;
+  /* Error / warning / success */
+  --md-error: #d93025;
+  --md-on-error: #ffffff;
+  --md-error-container: #ffe1de;
+  --md-on-error-container: #410002;
+  --md-warning: #8a5a00;
+  --md-on-warning: #ffffff;
+  --md-warning-container: #ffedc2;
+  --md-on-warning-container: #2b1b00;
+  --md-success: #007f70;
+  --md-on-success: #ffffff;
+  --md-success-container: #b8f5ea;
+  --md-on-success-container: #002e28;
 
-  --high: #d92d20;
-  --high-soft: #fff1ef;
-  --medium: #ad5b08;
-  --medium-soft: #fff6e8;
-  --low: #087a55;
-  --low-soft: #eafaf4;
+  /* Surface */
+  --md-surface: #f7f9ff;
+  --md-surface-dim: #e2e7f2;
+  --md-surface-container-lowest: #ffffff;
+  --md-surface-container-low: #f2f5fc;
+  --md-surface-container: #ecf1fa;
+  --md-surface-container-high: #e5ebf7;
+  --md-surface-container-highest: #dde5f3;
+  --md-surface-variant: #dfe6f2;
+  --md-on-surface: #162033;
+  --md-on-surface-variant: #52627a;
+  --md-outline: #7a889e;
+  --md-outline-variant: #cdd6e6;
+  --md-inverse-surface: #2b3445;
+  --md-inverse-on-surface: #f0f4ff;
+  --md-scrim: rgb(20 32 52 / 32%);
 
-  --info: #2f62d8;
-  --info-soft: #eef3ff;
-  --success: #087a55;
-  --success-soft: #eafaf4;
-  --warning: #ad5b08;
-  --warning-soft: #fff6e8;
+  /* Shape */
+  --md-shape-xs: 4px;
+  --md-shape-sm: 8px;
+  --md-shape-md: 12px;
+  --md-shape-lg: 16px;
+  --md-shape-xl: 24px;
+  --md-shape-full: 999px;
 
-  --sidebar-bg: #ffffff;
-  --sidebar-raised: #f7f8fc;
-  --sidebar-text: #1a2434;
-  --sidebar-muted: #7c8798;
-  --sidebar-line: #e7eaf1;
-  --sidebar-hover: #f3f6fc;
-  --sidebar-active: #edf1ff;
-  --sidebar-active-text: #2847c8;
+  /* Elevation */
+  --md-elevation-0: none;
+  --md-elevation-1: 0 1px 2px rgb(28 27 31 / 8%);
+  --md-elevation-2:
+    0 4px 12px rgb(28 27 31 / 8%),
+    0 1px 3px rgb(28 27 31 / 4%);
+  --md-elevation-3:
+    0 8px 24px rgb(28 27 31 / 12%),
+    0 2px 6px rgb(28 27 31 / 6%);
 
-  --shadow-xs: 0 1px 2px rgb(16 24 40 / 4%);
-  --shadow-sm: 0 6px 18px rgb(18 32 60 / 5%);
-  --shadow-md: 0 16px 40px rgb(18 32 60 / 9%);
-
-  --radius-xs: 6px;
-  --radius-sm: 9px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 20px;
-  --radius-pill: 999px;
-
+  /* Spacing */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -73,77 +85,155 @@
   --space-6: 24px;
   --space-7: 32px;
   --space-8: 40px;
+  --space-9: 48px;
 
+  /* Type scale */
   --text-2xs: 11px;
   --text-xs: 12px;
   --text-sm: 13px;
   --text-md: 14px;
-  --text-lg: 15px;
+  --text-lg: 16px;
   --text-xl: 18px;
-  --text-2xl: 28px;
-  --text-display: 56px;
-  --leading-tight: 1.25;
-  --leading-normal: 1.6;
+  --text-2xl: 22px;
+  --text-3xl: 28px;
+  --text-display: 32px;
+  --leading-tight: 1.2;
+  --leading-normal: 1.57;
+  --leading-relaxed: 1.7;
 
-  --font: "Inter Variable", Inter, -apple-system, "Segoe UI", "Microsoft YaHei UI",
+  /* Motion */
+  --md-motion-short: 150ms;
+  --md-motion-medium: 200ms;
+  --md-motion-long: 250ms;
+  --md-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Font */
+  --font:
+    "Roboto Variable", Roboto, "Noto Sans SC", "Microsoft YaHei UI",
     "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif;
-  --font-mono: "Cascadia Mono", "JetBrains Mono", Consolas, "SF Mono", monospace;
+  --font-mono:
+    "Roboto Mono", "Cascadia Mono", "JetBrains Mono", Consolas, "SF Mono",
+    monospace;
 
-  --sidebar-width: 256px;
-  --sidebar-width-collapsed: 76px;
+  /* Layout */
+  --sidebar-width: 280px;
+  --sidebar-width-collapsed: 88px;
   --topbar-height: 64px;
-  --content-max: 1680px;
+  --content-max: 1600px;
+
+  /* Legacy aliases：未迁移页面继续消费，值统一来自 Material 角色色 */
+  --brand: var(--md-primary);
+  --brand-hover: color-mix(in srgb, var(--md-primary) 86%, var(--md-on-primary));
+  --brand-deep: var(--md-on-primary-container);
+  --brand-soft: var(--md-primary-container);
+  --brand-softer: color-mix(
+    in srgb,
+    var(--md-primary-container) 58%,
+    var(--md-surface-container-lowest)
+  );
+
+  --surface: var(--md-surface);
+  --surface-raised: var(--md-surface-container-low);
+  --card-bg: var(--md-surface-container-lowest);
+  --card-muted: var(--md-surface-container-low);
+  --input-bg: var(--md-surface-container-lowest);
+  --border: var(--md-outline-variant);
+  --border-strong: var(--md-outline);
+  --divider: var(--md-surface-variant);
+  --track: var(--md-surface-container-high);
+
+  --text: var(--md-on-surface);
+  --text-2: var(--md-on-surface-variant);
+  --muted: color-mix(in srgb, var(--md-on-surface-variant) 72%, var(--md-surface));
+  --text-inverse: var(--md-inverse-on-surface);
+
+  --high: var(--md-error);
+  --high-soft: var(--md-error-container);
+  --medium: var(--md-warning);
+  --medium-soft: var(--md-warning-container);
+  --low: var(--md-success);
+  --low-soft: var(--md-success-container);
+  --info: var(--md-primary);
+  --info-soft: var(--md-primary-container);
+  --success: var(--md-success);
+  --success-soft: var(--md-success-container);
+  --warning: var(--md-warning);
+  --warning-soft: var(--md-warning-container);
+
+  --sidebar-bg: var(--md-surface-container-low);
+  --sidebar-raised: var(--md-surface-container);
+  --sidebar-text: var(--md-on-surface);
+  --sidebar-muted: var(--md-on-surface-variant);
+  --sidebar-line: var(--md-outline-variant);
+  --sidebar-hover: var(--md-surface-container-high);
+  --sidebar-active: var(--md-primary-container);
+  --sidebar-active-text: var(--md-on-primary-container);
+
+  --shadow-xs: var(--md-elevation-1);
+  --shadow-sm: var(--md-elevation-2);
+  --shadow-md: var(--md-elevation-3);
+
+  --radius-xs: var(--md-shape-xs);
+  --radius-sm: var(--md-shape-sm);
+  --radius-md: var(--md-shape-md);
+  --radius-lg: var(--md-shape-lg);
+  --radius-xl: var(--md-shape-xl);
+  --radius-pill: var(--md-shape-full);
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --brand: #7f9cff;
-  --brand-hover: #9bb1ff;
-  --brand-deep: #b9c8ff;
-  --brand-soft: rgb(80 112 230 / 18%);
-  --brand-softer: rgb(80 112 230 / 10%);
+  --md-primary: #a8bcff;
+  --md-on-primary: #172c78;
+  --md-primary-container: #2e4fb5;
+  --md-on-primary-container: #e5eaff;
+  --md-primary-state: rgb(168 188 255 / 11%);
 
-  --surface: #0a101b;
-  --surface-raised: #0e1624;
-  --card-bg: #111a2a;
-  --card-muted: #0f1827;
-  --input-bg: #0d1624;
+  --md-secondary: #69e0cf;
+  --md-on-secondary: #00382f;
+  --md-secondary-container: #00574b;
+  --md-on-secondary-container: #a9f7ec;
 
-  --border: #243147;
-  --border-strong: #31415b;
-  --divider: #1d293b;
-  --track: #26344a;
+  --md-tertiary: #ffb0d3;
+  --md-on-tertiary: #4e1133;
+  --md-tertiary-container: #722448;
+  --md-on-tertiary-container: #ffd9e9;
 
-  --text: #edf2fa;
-  --text-2: #b4c0d2;
-  --muted: #8795aa;
-  --text-inverse: #0b1220;
+  --md-error: #ffb4ab;
+  --md-on-error: #690005;
+  --md-error-container: #a81e15;
+  --md-on-error-container: #ffdad6;
+  --md-warning: #ffd166;
+  --md-on-warning: #3d2a00;
+  --md-warning-container: #6b4a00;
+  --md-on-warning-container: #ffe7ae;
+  --md-success: #69e0cf;
+  --md-on-success: #00382f;
+  --md-success-container: #00574b;
+  --md-on-success-container: #a9f7ec;
 
-  --high: #ff8a7e;
-  --high-soft: rgb(217 45 32 / 18%);
-  --medium: #f0b45b;
-  --medium-soft: rgb(173 91 8 / 22%);
-  --low: #61d7ac;
-  --low-soft: rgb(8 122 85 / 20%);
+  --md-surface: #0e1624;
+  --md-surface-dim: #0a101a;
+  --md-surface-container-lowest: #141e2e;
+  --md-surface-container-low: #182438;
+  --md-surface-container: #1d2b42;
+  --md-surface-container-high: #24344e;
+  --md-surface-container-highest: #2c3f5c;
+  --md-surface-variant: #3a4d68;
+  --md-on-surface: #f2f6ff;
+  --md-on-surface-variant: #c4d0e4;
+  --md-outline: #8a99b2;
+  --md-outline-variant: #40526c;
+  --md-inverse-surface: #e7edf9;
+  --md-inverse-on-surface: #263344;
+  --md-scrim: rgb(0 0 0 / 55%);
 
-  --info: #93adff;
-  --info-soft: rgb(47 98 216 / 22%);
-  --success: #61d7ac;
-  --success-soft: rgb(8 122 85 / 20%);
-  --warning: #f0b45b;
-  --warning-soft: rgb(173 91 8 / 22%);
-
-  --sidebar-bg: #0d1522;
-  --sidebar-raised: #131d2c;
-  --sidebar-text: #e8eef8;
-  --sidebar-muted: #7d8ba1;
-  --sidebar-line: #1e2a3c;
-  --sidebar-hover: #152133;
-  --sidebar-active: rgb(77 108 224 / 20%);
-  --sidebar-active-text: #b9c8ff;
-
-  --shadow-xs: 0 1px 2px rgb(0 0 0 / 22%);
-  --shadow-sm: 0 8px 24px rgb(0 0 0 / 24%);
-  --shadow-md: 0 20px 50px rgb(0 0 0 / 38%);
+  --md-elevation-1: 0 1px 2px rgb(0 0 0 / 28%);
+  --md-elevation-2:
+    0 4px 12px rgb(0 0 0 / 30%),
+    0 1px 3px rgb(0 0 0 / 20%);
+  --md-elevation-3:
+    0 8px 24px rgb(0 0 0 / 38%),
+    0 2px 6px rgb(0 0 0 / 24%);
 }

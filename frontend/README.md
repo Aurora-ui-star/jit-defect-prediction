@@ -37,13 +37,21 @@ src/
 
 ## 视觉与样式
 
+当前视觉体系采用 **Material 3-inspired Ant Design**：保留 Ant Design 的交互与可访问性，用 Material 3 的角色色、tonal surface、形状阶梯和排版层级组织界面。
+
 `src/styles/tokens.css` 是视觉令牌的权威来源：
 
-- 品牌色、表面色、文字色、边框、风险语义色、圆角、间距、阴影与字体都从这里读取。
+- 角色色使用 primary / on-primary / primary-container / surface / surface-variant / outline / error / warning / success 成对定义。
+- 品牌色、表面色、文字色、边框、风险语义色、圆角、间距、elevation 与字体都从这里读取。
 - 页面与公共组件只消费 `var(--...)`，不要新增硬编码色值。
 - `src/theme/tokens.ts` 只是 ECharts 与内联 SVG 的 TypeScript 投影；改色时先改 CSS，再同步这里。
+- `src/theme/antdTheme.ts` 把同一组角色色映射到 Ant Design 的全局与组件 token；改按钮、表格、输入框主题时优先改这里，不要在页面里覆盖 AntD 内部 class。
+- 字体使用自托管 Roboto Variable，中文回落到 Noto Sans SC、微软雅黑 UI 或苹方；正文 14px，页面标题 28–32px，辅助文字 12px。
+- 形状只使用 4 / 8 / 12 / 16 / 24 / full 六档；卡片默认 20–24px、输入框 12px、按钮 full、状态 Chip 8px 或 full。
 - 页面专属样式放在 `src/styles/pages.css` 或页面同目录的局部样式文件中，禁止在页面里堆叠新的全局选择器。
 - 新增页面优先使用 `PageFrame`、`SectionCard`、`FilterBar`、`DataState`，不要再手写一套页头、空态和错误块。
+
+样式加载顺序由 `src/styles/index.css` 管理：旧 `src/index.css` 被隔离到 `legacy` cascade layer，新的令牌、基础、布局、组件、页面和兼容层不分层加载，因此可以覆盖旧规则与 Ant Design 运行时样式。迁移期不要删除 `legacy` 层，也不要用 `!important` 继续叠加覆盖。
 
 ## 页面状态
 

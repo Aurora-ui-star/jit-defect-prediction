@@ -243,44 +243,48 @@ function SidebarContent({
   onToggleCollapsed,
   onNavigate,
   health,
+  showHead = true,
 }: {
   selectedKey: PageKey;
   collapsed: boolean;
   onToggleCollapsed?: () => void;
   onNavigate: (key: PageKey) => void;
   health?: HealthSummary | null;
+  showHead?: boolean;
 }) {
   const online = health?.status === "ok";
   return (
     <>
-      <div className="sidebar-head">
-        <button
-          type="button"
-          className="sidebar-brand"
-          onClick={() => onNavigate("repositories")}
-          title="返回仓库管理"
-        >
-          <span className="sidebar-brand-mark">JIT</span>
-          <span className="sidebar-brand-copy">
-            <strong>缺陷预测</strong>
+      {showHead && (
+        <div className="sidebar-head">
+          <button
+            type="button"
+            className="sidebar-brand"
+            onClick={() => onNavigate("repositories")}
+            title="返回仓库管理"
+          >
+            <span className="sidebar-brand-mark">JIT</span>
+            <span className="sidebar-brand-copy">
+              <strong>缺陷预测</strong>
               <span>Quality Intelligence</span>
-          </span>
-        </button>
-        {onToggleCollapsed && (
-          <div className="sidebar-head-actions">
-            <button
-              type="button"
-              className="sidebar-icon-button sidebar-collapse"
-              onClick={onToggleCollapsed}
-              title={collapsed ? "展开侧栏" : "收起侧栏"}
-              aria-label={collapsed ? "展开侧栏" : "收起侧栏"}
-              aria-expanded={!collapsed}
-            >
-              <CollapseGlyph collapsed={collapsed} />
-            </button>
-          </div>
-        )}
-      </div>
+            </span>
+          </button>
+          {onToggleCollapsed && (
+            <div className="sidebar-head-actions">
+              <button
+                type="button"
+                className="sidebar-icon-button sidebar-collapse"
+                onClick={onToggleCollapsed}
+                title={collapsed ? "展开侧栏" : "收起侧栏"}
+                aria-label={collapsed ? "展开侧栏" : "收起侧栏"}
+                aria-expanded={!collapsed}
+              >
+                <CollapseGlyph collapsed={collapsed} />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="sidebar-nav-scroll">
         <nav className="sidebar-nav" aria-label="主导航">
@@ -440,6 +444,7 @@ export function AppLayout({
           collapsed={false}
           onNavigate={navigate}
           health={health}
+          showHead={false}
         />
       </Drawer>
 

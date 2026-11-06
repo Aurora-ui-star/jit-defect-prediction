@@ -1,100 +1,206 @@
 /**
- * 设计令牌的 TypeScript 投影。
+ * Material 3-inspired 设计令牌的 TypeScript 投影。
  *
- * 权威来源是 `styles/tokens.css`：CSS 变量负责页面与组件；这里只保留
- * ECharts、内联 SVG 等必须使用具体字符串的场景。两处取值必须保持一致，
- * 新增语义色时先改 CSS，再补这里的富文本/图表值。
+ * 权威来源是 `styles/tokens.css`。这里只保留 ECharts、内联 SVG 和 Ant Design
+ * 主题等必须使用具体字符串的场景；新增角色色时先改 CSS，再同步这里。
  */
 
-/* ---------- 品牌 ---------- */
+export interface MaterialScheme {
+  primary: string;
+  onPrimary: string;
+  primaryContainer: string;
+  onPrimaryContainer: string;
+  primaryState: string;
+  secondary: string;
+  onSecondary: string;
+  secondaryContainer: string;
+  onSecondaryContainer: string;
+  tertiary: string;
+  onTertiary: string;
+  tertiaryContainer: string;
+  onTertiaryContainer: string;
+  error: string;
+  onError: string;
+  errorContainer: string;
+  onErrorContainer: string;
+  warning: string;
+  onWarning: string;
+  warningContainer: string;
+  onWarningContainer: string;
+  success: string;
+  onSuccess: string;
+  successContainer: string;
+  onSuccessContainer: string;
+  surface: string;
+  surfaceDim: string;
+  surfaceContainerLowest: string;
+  surfaceContainerLow: string;
+  surfaceContainer: string;
+  surfaceContainerHigh: string;
+  surfaceContainerHighest: string;
+  surfaceVariant: string;
+  onSurface: string;
+  onSurfaceVariant: string;
+  outline: string;
+  outlineVariant: string;
+  inverseSurface: string;
+  inverseOnSurface: string;
+  scrim: string;
+}
 
-/** 主色：链接、主按钮、选中态 */
-export const BRAND = "#3558e8";
+export const MATERIAL_LIGHT: MaterialScheme = {
+  primary: "#3b63f3",
+  onPrimary: "#ffffff",
+  primaryContainer: "#e4eaff",
+  onPrimaryContainer: "#0a1e64",
+  primaryState: "rgba(59, 99, 243, 0.08)",
+  secondary: "#007f70",
+  onSecondary: "#ffffff",
+  secondaryContainer: "#b8f5ea",
+  onSecondaryContainer: "#002e28",
+  tertiary: "#8a4f7d",
+  onTertiary: "#ffffff",
+  tertiaryContainer: "#ffd9ec",
+  onTertiaryContainer: "#3a0f2d",
+  error: "#d93025",
+  onError: "#ffffff",
+  errorContainer: "#ffe1de",
+  onErrorContainer: "#410002",
+  warning: "#8a5a00",
+  onWarning: "#ffffff",
+  warningContainer: "#ffedc2",
+  onWarningContainer: "#2b1b00",
+  success: "#007f70",
+  onSuccess: "#ffffff",
+  successContainer: "#b8f5ea",
+  onSuccessContainer: "#002e28",
+  surface: "#f7f9ff",
+  surfaceDim: "#e2e7f2",
+  surfaceContainerLowest: "#ffffff",
+  surfaceContainerLow: "#f2f5fc",
+  surfaceContainer: "#ecf1fa",
+  surfaceContainerHigh: "#e5ebf7",
+  surfaceContainerHighest: "#dde5f3",
+  surfaceVariant: "#dfe6f2",
+  onSurface: "#162033",
+  onSurfaceVariant: "#52627a",
+  outline: "#7a889e",
+  outlineVariant: "#cdd6e6",
+  inverseSurface: "#2b3445",
+  inverseOnSurface: "#f0f4ff",
+  scrim: "rgba(20, 32, 52, 0.32)",
+};
 
-/** 主色的浅底，用于选中导航项、标签、图表面积 */
-export const BRAND_SOFT = "#edf1ff";
+export const MATERIAL_DARK: MaterialScheme = {
+  primary: "#a8bcff",
+  onPrimary: "#172c78",
+  primaryContainer: "#2e4fb5",
+  onPrimaryContainer: "#e5eaff",
+  primaryState: "rgba(168, 188, 255, 0.11)",
+  secondary: "#69e0cf",
+  onSecondary: "#00382f",
+  secondaryContainer: "#00574b",
+  onSecondaryContainer: "#a9f7ec",
+  tertiary: "#ffb0d3",
+  onTertiary: "#4e1133",
+  tertiaryContainer: "#722448",
+  onTertiaryContainer: "#ffd9e9",
+  error: "#ffb4ab",
+  onError: "#690005",
+  errorContainer: "#a81e15",
+  onErrorContainer: "#ffdad6",
+  warning: "#ffd166",
+  onWarning: "#3d2a00",
+  warningContainer: "#6b4a00",
+  onWarningContainer: "#ffe7ae",
+  success: "#69e0cf",
+  onSuccess: "#00382f",
+  successContainer: "#00574b",
+  onSuccessContainer: "#a9f7ec",
+  surface: "#0e1624",
+  surfaceDim: "#0a101a",
+  surfaceContainerLowest: "#141e2e",
+  surfaceContainerLow: "#182438",
+  surfaceContainer: "#1d2b42",
+  surfaceContainerHigh: "#24344e",
+  surfaceContainerHighest: "#2c3f5c",
+  surfaceVariant: "#3a4d68",
+  onSurface: "#f2f6ff",
+  onSurfaceVariant: "#c4d0e4",
+  outline: "#8a99b2",
+  outlineVariant: "#40526c",
+  inverseSurface: "#e7edf9",
+  inverseOnSurface: "#263344",
+  scrim: "rgba(0, 0, 0, 0.55)",
+};
 
-/** 品牌渐变的另一端，仅用于 Logo 与强调块 */
-export const BRAND_DEEP = "#203aa5";
+/* ---------- 品牌兼容导出 ---------- */
 
-/** 侧栏底色；默认浅色，夜间模式由 CSS 变量覆盖 */
-export const SIDEBAR_BG = "#ffffff";
+export const BRAND = MATERIAL_LIGHT.primary;
+export const BRAND_SOFT = MATERIAL_LIGHT.primaryContainer;
+export const BRAND_DEEP = MATERIAL_LIGHT.onPrimaryContainer;
+export const SIDEBAR_BG = MATERIAL_LIGHT.surfaceContainerLow;
 
-/* ---------- 底色与描边 ---------- */
+/* ---------- 底色与描边兼容导出 ---------- */
 
-/** 页面底色 */
-export const SURFACE = "#f4f6fa";
+export const SURFACE = MATERIAL_LIGHT.surface;
+export const CARD_BG = MATERIAL_LIGHT.surfaceContainerLowest;
+export const BORDER = MATERIAL_LIGHT.outlineVariant;
+export const DIVIDER = MATERIAL_LIGHT.surfaceVariant;
 
-/** 卡片底色 */
-export const CARD_BG = "#ffffff";
+/* ---------- 文字兼容导出 ---------- */
 
-/** 卡片描边 */
-export const BORDER = "#e3e7ef";
-
-/** 分隔线（表格行、卡片内部） */
-export const DIVIDER = "#edf0f5";
-
-/* ---------- 文字 ---------- */
-
-export const TEXT = "#111827";
-export const TEXT_SECONDARY = "#566174";
-export const TEXT_MUTED = "#818b9c";
+export const TEXT = MATERIAL_LIGHT.onSurface;
+export const TEXT_SECONDARY = MATERIAL_LIGHT.onSurfaceVariant;
+export const TEXT_MUTED = "#6f7e94";
 
 /* ---------- 风险等级 ---------- */
 
-/**
- * 三色用于文字、进度条、图表。
- * 取值比 antd 预设更深一档——浅灰卡片上若用 #f5222d 这类高饱和色，正文会发飘。
- */
 export const RISK_COLOR = {
-  HIGH: "#d92d20",
-  MEDIUM: "#ad5b08",
-  LOW: "#087a55",
+  HIGH: MATERIAL_LIGHT.error,
+  MEDIUM: MATERIAL_LIGHT.warning,
+  LOW: MATERIAL_LIGHT.success,
 } as const;
 
-/** 等级标签的浅底（与 RISK_COLOR 成对使用） */
+/** 等级标签的 tonal container（与 RISK_COLOR 成对使用） */
 export const RISK_TAG_BG = {
-  HIGH: "#fff1ef",
-  MEDIUM: "#fff6e8",
-  LOW: "#eafaf4",
+  HIGH: MATERIAL_LIGHT.errorContainer,
+  MEDIUM: MATERIAL_LIGHT.warningContainer,
+  LOW: MATERIAL_LIGHT.successContainer,
 } as const;
 
-/** 分析状态：排队灰、解析中蓝、完成绿、失败红 */
+/** 分析状态：排队灰、解析中主色、完成绿、失败红 */
 export const STATUS_COLOR = {
-  QUEUED: "#818b9c",
+  QUEUED: "#6f7e94",
   RUNNING: BRAND,
-  DONE: "#087a55",
-  FAILED: "#d92d20",
+  DONE: MATERIAL_LIGHT.success,
+  FAILED: MATERIAL_LIGHT.error,
 } as const;
 
 /* ---------- 尺寸 ---------- */
 
-/** 内容区左右内边距：随视口放大，宽屏不显得空、窄屏不局促 */
-export const PAGE_PADDING = "clamp(20px, 2.2vw, 36px)";
+/** 内容区左右内边距 */
+export const PAGE_PADDING = "clamp(20px, 2.2vw, 32px)";
 
-/** 卡片圆角（app 化观感：比 8px 更圆） */
-export const CARD_RADIUS = 18;
+/** 主卡片圆角 */
+export const CARD_RADIUS = 20;
 
 /** 卡片之间的间距 */
-export const GAP = 20;
+export const GAP = 24;
 
-/** 表格行高：容纳「名称 + 路径」双行且留出呼吸感 */
-export const ROW_HEIGHT = 60;
+/** 表格行高 */
+export const ROW_HEIGHT = 56;
 
 /* ---------- 字体 ---------- */
 
 /**
- * 字体栈。
- *
- * Inter 通过 `@fontsource-variable/inter` 自托管（只加载 latin 子集，约 48 kB），
- * 负责拉丁字母与数字——数字要等宽对齐，靠 `font-variant-numeric: tabular-nums`。
- * 中文回落到微软雅黑 UI（比旧版雅黑更清晰）；macOS 上优先苹方。
+ * Roboto 负责拉丁字母与数字；中文回落到 Noto Sans SC、雅黑 UI 或苹方。
+ * 数字使用 tabular-nums 保证表格对齐。
  */
 export const FONT_STACK = [
-  '"Inter Variable"',
-  "Inter",
-  "-apple-system",
-  '"Segoe UI"',
+  '"Roboto Variable"',
+  "Roboto",
+  '"Noto Sans SC"',
   '"Microsoft YaHei UI"',
   '"Microsoft YaHei"',
   '"PingFang SC"',

@@ -1,3 +1,8 @@
+/*
+ * 旧 index.css 保留在 legacy 层，M3 新样式不分层，因此可以同时覆盖
+ * legacy 历史规则和 Ant Design 运行时注入样式；迁移完成后再删除 legacy。
+ */
+@import "../index.css" layer(legacy);
 @import "./tokens.css";
 @import "./base.css";
 @import "./layout.css";
