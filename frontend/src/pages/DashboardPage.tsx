@@ -18,7 +18,7 @@ import type {
   TrendGranularity,
   TrendResponse,
 } from "../api/types";
-import { PageHeading } from "../components/PageHeading";
+import { PageFrame } from "../components/console/PageFrame";
 import { setConsoleState, useConsoleState } from "../state/consoleState";
 import { useRepositories } from "../state/repositories";
 import { StateHint } from "../components/StateHint";
@@ -187,12 +187,11 @@ export function DashboardPage() {
   };
 
   return (
-    <>
-      <PageHeading
+    <PageFrame
         eyebrow="质量洞察"
         title="缺陷引入趋势"
         description="从时间维度观察缺陷引入率、提交活跃度与高风险占比，判断代码质量是在改善还是退化。"
-        extra={
+        actions={
           <Button
             className="soft-button"
             onClick={() => setReloadKey((value) => value + 1)}
@@ -201,7 +200,7 @@ export function DashboardPage() {
             刷新数据
           </Button>
         }
-      />
+      >
 
       <section className="control-strip" aria-label="趋势筛选条件">
         <div className="control-cluster">
@@ -412,6 +411,6 @@ export function DashboardPage() {
           </p>
         </div>
       )}
-    </>
+    </PageFrame>
   );
 }

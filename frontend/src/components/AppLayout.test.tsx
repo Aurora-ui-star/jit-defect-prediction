@@ -48,6 +48,31 @@ describe("AppLayout", () => {
     expect(onToggleTheme).toHaveBeenCalledTimes(1);
   });
 
+  it("演示模式有持续标识并可关闭", () => {
+    const onToggleDemo = vi.fn();
+    renderLayout({ demoMode: true, onToggleDemo });
+
+    expect(screen.getByText(/演示模式：训练、评估、预测和模型管理/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "关闭演示模式" }));
+    expect(onToggleDemo).toHaveBeenCalledTimes(1);
+  });
+
+  it("受控侧栏把收起/展开意图交给外层偏好", () => {
+    const onToggleCollapsed = vi.fn();
+    renderLayout({ collapsed: true, onToggleCollapsed });
+
+    fireEvent.click(screen.getByRole("button", { name: "展开侧栏" }));
+    expect(onToggleCollapsed).toHaveBeenCalledWith(false);
+  });
+
+  it("窄屏菜单按钮打开抽屉导航", async () => {
+    renderLayout();
+    fireEvent.click(screen.getByRole("button", { name: "打开导航菜单" }));
+
+    expect(await screen.findByText("工作台导航")).toBeTruthy();
+    expect(screen.getAllByRole("navigation", { name: "主导航" }).length).toBeGreaterThan(1);
+  });
+
   it("导航按钮保留页面切换回调", () => {
     const onNavigate = vi.fn();
     renderLayout({ onNavigate });
@@ -75,7 +100,7 @@ describe("AppLayout", () => {
       expect(within(nav).getByRole("button", { name: new RegExp(`^${label}`) })).toBeTruthy();
     }
 
-    for (const group of ["数据接入", "风险分析", "模型与评估", "调试"]) {
+    for (const group of ["数据接入", "风险审查", "模型工作台", "验收与调试"]) {
       expect(within(nav).getByText(group)).toBeTruthy();
     }
   });
@@ -116,11 +141,12 @@ describe("AppLayout", () => {
     expect(screen.getByText("评审员甲")).toBeTruthy();
   });
 
-  it("提供了退出回调才显示退出按钮", () => {
+  it("提供了退出回调才显示用户菜单和退出入口", async () => {
     const onSignOut = vi.fn();
     const { rerender } = renderLayout({ onSignOut });
 
-    fireEvent.click(screen.getByRole("button", { name: "退出登录" }));
+    fireEvent.click(screen.getByRole("button", { name: "用户菜单" }));
+    fireEvent.click(await screen.findByText("退出登录"));
     expect(onSignOut).toHaveBeenCalledTimes(1);
 
     rerender(
@@ -133,6 +159,6 @@ describe("AppLayout", () => {
         <div>页面内容</div>
       </AppLayout>,
     );
-    expect(screen.queryByRole("button", { name: "退出登录" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "用户菜单" })).toBeNull();
   });
 });

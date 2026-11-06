@@ -5,7 +5,7 @@
  * 用户看不出是哪个算法打的分。本文件补齐这一环。
  */
 
-import { apiGet } from "./client";
+import { apiDelete, apiGet } from "./client";
 
 /** 一条模型记录。指标可能为 null（训练失败或尚未评估），原样保留不省略。 */
 export interface ModelRun {
@@ -59,6 +59,11 @@ export function fetchModels(): Promise<ModelList> {
 export function findModelById(models: ModelRun[], id: number | null): ModelRun | null {
   if (id === null) return null;
   return models.find((model) => model.id === id) ?? null;
+}
+
+/** 删除模型记录与产物；生效模型需先切换，否则后端返回 MODEL_ACTIVE。 */
+export function deleteModel(modelRunId: number): Promise<{ deleted: number }> {
+  return apiDelete<{ deleted: number }>(`/models/${modelRunId}`);
 }
 
 /**

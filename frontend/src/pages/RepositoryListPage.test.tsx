@@ -100,6 +100,15 @@ describe("RepositoryListPage —— 列表展示", () => {
     expect(screen.getByText("解析中")).toBeTruthy();
   });
 
+  it("仓库页不再重复展示数据集导入入口", async () => {
+    stubFetch([{ payload: page([repo(1, "DONE")]) }]);
+    renderWithState(<RepositoryListPage />);
+
+    expect(await screen.findByText("已接入仓库")).toBeTruthy();
+    expect(screen.queryByText("公开数据集")).toBeNull();
+    expect(screen.queryByText("CSV 样本上传")).toBeNull();
+  });
+
   it("加载中显示提示", () => {
     vi.stubGlobal("fetch", () => new Promise(() => {}));
     renderWithState(<RepositoryListPage />);

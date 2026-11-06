@@ -7,7 +7,9 @@ import { fetchCommitDetail, fetchLocalization } from "../api/commits";
 import { ERROR_CODES } from "../api/errors";
 import type { CommitDetail, LocalizationResponse } from "../api/types";
 import type { RiskLevel } from "../utils/risk";
-import { PageHeading } from "../components/PageHeading";
+import { PageFrame } from "../components/console/PageFrame";
+import { SourceDiffViewer } from "../components/SourceDiffViewer";
+import { SzzTracePanel } from "../components/SzzTracePanel";
 import { RiskLevelTag } from "../components/RiskLevelTag";
 import { ShapChart } from "../components/ShapChart";
 import { StateHint } from "../components/StateHint";
@@ -28,7 +30,7 @@ interface DetailError {
  * 风险因素同时展示贡献图和自然语言说明，避免评审员只看到一组抽象数字。
  */
 export function CommitDetailPage() {
-  const { commit: commitHash } = useConsoleState();
+  const { commit: commitHash, repo: repositoryId } = useConsoleState();
 
   /**
    * 返回风险列表：只改 view，**不动 level / sort / page**。
@@ -84,7 +86,7 @@ export function CommitDetailPage() {
     setLocalizationLoading(true);
     setLocalizationError(null);
     try {
-      setLocalization(await fetchLocalization(commitHash));
+      setLocalization(await fetchLocalization(commitHash, repositoryId ?? undefined));
     } catch (cause) {
       setLocalizationError(asApiError(cause).message);
     } finally {
@@ -121,13 +123,16 @@ export function CommitDetailPage() {
   ];
 
   return (
-    <>
-      <PageHeading
-        eyebrow="提交诊断"
-        title="提交详情"
-        description="查看单次提交的风险结论、14 维特征证据与归因解释。"
-        extra={<Button className="soft-button" onClick={onBack}>返回列表</Button>}
-      />
+    <PageFrame
+      eyebrow="提交诊断"
+      title="提交详情"
+      description="查看单次提交的风险结论、14 维特征证据、SZZ 溯源与可定位源码。"
+      actions={
+        <Button className="soft-button" onClick={onBack}>
+          返回列表
+        </Button>
+      }
+    >
 
       {loading && <StateHint kind="loading" message="正在加载提交详情…" />}
 
@@ -311,6 +316,17 @@ export function CommitDetailPage() {
                 </div>
               </Card>
 
+              <Card
+                title="SZZ 标注溯源"
+                className="panel-card"
+                extra={<span className="panel-kicker">LABEL</span>}
+              >
+                <SzzTracePanel
+                  commitHash={detail.commit_hash}
+                  repositoryId={repositoryId ?? undefined}
+                />
+              </Card>
+
               <Card title="如何阅读" className="panel-card guidance-card">
                 <p>
                   先看风险因素的自然语言说明，再对照 14 维特征确认改动规模、
@@ -367,12 +383,21 @@ export function CommitDetailPage() {
               />
             )}
 
+            <div className="source-evidence">
+              <h3 className="source-evidence-title">源码证据与行级高亮</h3>
+              <SourceDiffViewer
+                commitHash={detail.commit_hash}
+                repositoryId={repositoryId ?? undefined}
+                localization={localization}
+              />
+            </div>
+
             {!localization && !localizationLoading && !localizationError && (
               <p className="muted">点击右上角按钮，按风险归因分摊出本次提交的可疑行。</p>
             )}
           </Card>
         </div>
       )}
-    </>
+    </PageFrame>
   );
 }

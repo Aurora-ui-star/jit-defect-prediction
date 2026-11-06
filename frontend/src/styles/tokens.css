@@ -1,0 +1,149 @@
+/* ==========================================================================
+   JIT Console design tokens
+   --------------------------------------------------------------------------
+   CSS custom properties are the single source of truth for the visual system.
+   Components and pages must consume these variables instead of hard-coded
+   colours, radii or spacing values.
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  --brand: #3558e8;
+  --brand-hover: #2747ca;
+  --brand-deep: #203aa5;
+  --brand-soft: #edf1ff;
+  --brand-softer: #f6f8ff;
+
+  --surface: #f4f6fa;
+  --surface-raised: #f8f9fc;
+  --card-bg: #ffffff;
+  --card-muted: #fafbfd;
+  --input-bg: #fbfcfe;
+
+  --border: #e3e7ef;
+  --border-strong: #d4dae6;
+  --divider: #edf0f5;
+  --track: #e9edf4;
+
+  --text: #111827;
+  --text-2: #566174;
+  --muted: #818b9c;
+  --text-inverse: #ffffff;
+
+  --high: #d92d20;
+  --high-soft: #fff1ef;
+  --medium: #ad5b08;
+  --medium-soft: #fff6e8;
+  --low: #087a55;
+  --low-soft: #eafaf4;
+
+  --info: #2f62d8;
+  --info-soft: #eef3ff;
+  --success: #087a55;
+  --success-soft: #eafaf4;
+  --warning: #ad5b08;
+  --warning-soft: #fff6e8;
+
+  --sidebar-bg: #ffffff;
+  --sidebar-raised: #f7f8fc;
+  --sidebar-text: #1a2434;
+  --sidebar-muted: #7c8798;
+  --sidebar-line: #e7eaf1;
+  --sidebar-hover: #f3f6fc;
+  --sidebar-active: #edf1ff;
+  --sidebar-active-text: #2847c8;
+
+  --shadow-xs: 0 1px 2px rgb(16 24 40 / 4%);
+  --shadow-sm: 0 6px 18px rgb(18 32 60 / 5%);
+  --shadow-md: 0 16px 40px rgb(18 32 60 / 9%);
+
+  --radius-xs: 6px;
+  --radius-sm: 9px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-pill: 999px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+
+  --text-2xs: 11px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-lg: 15px;
+  --text-xl: 18px;
+  --text-2xl: 28px;
+  --text-display: 56px;
+  --leading-tight: 1.25;
+  --leading-normal: 1.6;
+
+  --font: "Inter Variable", Inter, -apple-system, "Segoe UI", "Microsoft YaHei UI",
+    "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", "JetBrains Mono", Consolas, "SF Mono", monospace;
+
+  --sidebar-width: 256px;
+  --sidebar-width-collapsed: 76px;
+  --topbar-height: 64px;
+  --content-max: 1680px;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --brand: #7f9cff;
+  --brand-hover: #9bb1ff;
+  --brand-deep: #b9c8ff;
+  --brand-soft: rgb(80 112 230 / 18%);
+  --brand-softer: rgb(80 112 230 / 10%);
+
+  --surface: #0a101b;
+  --surface-raised: #0e1624;
+  --card-bg: #111a2a;
+  --card-muted: #0f1827;
+  --input-bg: #0d1624;
+
+  --border: #243147;
+  --border-strong: #31415b;
+  --divider: #1d293b;
+  --track: #26344a;
+
+  --text: #edf2fa;
+  --text-2: #b4c0d2;
+  --muted: #8795aa;
+  --text-inverse: #0b1220;
+
+  --high: #ff8a7e;
+  --high-soft: rgb(217 45 32 / 18%);
+  --medium: #f0b45b;
+  --medium-soft: rgb(173 91 8 / 22%);
+  --low: #61d7ac;
+  --low-soft: rgb(8 122 85 / 20%);
+
+  --info: #93adff;
+  --info-soft: rgb(47 98 216 / 22%);
+  --success: #61d7ac;
+  --success-soft: rgb(8 122 85 / 20%);
+  --warning: #f0b45b;
+  --warning-soft: rgb(173 91 8 / 22%);
+
+  --sidebar-bg: #0d1522;
+  --sidebar-raised: #131d2c;
+  --sidebar-text: #e8eef8;
+  --sidebar-muted: #7d8ba1;
+  --sidebar-line: #1e2a3c;
+  --sidebar-hover: #152133;
+  --sidebar-active: rgb(77 108 224 / 20%);
+  --sidebar-active-text: #b9c8ff;
+
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 22%);
+  --shadow-sm: 0 8px 24px rgb(0 0 0 / 24%);
+  --shadow-md: 0 20px 50px rgb(0 0 0 / 38%);
+}

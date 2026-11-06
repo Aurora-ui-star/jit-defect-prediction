@@ -2,6 +2,7 @@ import { Alert, Card, Col, Row, Select, Statistic, Table, Tag } from "antd";
 import { useEffect, useState } from "react";
 
 import { apiGet, asApiError } from "../api/client";
+import { PageFrame } from "../components/console/PageFrame";
 import { useConsoleState } from "../state/consoleState";
 
 /**
@@ -133,13 +134,12 @@ export function DebugPage() {
   const ablation = data?.ablation;
 
   return (
-    <div className="debug-page">
-      <div className="page-head">
-        <h2>调试台（临时 / 测试后删除）</h2>
-        <p className="muted">
-          只读接口，不写库。用于核对「深层语义特征是否真的进入模型」与「每个模型的训练指标」。
-        </p>
-      </div>
+    <PageFrame
+      eyebrow="验收与调试"
+      title="调试台"
+      description="只读接口，不写库。用于核对深层语义特征是否进入模型与每个模型的训练指标。"
+      actions={<Tag color="gold">临时</Tag>}
+    >
 
       <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
         <Col>
@@ -261,6 +261,6 @@ export function DebugPage() {
           </Card>
         </>
       )}
-    </div>
+    </PageFrame>
   );
 }

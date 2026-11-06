@@ -8,7 +8,8 @@
  * 分开可以避免不必要的合并冲突。
  */
 
-import { apiGet, apiPost } from "./client";
+import { apiDownload, apiGet, apiPost } from "./client";
+import type { DownloadResult } from "./client";
 
 /** 特征集类型，与后端 `FeatureSet` 取值一致。 */
 export type FeatureSet = "kamei14" | "kamei14+semantic";
@@ -175,4 +176,16 @@ export function fetchLabelStats(
 ): Promise<LabelStats> {
   const params = new URLSearchParams({ granularity });
   return apiGet<LabelStats>(`/repositories/${repositoryId}/label-stats?${params.toString()}`);
+}
+
+/** 导出当前仓库、当前特征集的样本 CSV。 */
+export function exportSamples(
+  repositoryId: number,
+  featureSet: FeatureSet,
+): Promise<DownloadResult> {
+  const params = new URLSearchParams({ feature_set: featureSet });
+  return apiDownload(`/repositories/${repositoryId}/samples/export?${params.toString()}`, {
+    fallbackFilename: `samples_${repositoryId}_${featureSet.replace("+", "_")}.csv`,
+    countHeader: "X-Sample-Count",
+  });
 }

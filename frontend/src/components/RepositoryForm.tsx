@@ -30,7 +30,8 @@ export function RepositoryForm({
   return (
     <Form
       form={form}
-      layout="inline"
+      layout="vertical"
+      colon={false}
       requiredMark={false}
       initialValues={{ url: "", maxCommits: "" }}
       onFinish={(values) =>
@@ -51,19 +52,16 @@ export function RepositoryForm({
       <Form.Item
         label="提交数上限"
         name="maxCommits"
+        className="repo-form-limit-item"
         validateStatus={serverErrors?.max_commits ? "error" : undefined}
         help={
           serverErrors?.max_commits ? <span role="alert">{serverErrors.max_commits}</span> : undefined
         }
       >
-        <Input
-          style={{ width: 96 }}
-          placeholder={String(MAX_COMMITS_RANGE.defaultValue)}
-          allowClear
-        />
+        <Input placeholder={String(MAX_COMMITS_RANGE.defaultValue)} allowClear />
       </Form.Item>
 
-      <Form.Item>
+      <Form.Item className="repo-form-submit-item">
         <Button type="primary" htmlType="submit" loading={submitting} disabled={submitting}>
           {submitting ? "提交中…" : "开始分析"}
         </Button>

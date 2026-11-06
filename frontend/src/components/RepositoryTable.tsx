@@ -13,6 +13,8 @@ interface RepositoryTableProps {
   onOpenRiskList: (repositoryId: number) => void;
   /** 触发一次重新分析（同步）；未提供时不展示该操作 */
   onResync?: (repositoryId: number) => void;
+  /** 删除仓库及其关联数据；未提供时按钮禁用 */
+  onDelete?: (repositoryId: number) => void;
   /**
    * 当前时间戳，用于计算「已等待 / 已运行」时长。
    *
@@ -76,6 +78,7 @@ export function RepositoryTable({
   items,
   onOpenRiskList,
   onResync,
+  onDelete,
   now = Date.now(),
 }: RepositoryTableProps) {
   const columns: ColumnsType<Repository> = [
@@ -171,7 +174,13 @@ export function RepositoryTable({
             {/* Figma：失败的行显示「重新连接」，其余显示「同步」 */}
             {repo.status === "FAILED" ? "重新连接" : "同步"}
           </Button>
-          <Button type="link" size="small" disabled onClick={() => undefined}>
+          <Button
+            type="link"
+            size="small"
+            danger
+            disabled={!onDelete}
+            onClick={() => onDelete?.(repo.id)}
+          >
             移除
           </Button>
         </div>

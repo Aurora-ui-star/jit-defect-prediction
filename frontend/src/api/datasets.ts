@@ -1,6 +1,6 @@
 /** API-07：导入公开缺陷数据集。契约见《产品设计文档》2.9。 */
 
-import { apiPost } from "./client";
+import { apiPost, apiUpload } from "./client";
 import type { DatasetImportRequest, ImportedDataset } from "./types";
 
 /**
@@ -25,4 +25,43 @@ export const DATASET_OPTIONS = [
 /** 导入一个受支持的公开数据集（API-07）。 */
 export function importDataset(payload: DatasetImportRequest): Promise<ImportedDataset> {
   return apiPost<ImportedDataset>("/datasets/import", payload);
+}
+
+export interface UploadedDatasetRecord {
+  id: number;
+  dataset_key: string;
+  name: string;
+  source_url: string | null;
+  label_scheme: string | null;
+  sample_count: number;
+  quality_note: string;
+}
+
+export interface DatasetUploadQuality {
+  rows: number;
+  valid: number;
+  invalid: number;
+  duplicates: number;
+  positives: number;
+  quality_note: string;
+}
+
+export interface DatasetUploadResult {
+  dataset: UploadedDatasetRecord;
+  quality: DatasetUploadQuality;
+}
+
+/** 上传两列 CSV（commit_hash / is_defect_introducing）并返回质量结论。 */
+export function uploadDatasetCsv(
+  file: File,
+  name: string,
+  source?: string,
+): Promise<DatasetUploadResult> {
+  const params = new URLSearchParams({ name });
+  if (source?.trim()) params.set("source", source.trim());
+  return apiUpload<DatasetUploadResult>(
+    `/datasets/upload?${params.toString()}`,
+    file,
+    file.type || "text/csv; charset=utf-8",
+  );
 }

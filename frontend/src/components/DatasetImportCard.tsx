@@ -1,9 +1,10 @@
-import { Alert, Button, Card, Descriptions, Select, Space } from "antd";
+import { Alert, Button, Descriptions, Select, Space } from "antd";
 import { useState } from "react";
 
 import { asApiError } from "../api/client";
 import { DATASET_OPTIONS, importDataset } from "../api/datasets";
 import type { ImportedDataset } from "../api/types";
+import { SectionCard } from "./console/SectionCard";
 
 /** 把后端错误码翻译成用户能照着做的提示。 */
 const ERROR_HINTS: Record<string, string> = {
@@ -39,7 +40,11 @@ export function DatasetImportCard() {
   };
 
   return (
-    <Card title="公开数据集" className="panel-card" extra={<span className="panel-kicker">API-07</span>}>
+    <SectionCard
+      title="公开数据集"
+      description="导入已有的公开缺陷数据集，登记来源、标签口径与质量结论。"
+      extra={<span className="panel-kicker">API-07</span>}
+    >
       <p style={{ marginBottom: 16 }}>
         从公开缺陷数据集导入样本，登记来源、标签口径与质量结论；原始 CSV 不入库。
       </p>
@@ -79,6 +84,6 @@ export function DatasetImportCard() {
           ]}
         />
       )}
-    </Card>
+    </SectionCard>
   );
 }

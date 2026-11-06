@@ -113,6 +113,37 @@ export async function apiPut<T>(path: string, payload: unknown): Promise<T> {
   return unwrap(resp, body);
 }
 
+/** 发起 DELETE 请求；信封与错误处理同 {@link apiGet}。 */
+export async function apiDelete<T>(path: string): Promise<T> {
+  const resp = await fetch(`${BASE_URL}${path}`, {
+    method: "DELETE",
+    headers: authHeaders(),
+  });
+  const body = await readEnvelope<T>(resp);
+  handleUnauthorized(resp, body);
+  return unwrap(resp, body);
+}
+
+/**
+ * 上传原始请求体（CSV 等非 JSON 内容）。
+ *
+ * 文件流不能经过 `JSON.stringify`，因此单独提供入口；错误仍按统一信封解析。
+ */
+export async function apiUpload<T>(
+  path: string,
+  body: BodyInit,
+  contentType = "text/csv; charset=utf-8",
+): Promise<T> {
+  const resp = await fetch(`${BASE_URL}${path}`, {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": contentType }),
+    body,
+  });
+  const envelope = await readEnvelope<T>(resp);
+  handleUnauthorized(resp, envelope);
+  return unwrap(resp, envelope);
+}
+
 /** 一次文件下载的结果。 */
 export interface DownloadResult {
   blob: Blob;

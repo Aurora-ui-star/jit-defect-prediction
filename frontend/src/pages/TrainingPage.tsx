@@ -18,10 +18,12 @@ import type {
   TrainingModelState,
 } from "../api/training";
 import { EpochChart } from "../components/charts/EpochChart";
-import { PageHeading } from "../components/PageHeading";
+import { PageFrame } from "../components/console/PageFrame";
 import { setConsoleState, useConsoleState } from "../state/consoleState";
 import { useRepositories } from "../state/repositories";
 import { StateHint } from "../components/StateHint";
+import { usePersistedSetting } from "../hooks/usePersistedSetting";
+import { buildDemoTrainingBatch } from "../demo/mockConsoleData";
 
 /** 轮询间隔：训练在 worker 里跑，2 秒足够跟上状态又不至于打爆接口。 */
 const POLL_INTERVAL_MS = 2000;
@@ -97,23 +99,27 @@ function ParamInput({
     );
   }
   return (
-    <InputNumber
-      aria-label={meta.label}
-      style={{ width: "100%" }}
-      status={invalid ? "error" : undefined}
-      value={typeof value === "number" ? value : Number(value)}
-      // 不传 min/max：由页面校验统一拦并给出可读提示。
-      // 交给组件硬拦的话，用户连越界数字都敲不进去，也就看不到"为什么"。
-      step={meta.step ?? undefined}
-      precision={meta.type === "int" ? 0 : undefined}
-      onChange={(next) => {
-        if (next === null) return;
-        onChange(next);
-      }}
-      addonAfter={
-        meta.min !== null && meta.max !== null ? `${meta.min}~${meta.max}` : undefined
-      }
-    />
+    <div className="algo-param-control">
+      <InputNumber
+        aria-label={meta.label}
+        style={{ width: "100%" }}
+        status={invalid ? "error" : undefined}
+        value={typeof value === "number" ? value : Number(value)}
+        // 不传 min/max：由页面校验统一拦并给出可读提示。
+        // 交给组件硬拦的话，用户连越界数字都敲不进去，也就看不到"为什么"。
+        step={meta.step ?? undefined}
+        precision={meta.type === "int" ? 0 : undefined}
+        onChange={(next) => {
+          if (next === null) return;
+          onChange(next);
+        }}
+      />
+      {meta.min !== null && meta.max !== null && (
+        <span className="algo-param-range">
+          允许 {meta.min}–{meta.max}
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -154,7 +160,10 @@ export function TrainingPage() {
   const [params, setParams] = useState<Record<string, Record<string, number | string | boolean>>>(
     {},
   );
-  const [trainRatio, setTrainRatio] = useState(0.8);
+  const [trainRatio, setTrainRatio] = usePersistedSetting<number>(
+    "training.train_ratio",
+    0.8,
+  );
 
   const [batch, setBatch] = useState<TrainingBatch | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -247,6 +256,18 @@ export function TrainingPage() {
     setPollStopped(null);
     failuresRef.current = 0;
     try {
+      if (consoleState.demo) {
+        setBatch(
+          buildDemoTrainingBatch({
+            repositoryId,
+            featureSet,
+            models: selected,
+            trainRatio,
+          }),
+        );
+        setPollStopped("finished");
+        return;
+      }
       const hyperparams = Object.fromEntries(
         selected.map((key) => [key, params[key] ?? {}]),
       );
@@ -273,6 +294,20 @@ export function TrainingPage() {
   };
 
   const handleActivate = async (modelRunId: number) => {
+    if (consoleState.demo) {
+      setBatch((current) =>
+        current
+          ? {
+              ...current,
+              models: current.models.map((model) => ({
+                ...model,
+                is_active: model.model_run_id === modelRunId,
+              })),
+            }
+          : current,
+      );
+      return;
+    }
     setActivating(modelRunId);
     setError(null);
     try {
@@ -337,27 +372,26 @@ export function TrainingPage() {
   const deepAlgorithms = algorithms.filter((item) => item.category === "deep");
 
   return (
-    <>
-      <PageHeading
+    <PageFrame
         eyebrow="模型与评估"
         title="模型训练"
         description="选择特征集、算法与超参数，指定训练集比例后发起训练；训练过程中可查看逐轮曲线，完成后可切换生效模型。"
-        extra={
+        actions={
           batch?.split && (
             <span className="muted">
               实际切分：训练 {batch.split.train_samples} 条 / 测试 {batch.split.test_samples} 条
             </span>
           )
         }
-      />
+      >
 
       <Card className="panel-card" title="训练配置" extra={<span className="panel-kicker">④ 模型训练</span>}>
-        <div className="filter-stack dataset-filter">
-          <div className="filter-block">
-            <span className="filter-label">仓库</span>
+        <div className="training-config-grid">
+          <label className="ui-field">
+            <span className="ui-field-label">仓库</span>
             <Select
               aria-label="仓库"
-              style={{ minWidth: 280 }}
+              style={{ width: "100%" }}
               value={repositoryId ?? undefined}
               placeholder="选择仓库"
               onChange={(value) => {
@@ -370,22 +404,22 @@ export function TrainingPage() {
                 label: `#${repo.id} ${repo.url.split("/").slice(-2).join("/")}`,
               }))}
             />
-          </div>
-          <div className="filter-block">
-            <span className="filter-label">特征集</span>
+          </label>
+          <label className="ui-field">
+            <span className="ui-field-label">特征集</span>
             <Select
               aria-label="特征集"
-              style={{ minWidth: 180 }}
+              style={{ width: "100%" }}
               value={featureSet}
               onChange={(value) => setConsoleState({ featureSet: value })}
               options={FEATURE_SET_OPTIONS}
             />
-          </div>
-          <div className="filter-block">
-            <span className="filter-label">训练集比例</span>
+          </label>
+          <label className="ui-field">
+            <span className="ui-field-label">训练集比例</span>
             <InputNumber
               aria-label="训练集比例"
-              style={{ width: 150 }}
+              style={{ width: "100%" }}
               // 同上：不用 min/max 硬拦，越界时给出「允许 0.5 ~ 0.9」的明确提示
               step={0.05}
               precision={2}
@@ -396,7 +430,7 @@ export function TrainingPage() {
             <span className={ratioInvalid ? "field-error" : "muted"}>
               允许 {TRAIN_RATIO_MIN} ~ {TRAIN_RATIO_MAX}
             </span>
-          </div>
+          </label>
         </div>
 
         <div className="algo-groups">
@@ -518,6 +552,6 @@ export function TrainingPage() {
           </p>
         </Card>
       )}
-    </>
+    </PageFrame>
   );
 }

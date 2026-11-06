@@ -5,7 +5,7 @@ import {
   theme as antdTheme,
 } from "antd";
 import zhCN from "antd/locale/zh_CN";
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 
 import {
   UNAUTHORIZED_EVENT,
@@ -23,17 +23,14 @@ import { AppLayout } from "./components/AppLayout";
 import type { HealthSummary } from "./components/AppLayout";
 import { PAGE_LABELS } from "./components/pageLabels";
 import { LoginPage, RegisterPage } from "./pages/AuthPages";
-import { CommitDetailPage } from "./pages/CommitDetailPage";
-import { DatasetPage } from "./pages/DatasetPage";
-import { DebugPage } from "./pages/DebugPage";
-import { GridCheckPage } from "./pages/GridCheckPage";
-import { ModelManagementPage } from "./pages/ModelManagementPage";
-import { RepositoryListPage } from "./pages/RepositoryListPage";
-import { RiskListPage } from "./pages/RiskListPage";
-import { TrainingPage } from "./pages/TrainingPage";
-import { EvaluationPage, PredictPage } from "./pages/ConsolePlaceholders";
-import { goTo, useConsoleState } from "./state/consoleState";
+import {
+  DEFAULT_CONSOLE_STATE,
+  goTo,
+  useConsoleState,
+  writeConsoleState,
+} from "./state/consoleState";
 import type { ConsoleView } from "./state/consoleState";
+import { useConsolePreferences } from "./state/preferences";
 import {
   BORDER,
   BRAND,
@@ -47,25 +44,69 @@ import {
   TEXT_SECONDARY,
 } from "./theme/tokens";
 
-// 看板依赖 ECharts（约 940 kB），而多数访问先落在仓库管理页。
-// 拆成独立 chunk 按需加载，避免首屏为一张图表付出整包体积。
+// 业务页面全部按需加载；首屏只包含登录页、工作台外壳和当前页面。
+const RepositoryListPage = lazy(() =>
+  import("./pages/RepositoryListPage").then((module) => ({
+    default: module.RepositoryListPage,
+  })),
+);
+const RiskListPage = lazy(() =>
+  import("./pages/RiskListPage").then((module) => ({ default: module.RiskListPage })),
+);
+const CommitDetailPage = lazy(() =>
+  import("./pages/CommitDetailPage").then((module) => ({
+    default: module.CommitDetailPage,
+  })),
+);
 const Dashboard = lazy(() =>
   import("./pages/DashboardPage").then((module) => ({ default: module.DashboardPage })),
+);
+const DatasetPage = lazy(() =>
+  import("./pages/DatasetPage").then((module) => ({ default: module.DatasetPage })),
+);
+const TrainingPage = lazy(() =>
+  import("./pages/TrainingPage").then((module) => ({ default: module.TrainingPage })),
+);
+const ModelManagementPage = lazy(() =>
+  import("./pages/ModelManagementPage").then((module) => ({
+    default: module.ModelManagementPage,
+  })),
+);
+const GridCheckPage = lazy(() =>
+  import("./pages/GridCheckPage").then((module) => ({ default: module.GridCheckPage })),
+);
+const DebugPage = lazy(() =>
+  import("./pages/DebugPage").then((module) => ({ default: module.DebugPage })),
+);
+const EvaluationPage = lazy(() =>
+  import("./pages/ConsolePlaceholders").then((module) => ({
+    default: module.EvaluationPage,
+  })),
+);
+const PredictPage = lazy(() =>
+  import("./pages/ConsolePlaceholders").then((module) => ({
+    default: module.PredictPage,
+  })),
 );
 
 export default function App() {
   const state = useConsoleState();
   const [health, setHealth] = useState<HealthSummary | null>(null);
-  const [themeMode, setThemeMode] = useState<"light" | "dark">(() => {
-    if (typeof window === "undefined") return "light";
-    return window.localStorage.getItem("jit-theme") === "dark" ? "dark" : "light";
-  });
 
   // 登录开关关闭时始终视为「无需登录」，不请求 /auth/me，也不做任何拦截。
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authScreen, setAuthScreen] = useState<"login" | "register">("login");
   const authEnabled = isAuthEnabled();
   const [authReady, setAuthReady] = useState(!authEnabled);
+  const preferences = useConsolePreferences({
+    enabled: authEnabled && user !== null,
+  });
+  const {
+    ready: preferencesReady,
+    lastRepositoryId,
+    rememberRepository,
+  } = preferences;
+  const restoredPreferenceRef = useRef(false);
 
   useEffect(() => {
     apiGet<HealthSummary & { app: string }>("/health")
@@ -100,11 +141,23 @@ export default function App() {
     document.title = `${PAGE_LABELS[state.view]} · 即时软件缺陷预测`;
   }, [state.view]);
 
+  // URL 里没有显式仓库时，恢复上一次使用的仓库；显式链接永远优先。
   useEffect(() => {
-    document.documentElement.dataset.theme = themeMode;
-    document.documentElement.style.colorScheme = themeMode;
-    window.localStorage.setItem("jit-theme", themeMode);
-  }, [themeMode]);
+    if (!preferencesReady || restoredPreferenceRef.current) return;
+    restoredPreferenceRef.current = true;
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("repo")) return;
+    if (lastRepositoryId !== null) {
+      writeConsoleState({ repo: lastRepositoryId }, "replace");
+    }
+  }, [preferencesReady, lastRepositoryId]);
+
+  useEffect(() => {
+    if (preferencesReady && state.repo !== null) {
+      rememberRepository(state.repo);
+    }
+  }, [preferencesReady, rememberRepository, state.repo]);
 
   const handleLogin = async (payload: { username: string; password: string }) => {
     const session = await loginRequest(payload);
@@ -125,7 +178,8 @@ export default function App() {
   const handleSignOut = () => {
     clearToken();
     setUser(null);
-    goTo({ view: "repositories" });
+    rememberRepository(null);
+    writeConsoleState(DEFAULT_CONSOLE_STATE, "push");
   };
 
   // 登录开关开启且未拿到用户时，只渲染登录/注册页——不渲染外壳，
@@ -137,17 +191,24 @@ export default function App() {
       locale={zhCN}
       theme={{
         algorithm:
-          themeMode === "dark" ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
+          preferences.themeMode === "dark"
+            ? antdTheme.darkAlgorithm
+            : antdTheme.defaultAlgorithm,
         token: {
           colorPrimary: BRAND,
-          colorText: themeMode === "dark" ? "#eef3fc" : TEXT,
-          colorTextSecondary: themeMode === "dark" ? "#a7b4c8" : TEXT_SECONDARY,
-          colorBorder: themeMode === "dark" ? "#223047" : BORDER,
-          colorBgContainer: themeMode === "dark" ? "#111a2b" : CARD_BG,
-          colorBgLayout: themeMode === "dark" ? "#0b1220" : SURFACE,
+          colorText: preferences.themeMode === "dark" ? "#eef3fc" : TEXT,
+          colorTextSecondary:
+            preferences.themeMode === "dark" ? "#a7b4c8" : TEXT_SECONDARY,
+          colorBorder: preferences.themeMode === "dark" ? "#223047" : BORDER,
+          colorBgContainer:
+            preferences.themeMode === "dark" ? "#111a2b" : CARD_BG,
+          colorBgLayout: preferences.themeMode === "dark" ? "#0b1220" : SURFACE,
           borderRadius: 10,
           borderRadiusLG: CARD_RADIUS,
-          fontSize: 15,
+          fontSize: 14,
+          fontSizeSM: 12,
+          fontSizeLG: 16,
+          lineHeight: 1.6,
           fontFamily: FONT_STACK,
           // 卡片与表格的分隔靠描边而非阴影，与「无阴影」的设计口径一致
           boxShadow: "none",
@@ -156,14 +217,18 @@ export default function App() {
         },
         components: {
           Table: {
-            headerBg: themeMode === "dark" ? "#0f1828" : "transparent",
-            headerColor: themeMode === "dark" ? "#8d9bb2" : TEXT_MUTED,
-            rowHoverBg: themeMode === "dark" ? "#162238" : "rgba(255, 255, 255, 0.82)",
-            borderColor: themeMode === "dark" ? "#1c283b" : DIVIDER,
-            cellPaddingBlock: 13,
+            headerBg: preferences.themeMode === "dark" ? "#0f1828" : "transparent",
+            headerColor: preferences.themeMode === "dark" ? "#8d9bb2" : TEXT_MUTED,
+            rowHoverBg:
+              preferences.themeMode === "dark"
+                ? "#162238"
+                : "rgba(255, 255, 255, 0.82)",
+            borderColor: preferences.themeMode === "dark" ? "#1c283b" : DIVIDER,
+            cellPaddingBlock: 11,
+            cellFontSize: 13,
           },
           Card: {
-            colorBgContainer: themeMode === "dark" ? "#111a2b" : CARD_BG,
+            colorBgContainer: preferences.themeMode === "dark" ? "#111a2b" : CARD_BG,
             borderRadiusLG: CARD_RADIUS,
             paddingLG: 22,
           },
@@ -190,14 +255,35 @@ export default function App() {
             context={state.repo !== null ? `仓库 #${state.repo}` : null}
             health={health}
             onNavigate={(key) => goTo({ view: key as ConsoleView })}
-            themeMode={themeMode}
+            themeMode={preferences.themeMode}
             onToggleTheme={() =>
-              setThemeMode((value) => (value === "dark" ? "light" : "dark"))
+              preferences.setThemeMode(
+                preferences.themeMode === "dark" ? "light" : "dark",
+              )
+            }
+            collapsed={preferences.sidebarCollapsed}
+            onToggleCollapsed={preferences.setSidebarCollapsed}
+            preferencesNotice={
+              authEnabled && preferences.settingsUnavailable
+                ? "偏好仅保存在本机"
+                : null
+            }
+            demoMode={state.demo}
+            onToggleDemo={() =>
+              writeConsoleState({ demo: !state.demo })
             }
             user={user}
             onSignOut={authEnabled ? handleSignOut : undefined}
           >
-            <ConsoleBody view={state.view} />
+            <Suspense
+              fallback={
+                <div className="page-loading-skeleton" aria-label="页面加载中">
+                  <Skeleton active paragraph={{ rows: 8 }} />
+                </div>
+              }
+            >
+              <ConsoleBody view={state.view} />
+            </Suspense>
             {health && health.database !== "ok" && (
               <p className="form-hint">后端数据库状态：{health.database}</p>
             )}
@@ -224,11 +310,7 @@ function ConsoleBody({ view }: { view: ConsoleView }) {
     case "detail":
       return <CommitDetailPage />;
     case "dashboard":
-      return (
-        <Suspense fallback={<Skeleton active paragraph={{ rows: 8 }} />}>
-          <Dashboard />
-        </Suspense>
-      );
+      return <Dashboard />;
     case "datasets":
       return <DatasetPage />;
     case "training":

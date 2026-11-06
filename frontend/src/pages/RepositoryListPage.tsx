@@ -1,12 +1,16 @@
-import { Button, Card } from "antd";
+import { App as AntApp, Button } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { asApiError } from "../api/client";
 import { ERROR_CODES } from "../api/errors";
-import { createRepository, fetchRepositories } from "../api/repositories";
+import {
+  createRepository,
+  deleteRepository,
+  fetchRepositories,
+} from "../api/repositories";
 import type { Repository } from "../api/types";
-import { DatasetImportCard } from "../components/DatasetImportCard";
-import { PageHeading } from "../components/PageHeading";
+import { PageFrame } from "../components/console/PageFrame";
+import { SectionCard } from "../components/console/SectionCard";
 import { goTo } from "../state/consoleState";
 import { RepositoryForm } from "../components/RepositoryForm";
 import { RepositoryTable } from "../components/RepositoryTable";
@@ -39,6 +43,7 @@ function toFieldErrors(code: string, message: string): RepositoryFormErrors {
  * 让评审员能看到解析从 QUEUED 经 RUNNING 走到 DONE，而不是刷新页面等结果。
  */
 export function RepositoryListPage() {
+  const { modal, message } = AntApp.useApp();
   /** 点「查看风险」直接跳到该仓库的风险列表；URL 一改，页面自然切换。 */
   const openRiskList = (repositoryId: number) => {
     goTo({ view: "risks", repo: repositoryId });
@@ -145,6 +150,29 @@ export function RepositoryListPage() {
     }
   };
 
+  const handleDelete = (repositoryId: number) => {
+    const target = items.find((repo) => repo.id === repositoryId);
+    if (!target) return;
+    modal.confirm({
+      title: "删除这个仓库？",
+      content:
+        "该操作会删除仓库下的提交、特征、预测结果和模型产物，且无法撤销。",
+      okText: "确认删除",
+      cancelText: "取消",
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        try {
+          await deleteRepository(repositoryId);
+          message.success("仓库及其关联数据已删除");
+          await load(true);
+        } catch (cause) {
+          message.error(`删除失败：${asApiError(cause).message}`);
+          throw cause;
+        }
+      },
+    });
+  };
+
   const pendingCount = items.filter(
     (repo) => repo.status === "QUEUED" || repo.status === "RUNNING",
   ).length;
@@ -153,12 +181,11 @@ export function RepositoryListPage() {
   const totalHighRisk = items.reduce((sum, repo) => sum + repo.high_risk_commits, 0);
 
   return (
-    <>
-      <PageHeading
+    <PageFrame
         eyebrow="接入与分析"
         title="仓库管理"
         description="接入公开 Git 仓库，系统会解析提交历史并评估每次提交的缺陷引入风险。"
-        extra={
+        actions={
           <div className="heading-action-group">
             {items.length > 0 && (
               <span className="heading-status" role="status">
@@ -172,29 +199,31 @@ export function RepositoryListPage() {
             </Button>
           </div>
         }
-      />
+      >
 
       {items.length > 0 && (
-        <div className="overview-grid">
-          <div className="overview-card">
-            <span className="overview-label">接入总数</span>
-            <strong>{items.length}</strong>
-            <span className="overview-note">个代码仓库</span>
+        <div className="overview-grid ui-kpi-grid">
+          <div className="overview-card ui-kpi">
+            <span className="overview-label ui-kpi-label">接入总数</span>
+            <strong className="ui-kpi-value">{items.length}</strong>
+            <span className="overview-note ui-kpi-hint">个代码仓库</span>
           </div>
-          <div className="overview-card">
-            <span className="overview-label">就绪仓库</span>
-            <strong>{readyCount}</strong>
-            <span className="overview-note">{totalCommits.toLocaleString()} 条提交已解析</span>
+          <div className="overview-card ui-kpi">
+            <span className="overview-label ui-kpi-label">就绪仓库</span>
+            <strong className="ui-kpi-value">{readyCount}</strong>
+            <span className="overview-note ui-kpi-hint">
+              {totalCommits.toLocaleString()} 条提交已解析
+            </span>
           </div>
-          <div className="overview-card overview-card--danger">
-            <span className="overview-label">高风险提交</span>
-            <strong>{totalHighRisk}</strong>
-            <span className="overview-note">建议优先安排评审</span>
+          <div className="overview-card overview-card--danger ui-kpi is-danger">
+            <span className="overview-label ui-kpi-label">高风险提交</span>
+            <strong className="ui-kpi-value">{totalHighRisk}</strong>
+            <span className="overview-note ui-kpi-hint">建议优先安排评审</span>
           </div>
         </div>
       )}
 
-      <Card className="repo-form-card panel-card intake-card">
+      <SectionCard className="repo-form-card intake-card">
         <div className="intake-head">
           <div>
             <span className="section-kicker">新建分析任务</span>
@@ -211,11 +240,10 @@ export function RepositoryListPage() {
           serverErrors={fieldErrors}
           errorMessage={submitError}
         />
-      </Card>
+      </SectionCard>
 
-      <Card
+      <SectionCard
         title="已接入仓库"
-        className="repo-list-card panel-card"
         extra={
           items.length > 0 ? <span className="panel-kicker">共 {items.length} 个</span> : undefined
         }
@@ -225,7 +253,7 @@ export function RepositoryListPage() {
         {!loading && loadError && (
           <StateHint
             kind="error"
-            message={`加载失败：${loadError}`}
+            message={loadError}
             action={
               <Button type="primary" onClick={() => void load()}>
                 重新加载
@@ -248,11 +276,10 @@ export function RepositoryListPage() {
             onResync={(id) => {
               void handleResync(id);
             }}
+            onDelete={handleDelete}
           />
         )}
-      </Card>
-
-      <DatasetImportCard />
-    </>
+      </SectionCard>
+    </PageFrame>
   );
 }

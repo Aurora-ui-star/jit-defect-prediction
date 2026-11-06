@@ -145,6 +145,23 @@ export interface LocalizationResponse {
   lines: LocalizationLine[];
 }
 
+/** 提交 diff 中的一行源码。 */
+export interface CommitDiffLine {
+  line: number;
+  type: "add" | "del" | "context" | string;
+  content: string;
+  in_change: boolean;
+}
+
+/** `GET /commits/{hash}/diff?file=` 的响应。 */
+export interface CommitDiff {
+  commit_hash: string;
+  file: string;
+  available: boolean;
+  reason: string | null;
+  lines: CommitDiffLine[];
+}
+
 /** 趋势看板的一个时间桶（API-05）。 */
 export interface TrendPoint {
   /** 月份 `2026-05` 或 ISO 周 `2026-W18` */

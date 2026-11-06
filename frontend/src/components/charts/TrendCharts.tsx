@@ -3,7 +3,7 @@ import ReactEChartsCore from "echarts-for-react/lib/core";
 import { useMemo, useRef } from "react";
 
 import type { TrendPoint } from "../../api/types";
-import { BRAND, RISK_COLOR, TEXT_MUTED } from "../../theme/tokens";
+import { useChartTheme } from "./chartTheme";
 import { echarts } from "./echarts";
 import { useAutoResize } from "./useAutoResize";
 
@@ -39,6 +39,7 @@ function shortPeriod(period: string): string {
 /** 折线图：各月缺陷引入比例。 */
 export function DefectRateChart({ points }: TrendChartsProps) {
   const chartRef = useRef<EChartsReactCore | null>(null);
+  const theme = useChartTheme();
   useAutoResize(chartRef);
 
   const option = useMemo(
@@ -59,20 +60,20 @@ export function DefectRateChart({ points }: TrendChartsProps) {
       xAxis: {
         type: "category",
         data: points.map((point) => shortPeriod(point.period)),
-        axisLine: { lineStyle: { color: "rgba(148, 163, 184, 0.28)" } },
+        axisLine: { lineStyle: { color: theme.grid } },
         axisTick: { show: false },
-        axisLabel: { color: TEXT_MUTED, fontSize: 11 },
+        axisLabel: { color: theme.muted, fontSize: 11 },
       },
       yAxis: {
         type: "value",
         max: 1,
         axisLabel: {
-          color: TEXT_MUTED,
+          color: theme.muted,
           fontSize: 11,
           formatter: (value: number) => `${value * 100}%`,
         },
         splitLine: {
-          lineStyle: { color: "rgba(148, 163, 184, 0.14)", type: "dashed" },
+          lineStyle: { color: theme.grid, type: "dashed" },
         },
       },
       series: [
@@ -84,14 +85,14 @@ export function DefectRateChart({ points }: TrendChartsProps) {
           symbolSize: 7,
           showSymbol: false,
           data: points.map((point) => point.defect_rate),
-          itemStyle: { color: RISK_COLOR.HIGH, borderWidth: 2, borderColor: "#fff" },
-          lineStyle: { width: 3, color: RISK_COLOR.HIGH },
-          areaStyle: { color: "rgba(217, 45, 32, 0.09)" },
+          itemStyle: { color: theme.high, borderWidth: 2, borderColor: theme.surface },
+          lineStyle: { width: 3, color: theme.high },
+          areaStyle: { color: `${theme.high}18` },
           emphasis: { focus: "series", scale: 1.2 },
         },
       ],
     }),
-    [points],
+    [points, theme],
   );
 
   return (
@@ -110,6 +111,7 @@ export function DefectRateChart({ points }: TrendChartsProps) {
 /** 柱状图：各月提交总数。 */
 export function CommitVolumeChart({ points }: TrendChartsProps) {
   const chartRef = useRef<EChartsReactCore | null>(null);
+  const theme = useChartTheme();
   useAutoResize(chartRef);
 
   const option = useMemo(
@@ -129,16 +131,16 @@ export function CommitVolumeChart({ points }: TrendChartsProps) {
       xAxis: {
         type: "category",
         data: points.map((point) => shortPeriod(point.period)),
-        axisLine: { lineStyle: { color: "rgba(148, 163, 184, 0.28)" } },
+        axisLine: { lineStyle: { color: theme.grid } },
         axisTick: { show: false },
-        axisLabel: { color: TEXT_MUTED, fontSize: 11 },
+        axisLabel: { color: theme.muted, fontSize: 11 },
       },
       yAxis: {
         type: "value",
         minInterval: 1,
-        axisLabel: { color: TEXT_MUTED, fontSize: 11 },
+        axisLabel: { color: theme.muted, fontSize: 11 },
         splitLine: {
-          lineStyle: { color: "rgba(148, 163, 184, 0.14)", type: "dashed" },
+          lineStyle: { color: theme.grid, type: "dashed" },
         },
       },
       series: [
@@ -149,25 +151,25 @@ export function CommitVolumeChart({ points }: TrendChartsProps) {
           data: points.map((point) => point.commits),
           itemStyle: {
             color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-              { offset: 0, color: "#5e8bff" },
-              { offset: 1, color: BRAND },
+              { offset: 0, color: theme.brand },
+              { offset: 1, color: theme.brand },
             ]),
             borderRadius: [7, 7, 3, 3],
           },
-          emphasis: { itemStyle: { color: "#1e47d8" } },
+          emphasis: { itemStyle: { color: theme.brand } },
           // 提交量月度差异很大（例如某月 43、邻月 1），仅靠高度无法读出具体值，
           // 直接标在柱顶；0 不标，避免一排「0」显得杂乱
           label: {
             show: true,
             position: "top",
-            color: TEXT_MUTED,
+            color: theme.muted,
             fontSize: 11,
             formatter: ({ value }: { value: number }) => (value > 0 ? String(value) : ""),
           },
         },
       ],
     }),
-    [points],
+    [points, theme],
   );
 
   return (
