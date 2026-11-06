@@ -14,11 +14,11 @@ export interface ChartTheme {
 }
 
 const FALLBACK: ChartTheme = {
-  brand: "#3b63f3",
-  text: "#52627a",
-  muted: "#73839a",
-  grid: "#d7e1f0",
-  surface: "#ffffff",
+  brand: "#2456a6",
+  text: "#58636c",
+  muted: "#7a817f",
+  grid: "#d8d0c3",
+  surface: "#fffdf9",
   high: RISK_COLOR.HIGH,
   medium: RISK_COLOR.MEDIUM,
   low: RISK_COLOR.LOW,

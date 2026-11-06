@@ -299,8 +299,9 @@
   justify-content: space-between;
   gap: 24px;
   padding: 20px 24px;
-  background: var(--md-primary-container);
-  border: 1px solid transparent;
+  background: var(--md-surface-container-low);
+  border: 1px solid var(--md-outline-variant);
+  box-shadow: inset 3px 0 0 var(--md-primary);
   border-radius: var(--radius-card);
 }
 
@@ -318,7 +319,7 @@
   line-height: 18px;
   color: var(--md-on-primary-container);
   letter-spacing: 0.04em;
-  background: color-mix(in srgb, var(--md-surface-container-lowest) 58%, transparent);
+  background: var(--md-primary-container);
   border-radius: var(--radius-chip);
 }
 
@@ -327,7 +328,7 @@
   font-size: var(--text-lg);
   font-weight: 600;
   line-height: 24px;
-  color: var(--md-on-primary-container);
+  color: var(--md-on-surface);
 }
 
 .workflow-next-copy p {
@@ -335,7 +336,7 @@
   margin: 4px 0 0;
   font-size: var(--text-sm);
   line-height: var(--leading-relaxed);
-  color: var(--md-on-primary-container);
+  color: var(--md-on-surface-variant);
 }
 
 .workflow-next-actions {

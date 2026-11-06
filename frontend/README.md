@@ -42,6 +42,7 @@ src/
 `src/styles/tokens.css` 是视觉令牌的权威来源：
 
 - 角色色使用 primary / on-primary / primary-container / surface / surface-variant / outline / error / warning / success 成对定义。
+- 当前主题为 **Cobalt Clay**：钴蓝主色、陶土辅助色、鼠尾草第三色、暖纸/暖象牙表面；演示模式使用警告黄，风险红保持独立语义。
 - 品牌色、表面色、文字色、边框、风险语义色、圆角、间距、elevation 与字体都从这里读取。
 - 页面与公共组件只消费 `var(--...)`，不要新增硬编码色值。
 - `src/theme/tokens.ts` 只是 ECharts 与内联 SVG 的 TypeScript 投影；改色时先改 CSS，再同步这里。

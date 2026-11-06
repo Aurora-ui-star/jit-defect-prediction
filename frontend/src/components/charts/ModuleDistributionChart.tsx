@@ -47,7 +47,7 @@ export function ModuleDistributionChart({ modules }: ModuleDistributionChartProp
       grid: { left: 12, right: 96, top: 12, bottom: 24, containLabel: true },
       tooltip: {
         trigger: "item",
-        backgroundColor: "rgba(13, 22, 40, 0.92)",
+        backgroundColor: "rgba(27, 35, 43, 0.94)",
         borderWidth: 0,
         textStyle: { color: "#ffffff", fontSize: 12 },
         formatter: (params: { name: string; dataIndex: number }) => {

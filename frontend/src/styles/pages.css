@@ -356,9 +356,10 @@
   padding: 0 10px;
   font-size: var(--text-2xs);
   font-weight: 600;
-  color: var(--md-on-secondary-container);
+  color: var(--md-on-surface-variant);
   letter-spacing: 0.03em;
-  background: var(--md-secondary-container);
+  background: var(--md-surface-container-high);
+  border: 1px solid var(--md-outline-variant);
   border-radius: var(--md-shape-sm);
 }
 
@@ -549,8 +550,9 @@
 }
 
 .risk-overview-card.is-high {
-  background: var(--md-error-container);
-  border-color: transparent;
+  background: var(--md-card-surface);
+  border-color: var(--md-card-outline);
+  box-shadow: inset 3px 0 0 var(--md-error);
 }
 
 .risk-overview-card.is-model {
@@ -577,7 +579,11 @@
 .risk-overview-card.is-high .risk-overview-label,
 .risk-overview-card.is-high strong,
 .risk-overview-card.is-high .risk-overview-hint {
-  color: var(--md-on-error-container);
+  color: var(--md-on-surface-variant);
+}
+
+.risk-overview-card.is-high strong {
+  color: var(--md-error);
 }
 
 .risk-overview-card.is-model .risk-overview-label,
@@ -1299,6 +1305,11 @@
 .metric-card--green .metric-card-marker {
   color: var(--md-on-secondary-container);
   background: var(--md-secondary-container);
+}
+
+.metric-card--amber .metric-card-marker {
+  color: var(--md-on-warning-container);
+  background: var(--md-warning-container);
 }
 
 .metric-card-value {

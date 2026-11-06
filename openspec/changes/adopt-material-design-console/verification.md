@@ -16,7 +16,7 @@
 |---|---|
 | `npm run lint` | 通过 |
 | `npm run test -- --run` | 47 个测试文件、348 个用例全部通过 |
-| `npm run build` | 通过；CSS 约 119.3 kB，Instrument Sans 仅打包 latin 子集 |
+| `npm run build` | 通过；CSS 约 119.7 kB，Instrument Sans 仅打包 latin 子集 |
 | `openspec validate adopt-material-design-console --strict` | 通过 |
 
 ### 页面级横向溢出检查
@@ -77,6 +77,10 @@
 - `workflow-evaluation-model-1696.png`
 - `workflow-models-1440-dark.png`
 - `wide-dataset-1696-dark.png`
+- `cobalt-clay-repositories-light.png`
+- `cobalt-clay-repositories-dark.png`
+- `cobalt-clay-dataset-light.png`
+- `cobalt-clay-dashboard-light.png`
 
 ## 可访问性与动效
 
@@ -136,6 +140,16 @@
 - 数据集「按年正例率」从固定 660px 改为最大 1100px 并居中：1920/2560 下左右间距一致，不再贴左缩成一条窄图。
 - 1024/768/600/480 下筛选、卡片、操作条自动重排；宽表保持自身容器内横向滚动，不撑宽页面根节点。
 - 模型表固定操作列在行悬浮/选中时使用不透明白底，避免下方指标数字透过 sticky 操作列显示。
+
+## Cobalt Clay 配色
+
+- 浅色主题：钴蓝 `#2456a6`、陶土 `#a95336`、鼠尾草 `#5c7462`、暖纸色 `#f5f1ea`。
+- 夜间主题：亮钴蓝 `#afc6ff`、浅陶土 `#ffb59f`、浅鼠尾草 `#b5ccb8`、石墨表面 `#121619`。
+- 风险红、警告黄、成功绿分别使用 `#b3261e` / `#8a5a00` / `#1f6b45`，不与品牌三色合并。
+- Ant Design token、ECharts fallback、表格 hover/fixed cell 与图表 tooltip 背景同步到新色系。
+- 表面层级：页面暖纸色 → 侧栏/顶栏 `surface-container-low` → 卡片暖象牙白 `surface-container-lowest`，避免纯白卡片与米色背景硬切。
+- 导航当前项使用实心钴蓝；演示模式改为警告黄 Chip；`PUBLIC GIT` 改为中性 Chip；高风险 KPI 改为暖白卡片 + 红色顶边/红字。
+- 对比度实测：浅色主按钮 7.10、主容器 12.93、陶土按钮 5.28、鼠尾草按钮 5.09、正文 14.11；夜间主按钮 8.04、正文 15.96，均高于 WCAG AA 正文阈值。
 
 ## 已知边界
 

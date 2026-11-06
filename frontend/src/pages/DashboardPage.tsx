@@ -37,7 +37,7 @@ interface MetricCardProps {
   value: ReactNode;
   suffix?: string;
   note: ReactNode;
-  tone: "blue" | "red" | "green";
+  tone: "blue" | "red" | "amber";
   marker: string;
   loading?: boolean;
 }
@@ -337,7 +337,7 @@ export function DashboardPage() {
                   占全部提交 {percent(summary?.high_risk_share ?? 0)}，建议优先审查
                 </span>
               }
-              tone="green"
+              tone="amber"
               marker="↗"
               loading={loading && !summary}
             />

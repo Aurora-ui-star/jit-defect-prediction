@@ -47,7 +47,7 @@ export function DefectRateChart({ points }: TrendChartsProps) {
       grid: { left: 48, right: 24, top: 24, bottom: 32 },
       tooltip: {
         trigger: "axis",
-        backgroundColor: "rgba(13, 22, 40, 0.92)",
+        backgroundColor: "rgba(27, 35, 43, 0.94)",
         borderWidth: 0,
         textStyle: { color: "#ffffff", fontSize: 12 },
         valueFormatter: (value: number) => `${(value * 100).toFixed(1)}%`,
@@ -120,7 +120,7 @@ export function CommitVolumeChart({ points }: TrendChartsProps) {
       grid: { left: 48, right: 24, top: 34, bottom: 32 },
       tooltip: {
         trigger: "axis",
-        backgroundColor: "rgba(13, 22, 40, 0.92)",
+        backgroundColor: "rgba(27, 35, 43, 0.94)",
         borderWidth: 0,
         textStyle: { color: "#ffffff", fontSize: 12 },
       },
