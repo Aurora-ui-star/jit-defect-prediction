@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -15,8 +16,9 @@ from app.api.v1.router import api_router
 from app.core.config import get_settings
 from app.core.errors import ApiError, ErrorCode, failure
 from app.db.base import Base
-from app.db.session import engine
+from app.db.session import SessionLocal, engine
 from app.models import (  # noqa: F401 - 导入以注册全部表元数据
+    CleaningRun,
     Commit,
     FeatureVector,
     ModelRun,
@@ -26,6 +28,7 @@ from app.models import (  # noqa: F401 - 导入以注册全部表元数据
     UserSetting,
 )
 from app.offline.builtin_datasets import register_builtin_datasets
+from app.services.model_management import cleanup_orphan_artifacts
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +44,17 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     if engine.dialect.name == "sqlite":
         Base.metadata.create_all(bind=engine)
         logger.info("SQLite 本地库已建表（%d 张）", len(Base.metadata.tables))
+
+    settings = get_settings()
+    # B8：启动时清理孤儿产物；pytest 下跳过，避免删掉本机真实模型
+    if settings.cleanup_orphans_on_start and not os.environ.get("PYTEST_CURRENT_TEST"):
+        try:
+            with SessionLocal() as session:
+                removed = cleanup_orphan_artifacts(session)
+            if removed:
+                logger.info("启动时清理孤儿模型产物 %d 个", removed)
+        except Exception:  # noqa: BLE001 - 清理失败不应阻止服务启动
+            logger.warning("启动时清理孤儿模型产物失败", exc_info=True)
     yield
 
 

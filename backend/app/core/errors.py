@@ -35,6 +35,11 @@ class ErrorCode(StrEnum):
     UNAUTHORIZED = "UNAUTHORIZED"
     INVALID_CREDENTIALS = "INVALID_CREDENTIALS"
     USERNAME_TAKEN = "USERNAME_TAKEN"
+    MODEL_RUN_NOT_FOUND = "MODEL_RUN_NOT_FOUND"
+    MODEL_ACTIVE = "MODEL_ACTIVE"
+    CLEANING_OPTION_INVALID = "CLEANING_OPTION_INVALID"
+    FEATURE_UNKNOWN = "FEATURE_UNKNOWN"
+    DATASET_UPLOAD_INVALID = "DATASET_UPLOAD_INVALID"
 
 
 HTTP_STATUS: dict[ErrorCode, int] = {
@@ -56,6 +61,11 @@ HTTP_STATUS: dict[ErrorCode, int] = {
     ErrorCode.UNAUTHORIZED: 401,
     ErrorCode.INVALID_CREDENTIALS: 401,
     ErrorCode.USERNAME_TAKEN: 409,
+    ErrorCode.MODEL_RUN_NOT_FOUND: 404,
+    ErrorCode.MODEL_ACTIVE: 409,
+    ErrorCode.CLEANING_OPTION_INVALID: 400,
+    ErrorCode.FEATURE_UNKNOWN: 400,
+    ErrorCode.DATASET_UPLOAD_INVALID: 400,
 }
 
 ERROR_MESSAGES: dict[ErrorCode, str] = {
@@ -77,6 +87,11 @@ ERROR_MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.UNAUTHORIZED: "未登录或登录已过期",
     ErrorCode.INVALID_CREDENTIALS: "用户名或密码错误",
     ErrorCode.USERNAME_TAKEN: "用户名已被占用",
+    ErrorCode.MODEL_RUN_NOT_FOUND: "模型记录不存在",
+    ErrorCode.MODEL_ACTIVE: "该模型是当前生效模型，请先切换后再删除",
+    ErrorCode.CLEANING_OPTION_INVALID: "清洗步骤取值非法",
+    ErrorCode.FEATURE_UNKNOWN: "未知特征名",
+    ErrorCode.DATASET_UPLOAD_INVALID: "上传文件格式不正确",
 }
 
 

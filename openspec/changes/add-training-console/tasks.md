@@ -17,7 +17,7 @@
 - [x] 3.1 实现 `GET /algorithms`，验证：接口测试断言 8 个算法齐全、无参数算法的 params 为空数组而非缺失
 - [ ] 3.2 实现 `POST /repositories/{id}/train`，验证：接口测试覆盖正常发起、比例越界、模型键非法、样本不足、仓库解析中、仓库不存在
 - [ ] 3.3 实现 `GET /training-batches/{batch_id}`，验证：接口测试覆盖 QUEUED/RUNNING/DONE/FAILED、切分结果、逐轮记录、批次不存在
-- [ ] 3.4 实现 `PUT /models/{model_run_id}/activate`，验证：接口测试断言切换后旧模型不再生效、模型不存在返回 MODEL_RUN_NOT_FOUND
+- [x] 3.4 实现 `PUT /models/{model_run_id}/activate`，验证：接口测试断言切换后旧模型不再生效、模型不存在返回 MODEL_RUN_NOT_FOUND
 - [ ] 3.5 在错误码表登记 TRAIN_CONFIG_INVALID(400)、INSUFFICIENT_LABELED_SAMPLES(422)、MODEL_RUN_NOT_FOUND(404)，验证：错误码总数同步到文档
 
 ## 4. 前端数据层

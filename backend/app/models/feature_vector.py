@@ -105,6 +105,15 @@ class FeatureVector(Base):
     )
     semantic_vector: Mapped[list[float] | None] = mapped_column(JSON)
 
+    # 数据清洗标记（A4）：不物理删除行，避免历史预测失去特征；
+    # is_duplicate 表示与更早样本的 14 维特征完全相同，is_excluded 表示不参与训练 / 预测。
+    is_duplicate: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="0"
+    )
+    is_excluded: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="0"
+    )
+
     commit: Mapped[Commit] = relationship(back_populates="feature_vector")
 
     @classmethod

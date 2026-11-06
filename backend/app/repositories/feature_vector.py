@@ -25,12 +25,17 @@ class FeatureVectorRepo(BaseRepo[FeatureVector]):
         )
 
     def list_by_repository(
-        self, repository_id: int, *, feature_set: str | None = None
+        self,
+        repository_id: int,
+        *,
+        feature_set: str | None = None,
+        include_excluded: bool = False,
     ) -> Sequence[tuple[FeatureVector, Commit]]:
         """按提交时间升序返回某仓库的特征向量及其提交（一次查询带出，避免 N+1）。
 
         指定 `feature_set` 时只返回该特征集下的向量——两类特征集可能各有独立
-        计算过程，导出时不能把两种口径的行混在一起。
+        计算过程，导出时不能把两种口径的行混在一起。清洗标记为排除的样本默认
+        不返回；统计「清洗前」分布时传 `include_excluded=True`。
         """
         stmt = (
             select(FeatureVector, Commit)
@@ -40,6 +45,8 @@ class FeatureVectorRepo(BaseRepo[FeatureVector]):
         )
         if feature_set is not None:
             stmt = stmt.where(FeatureVector.feature_set == feature_set)
+        if not include_excluded:
+            stmt = stmt.where(FeatureVector.is_excluded.is_(False))
         return [tuple(row) for row in self.session.execute(stmt).all()]
 
     def _filtered_stmt(
@@ -49,6 +56,7 @@ class FeatureVectorRepo(BaseRepo[FeatureVector]):
         feature_set: str | None,
         labeled_only: bool,
         defects_only: bool = False,
+        include_excluded: bool = False,
     ):
         """构造「某仓库的特征 + 提交」过滤条件（列表、统计共用）。"""
         stmt = (
@@ -58,6 +66,8 @@ class FeatureVectorRepo(BaseRepo[FeatureVector]):
         )
         if feature_set is not None:
             stmt = stmt.where(FeatureVector.feature_set == feature_set)
+        if not include_excluded:
+            stmt = stmt.where(FeatureVector.is_excluded.is_(False))
         if labeled_only or defects_only:
             stmt = stmt.where(Commit.is_defect_introducing.is_not(None))
         if defects_only:

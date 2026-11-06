@@ -10,12 +10,13 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Path
 from sqlalchemy.orm import Session
 
 from app.core.errors import success
 from app.db.session import get_db
 from app.models.model_run import ModelRun
+from app.services.model_management import activate_model, delete_model
 from app.services.model_runs import list_model_evaluations
 
 router = APIRouter(tags=["models"])
@@ -62,6 +63,20 @@ def list_models(db: DbSession) -> dict:
             "items": [_model_payload(model) for model in models],
         }
     )
+
+
+@router.put("/models/{model_run_id}/activate", summary="切换生效模型")
+def activate(model_run_id: Annotated[int, Path(ge=1)], db: DbSession) -> dict:
+    """把指定模型置为生效；其余模型自动置为非生效。"""
+    model = activate_model(db, model_run_id)
+    return success(_model_payload(model))
+
+
+@router.delete("/models/{model_run_id}", summary="删除模型记录")
+def remove_model(model_run_id: Annotated[int, Path(ge=1)], db: DbSession) -> dict:
+    """删除模型记录与产物；当前生效模型需先切换（MODEL_ACTIVE）。"""
+    delete_model(db, model_run_id)
+    return success({"deleted": model_run_id})
 
 
 __all__ = ["router"]
