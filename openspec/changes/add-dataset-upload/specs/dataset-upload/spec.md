@@ -35,3 +35,16 @@
 #### Scenario: 数据集不存在
 - **WHEN** 查询不存在的数据集
 - **THEN** 系统返回 DATASET_NOT_FOUND
+
+### Requirement: 上传上限
+
+系统 MUST 限制上传文件体积与行数（默认 20 MB、50 万行），超过上限时返回
+DATASET_UPLOAD_INVALID，避免整块读入内存导致服务卡死或被 OOM。
+
+#### Scenario: 文件超过体积上限
+- **WHEN** 上传的 CSV 超过 20 MB
+- **THEN** 系统返回 DATASET_UPLOAD_INVALID，不创建数据集
+
+#### Scenario: 行数超过上限
+- **WHEN** CSV 数据行超过 50 万行
+- **THEN** 系统返回 DATASET_UPLOAD_INVALID，不创建数据集

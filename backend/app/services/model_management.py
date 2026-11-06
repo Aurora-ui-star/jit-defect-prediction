@@ -107,12 +107,19 @@ def delete_repository(session: Session, repository_id: int) -> list[int]:
 
 
 def cleanup_orphan_artifacts(session: Session) -> int:
-    """删除没有对应 model_run 记录的 `.pkl`，返回删除数量。"""
+    """删除没有对应 model_run 记录的 `.pkl`，返回删除数量。
+
+    库中一条模型记录都没有时直接返回 0：这通常意味着刚初始化、连错库或
+    清库后重启，此时所有文件都会被判成「孤儿」，删除没有任何意义。
+    """
     directory = models_dir()
     if not directory.is_dir():
         return 0
 
     known = set(session.scalars(select(ModelRun.id)))
+    if not known:
+        return 0
+
     removed = 0
     for path in directory.glob(f"*{ARTIFACT_SUFFIX}"):
         try:

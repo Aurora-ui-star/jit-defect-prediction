@@ -41,8 +41,11 @@ class Settings(BaseSettings):
     token_ttl_hours: int = 24
 
     #: 启动时清理没有对应模型记录的孤儿 `.pkl` 产物（B8）。
-    #: 测试环境自动跳过，避免误删仓库目录下的真实模型。
-    cleanup_orphans_on_start: bool = True
+    #:
+    #: 默认关闭：删除是破坏性操作，「库为空 / 连错库 / 目录配错」时无法区分
+    #: 「孤儿」与「真实模型」，需要持久化清理的环境请显式设置
+    #: `JIT_CLEANUP_ORPHANS_ON_START=true`。测试环境（pytest）始终跳过。
+    cleanup_orphans_on_start: bool = False
 
     # ---- 克隆镜像（可选） ----
     #: 克隆 GitHub 仓库时改用的镜像前缀，留空表示直连。

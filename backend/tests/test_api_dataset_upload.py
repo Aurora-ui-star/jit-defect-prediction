@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from app.services import dataset_upload
+
 HEADER = "commit_hash,is_defect_introducing\n"
 
 
@@ -86,3 +88,24 @@ def test_list_samples_unknown_dataset(client) -> None:
 
     assert response.status_code == 404
     assert response.json()["code"] == "DATASET_NOT_FOUND"
+
+
+def test_upload_rejects_oversized_file(client, monkeypatch) -> None:
+    monkeypatch.setattr(dataset_upload, "MAX_UPLOAD_BYTES", 32)
+
+    response = _upload(client, _csv([f"{'a' * 40},true"]))
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "DATASET_UPLOAD_INVALID"
+    assert "MB" in response.json()["message"]
+
+
+def test_upload_rejects_too_many_rows(client, monkeypatch) -> None:
+    monkeypatch.setattr(dataset_upload, "MAX_ROWS", 2)
+    rows = [f"{index:040x},true" for index in range(3)]
+
+    response = _upload(client, _csv(rows))
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "DATASET_UPLOAD_INVALID"
+    assert "行上限" in response.json()["message"]

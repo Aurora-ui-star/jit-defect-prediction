@@ -8,6 +8,7 @@
 - [x] 2.2 重复哈希去重并计数；非法行计数并给出首个问题
 - [x] 2.3 生成质量结论：总行数 / 有效 / 无效 / 重复 / 正例数 / 正例率，写入 `dataset.quality_note`
 - [x] 2.4 无有效行返回 DATASET_QUALITY_CHECK_FAILED；缺少必需列 / 非 UTF-8 返回 DATASET_UPLOAD_INVALID
+- [x] 2.5 上传上限：文件 20 MB、数据 50 万行，超限返回 DATASET_UPLOAD_INVALID
 
 ## 3. 接口
 

@@ -24,6 +24,10 @@ from app.models.dataset_sample import DatasetSample
 HASH_COLUMN = "commit_hash"
 LABEL_COLUMN = "is_defect_introducing"
 HASH_PATTERN = re.compile(r"^[0-9a-f]{7,40}$")
+
+#: 上传体积与行数上限：整个文件会读入内存再解析，必须有上限避免演示时卡死。
+MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+MAX_ROWS = 500_000
 TRUE_VALUES = {"true", "1", "yes", "y"}
 FALSE_VALUES = {"false", "0", "no", "n"}
 MAX_REPORTED_ERRORS = 5
@@ -89,6 +93,12 @@ def import_csv_samples(
     content: bytes,
 ) -> tuple[Dataset, QualityReport]:
     """解析 CSV 并落库，返回数据集记录与质量报告。"""
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise ApiError(
+            ErrorCode.DATASET_UPLOAD_INVALID,
+            f"文件超过 {MAX_UPLOAD_BYTES // (1024 * 1024)} MB 上限",
+        )
+
     try:
         text = content.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
@@ -111,6 +121,11 @@ def import_csv_samples(
 
     for line_number, row in enumerate(reader, start=2):
         report.rows += 1
+        if report.rows > MAX_ROWS:
+            raise ApiError(
+                ErrorCode.DATASET_UPLOAD_INVALID,
+                f"CSV 超过 {MAX_ROWS} 行上限",
+            )
         raw_hash = (row.get(headers[HASH_COLUMN]) or "").strip().lower()
         raw_label = row.get(headers[LABEL_COLUMN]) or ""
 

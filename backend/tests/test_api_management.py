@@ -154,3 +154,18 @@ def test_cleanup_orphan_artifacts(session: Session, tmp_path, monkeypatch) -> No
     assert removed == 1
     assert (tmp_path / f"{model.id}.pkl").exists()
     assert not (tmp_path / "999.pkl").exists()
+
+
+def test_cleanup_does_nothing_when_database_is_empty(
+    session: Session, tmp_path, monkeypatch
+) -> None:
+    """库为空时无法区分「孤儿」与「连错库」，必须一个文件都不删。"""
+    monkeypatch.setenv("JIT_MODELS_DIR", str(tmp_path))
+    (tmp_path / "1.pkl").write_bytes(b"model")
+    (tmp_path / "2.pkl").write_bytes(b"model")
+
+    removed = cleanup_orphan_artifacts(session)
+
+    assert removed == 0
+    assert (tmp_path / "1.pkl").exists()
+    assert (tmp_path / "2.pkl").exists()

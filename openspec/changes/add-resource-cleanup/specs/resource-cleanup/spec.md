@@ -35,7 +35,17 @@
 ### Requirement: 孤儿产物清理
 
 系统 SHALL 能清理没有对应 model_run 记录的模型产物文件，且不得删除仍有记录的产物。
+启动时自动清理 MUST 默认关闭，需通过 `JIT_CLEANUP_ORPHANS_ON_START` 显式开启；即使开启，
+当模型表为空时 MUST NOT 删除任何文件（空库无法区分「孤儿」与「连错库 / 刚初始化」）。
 
 #### Scenario: 清理孤儿产物
 - **WHEN** 产物目录中存在 `999.pkl` 但没有 id 为 999 的模型记录
 - **THEN** 该文件被删除，仍有记录的产物保留
+
+#### Scenario: 库为空时启动清理
+- **WHEN** 模型表没有任何记录，而产物目录里有 `.pkl` 文件
+- **THEN** 清理不做任何删除，文件全部保留
+
+#### Scenario: 未显式开启启动清理
+- **WHEN** 未设置 `JIT_CLEANUP_ORPHANS_ON_START`
+- **THEN** 启动时不执行孤儿产物清理
