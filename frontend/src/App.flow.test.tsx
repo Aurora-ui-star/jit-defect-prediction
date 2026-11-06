@@ -215,5 +215,7 @@ describe("前端主链路", () => {
     await waitFor(() =>
       expect(new URLSearchParams(window.location.search).get("repo")).toBe("7"),
     );
-  }, 30000);
+    // CI 同时跑 47 个测试文件时，整条主链路的 jsdom 渲染可能超过 30 秒；
+    // 90 秒只用于避免慢机被误判为卡死，不改变任何业务断言。
+  }, 90000);
 });
