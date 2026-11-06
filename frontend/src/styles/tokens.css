@@ -127,6 +127,7 @@
   --sidebar-width-collapsed: 88px;
   --topbar-height: 64px;
   --content-max: 1600px;
+  --content-gutter: clamp(20px, 2.4vw, 36px);
 
   /* Legacy aliases：未迁移页面继续消费，值统一来自 Material 角色色 */
   --brand: var(--md-primary);

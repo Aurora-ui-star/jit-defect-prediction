@@ -301,6 +301,8 @@ describe("训练页", () => {
     // 指标为 null 时显示「—」，不能显示 0
     expect(screen.getAllByText("—").length).toBeGreaterThan(0);
     expect(screen.getByText("当前生效")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "查看风险提交" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "比较全部模型" })).toBeTruthy();
   });
 
   it("逐轮曲线与「无轮次」提示分别对应两类算法", async () => {

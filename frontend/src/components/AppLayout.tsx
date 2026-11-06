@@ -87,34 +87,38 @@ interface NavGroup {
 }
 
 /**
- * 导航按业务分组：数据接入 → 风险分析 → 模型与评估 → 调试。
+ * 导航按 JIT 实际工作流排序：
+ * 数据准备 → 模型构建 → 预测与审查 → 质量复盘 → 验收调试。
  *
- * 分组而不是平铺，是因为页面已从 5 个涨到 10 个：平铺时长列表难以扫读，
- * 也看不出「这些页面属于同一条链路」。
+ * 研究工具通常按「训练完成后再预测、预测完成后再审查」组织操作；
+ * 侧栏如果先放风险页，会让首次使用者误以为没有模型也能直接审查。
  */
 const NAV_GROUPS: NavGroup[] = [
   {
-    title: "数据接入",
+    title: "数据准备",
     items: [
       { key: "repositories", label: "仓库管理", hint: "接入与解析", icon: "repositories" },
       { key: "datasets", label: "数据集", hint: "样本与清洗", icon: "datasets" },
     ],
   },
   {
-    title: "风险审查",
-    items: [
-      { key: "risks", label: "风险提交", hint: "优先审查清单", icon: "risks" },
-      { key: "dashboard", label: "趋势概览", hint: "质量走向", icon: "dashboard" },
-    ],
-  },
-  {
-    title: "模型工作台",
+    title: "模型构建",
     items: [
       { key: "training", label: "模型训练", hint: "算法与超参", icon: "training" },
       { key: "evaluation", label: "模型评估", hint: "阈值与指标", icon: "evaluation" },
       { key: "models", label: "模型管理", hint: "对比与生效", icon: "models" },
-      { key: "predict", label: "预测", hint: "选数据集", icon: "predict" },
     ],
+  },
+  {
+    title: "预测与审查",
+    items: [
+      { key: "predict", label: "预测", hint: "批量打分", icon: "predict" },
+      { key: "risks", label: "风险提交", hint: "优先审查清单", icon: "risks" },
+    ],
+  },
+  {
+    title: "质量复盘",
+    items: [{ key: "dashboard", label: "趋势概览", hint: "质量走向", icon: "dashboard" }],
   },
   {
     title: "验收与调试",

@@ -8,6 +8,7 @@ import type { MetricKey, ModelRun } from "../api/models";
 import { activateModel } from "../api/training";
 import { PageFrame } from "../components/console/PageFrame";
 import { SectionCard } from "../components/console/SectionCard";
+import { WorkflowNext } from "../components/console/WorkflowNext";
 import { StateHint } from "../components/StateHint";
 import { goTo, useConsoleState } from "../state/consoleState";
 import { DEMO_MODELS } from "../demo/mockConsoleData";
@@ -249,6 +250,7 @@ export function ModelManagementPage({ onGoTraining }: ModelManagementPageProps) 
 
   const picked = models.filter((model) => selected.includes(model.id));
   const activeCount = models.filter((model) => model.is_active).length;
+  const activeModel = models.find((model) => model.is_active) ?? null;
 
   return (
     <PageFrame
@@ -349,8 +351,27 @@ export function ModelManagementPage({ onGoTraining }: ModelManagementPageProps) 
         <p className="muted">
           删除模型会连带移除它的预测结果；当前生效模型需要先切换到其他模型。
           训练新模型请前往训练页，本页不重复提供训练表单。
+          本页只管理生效模型；评估与预测页可以单独选择分析模型，不会改变这里的生效状态。
         </p>
       </SectionCard>
+
+      {activeModel && (
+        <WorkflowNext
+          step="05 · 预测与审查"
+          title="生效模型已就绪，进入风险审查"
+          description={`当前生效模型：${activeModel.name}。风险列表会按它的缺陷概率排序，并展示 Recall@20%LOC 与 Popt。`}
+          actions={
+            <>
+              <Button type="primary" onClick={() => goTo({ view: "risks" })}>
+                查看风险提交
+              </Button>
+              <Button className="soft-button" onClick={() => goTo({ view: "training" })}>
+                继续训练模型
+              </Button>
+            </>
+          }
+        />
+      )}
 
       <Modal
         open={pendingDelete !== null}

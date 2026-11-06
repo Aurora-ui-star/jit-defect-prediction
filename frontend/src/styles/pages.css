@@ -1967,6 +1967,15 @@
   white-space: nowrap;
 }
 
+/* 按年折线在超宽屏不能贴着左边缘缩成 640px，否则右侧整块留白。 */
+.label-rate {
+  display: block;
+  width: 100%;
+  max-width: 1100px;
+  height: auto;
+  margin-inline: auto;
+}
+
 .feature-detail {
   padding: 8px 4px;
 }

@@ -8,6 +8,7 @@ import { ERROR_CODES } from "../api/errors";
 import type { CommitDetail, LocalizationResponse } from "../api/types";
 import type { RiskLevel } from "../utils/risk";
 import { PageFrame } from "../components/console/PageFrame";
+import { WorkflowNext } from "../components/console/WorkflowNext";
 import { SourceDiffViewer } from "../components/SourceDiffViewer";
 import { SzzTracePanel } from "../components/SzzTracePanel";
 import { RiskLevelTag } from "../components/RiskLevelTag";
@@ -399,6 +400,22 @@ export function CommitDetailPage() {
               <p className="muted">点击右上角按钮，按风险归因分摊出本次提交的可疑行。</p>
             )}
           </Card>
+
+          <WorkflowNext
+            step="07 · 风险审查"
+            title="完成本提交审查后返回队列"
+            description="风险概率、SHAP 归因和行级定位用于安排审查顺序，最终结论仍由人工判断；返回列表时会保留原筛选、排序和页码。"
+            actions={
+              <>
+                <Button type="primary" onClick={onBack}>
+                  返回风险列表
+                </Button>
+                <Button className="soft-button" onClick={() => goTo({ view: "dashboard" })}>
+                  查看质量趋势
+                </Button>
+              </>
+            }
+          />
         </div>
       )}
     </PageFrame>

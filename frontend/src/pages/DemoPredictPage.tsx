@@ -6,6 +6,8 @@ import { modelLabel } from "../api/models";
 import { PageFrame } from "../components/console/PageFrame";
 import { SectionCard } from "../components/console/SectionCard";
 import { DataState } from "../components/console/DataState";
+import { WorkflowNext } from "../components/console/WorkflowNext";
+import { useSelectedModel } from "../hooks/useSelectedModel";
 import {
   DEMO_MODELS,
   DEMO_PREDICTIONS,
@@ -13,15 +15,15 @@ import {
 } from "../demo/mockConsoleData";
 import type { DemoPrediction } from "../demo/mockConsoleData";
 import { RiskLevelTag } from "../components/RiskLevelTag";
+import { goTo } from "../state/consoleState";
 
 /** 显式演示模式下的预测工作台：展示模型/数据集选择和概率/标签结果。 */
 export function DemoPredictPage() {
-  const defaultModel = DEMO_MODELS.find((model) => model.is_active) ?? DEMO_MODELS[0];
-  const [modelId, setModelId] = useState(defaultModel.id);
+  const { selected, select: selectModel } = useSelectedModel(DEMO_MODELS);
+  const selectedModel = selected ?? DEMO_MODELS[0];
   const [repositoryId, setRepositoryId] = useState(DEMO_REPOSITORIES[0].id);
   const [threshold, setThreshold] = useState(0.5);
   const [results, setResults] = useState<DemoPrediction[] | null>(null);
-  const selectedModel = DEMO_MODELS.find((model) => model.id === modelId) ?? defaultModel;
   const selectedRepository =
     DEMO_REPOSITORIES.find((repository) => repository.id === repositoryId) ??
     DEMO_REPOSITORIES[0];
@@ -79,21 +81,29 @@ export function DemoPredictPage() {
             <span className="ui-field-label">模型</span>
             <Select
               aria-label="预测模型"
-              value={modelId}
-              onChange={setModelId}
+              value={selectedModel.id}
+              onChange={(value) => {
+                selectModel(value);
+                setResults(null);
+              }}
               options={DEMO_MODELS.map((model) => ({
                 value: model.id,
                 label: `${modelLabel(model.model_type)} · ${model.feature_set}`,
               }))}
             />
-            <span className="ui-field-hint">{modelSource}</span>
+            <span className="ui-field-hint">
+              {modelSource} · 与评估、模型管理共用当前选择
+            </span>
           </div>
           <div className="demo-field">
             <span className="ui-field-label">待预测仓库</span>
             <Select
               aria-label="待预测仓库"
               value={repositoryId}
-              onChange={setRepositoryId}
+              onChange={(value) => {
+                setRepositoryId(value);
+                setResults(null);
+              }}
               options={DEMO_REPOSITORIES.map((repository) => ({
                 value: repository.id,
                 label: repository.url.replace(/^https?:\/\/github\.com\//, ""),
@@ -110,7 +120,10 @@ export function DemoPredictPage() {
               max={0.9}
               step={0.05}
               value={threshold}
-              onChange={setThreshold}
+              onChange={(value) => {
+                setThreshold(value);
+                setResults(null);
+              }}
             />
           </div>
         </div>
@@ -149,6 +162,27 @@ export function DemoPredictPage() {
           </>
         )}
       </SectionCard>
+
+      {results && (
+        <WorkflowNext
+          step="06 · 批量预测"
+          title="预测结果已生成，进入人工审查"
+          description="演示结果尚未写入后端；真实流程会在预测完成后把高风险提交送入审查队列。"
+          actions={
+            <>
+              <Button
+                type="primary"
+                onClick={() => goTo({ view: "risks", repo: repositoryId })}
+              >
+                查看风险提交
+              </Button>
+              <Button className="soft-button" onClick={() => goTo({ view: "models" })}>
+                更换预测模型
+              </Button>
+            </>
+          }
+        />
+      )}
     </PageFrame>
   );
 }

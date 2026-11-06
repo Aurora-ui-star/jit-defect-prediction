@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { EvaluationPage, PredictPage } from "./ConsolePlaceholders";
 import { DEMO_MODELS, demoEvaluationAt } from "../demo/mockConsoleData";
-import { renderWithState } from "../test/consoleTestUtils";
+import { currentConsoleState, renderWithState } from "../test/consoleTestUtils";
 
 afterEach(cleanup);
 
@@ -35,6 +35,27 @@ describe("演示模式页面", () => {
     expect(screen.getAllByText("引入缺陷").length).toBeGreaterThan(0);
     expect(screen.getByText("abc1234def")).toBeTruthy();
     expect(screen.getAllByText(/本仓库模型/).length).toBeGreaterThan(0);
+  });
+
+  it("评估页的模型选择会写入 URL，并被预测页沿用", async () => {
+    renderWithState(<EvaluationPage />, { view: "evaluation", demo: true });
+
+    await userEvent.click(screen.getByRole("combobox", { name: "评估模型" }));
+    await userEvent.click(await screen.findByTitle("随机森林 · kamei14"));
+
+    expect(currentConsoleState().model).toBe(2);
+    expect(screen.getByText("演示模型：随机森林")).toBeTruthy();
+
+    cleanup();
+    renderWithState(<PredictPage />, {
+      view: "predict",
+      demo: true,
+      model: 2,
+    });
+
+    expect(
+      document.querySelector(".ant-select-selection-item")?.textContent,
+    ).toContain("随机森林");
   });
 
   it("集中式样例数据包含 8 个模型", () => {

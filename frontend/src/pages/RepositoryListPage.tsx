@@ -11,6 +11,7 @@ import {
 import type { Repository } from "../api/types";
 import { PageFrame } from "../components/console/PageFrame";
 import { SectionCard } from "../components/console/SectionCard";
+import { WorkflowNext } from "../components/console/WorkflowNext";
 import { goTo } from "../state/consoleState";
 import { RepositoryForm } from "../components/RepositoryForm";
 import { RepositoryTable } from "../components/RepositoryTable";
@@ -177,6 +178,7 @@ export function RepositoryListPage() {
     (repo) => repo.status === "QUEUED" || repo.status === "RUNNING",
   ).length;
   const readyCount = items.filter((repo) => repo.status === "DONE").length;
+  const firstReadyRepository = items.find((repo) => repo.status === "DONE") ?? null;
   const totalCommits = items.reduce((sum, repo) => sum + repo.commits, 0);
   const totalHighRisk = items.reduce((sum, repo) => sum + repo.high_risk_commits, 0);
 
@@ -280,6 +282,34 @@ export function RepositoryListPage() {
           />
         )}
       </SectionCard>
+
+      {firstReadyRepository && (
+        <WorkflowNext
+          step="01 · 数据准备"
+          title="仓库解析完成，先检查样本质量"
+          description="在进入训练前确认样本数量、缺陷正例率、SZZ 标注与清洗结果；数据质量问题会直接传导到模型指标。"
+          actions={
+            <>
+              <Button
+                type="primary"
+                onClick={() =>
+                  goTo({ view: "datasets", repo: firstReadyRepository.id })
+                }
+              >
+                检查数据集
+              </Button>
+              <Button
+                className="soft-button"
+                onClick={() =>
+                  goTo({ view: "risks", repo: firstReadyRepository.id })
+                }
+              >
+                查看风险提交
+              </Button>
+            </>
+          }
+        />
+      )}
     </PageFrame>
   );
 }

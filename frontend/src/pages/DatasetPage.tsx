@@ -39,7 +39,8 @@ import { DatasetImportCard } from "../components/DatasetImportCard";
 import { FilterBar } from "../components/console/FilterBar";
 import { PageFrame } from "../components/console/PageFrame";
 import { SectionCard } from "../components/console/SectionCard";
-import { setConsoleState, useConsoleState } from "../state/consoleState";
+import { WorkflowNext } from "../components/console/WorkflowNext";
+import { goTo, setConsoleState, useConsoleState } from "../state/consoleState";
 import { useRepositories } from "../state/repositories";
 import { StateHint } from "../components/StateHint";
 import { TablePagination } from "../components/TablePagination";
@@ -469,7 +470,15 @@ export function DatasetPage() {
         extra={<span className="panel-kicker">② 缺陷数据收集</span>}
       >
         {repositoryId === null ? (
-          <StateHint kind="empty" message="请先在顶部选择一个仓库。" />
+          <StateHint
+            kind="empty"
+            message="请先在顶部选择一个仓库。"
+            action={
+              <Button type="primary" onClick={() => goTo({ view: "repositories" })}>
+                去接入仓库
+              </Button>
+            }
+          />
         ) : loading && !samples ? (
           <StateHint kind="loading" message="正在读取样本…" />
         ) : samples && samples.total === 0 ? (
@@ -625,6 +634,26 @@ export function DatasetPage() {
           没有已标注样本的年份显示为空心断点，不按 0% 处理——否则曲线会出现不存在的谷底。
         </p>
       </SectionCard>
+
+      <WorkflowNext
+        step="02 · 数据准备"
+        title="样本确认后进入模型训练"
+        description="当前仓库与特征集会一并带入训练页；先确认已标注样本和清洗结果，再开始训练模型。"
+        actions={
+          <>
+            <Button
+              type="primary"
+              disabled={repositoryId === null || !stats || stats.total === 0}
+              onClick={() => goTo({ view: "training" })}
+            >
+              进入模型训练
+            </Button>
+            <Button className="soft-button" onClick={() => goTo({ view: "repositories" })}>
+              返回仓库管理
+            </Button>
+          </>
+        }
+      />
     </PageFrame>
   );
 }

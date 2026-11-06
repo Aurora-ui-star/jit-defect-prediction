@@ -128,8 +128,10 @@ export interface DemoTrainingInput {
 export function buildDemoTrainingBatch(input: DemoTrainingInput): TrainingBatch {
   const items: TrainingModelState[] = input.models.map((key, index) => {
     const metrics = MODEL_METRICS[key] ?? MODEL_METRICS.random_forest;
+    const demoModel = DEMO_MODELS.find((model) => model.model_type === key);
     return {
-      model_run_id: 1000 + index,
+      // 复用全局样例模型 id，激活后评估/预测页可以直接沿用同一个 id。
+      model_run_id: demoModel?.id ?? 1000 + index,
       key,
       name: MODEL_NAMES[key] ?? key,
       status: "DONE",

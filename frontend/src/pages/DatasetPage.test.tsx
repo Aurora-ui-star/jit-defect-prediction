@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DatasetPage } from "./DatasetPage";
+import { currentConsoleState, resetConsole } from "../test/consoleTestUtils";
 
 afterEach(() => {
   cleanup();
@@ -376,5 +377,21 @@ describe("数据集页", () => {
     await waitFor(() =>
       expect(paths.some((p) => p.includes("/samples?") && p.includes("page=2"))).toBe(true),
     );
+  });
+
+  it("样本就绪后可直接进入训练，并保留仓库与特征集", async () => {
+    stubApi();
+    resetConsole({ repo: 7, featureSet: "kamei14+semantic" });
+    render(<DatasetPage />);
+
+    const next = await screen.findByRole("button", { name: "进入模型训练" });
+    expect((next as HTMLButtonElement).disabled).toBe(false);
+    await userEvent.click(next);
+
+    expect(currentConsoleState()).toMatchObject({
+      view: "training",
+      repo: 7,
+      featureSet: "kamei14+semantic",
+    });
   });
 });

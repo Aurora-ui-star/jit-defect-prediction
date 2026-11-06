@@ -15,6 +15,7 @@ import type {
 import { PageFrame } from "../components/console/PageFrame";
 import { FilterBar } from "../components/console/FilterBar";
 import { SectionCard } from "../components/console/SectionCard";
+import { WorkflowNext } from "../components/console/WorkflowNext";
 import { goTo, setConsoleState, useConsoleState } from "../state/consoleState";
 import { useRepositories } from "../state/repositories";
 import { TablePagination } from "../components/TablePagination";
@@ -483,6 +484,13 @@ export function RiskListPage() {
                   ? "还没有可分析的仓库。请先在「仓库管理」接入仓库并完成解析，再回来查看风险提交。"
                   : `地址栏里的仓库 #${repositoryId} 不存在，可能已被移除。请在筛选区重新选择仓库。`
             }
+            action={
+              !reposError && repositories.length === 0 ? (
+                <Button type="primary" onClick={() => goTo({ view: "repositories" })}>
+                  去接入仓库
+                </Button>
+              ) : undefined
+            }
           />
         )}
 
@@ -499,7 +507,11 @@ export function RiskListPage() {
                 : `加载失败：${error.message}`
             }
             action={
-              notReady ? undefined : (
+              notReady ? (
+                <Button type="primary" onClick={() => goTo({ view: "repositories" })}>
+                  查看仓库进度
+                </Button>
+              ) : (
                 <Button type="primary" onClick={() => setReloadKey((value) => value + 1)}>
                   重试
                 </Button>
@@ -627,6 +639,24 @@ export function RiskListPage() {
             )}
           </SectionCard>
         </div>
+      )}
+
+      {data && emptyKind === "none" && (
+        <WorkflowNext
+          step="07 · 风险审查"
+          title="审查完成后，回到趋势确认整体质量"
+          description="单条提交的风险不等同于整体质量；趋势页会按时间和模块汇总缺陷引入率，帮助下一次迭代调整审查重点。"
+          actions={
+            <>
+              <Button type="primary" onClick={() => goTo({ view: "dashboard" })}>
+                查看质量趋势
+              </Button>
+              <Button className="soft-button" onClick={() => goTo({ view: "models" })}>
+                调整生效模型
+              </Button>
+            </>
+          }
+        />
       )}
     </PageFrame>
   );

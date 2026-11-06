@@ -293,6 +293,63 @@
   align-items: start;
 }
 
+.workflow-next {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 20px 24px;
+  background: var(--md-primary-container);
+  border: 1px solid transparent;
+  border-radius: var(--radius-card);
+}
+
+.workflow-next-copy {
+  min-width: 0;
+}
+
+.workflow-next-step {
+  display: inline-flex;
+  min-height: 24px;
+  padding: 2px 8px;
+  margin-bottom: 7px;
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--md-on-primary-container);
+  letter-spacing: 0.04em;
+  background: color-mix(in srgb, var(--md-surface-container-lowest) 58%, transparent);
+  border-radius: var(--radius-chip);
+}
+
+.workflow-next-copy strong {
+  display: block;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--md-on-primary-container);
+}
+
+.workflow-next-copy p {
+  max-width: 72ch;
+  margin: 4px 0 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-relaxed);
+  color: var(--md-on-primary-container);
+}
+
+.workflow-next-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.workflow-next-actions .ant-btn-primary {
+  color: var(--md-on-primary);
+  background: var(--md-primary);
+}
+
 .ui-empty-inline {
   padding: 20px;
   font-size: var(--text-sm);
@@ -457,6 +514,28 @@
   background: var(--md-surface-container-lowest);
 }
 
+/*
+ * 固定操作列必须使用不透明白底。行 hover 的 primary-state 是半透明的，
+ * 如果直接继承到 sticky cell，横向滚动到下面的指标会从操作列背后透出来。
+ */
+.ant-table-wrapper .ant-table-tbody > tr:hover > td.ant-table-cell-fix-left,
+.ant-table-wrapper .ant-table-tbody > tr:hover > td.ant-table-cell-fix-right {
+  background: color-mix(
+    in srgb,
+    var(--md-primary) 8%,
+    var(--md-surface-container-lowest)
+  ) !important;
+}
+
+.ant-table-wrapper .ant-table-tbody > tr.ant-table-row-selected > td.ant-table-cell-fix-left,
+.ant-table-wrapper .ant-table-tbody > tr.ant-table-row-selected > td.ant-table-cell-fix-right {
+  background: color-mix(
+    in srgb,
+    var(--md-primary) 14%,
+    var(--md-surface-container-lowest)
+  ) !important;
+}
+
 .ant-pagination .ant-pagination-item {
   border-radius: var(--md-shape-full);
 }
@@ -516,6 +595,21 @@
 @media (max-width: 720px) {
   .ui-page {
     gap: 20px;
+  }
+
+  .workflow-next {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 20px;
+  }
+
+  .workflow-next-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workflow-next-actions .ant-btn {
+    width: 100%;
   }
 
   .ui-page-header {

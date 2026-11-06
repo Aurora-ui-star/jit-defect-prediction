@@ -19,7 +19,8 @@ import type {
   TrendResponse,
 } from "../api/types";
 import { PageFrame } from "../components/console/PageFrame";
-import { setConsoleState, useConsoleState } from "../state/consoleState";
+import { WorkflowNext } from "../components/console/WorkflowNext";
+import { goTo, setConsoleState, useConsoleState } from "../state/consoleState";
 import { useRepositories } from "../state/repositories";
 import { StateHint } from "../components/StateHint";
 import { ModuleDistributionChart } from "../components/charts/ModuleDistributionChart";
@@ -281,6 +282,11 @@ export function DashboardPage() {
           <StateHint
             kind="empty"
             message="还没有可分析的仓库。请先在「仓库管理」接入并完成解析，再回来查看趋势。"
+            action={
+              <Button type="primary" onClick={() => goTo({ view: "repositories" })}>
+                去接入仓库
+              </Button>
+            }
           />
         </Card>
       )}
@@ -389,6 +395,11 @@ export function DashboardPage() {
               <StateHint
                 kind="empty"
                 message="尚无生效模型，无法统计各模块的风险分布。训练并登记一个模型后即可查看。"
+                action={
+                  <Button type="primary" onClick={() => goTo({ view: "models" })}>
+                    去模型管理
+                  </Button>
+                }
               />
             ) : modulesError ? (
               <StateHint kind="error" message={`模块分布加载失败：${modulesError.message}`} />
@@ -409,6 +420,22 @@ export function DashboardPage() {
             提交数与缺陷引入量按{periodLabel}聚合；缺陷引入依据 SZZ 标注结果，
             尚未标注的提交不计入缺陷引入。高风险提交只统计当前生效模型的预测。
           </p>
+
+          <WorkflowNext
+            step="08 · 质量复盘"
+            title="从趋势回到具体提交"
+            description="趋势负责发现质量退化，风险队列负责定位到具体提交、风险因素和可疑代码行。"
+            actions={
+              <>
+                <Button type="primary" onClick={() => goTo({ view: "risks" })}>
+                  查看高风险提交
+                </Button>
+                <Button className="soft-button" onClick={() => goTo({ view: "models" })}>
+                  调整生效模型
+                </Button>
+              </>
+            }
+          />
         </div>
       )}
     </PageFrame>

@@ -133,7 +133,7 @@ describe("AppLayout", () => {
       expect(within(nav).getByRole("button", { name: new RegExp(`^${label}`) })).toBeTruthy();
     }
 
-    for (const group of ["数据接入", "风险审查", "模型工作台", "验收与调试"]) {
+    for (const group of ["数据准备", "模型构建", "预测与审查", "质量复盘", "验收与调试"]) {
       expect(within(nav).getByText(group)).toBeTruthy();
     }
   });

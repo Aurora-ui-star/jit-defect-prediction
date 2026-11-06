@@ -5,7 +5,11 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ModelManagementPage } from "./ModelManagementPage";
-import { renderWithState } from "../test/consoleTestUtils";
+import {
+  currentConsoleState,
+  renderWithState,
+  resetConsole,
+} from "../test/consoleTestUtils";
 
 function renderPage() {
   return render(
@@ -116,6 +120,17 @@ describe("模型管理页", () => {
     expect(screen.getByText("生效")).toBeTruthy();
     // 只有非生效的 dnn 有「设为生效」
     expect(screen.getAllByRole("button", { name: "设为生效" })).toHaveLength(1);
+  });
+
+  it("生效模型提供下一步进入风险审查", async () => {
+    stubApi();
+    resetConsole({ repo: 7 });
+    renderPage();
+
+    await screen.findByText("随机森林");
+    await userEvent.click(screen.getByRole("button", { name: "查看风险提交" }));
+
+    expect(currentConsoleState()).toMatchObject({ view: "risks", repo: 7 });
   });
 
   it("点击设为生效会下发对应 id 并刷新清单", async () => {

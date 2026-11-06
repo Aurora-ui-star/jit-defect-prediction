@@ -15,8 +15,8 @@
 | 项目 | 结果 |
 |---|---|
 | `npm run lint` | 通过 |
-| `npm run test -- --run` | 47 个测试文件、343 个用例全部通过 |
-| `npm run build` | 通过；CSS 约 112 kB，Instrument Sans 仅打包 latin 子集 |
+| `npm run test -- --run` | 47 个测试文件、348 个用例全部通过 |
+| `npm run build` | 通过；CSS 约 119.3 kB，Instrument Sans 仅打包 latin 子集 |
 | `openspec validate adopt-material-design-console --strict` | 通过 |
 
 ### 页面级横向溢出检查
@@ -69,6 +69,14 @@
 - `risk-redesign-768.png`
 - `risk-redesign-dark.png`
 - `input-radius-after.png`
+- `workflow-dataset-1440-light.png`
+- `workflow-dataset-768-light.png`
+- `workflow-dataset-1440-dark.png`
+- `workflow-dataset-600-dark.png`
+- `workflow-training-1440-dark.png`
+- `workflow-evaluation-model-1696.png`
+- `workflow-models-1440-dark.png`
+- `wide-dataset-1696-dark.png`
 
 ## 可访问性与动效
 
@@ -101,6 +109,33 @@
 - `Input allowClear` 外层设为 42px、内层 input 撑满内容区并保持透明背景，输入图层不再生成独立圆角。
 - Chromium / Edge 自动填充会以内部样式强制绘制方形蓝底；已用 `:-webkit-autofill` 内阴影覆盖为当前输入表面色，同时保留自动填充文字与光标颜色。
 - Playwright 聚焦长仓库地址验证：只保留一层蓝色焦点边框，内层背景不再溢出；浅色与夜间模式均使用同一套表面角色。
+
+## JIT 工作流连贯性
+
+- 主导航按真实链路排序：数据准备（仓库、数据集）→ 模型构建（训练、评估、管理）→ 预测与审查（预测、风险）→ 质量复盘（趋势）→ 验收调试。
+- 数据集、训练、模型管理、风险、趋势、演示评估与演示预测页底部统一使用 `WorkflowNext` 操作条，直接进入下一阶段。
+- 数据集 → 训练保留当前仓库与特征集；训练 → 模型管理保留仓库；模型生效 → 风险、风险 → 趋势 → 风险形成闭环。
+- 空数据集、空趋势、无仓库训练与预测未就绪状态均提供前置或补救入口，而不是只显示说明文字。
+- 浏览器实测：数据集页「进入模型训练」进入 `?view=training&repo=7&demo=1`；训练完成后「比较全部模型」进入 `?view=models&repo=7&demo=1`。
+- 视觉检查：1440 浅色、1440 夜间、768 与 600 窄屏均无横向溢出；600 窄屏下操作条改为单列全宽按钮。
+
+## 跨页面模型选择
+
+- `model` 已写入控制台 URL；模型评估、预测与模型管理共用同一选择，非法 id 或未选择时回落到生效模型。
+- 评估页可从 8 个演示模型切换；模型名、AUC、F1、Precision、MCC、Recall@20%LOC、Popt 与阈值曲线随选择更新。
+- 浏览器实测：评估页选择随机森林后 URL 变为 `?view=evaluation&repo=7&model=2&demo=1`；切换到预测页后模型下拉仍为「随机森林 · kamei14」。
+- 模型管理页只管理「生效模型」，不展示共享分析模型选择；评估与预测页可以独立选择模型，避免两个“当前”概念混淆。
+- 训练完成后设为生效会同步共享模型选择，评估/预测可以直接沿用。
+
+## 宽窄屏审查
+
+- 使用 Playwright 遍历 10 个业务页 × 7 档宽度（480 / 600 / 768 / 1024 / 1440 / 1920 / 2560），共 70 个页面/视口组合。
+- 所有组合 `document.documentElement.scrollWidth - window.innerWidth` 均为 0，没有页面级横向溢出。
+- 顶栏、演示提示条与 `.ui-page` 在 480–2560 下左右边界一致；2560 下三者均为 668–2196，主内容为 632–2232（含 36px gutter）。
+- 主内容保持 1600px 最大宽度并在可用区域居中；2560 下左右留白对称。
+- 数据集「按年正例率」从固定 660px 改为最大 1100px 并居中：1920/2560 下左右间距一致，不再贴左缩成一条窄图。
+- 1024/768/600/480 下筛选、卡片、操作条自动重排；宽表保持自身容器内横向滚动，不撑宽页面根节点。
+- 模型表固定操作列在行悬浮/选中时使用不透明白底，避免下方指标数字透过 sticky 操作列显示。
 
 ## 已知边界
 

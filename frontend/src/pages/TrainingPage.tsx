@@ -19,7 +19,8 @@ import type {
 } from "../api/training";
 import { EpochChart } from "../components/charts/EpochChart";
 import { PageFrame } from "../components/console/PageFrame";
-import { setConsoleState, useConsoleState } from "../state/consoleState";
+import { WorkflowNext } from "../components/console/WorkflowNext";
+import { goTo, setConsoleState, useConsoleState } from "../state/consoleState";
 import { useRepositories } from "../state/repositories";
 import { StateHint } from "../components/StateHint";
 import { usePersistedSetting } from "../hooks/usePersistedSetting";
@@ -306,12 +307,14 @@ export function TrainingPage() {
             }
           : current,
       );
+      setConsoleState({ model: modelRunId });
       return;
     }
     setActivating(modelRunId);
     setError(null);
     try {
       await activateModel(modelRunId);
+      setConsoleState({ model: modelRunId });
       // 生效状态是全局唯一的，重新拉一次批次比本地打补丁更可靠
       if (batch) setBatch(await fetchTrainingBatch(batch.batch_id));
     } catch (cause) {
@@ -374,6 +377,11 @@ export function TrainingPage() {
 
   const classicAlgorithms = algorithms.filter((item) => item.category === "classic");
   const deepAlgorithms = algorithms.filter((item) => item.category === "deep");
+  const hasCompletedModel =
+    batch?.models.some(
+      (model) => model.status === "DONE" && model.model_run_id !== null,
+    ) ?? false;
+  const hasActiveModel = batch?.models.some((model) => model.is_active) ?? false;
 
   return (
     <PageFrame
@@ -388,6 +396,19 @@ export function TrainingPage() {
           )
         }
       >
+
+      {repositories.length === 0 && (
+        <Alert
+          type="info"
+          showIcon
+          message="还没有可训练的仓库。先接入公开仓库并等待解析完成，再回来选择算法。"
+          action={
+            <Button size="small" onClick={() => goTo({ view: "repositories" })}>
+              去接入仓库
+            </Button>
+          }
+        />
+      )}
 
       <Card className="panel-card" title="训练配置" extra={<span className="panel-kicker">④ 模型训练</span>}>
         <div className="training-config-grid">
@@ -555,6 +576,34 @@ export function TrainingPage() {
             展开任一行可看该模型的逐轮训练曲线。
           </p>
         </Card>
+      )}
+
+      {hasCompletedModel && (
+        <WorkflowNext
+          step="03 · 模型构建"
+          title={hasActiveModel ? "模型已生效，开始风险审查" : "训练完成，先比较并生效模型"}
+          description={
+            hasActiveModel
+              ? "当前模型已生效，风险列表会按它的预测结果排序；也可以先去模型管理比较同批训练的其他算法。"
+              : "训练结果已经落库。到模型管理比较 AUC、F1、Recall@20%LOC 与 Popt，并把最适合的模型设为生效。"
+          }
+          actions={
+            hasActiveModel ? (
+              <>
+                <Button type="primary" onClick={() => goTo({ view: "risks" })}>
+                  查看风险提交
+                </Button>
+                <Button className="soft-button" onClick={() => goTo({ view: "models" })}>
+                  比较全部模型
+                </Button>
+              </>
+            ) : (
+              <Button type="primary" onClick={() => goTo({ view: "models" })}>
+                去模型管理
+              </Button>
+            )
+          }
+        />
       )}
     </PageFrame>
   );

@@ -1,12 +1,17 @@
-import { Alert, Checkbox, Slider, Tag } from "antd";
+import { Alert, Button, Checkbox, Select, Slider, Tag } from "antd";
 import { useMemo, useState } from "react";
 
+import { modelLabel } from "../api/models";
 import { PageFrame } from "../components/console/PageFrame";
 import { SectionCard } from "../components/console/SectionCard";
+import { WorkflowNext } from "../components/console/WorkflowNext";
 import {
   DEMO_EVALUATION_BASE,
+  DEMO_MODELS,
   demoEvaluationAt,
 } from "../demo/mockConsoleData";
+import { useSelectedModel } from "../hooks/useSelectedModel";
+import { goTo } from "../state/consoleState";
 
 const METRICS = [
   { value: "auc", label: "AUC" },
@@ -30,7 +35,13 @@ const CHART_THRESHOLDS = Array.from({ length: 17 }, (_, index) =>
   Number((0.1 + index * 0.05).toFixed(2)),
 );
 
-function EvalSensitivityChart({ threshold }: { threshold: number }) {
+function EvalSensitivityChart({
+  threshold,
+  quality,
+}: {
+  threshold: number;
+  quality: number;
+}) {
   const plotWidth = CHART_WIDTH - CHART_PAD.left - CHART_PAD.right;
   const plotHeight = CHART_HEIGHT - CHART_PAD.top - CHART_PAD.bottom;
   const xOf = (value: number) =>
@@ -39,7 +50,15 @@ function EvalSensitivityChart({ threshold }: { threshold: number }) {
     CHART_PAD.top + (1 - Math.max(0, Math.min(1, value))) * plotHeight;
   const points = CHART_THRESHOLDS.map((value) => ({
     threshold: value,
-    ...demoEvaluationAt(value),
+    ...(() => {
+      const point = demoEvaluationAt(value);
+      return {
+        ...point,
+        f1: Math.min(1, point.f1 * quality),
+        precision: Math.min(1, point.precision * quality),
+        recall: Math.min(1, point.recall * quality),
+      };
+    })(),
   }));
   const lineOf = (key: "f1" | "precision" | "recall") =>
     points
@@ -113,6 +132,9 @@ function EvalSensitivityChart({ threshold }: { threshold: number }) {
 
 /** 显式演示模式下的评估工作台：所有数值来自前端样例数据。 */
 export function DemoEvaluationPage() {
+  const { selected: selectedModelOption, select: selectModel } =
+    useSelectedModel(DEMO_MODELS);
+  const selectedModel = selectedModelOption ?? DEMO_MODELS[0];
   const [threshold, setThreshold] = useState(0.5);
   const [selected, setSelected] = useState<MetricKey[]>([
     "auc",
@@ -121,13 +143,16 @@ export function DemoEvaluationPage() {
     "mcc",
   ]);
   const result = useMemo(() => demoEvaluationAt(threshold), [threshold]);
+  const quality =
+    (selectedModel.auc ?? DEMO_EVALUATION_BASE.auc) / DEMO_EVALUATION_BASE.auc;
   const values: Record<MetricKey, number> = {
-    auc: DEMO_EVALUATION_BASE.auc,
-    f1: result.f1,
-    precision: result.precision,
-    mcc: result.mcc,
-    recall_at_20pct_loc: DEMO_EVALUATION_BASE.recall_at_20pct_loc,
-    popt: DEMO_EVALUATION_BASE.popt,
+    auc: selectedModel.auc ?? DEMO_EVALUATION_BASE.auc,
+    f1: Math.min(1, result.f1 * quality),
+    precision: Math.min(1, result.precision * quality),
+    mcc: selectedModel.mcc ?? result.mcc,
+    recall_at_20pct_loc:
+      selectedModel.recall_at_20pct_loc ?? DEMO_EVALUATION_BASE.recall_at_20pct_loc,
+    popt: selectedModel.popt ?? DEMO_EVALUATION_BASE.popt,
   };
 
   return (
@@ -137,8 +162,27 @@ export function DemoEvaluationPage() {
       description="调整缺陷阈值并选择指标，观察指标随阈值的变化；当前为前端样例数据。"
       actions={<Tag color="gold">演示数据</Tag>}
     >
-      <SectionCard title="评估条件" description="演示模型：XGBoost">
+      <SectionCard
+        title="评估条件"
+        description={`演示模型：${modelLabel(selectedModel.model_type)}`}
+      >
         <div className="demo-eval-grid">
+          <label className="demo-field" htmlFor="demo-eval-model">
+            <span className="ui-field-label">评估模型</span>
+            <Select
+              id="demo-eval-model"
+              aria-label="评估模型"
+              value={selectedModel.id}
+              onChange={selectModel}
+              options={DEMO_MODELS.map((model) => ({
+                value: model.id,
+                label: `${modelLabel(model.model_type)} · ${model.feature_set}`,
+              }))}
+            />
+            <span className="ui-field-hint">
+              {selectedModel.name} · 与预测、模型管理共用当前选择
+            </span>
+          </label>
           <label className="demo-field" htmlFor="demo-eval-threshold">
             <span className="ui-field-label">缺陷阈值</span>
             <strong className="demo-threshold-value">{threshold.toFixed(2)}</strong>
@@ -191,7 +235,7 @@ export function DemoEvaluationPage() {
           </div>
         )}
         <div className="demo-eval-chart-wrap">
-          <EvalSensitivityChart threshold={threshold} />
+          <EvalSensitivityChart threshold={threshold} quality={quality} />
         </div>
         <div className="demo-confusion" aria-label="混淆矩阵计数">
           <span>TP {result.tp}</span>
@@ -200,6 +244,22 @@ export function DemoEvaluationPage() {
           <span>FN {result.fn}</span>
         </div>
       </SectionCard>
+
+      <WorkflowNext
+        step="04 · 模型评估"
+        title="阈值确认后，让模型进入审查链路"
+        description="演示模式不会写回后端；真实模式需要先把模型设为生效，风险列表才会使用这套阈值与预测结果。"
+        actions={
+          <>
+            <Button type="primary" onClick={() => goTo({ view: "models" })}>
+              去模型管理
+            </Button>
+            <Button className="soft-button" onClick={() => goTo({ view: "risks" })}>
+              查看风险提交
+            </Button>
+          </>
+        }
+      />
     </PageFrame>
   );
 }
