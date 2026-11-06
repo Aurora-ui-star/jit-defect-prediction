@@ -42,7 +42,7 @@
   font-weight: 600;
   line-height: 1.24;
   color: var(--md-on-surface);
-  letter-spacing: -0.025em;
+  letter-spacing: -0.015em;
 }
 
 .ui-page-description {
@@ -99,7 +99,7 @@
   font-weight: 600;
   line-height: 26px;
   color: var(--md-on-surface);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.005em;
 }
 
 .ui-section-description {

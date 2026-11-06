@@ -16,7 +16,7 @@
 |---|---|
 | `npm run lint` | 通过 |
 | `npm run test -- --run` | 47 个测试文件、348 个用例全部通过 |
-| `npm run build` | 通过；CSS 约 119.7 kB，Instrument Sans 仅打包 latin 子集 |
+| `npm run build` | 通过；CSS 约 119.8 kB，Instrument Sans 仅打包 latin 子集 |
 | `openspec validate adopt-material-design-console --strict` | 通过 |
 
 ### 页面级横向溢出检查
@@ -81,6 +81,16 @@
 - `cobalt-clay-repositories-dark.png`
 - `cobalt-clay-dataset-light.png`
 - `cobalt-clay-dashboard-light.png`
+- `cobalt-clay-dataset-import-light.png`
+- `cobalt-clay-evaluation-light.png`
+
+## 字号与卡片密度
+
+- 正文、表格与表单提升到 15px，辅助文字 13px，`--text-display` 提升到 34px；body 增加 `0.006em` 正字距，标题负字距收敛到 `-0.015em`。
+- 数据集公开导入卡取消等高拉伸，移除与卡片说明重复的正文；CSV 上传卡保留自身自然高度。
+- 评估条件卡改为两列（模型 / 阈值）+ 指标整行，避免宽屏下三列被过度拉开。
+- 风险洞察双卡改为顶部对齐，内容较少的卡片不再被拉伸出内部空白。
+- 70 个页面/视口组合（480–2560）重新检查，仍无页面级横向溢出，顶栏与内容边界一致。
 
 ## 可访问性与动效
 

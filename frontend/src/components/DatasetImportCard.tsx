@@ -39,16 +39,14 @@ export function DatasetImportCard() {
     }
   };
 
+  const selectedOption = DATASET_OPTIONS.find((item) => item.key === datasetKey);
+
   return (
     <SectionCard
       title="公开数据集"
       description="导入已有的公开缺陷数据集，登记来源、标签口径与质量结论。"
       extra={<span className="panel-kicker">API-07</span>}
     >
-      <p style={{ marginBottom: 16 }}>
-        从公开缺陷数据集导入样本，登记来源、标签口径与质量结论；原始 CSV 不入库。
-      </p>
-
       <Space.Compact style={{ width: "100%" }}>
         <Select
           aria-label="公开数据集"
@@ -64,6 +62,9 @@ export function DatasetImportCard() {
           导入数据集
         </Button>
       </Space.Compact>
+      <span className="ui-field-hint" style={{ display: "block", marginTop: 8 }}>
+        {selectedOption?.hint ?? "原始 CSV 不入库，仅登记来源与质量结论。"}
+      </span>
 
       {error && <Alert style={{ marginTop: 16 }} type="error" showIcon message={error} />}
 

@@ -5,7 +5,7 @@ import type { ThemeMode } from "../components/AppLayout";
 import { MATERIAL_DARK, MATERIAL_LIGHT } from "./tokens";
 import type { MaterialScheme } from "./tokens";
 
-const FONT_SIZE = 14;
+const FONT_SIZE = 15;
 const CONTROL_HEIGHT = 42;
 
 /**
@@ -54,9 +54,9 @@ export function createAntdTheme(
       controlHeightSM: 32,
       controlHeightXS: 24,
       fontSize: FONT_SIZE,
-      fontSizeSM: 12,
-      fontSizeLG: 16,
-      fontSizeXL: 20,
+      fontSizeSM: 13,
+      fontSizeLG: 17,
+      fontSizeXL: 22,
       lineHeight: 1.57,
       fontFamily: "var(--font)",
       fontWeightStrong: 600,
