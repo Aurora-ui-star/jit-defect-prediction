@@ -4,7 +4,7 @@
 
 - [x] 1.1 建立 Material 3 角色色、on-color、container、surface、outline、风险与状态语义令牌，验证：浅色与夜间模式均成对定义，无页面专属色值
 - [x] 1.2 建立 4/8/12/16/24/full 形状阶梯、150–250ms 动效令牌和 level 0–3 elevation，验证：公共组件只消费令牌
-- [x] 1.3 引入 Roboto Variable 并建立中文回落字体栈，验证：拉丁字母、数字与中文在 Windows Chromium 下均正常显示
+- [x] 1.3 引入 Instrument Sans Variable 并建立中文回落字体栈，验证：拉丁字母、数字与中文在 Windows Chromium 下均正常显示
 - [x] 1.4 将角色色与形状映射到 Ant Design `ConfigProvider` 全局与组件 token，验证：Button、Input、Select、Table、Modal、Drawer 主题一致
 
 ## 2. 样式架构

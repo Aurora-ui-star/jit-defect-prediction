@@ -109,10 +109,11 @@
 
   /* Font */
   --font:
-    "Roboto Variable", Roboto, "Noto Sans SC", "Microsoft YaHei UI",
+    "Instrument Sans Variable", "Instrument Sans", "Noto Sans SC",
+    "Microsoft YaHei UI",
     "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif;
   --font-mono:
-    "Roboto Mono", "Cascadia Mono", "JetBrains Mono", Consolas, "SF Mono",
+    "Cascadia Mono", "JetBrains Mono", Consolas, "SF Mono",
     monospace;
 
   /* Layout */

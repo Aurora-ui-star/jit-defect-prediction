@@ -46,13 +46,13 @@
 
 **代价**：需要现代浏览器支持 cascade layers；项目目标浏览器已满足。旧样式在迁移期仍会保留部分未覆盖属性，需通过 `consistency.css` 逐页收敛。
 
-### D4：排版采用 Roboto + 中文系统回落
+### D4：排版采用 Instrument Sans + Noto Sans SC 回落
 
-**选择**：拉丁字母与数字使用自托管 Roboto Variable，中文回落到 Noto Sans SC、微软雅黑 UI、苹方。正文 14/22，页面标题 32/40，区块标题 18/26，辅助文字 12/16；表格与筛选统一 13–14px，不再使用 9–11px 的多套字号。
+**选择**：拉丁字母与数字使用自托管 Instrument Sans Variable，中文优先使用 Noto Sans SC，再回落微软雅黑 UI、苹方。正文 14/22，页面标题 32/40，区块标题 18/26，辅助文字 12/16；表格与筛选统一 13–14px，不再使用 9–11px 的多套字号。
 
-**理由**：Roboto 与 Material 3 的字体比例一致；中文系统字体保证离线可用和字形完整。收敛字号能直接解决当前“字体不统一、信息发虚”的问题。
+**理由**：Instrument Sans 的几何无衬线气质更接近 Anthropic 的产品排版，同时可自托管、离线可用；Noto Sans SC 保证中文字形完整。收敛字号能直接解决当前“字体不统一、信息发虚”的问题。
 
-**备选（未采用）**：继续使用 Inter。理由：Inter 适合数据产品，但与 Material 3 的 Roboto 语义不一致，且现有字号层级本身才是主要问题。
+**备选（未采用）**：Roboto / Inter。理由：两者都偏通用后台观感，无法解决用户提出的“字体不够漂亮、缺少产品气质”的问题。
 
 ### D5：形状、elevation 与动效使用固定阶梯
 
@@ -88,7 +88,7 @@
 
 - **旧页面选择器未被新层完全覆盖，出现半新半旧** → 用兼容层集中覆盖遗留页面类，完成 1440/1024/768 三档走查后再删减旧规则。
 - **Cascade layers 改变既有覆盖顺序，可能让某些页面失去原样式** → 先保留 legacy 层，逐页截图对比；出现回归时只在新层补语义规则，不回退到 `!important`。
-- **Roboto 与中文回落的字重/行高不一致** → 中文使用系统 UI 字体并统一行高，表格数字使用 tabular-nums；在 Windows 与 Chromium 实际走查。
+- **Instrument Sans 与中文回落的字重/行高不一致** → 中文优先使用 Noto Sans SC 并统一行高，表格数字使用 tabular-nums；在 Windows 与 Chromium 实际走查。
 - **圆角和 tonal surface 过多会让界面显得松散** → 只用 6 档形状，卡片间距与内容密度同步收紧；窄屏降低大圆角。
 - **Ant Design 组件内部样式不接受所有 token** → 仅对必要的结构类做低特异性覆盖，优先通过 ConfigProvider 解决。
 - **视觉改造与功能 PR 并行导致冲突** → 视觉 change 基于 `feature/rebuild-web-console`，PR 指向 `dev`；功能 PR 合并后再同步基线。

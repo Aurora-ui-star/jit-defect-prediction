@@ -194,12 +194,12 @@ export const ROW_HEIGHT = 56;
 /* ---------- 字体 ---------- */
 
 /**
- * Roboto 负责拉丁字母与数字；中文回落到 Noto Sans SC、雅黑 UI 或苹方。
+ * Instrument Sans 负责拉丁字母与数字；中文优先使用 Noto Sans SC，再回落雅黑 UI 或苹方。
  * 数字使用 tabular-nums 保证表格对齐。
  */
 export const FONT_STACK = [
-  '"Roboto Variable"',
-  "Roboto",
+  '"Instrument Sans Variable"',
+  '"Instrument Sans"',
   '"Noto Sans SC"',
   '"Microsoft YaHei UI"',
   '"Microsoft YaHei"',

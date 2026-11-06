@@ -29,5 +29,5 @@
 - **前端外壳**：`frontend/src/components/AppLayout.tsx`、`frontend/src/App.tsx`、登录/注册页。
 - **视觉系统**：`frontend/src/theme/`、`frontend/src/styles/`、`frontend/src/index.css` 的加载方式。
 - **页面与组件**：公共页面骨架、表格、筛选栏、风险 Chip、图表主题，以及仍使用旧 class 的页面兼容层。
-- **依赖**：继续使用 Ant Design、ECharts；仅可能增加自托管 Roboto 字体，不引入 MUI 或其他 UI 框架。
+- **依赖**：继续使用 Ant Design、ECharts；仅增加自托管 Instrument Sans 字体，不引入 MUI 或其他 UI 框架。
 - **明确不改**：后端、数据库、SZZ、训练算法、模型权重、CI 后端配置与任何业务接口契约。

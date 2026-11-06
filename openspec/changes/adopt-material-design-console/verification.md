@@ -16,7 +16,7 @@
 |---|---|
 | `npm run lint` | 通过 |
 | `npm run test -- --run` | 47 个测试文件、341 个用例全部通过 |
-| `npm run build` | 通过；CSS 约 110 kB，Roboto 仅打包 latin 子集 |
+| `npm run build` | 通过；CSS 约 112 kB，Instrument Sans 仅打包 latin 子集 |
 | `openspec validate adopt-material-design-console --strict` | 通过 |
 
 ### 页面级横向溢出检查
