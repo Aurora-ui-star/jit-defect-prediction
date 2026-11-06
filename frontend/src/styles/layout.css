@@ -427,6 +427,7 @@
 }
 
 .topbar-icon-button,
+.topbar-back-button,
 .topbar-menu-button {
   display: grid;
   place-items: center;
@@ -444,12 +445,14 @@
 }
 
 .topbar-icon-button:hover,
+.topbar-back-button:hover,
 .topbar-menu-button:hover {
   color: var(--md-on-surface);
   background: var(--md-surface-container-high);
 }
 
 .topbar-icon-button svg,
+.topbar-back-button svg,
 .topbar-menu-button svg {
   width: 19px;
   height: 19px;
@@ -462,6 +465,10 @@
 
 .topbar-menu-button {
   display: none;
+}
+
+.topbar-back-button {
+  background: var(--md-surface-container);
 }
 
 .user-menu-trigger {

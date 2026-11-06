@@ -53,6 +53,14 @@ describe("AppLayout", () => {
     expect(onToggleTheme).toHaveBeenCalledTimes(1);
   });
 
+  it("提供上一级页面时显示顶栏返回入口", () => {
+    const onBack = vi.fn();
+    renderLayout({ onBack });
+
+    fireEvent.click(screen.getByRole("button", { name: "返回上一级页面" }));
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
   it("向下滚动隐藏顶栏，向上滚动恢复且隐藏时不可聚焦", async () => {
     const { container } = renderLayout();
     const topbar = container.querySelector(".app-topbar");

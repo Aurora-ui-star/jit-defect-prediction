@@ -39,6 +39,8 @@ interface AppLayoutProps {
   /** 顶栏显示的仓库/提交上下文，如「仓库 #5」 */
   context?: string | null;
   onNavigate: (key: PageKey) => void;
+  /** 返回当前页面的上一级；根页面不传 */
+  onBack?: () => void;
   health?: HealthSummary | null;
   themeMode: ThemeMode;
   onToggleTheme: () => void;
@@ -351,6 +353,7 @@ export function AppLayout({
   active,
   context,
   onNavigate,
+  onBack,
   health,
   themeMode,
   onToggleTheme,
@@ -515,6 +518,19 @@ export function AppLayout({
                 <path d="M3 5h14M3 10h14M3 15h14" />
               </svg>
             </button>
+            {onBack && (
+              <button
+                type="button"
+                className="topbar-back-button"
+                onClick={onBack}
+                title="返回上一级"
+                aria-label="返回上一级页面"
+              >
+                <svg viewBox="0 0 20 20" aria-hidden="true">
+                  <path d="m12.5 4.5-5.5 5.5 5.5 5.5M7.5 10h9" />
+                </svg>
+              </button>
+            )}
             <div className="app-breadcrumbs">
               <span>JIT Workspace</span>
               <span className="breadcrumb-separator">/</span>

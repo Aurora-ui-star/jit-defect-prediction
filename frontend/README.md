@@ -48,7 +48,9 @@ src/
 - `src/theme/antdTheme.ts` 把同一组角色色映射到 Ant Design 的全局与组件 token；改按钮、表格、输入框主题时优先改这里，不要在页面里覆盖 AntD 内部 class。
 - 字体使用自托管 Instrument Sans Variable（接近 Anthropic 的几何无衬线气质），中文优先使用 Noto Sans SC；正文 14px，页面标题 28–32px，辅助文字 12px。
 - 形状只使用 4 / 8 / 12 / 16 / 24 / full 六档；卡片默认 20–24px、输入框 12px、按钮 full、状态 Chip 8px 或 full。
+- 同心圆角采用“外层卡片 24 / 内层面板 16 / 控件 12 / Chip 8”的阶梯；`Input allowClear` 的内层输入区必须透明且不得撑出外层圆角。
 - 顶栏在页面顶部始终显示；向下滚动后自动收起、向上滚动或回到顶部时呼出，隐藏时通过 `inert` 防止焦点进入。
+- 非根页面在顶栏提供返回上一级入口，返回行为按页面层级执行并保留 URL 中的仓库、筛选和分页上下文。
 - 页面专属样式放在 `src/styles/pages.css` 或页面同目录的局部样式文件中，禁止在页面里堆叠新的全局选择器。
 - 新增页面优先使用 `PageFrame`、`SectionCard`、`FilterBar`、`DataState`，不要再手写一套页头、空态和错误块。
 

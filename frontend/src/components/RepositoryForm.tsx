@@ -46,7 +46,12 @@ export function RepositoryForm({
         help={serverErrors?.url ? <span role="alert">{serverErrors.url}</span> : undefined}
         className="repo-form-url-item"
       >
-        <Input placeholder="https://github.com/owner/repo" allowClear />
+        <Input
+          placeholder="https://github.com/owner/repo"
+          allowClear
+          autoComplete="off"
+          spellCheck={false}
+        />
       </Form.Item>
 
       <Form.Item
@@ -58,7 +63,12 @@ export function RepositoryForm({
           serverErrors?.max_commits ? <span role="alert">{serverErrors.max_commits}</span> : undefined
         }
       >
-        <Input placeholder={String(MAX_COMMITS_RANGE.defaultValue)} allowClear />
+        <Input
+          placeholder={String(MAX_COMMITS_RANGE.defaultValue)}
+          allowClear
+          autoComplete="off"
+          inputMode="numeric"
+        />
       </Form.Item>
 
       <Form.Item

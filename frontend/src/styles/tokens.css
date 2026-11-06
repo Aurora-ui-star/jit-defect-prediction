@@ -66,6 +66,12 @@
   --md-shape-xl: 24px;
   --md-shape-full: 999px;
 
+  /* 同心圆角阶梯：外卡片 24 / 内层面板 16 / 控件 12 / Chip 8 */
+  --radius-card: var(--md-shape-xl);
+  --radius-panel: var(--md-shape-lg);
+  --radius-field: var(--md-shape-md);
+  --radius-chip: var(--md-shape-sm);
+
   /* Elevation */
   --md-elevation-0: none;
   --md-elevation-1: 0 1px 2px rgb(28 27 31 / 8%);

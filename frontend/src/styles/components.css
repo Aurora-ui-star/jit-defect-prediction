@@ -355,8 +355,43 @@
   border-color: var(--md-outline-variant) !important;
 }
 
-.ant-input-affix-wrapper > .ant-input {
-  height: auto;
+.ant-input-affix-wrapper {
+  align-items: center;
+  padding-right: 12px;
+  padding-left: 12px;
+  overflow: hidden;
+}
+
+.ant-input-affix-wrapper .ant-input {
+  flex: 1 1 auto;
+  height: 100% !important;
+  min-height: 0;
+  padding: 0;
+  background: transparent !important;
+  border: 0;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+/*
+ * Chromium / Edge 的自动填充会用内部样式强制覆盖输入框背景。
+ * 如果只给 input 设透明背景，浏览器仍会把方形蓝底画进圆角容器；
+ * 用与当前表面同色的内阴影盖住它，并保留聚焦时的焦点环。
+ */
+.ant-input:-webkit-autofill,
+.ant-input:-webkit-autofill:hover,
+.ant-input:-webkit-autofill:active,
+.ant-input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--md-on-surface) !important;
+  caret-color: var(--md-on-surface);
+  -webkit-box-shadow: 0 0 0 1000px var(--md-surface-container-lowest) inset !important;
+  transition: background-color 9999s ease-out 0s;
+}
+
+.ant-input:-webkit-autofill:focus {
+  -webkit-box-shadow:
+    0 0 0 1000px var(--md-surface-container-lowest) inset,
+    0 0 0 3px var(--md-primary-container) !important;
 }
 
 .ant-select.ant-select-single,
@@ -389,7 +424,7 @@
 
 .ant-table-wrapper .ant-table-container {
   overflow: hidden;
-  border-radius: var(--md-shape-md);
+  border-radius: var(--radius-panel);
 }
 
 .ant-table-wrapper .ant-table-thead > tr > th {
@@ -445,6 +480,7 @@
 
 .ant-modal .ant-modal-content {
   border: 1px solid var(--md-outline-variant);
+  border-radius: var(--radius-card);
   box-shadow: var(--md-elevation-3);
 }
 

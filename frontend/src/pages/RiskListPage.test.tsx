@@ -208,6 +208,18 @@ describe("RiskListPage —— 列表展示", () => {
     expect(within(table).getByText("中风险")).toBeTruthy();
   });
 
+  it("展示审查概览、本页风险构成和优先审查建议", async () => {
+    stubFetch(riskPage());
+    renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
+    await screen.findByText("aaa111");
+
+    expect(screen.getByText("Effort-aware 审查效率")).toBeTruthy();
+    expect(screen.getByText("本页风险构成")).toBeTruthy();
+    expect(screen.getByText("优先审查建议")).toBeTruthy();
+    expect(screen.getByText("当前页高风险")).toBeTruthy();
+    expect(screen.getByText("占本页 50%")).toBeTruthy();
+  });
+
   it("加载过程中显示加载提示", () => {
     vi.stubGlobal("fetch", () => new Promise(() => {}));
     renderWithState(<RiskListPage />, { view: "risks", repo: 5 });

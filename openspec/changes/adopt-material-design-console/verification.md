@@ -15,7 +15,7 @@
 | 项目 | 结果 |
 |---|---|
 | `npm run lint` | 通过 |
-| `npm run test -- --run` | 47 个测试文件、341 个用例全部通过 |
+| `npm run test -- --run` | 47 个测试文件、343 个用例全部通过 |
 | `npm run build` | 通过；CSS 约 112 kB，Instrument Sans 仅打包 latin 子集 |
 | `openspec validate adopt-material-design-console --strict` | 通过 |
 
@@ -31,8 +31,8 @@
 | 范围 | 结果 |
 |---|---|
 | 1440 桌面布局 | 导航展开态、浮动 drawer、tonal top app bar、页面标题与卡片层级一致 |
-| 1024 窄桌面 | 风险页筛选与结果改为上下排列；详情页侧栏卡片下移；没有截断 |
-| 768 移动布局 | 侧栏进入 modal drawer；风险表隐藏作者与时间列；训练与数据集卡片单列 |
+| 1024 窄桌面 | 风险概览改为两列、筛选区横向排布；详情页侧栏卡片下移；没有截断 |
+| 768 移动布局 | 侧栏进入 modal drawer；风险概览两列、审查洞察单列；表格保留固定操作列并在表内横向滚动 |
 | 导航收起 | 280px drawer 收起为 88px rail，图标、选中态、标题提示和运行状态仍可用 |
 | 移动导航 | 打开、Esc 关闭、点击导航项关闭；抽屉内不再重复品牌头 |
 | 浅色主题 | 冷白页面、纯白卡片、明亮皇家蓝主色、tonal KPI 与状态 Chip |
@@ -42,6 +42,8 @@
 | 页面表面层级 | 页面使用更深的冷蓝底，普通卡片、KPI、指标卡和侧栏使用独立浅色表面，避免与背景混色 |
 | 顶栏对齐 | 顶栏与演示条的左右外缘对齐内容区，而不是贴住 app 主列边缘 |
 | 表格对齐 | 文本左对齐；概率、指标右对齐；状态、时间和操作居中；操作按钮不换行 |
+| 风险工作台 | 参考 DeepJIT、JIT-Fine/JIT-Smart、JITLine 的提交级风险 + effort-aware + 行级定位流程，补齐审查概览、筛选、列表、本页构成与优先审查建议 |
+| 顶栏返回 | 风险页返回仓库页；提交详情返回风险列表；根页面不显示返回 |
 
 截图保存在本地 `output/playwright/`（已加入 `.gitignore`，不随代码提交）。关键截图包括：
 
@@ -63,6 +65,10 @@
 - `fix-repositories-after-v2.png`
 - `fix-risk-card-after-v3.png`
 - `topbar-hidden.png`
+- `risk-redesign-final.png`
+- `risk-redesign-768.png`
+- `risk-redesign-dark.png`
+- `input-radius-after.png`
 
 ## 可访问性与动效
 
@@ -79,6 +85,22 @@
 - 隐藏时同时设置 `aria-hidden="true"` 和 `inert`，顶部主题、演示模式与用户菜单不会进入 Tab 顺序。
 - 焦点仍停留在顶栏内部时不会强制隐藏，避免可见控件突然失去焦点。
 - Playwright 在 1440 视口验证：滚动到 900px 后 `transform=translateY(-88px)`、`opacity=0`、`inert=true`；向上滚动后恢复 `transform=none`、`opacity=1`。
+
+## 风险审查工作台与返回
+
+- 风险页统计明确区分“匹配提交（当前筛选）”与“当前页高风险 / 平均概率”，不把页面统计冒充全仓库统计。
+- Effort-aware 指标读取当前生效模型的 Recall@20%LOC 与 Popt；模型未评估时显示「—」。
+- 优先审查建议只使用当前页数据，按缺陷概率从高到低排序，可直接进入详情。
+- 顶栏返回按页面层级执行：详情 → 风险、风险/数据集 → 仓库、训练/评估/模型/预测形成模型工作台链路。
+- 手工验证：风险页点击顶栏返回后 URL 为 `?repo=7&demo=1`，页面回到仓库管理并保留仓库上下文。
+
+## 同心圆角与输入框裁切
+
+- 统一阶梯：外层卡片 24px、内层面板 16px、控件 12px、Chip 8px。
+- Ant Design 表格容器改为 16px 内层圆角，避免与外层 24px 卡片冲突。
+- `Input allowClear` 外层设为 42px、内层 input 撑满内容区并保持透明背景，输入图层不再生成独立圆角。
+- Chromium / Edge 自动填充会以内部样式强制绘制方形蓝底；已用 `:-webkit-autofill` 内阴影覆盖为当前输入表面色，同时保留自动填充文字与光标颜色。
+- Playwright 聚焦长仓库地址验证：只保留一层蓝色焦点边框，内层背景不再溢出；浅色与夜间模式均使用同一套表面角色。
 
 ## 已知边界
 

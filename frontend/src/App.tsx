@@ -77,6 +77,20 @@ const PredictPage = lazy(() =>
   })),
 );
 
+/** 顶栏返回按钮的页面层级；根页面不显示返回入口。 */
+const PARENT_VIEW: Partial<Record<ConsoleView, ConsoleView>> = {
+  detail: "risks",
+  risks: "repositories",
+  datasets: "repositories",
+  dashboard: "risks",
+  training: "dashboard",
+  evaluation: "training",
+  models: "training",
+  predict: "models",
+  gridcheck: "repositories",
+  debug: "repositories",
+};
+
 export default function App() {
   const state = useConsoleState();
   const [health, setHealth] = useState<HealthSummary | null>(null);
@@ -198,6 +212,11 @@ export default function App() {
             context={state.repo !== null ? `仓库 #${state.repo}` : null}
             health={health}
             onNavigate={(key) => goTo({ view: key as ConsoleView })}
+            onBack={
+              PARENT_VIEW[state.view]
+                ? () => goTo({ view: PARENT_VIEW[state.view] as ConsoleView })
+                : undefined
+            }
             themeMode={preferences.themeMode}
             onToggleTheme={() =>
               preferences.setThemeMode(
