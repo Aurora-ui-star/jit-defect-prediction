@@ -385,7 +385,7 @@ describe("数据集页", () => {
     render(<DatasetPage />);
 
     const next = await screen.findByRole("button", { name: "进入模型训练" });
-    expect((next as HTMLButtonElement).disabled).toBe(false);
+    await waitFor(() => expect((next as HTMLButtonElement).disabled).toBe(false));
     await userEvent.click(next);
 
     expect(currentConsoleState()).toMatchObject({
