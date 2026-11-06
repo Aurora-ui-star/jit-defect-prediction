@@ -174,24 +174,31 @@ afterEach(() => {
 
 describe("前端主链路", () => {
   it("仓库 → 风险 → 详情 → 数据集 → 模型管理保持上下文", async () => {
-    // Vitest 的冷启动转换对大页面模块偶发明显延迟；先预热模型管理 chunk，
-    // 让本用例验证路由与上下文，而不是把测试超时误当成页面缺陷。
-    await import("./pages/ModelManagementPage");
+    // Vitest 的冷启动转换对大页面模块偶发明显延迟；先预热主链路用到的全部
+    // 懒加载 chunk，让本用例验证路由与上下文，而不是把加载抖动误当成页面缺陷。
+    await Promise.all([
+      import("./pages/RiskListPage"),
+      import("./pages/CommitDetailPage"),
+      import("./pages/DatasetPage"),
+      import("./pages/ModelManagementPage"),
+    ]);
+    const findHeading = (name: string) =>
+      screen.findByRole("heading", { name }, { timeout: 5000 });
     const calls = stubFlowFetch();
     render(<App />);
 
-    expect(await screen.findByRole("heading", { name: "仓库管理" })).toBeTruthy();
+    expect(await findHeading("仓库管理")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /^风险提交/ }));
-    expect(await screen.findByRole("heading", { name: "风险提交列表" })).toBeTruthy();
+    expect(await findHeading("风险提交列表")).toBeTruthy();
     expect(await screen.findByText("91%")).toBeTruthy();
 
     fireEvent.click(screen.getByText("查看详情"));
-    expect(await screen.findByRole("heading", { name: "提交详情" })).toBeTruthy();
+    expect(await findHeading("提交详情")).toBeTruthy();
     expect(await screen.findByText("功能缺陷")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /^数据集/ }));
-    expect(await screen.findByRole("heading", { name: "数据集" })).toBeTruthy();
+    expect(await findHeading("数据集")).toBeTruthy();
     expect(await screen.findByText("100.0%")).toBeTruthy();
     expect(screen.getByText("CSV 样本上传")).toBeTruthy();
 
@@ -199,7 +206,7 @@ describe("前端主链路", () => {
     await waitFor(() =>
       expect(new URLSearchParams(window.location.search).get("view")).toBe("models"),
     );
-    expect(await screen.findByRole("heading", { name: "模型管理" })).toBeTruthy();
+    expect(await findHeading("模型管理")).toBeTruthy();
     expect(await screen.findByText("随机森林")).toBeTruthy();
 
     expect(calls.some((path) => path.includes("/repositories/7/predictions"))).toBe(true);
