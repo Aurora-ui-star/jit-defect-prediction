@@ -21,6 +21,7 @@ from app.repositories import PredictionRepo
 from app.services.model_management import delete_repository
 from app.services.prediction import model_for_repository
 from app.services.repository import commit_count, list_repositories, register_repository
+from app.services.thresholds import regrade_repository_predictions, thresholds_for
 
 router = APIRouter(tags=["repositories"])
 
@@ -54,6 +55,7 @@ def _repository_payload(repo: Repository, *, commits: int = 0, high_risk_commits
     - `progress_percent` 在总量未知时为 null，前端应显示不确定进度条
     - `progress_updated_at` 是心跳，前端可用「多久没更新」判断是否卡住
     """
+    threshold_high, threshold_medium = thresholds_for(repo)
     task_status = repo.status
     total = repo.progress_total
     percent = None
@@ -68,6 +70,8 @@ def _repository_payload(repo: Repository, *, commits: int = 0, high_risk_commits
         "url": repo.url,
         "default_branch": repo.default_branch,
         "max_commits": repo.max_commits,
+        "threshold_high": threshold_high,
+        "threshold_medium": threshold_medium,
         "status": task_status,
         "commits": commits,
         "high_risk_commits": high_risk_commits,
@@ -181,6 +185,40 @@ def remove_repository(
     """删除仓库及其提交、特征、预测与模型产物（级联清理）。"""
     model_ids = delete_repository(db, repository_id)
     return success({"deleted": repository_id, "deleted_models": model_ids})
+
+
+class ThresholdRequest(BaseModel):
+    """仓库级风险阈值：medium < high，取值 (0, 1)。"""
+
+    high: float = Field(gt=0, lt=1)
+    medium: float = Field(gt=0, lt=1)
+
+
+@router.put("/repositories/{repository_id}/threshold", summary="配置风险阈值")
+def update_threshold(
+    payload: ThresholdRequest,
+    db: DbSession,
+    repository_id: Annotated[int, Path(ge=1, description="仓库标识")],
+) -> dict:
+    """配置该仓库的 HIGH/MEDIUM 阈值，并重算存量预测的风险等级。"""
+    repository = db.get(Repository, repository_id)
+    if repository is None:
+        raise ApiError(ErrorCode.REPOSITORY_NOT_FOUND, f"仓库 {repository_id} 不存在")
+    if payload.medium >= payload.high:
+        raise ApiError(ErrorCode.THRESHOLD_INVALID, "medium 必须小于 high")
+
+    repository.threshold_high = payload.high
+    repository.threshold_medium = payload.medium
+    db.commit()
+    regraded = regrade_repository_predictions(db, repository, payload.high, payload.medium)
+    return success(
+        {
+            "repository_id": repository.id,
+            "threshold_high": payload.high,
+            "threshold_medium": payload.medium,
+            "regraded": regraded,
+        }
+    )
 
 
 __all__ = [

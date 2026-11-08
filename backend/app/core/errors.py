@@ -43,6 +43,7 @@ class ErrorCode(StrEnum):
     TRAIN_CONFIG_INVALID = "TRAIN_CONFIG_INVALID"
     INSUFFICIENT_LABELED_SAMPLES = "INSUFFICIENT_LABELED_SAMPLES"
     TRAINING_BATCH_NOT_FOUND = "TRAINING_BATCH_NOT_FOUND"
+    THRESHOLD_INVALID = "THRESHOLD_INVALID"
 
 
 HTTP_STATUS: dict[ErrorCode, int] = {
@@ -72,6 +73,7 @@ HTTP_STATUS: dict[ErrorCode, int] = {
     ErrorCode.TRAIN_CONFIG_INVALID: 400,
     ErrorCode.INSUFFICIENT_LABELED_SAMPLES: 422,
     ErrorCode.TRAINING_BATCH_NOT_FOUND: 404,
+    ErrorCode.THRESHOLD_INVALID: 400,
 }
 
 ERROR_MESSAGES: dict[ErrorCode, str] = {
@@ -101,6 +103,7 @@ ERROR_MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.TRAIN_CONFIG_INVALID: "训练配置取值非法",
     ErrorCode.INSUFFICIENT_LABELED_SAMPLES: "已标注样本不足，无法训练",
     ErrorCode.TRAINING_BATCH_NOT_FOUND: "训练批次不存在",
+    ErrorCode.THRESHOLD_INVALID: "风险阈值取值非法",
 }
 
 

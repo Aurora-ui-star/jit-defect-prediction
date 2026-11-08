@@ -464,7 +464,14 @@ def _predicting(context: PipelineContext) -> None:
         context.session.execute(delete(Prediction).where(Prediction.commit_id.in_(ids)))
         context.session.commit()
     batch = predict_and_persist(
-        context.session, model, active, features, commit_ids, history=history
+        context.session,
+        model,
+        active,
+        features,
+        commit_ids,
+        history=history,
+        high=context.repository.threshold_high,
+        medium=context.repository.threshold_medium,
     )
     context.notes.append(f"预测 {batch.predicted} 条提交（按分位数分级）")
 
