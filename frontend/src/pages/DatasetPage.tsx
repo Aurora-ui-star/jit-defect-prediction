@@ -1,4 +1,13 @@
-import { Alert, Button, Card, Checkbox, Empty, Select, Table, Tag } from "antd";
+import {
+  Alert,
+  App as AntApp,
+  Button,
+  Checkbox,
+  Empty,
+  Select,
+  Table,
+  Tag,
+} from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -9,6 +18,7 @@ import {
   fetchSampleStats,
   fetchSamples,
   fetchSzzTrace,
+  exportSamples,
   runCleaning,
 } from "../api/samples";
 import type {
@@ -24,13 +34,20 @@ import type {
 } from "../api/samples";
 import { DistributionCompare } from "../components/charts/DistributionCompare";
 import { LabelRateChart } from "../components/charts/LabelRateChart";
-import { PageHeading } from "../components/PageHeading";
-import { setConsoleState, useConsoleState } from "../state/consoleState";
+import { CsvUploadCard } from "../components/CsvUploadCard";
+import { DatasetImportCard } from "../components/DatasetImportCard";
+import { FilterBar } from "../components/console/FilterBar";
+import { PageFrame } from "../components/console/PageFrame";
+import { SectionCard } from "../components/console/SectionCard";
+import { WorkflowNext } from "../components/console/WorkflowNext";
+import { goTo, setConsoleState, useConsoleState } from "../state/consoleState";
 import { useRepositories } from "../state/repositories";
 import { StateHint } from "../components/StateHint";
 import { TablePagination } from "../components/TablePagination";
 import { FEATURE_META, formatFeatureValue } from "../utils/features";
 import { formatAuthor, formatDateTime } from "../utils/format";
+import { sanitizeFilename, saveBlob } from "../utils/download";
+import { usePersistedSetting } from "../hooks/usePersistedSetting";
 
 /** 每页条数，与后端分页约定一致。 */
 const PAGE_SIZE = 20;
@@ -51,6 +68,16 @@ const FEATURE_SET_OPTIONS: { value: FeatureSet; label: string }[] = [
   { value: "kamei14+semantic", label: "14 维 + 代码语义" },
 ];
 
+interface CleaningDraft {
+  steps: CleaningStep[];
+  feature: string;
+}
+
+const DEFAULT_CLEANING_DRAFT: CleaningDraft = {
+  steps: [],
+  feature: "f7_lt",
+};
+
 /** 标签的三态展示：「未标注」不能被显示成「非缺陷」。 */
 function LabelTag({ label }: { label: boolean | null }) {
   if (label === null) return <Tag>未标注</Tag>;
@@ -66,10 +93,10 @@ function formatRate(rate: number | null): string {
 /** 统计数字卡片。 */
 function StatTile({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="stat-tile">
-      <span className="stat-tile-label">{label}</span>
-      <strong className="stat-tile-value">{value}</strong>
-      {hint && <span className="stat-tile-hint">{hint}</span>}
+    <div className="stat-tile ui-kpi">
+      <span className="stat-tile-label ui-kpi-label">{label}</span>
+      <strong className="stat-tile-value ui-kpi-value">{value}</strong>
+      {hint && <span className="stat-tile-hint ui-kpi-hint">{hint}</span>}
     </div>
   );
 }
@@ -142,6 +169,7 @@ function SzzPanel({ trace, loading }: { trace: SzzTrace | undefined; loading: bo
  * 契约见 `openspec/changes/add-dataset-console/design.md`。
  */
 export function DatasetPage() {
+  const { message } = AntApp.useApp();
   // 仓库与特征集都来自 URL：从数据集页切到训练页再切回来，选择的仓库还在，
   // 这正是九宫格 ① 要求的「重开后自动填充用户已做的设置」
   const consoleState = useConsoleState();
@@ -158,17 +186,22 @@ export function DatasetPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [steps, setSteps] = useState<CleaningStep[]>([]);
+  const [cleaningDraft, setCleaningDraft] = usePersistedSetting<CleaningDraft>(
+    "dataset.cleaning_draft",
+    DEFAULT_CLEANING_DRAFT,
+  );
+  const steps = cleaningDraft.steps;
+  const feature = cleaningDraft.feature;
   const [cleaning, setCleaning] = useState<CleaningResult | null>(null);
   const [cleaningError, setCleaningError] = useState<string | null>(null);
   const [cleaningPending, setCleaningPending] = useState(false);
 
-  const [feature, setFeature] = useState<string>("f7_lt");
   const [before, setBefore] = useState<FeatureDistribution | null>(null);
   const [after, setAfter] = useState<FeatureDistribution | null>(null);
 
   const [traces, setTraces] = useState<Record<string, SzzTrace | null>>({});
   const [traceLoading, setTraceLoading] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   /** 统计与样本一起刷新，保证「四个数字」与「表格总数」不矛盾。 */
   const loadSamples = useCallback(
@@ -248,7 +281,6 @@ export function DatasetPage() {
     setConsoleState({ repo: value });
     setCleaning(null);
     setTraces({});
-    setSteps([]);
   };
 
   const handleFeatureSetChange = (value: FeatureSet) => {
@@ -256,9 +288,12 @@ export function DatasetPage() {
   };
 
   const toggleStep = (step: CleaningStep, checked: boolean) => {
-    setSteps((current) =>
-      checked ? [...current, step] : current.filter((item) => item !== step),
-    );
+    setCleaningDraft((current) => ({
+      ...current,
+      steps: checked
+        ? [...current.steps, step]
+        : current.steps.filter((item) => item !== step),
+    }));
   };
 
   const handleCleaning = async () => {
@@ -291,6 +326,24 @@ export function DatasetPage() {
     }
   };
 
+  const handleExport = async () => {
+    if (repositoryId === null || exporting) return;
+    setExporting(true);
+    try {
+      const result = await exportSamples(repositoryId, featureSet);
+      saveBlob(result.blob, sanitizeFilename(result.filename));
+      message.success(
+        result.rowCount === null
+          ? "样本 CSV 已开始下载"
+          : `已导出 ${result.rowCount} 条样本`,
+      );
+    } catch (cause) {
+      message.error(`导出失败：${asApiError(cause).message}`);
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const columns = useMemo<ColumnsType<SampleItem>>(
     () => [
       {
@@ -306,12 +359,14 @@ export function DatasetPage() {
       {
         title: "提交时间",
         dataIndex: "committed_at",
+        align: "center",
         render: (value: string) => formatDateTime(value),
       },
       {
         title: "缺陷标签",
         dataIndex: "label",
         width: 110,
+        align: "center",
         render: (label: boolean | null) => <LabelTag label={label} />,
       },
     ],
@@ -326,22 +381,32 @@ export function DatasetPage() {
   }));
 
   return (
-    <>
-      <PageHeading
+    <PageFrame
         eyebrow="数据接入"
         title="数据集"
         description="查看已收集的提交样本与标签分布，按需执行清洗并对比清洗前后的差异。"
-        extra={
-          stats && (
-            <span className="muted">
-              最近清洗：{stats.last_cleaning_at ? formatDateTime(stats.last_cleaning_at) : "从未"}
-            </span>
-          )
+        actions={
+          <>
+            {stats && (
+              <span className="muted">
+                最近清洗：
+                {stats.last_cleaning_at ? formatDateTime(stats.last_cleaning_at) : "从未"}
+              </span>
+            )}
+            <Button
+              className="soft-button"
+              loading={exporting}
+              disabled={repositoryId === null}
+              onClick={() => void handleExport()}
+            >
+              导出样本 CSV
+            </Button>
+          </>
         }
-      />
+      >
 
-      <Card className="panel-card">
-        <div className="filter-stack dataset-filter">
+      <SectionCard>
+        <FilterBar className="dataset-filter">
           <div className="filter-block">
             <span className="filter-label">仓库</span>
             <Select
@@ -377,8 +442,13 @@ export function DatasetPage() {
               只看已标注
             </Checkbox>
           </div>
-        </div>
-      </Card>
+        </FilterBar>
+      </SectionCard>
+
+      <div className="dataset-import-grid">
+        <DatasetImportCard />
+        <CsvUploadCard />
+      </div>
 
       {error && (
         <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />
@@ -395,13 +465,20 @@ export function DatasetPage() {
         />
       </div>
 
-      <Card
+      <SectionCard
         title="样本浏览"
-        className="panel-card"
         extra={<span className="panel-kicker">② 缺陷数据收集</span>}
       >
         {repositoryId === null ? (
-          <StateHint kind="empty" message="请先在顶部选择一个仓库。" />
+          <StateHint
+            kind="empty"
+            message="请先在顶部选择一个仓库。"
+            action={
+              <Button type="primary" onClick={() => goTo({ view: "repositories" })}>
+                去接入仓库
+              </Button>
+            }
+          />
         ) : loading && !samples ? (
           <StateHint kind="loading" message="正在读取样本…" />
         ) : samples && samples.total === 0 ? (
@@ -454,14 +531,24 @@ export function DatasetPage() {
             )}
           </>
         )}
-      </Card>
+      </SectionCard>
 
-      <Card
+      <SectionCard
         title="数据清洗"
-        className="panel-card"
         extra={<span className="panel-kicker">③ 数据清洗与预处理</span>}
       >
         <div className="cleaning-form">
+          <div className="cleaning-counts" aria-label="可清洗样本统计">
+            <span>
+              重复样本 <strong>{stats?.duplicates ?? "—"}</strong>
+            </span>
+            <span>
+              缺失特征 <strong>{stats?.missing ?? "—"}</strong>
+            </span>
+            <span>
+              冲突标注 <strong>{stats?.inconsistent ?? "—"}</strong>
+            </span>
+          </div>
           {CLEANING_STEPS.map((step) => (
             <label className="cleaning-option" key={step.value}>
               <Checkbox
@@ -494,15 +581,24 @@ export function DatasetPage() {
         )}
 
         {cleaning && (
-          <div className="cleaning-result" role="status">
-            <span>清洗前 {cleaning.before.total} 条（已标注 {cleaning.before.labeled}）</span>
-            <span className="cleaning-arrow" aria-hidden="true">
-              →
-            </span>
-            <span>
-              清洗后 {cleaning.after.total} 条（已标注 {cleaning.after.labeled}）
-            </span>
-          </div>
+          <>
+            <div className="cleaning-result" role="status">
+              <span>清洗前 {cleaning.before.total} 条（已标注 {cleaning.before.labeled}）</span>
+              <span className="cleaning-arrow" aria-hidden="true">
+                →
+              </span>
+              <span>
+                清洗后 {cleaning.after.total} 条（已标注 {cleaning.after.labeled}）
+              </span>
+            </div>
+            <div className="cleaning-applied" aria-label="本次已执行清洗步骤">
+              {cleaning.steps.map((step) => (
+                <Tag key={step}>
+                  {CLEANING_STEPS.find((item) => item.value === step)?.label ?? step}
+                </Tag>
+              ))}
+            </div>
+          </>
         )}
 
         <div className="distribution-head">
@@ -511,7 +607,9 @@ export function DatasetPage() {
             aria-label="分布特征"
             style={{ minWidth: 240 }}
             value={feature}
-            onChange={setFeature}
+            onChange={(value) =>
+              setCleaningDraft((current) => ({ ...current, feature: value }))
+            }
             options={distributionBins}
           />
         </div>
@@ -521,11 +619,10 @@ export function DatasetPage() {
           after={after}
           afterReason={after?.reason}
         />
-      </Card>
+      </SectionCard>
 
-      <Card
+      <SectionCard
         title="按年正例率"
-        className="panel-card"
         extra={<span className="panel-kicker">标签分布</span>}
       >
         {labelStats ? (
@@ -536,8 +633,27 @@ export function DatasetPage() {
         <p className="muted">
           没有已标注样本的年份显示为空心断点，不按 0% 处理——否则曲线会出现不存在的谷底。
         </p>
-      </Card>
+      </SectionCard>
 
-    </>
+      <WorkflowNext
+        step="02 · 数据准备"
+        title="样本确认后进入模型训练"
+        description="当前仓库与特征集会一并带入训练页；先确认已标注样本和清洗结果，再开始训练模型。"
+        actions={
+          <>
+            <Button
+              type="primary"
+              disabled={repositoryId === null || !stats || stats.total === 0}
+              onClick={() => goTo({ view: "training" })}
+            >
+              进入模型训练
+            </Button>
+            <Button className="soft-button" onClick={() => goTo({ view: "repositories" })}>
+              返回仓库管理
+            </Button>
+          </>
+        }
+      />
+    </PageFrame>
   );
 }

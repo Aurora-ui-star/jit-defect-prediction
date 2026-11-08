@@ -1,0 +1,253 @@
+/* ==========================================================================
+   JIT Console · Material 3-inspired tokens
+   --------------------------------------------------------------------------
+   角色色采用 primary / on-primary / *-container / surface / outline 成对定义。
+   页面只能消费语义变量；旧变量在文件末尾作为迁移期别名保留。
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  /* Primary */
+  --md-primary: #2456a6;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #d8e3ff;
+  --md-on-primary-container: #071b4a;
+  --md-primary-state: rgb(36 86 166 / 9%);
+
+  /* Secondary */
+  --md-secondary: #a95336;
+  --md-on-secondary: #ffffff;
+  --md-secondary-container: #ffdbd0;
+  --md-on-secondary-container: #3a0b00;
+
+  /* Tertiary */
+  --md-tertiary: #5c7462;
+  --md-on-tertiary: #ffffff;
+  --md-tertiary-container: #dce8d8;
+  --md-on-tertiary-container: #142015;
+
+  /* Error / warning / success */
+  --md-error: #b3261e;
+  --md-on-error: #ffffff;
+  --md-error-container: #ffdad6;
+  --md-on-error-container: #410002;
+  --md-warning: #8a5a00;
+  --md-on-warning: #ffffff;
+  --md-warning-container: #ffedc2;
+  --md-on-warning-container: #2b1b00;
+  --md-success: #1f6b45;
+  --md-on-success: #ffffff;
+  --md-success-container: #c6f0d9;
+  --md-on-success-container: #00210e;
+
+  /* Surface */
+  --md-surface: #f5f1ea;
+  --md-surface-dim: #e7e0d5;
+  --md-surface-container-lowest: #fffdf9;
+  --md-surface-container-low: #faf7f1;
+  --md-surface-container: #f0ebe2;
+  --md-surface-container-high: #e9e2d7;
+  --md-surface-container-highest: #e1d9cc;
+  --md-surface-variant: #d8d0c3;
+  --md-on-surface: #1b232b;
+  --md-on-surface-variant: #58636c;
+  --md-outline: #7a817f;
+  --md-outline-variant: #d5d2c9;
+  --md-inverse-surface: #2b3234;
+  --md-inverse-on-surface: #f2f0ea;
+  --md-scrim: rgb(17 24 28 / 38%);
+
+  /* Shape */
+  --md-shape-xs: 4px;
+  --md-shape-sm: 8px;
+  --md-shape-md: 12px;
+  --md-shape-lg: 16px;
+  --md-shape-xl: 24px;
+  --md-shape-full: 999px;
+
+  /* 同心圆角阶梯：外卡片 24 / 内层面板 16 / 控件 12 / Chip 8 */
+  --radius-card: var(--md-shape-xl);
+  --radius-panel: var(--md-shape-lg);
+  --radius-field: var(--md-shape-md);
+  --radius-chip: var(--md-shape-sm);
+
+  /* Elevation */
+  --md-elevation-0: none;
+  --md-elevation-1: 0 1px 2px rgb(28 27 31 / 8%);
+  --md-elevation-2:
+    0 4px 12px rgb(28 27 31 / 8%),
+    0 1px 3px rgb(28 27 31 / 4%);
+  --md-elevation-3:
+    0 8px 24px rgb(28 27 31 / 12%),
+    0 2px 6px rgb(28 27 31 / 6%);
+
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+  --space-9: 48px;
+
+  /* Type scale */
+  --text-2xs: 11px;
+  --text-xs: 13px;
+  --text-sm: 14px;
+  --text-md: 15px;
+  --text-lg: 17px;
+  --text-xl: 19px;
+  --text-2xl: 23px;
+  --text-3xl: 29px;
+  --text-display: 34px;
+  --leading-tight: 1.2;
+  --leading-normal: 1.57;
+  --leading-relaxed: 1.7;
+
+  /* Motion */
+  --md-motion-short: 150ms;
+  --md-motion-medium: 200ms;
+  --md-motion-long: 250ms;
+  --md-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Font */
+  --font:
+    "Instrument Sans Variable", "Instrument Sans", "Noto Sans SC",
+    "Microsoft YaHei UI",
+    "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif;
+  --font-mono:
+    "Cascadia Mono", "JetBrains Mono", Consolas, "SF Mono",
+    monospace;
+
+  /* Layout */
+  --sidebar-width: 280px;
+  --sidebar-width-collapsed: 88px;
+  --topbar-height: 64px;
+  --content-max: 1600px;
+  --content-gutter: clamp(20px, 2.4vw, 36px);
+
+  /* Legacy aliases：未迁移页面继续消费，值统一来自 Material 角色色 */
+  --brand: var(--md-primary);
+  --brand-hover: color-mix(in srgb, var(--md-primary) 86%, var(--md-on-primary));
+  --brand-deep: var(--md-on-primary-container);
+  --brand-soft: var(--md-primary-container);
+  --brand-softer: color-mix(
+    in srgb,
+    var(--md-primary-container) 58%,
+    var(--md-surface-container-lowest)
+  );
+
+  --surface: var(--md-surface);
+  --surface-raised: var(--md-surface-container-low);
+  --card-bg: var(--md-surface-container-lowest);
+  --card-muted: var(--md-surface-container-low);
+  --input-bg: var(--md-surface-container-lowest);
+  --border: var(--md-outline-variant);
+  --border-strong: var(--md-outline);
+  --divider: var(--md-surface-variant);
+  --track: var(--md-surface-container-high);
+
+  --text: var(--md-on-surface);
+  --text-2: var(--md-on-surface-variant);
+  --muted: color-mix(in srgb, var(--md-on-surface-variant) 72%, var(--md-surface));
+  --text-inverse: var(--md-inverse-on-surface);
+
+  --high: var(--md-error);
+  --high-soft: var(--md-error-container);
+  --medium: var(--md-warning);
+  --medium-soft: var(--md-warning-container);
+  --low: var(--md-success);
+  --low-soft: var(--md-success-container);
+  --info: var(--md-primary);
+  --info-soft: var(--md-primary-container);
+  --success: var(--md-success);
+  --success-soft: var(--md-success-container);
+  --warning: var(--md-warning);
+  --warning-soft: var(--md-warning-container);
+
+  --sidebar-bg: var(--md-surface-container-low);
+  --sidebar-raised: var(--md-surface-container);
+  --sidebar-text: var(--md-on-surface);
+  --sidebar-muted: var(--md-on-surface-variant);
+  --sidebar-line: var(--md-outline-variant);
+  --sidebar-hover: var(--md-surface-container-high);
+  --sidebar-active: var(--md-primary-container);
+  --sidebar-active-text: var(--md-on-primary-container);
+
+  /* 卡片与内部分隔：比控件描边更轻，避免页面出现过多硬边框 */
+  --md-card-outline: color-mix(in srgb, var(--md-outline-variant) 52%, transparent);
+  --md-card-divider: color-mix(in srgb, var(--md-outline-variant) 36%, transparent);
+  --md-card-surface: var(--md-surface-container-lowest);
+  --md-card-surface-muted: var(--md-surface-container-low);
+
+  --shadow-xs: var(--md-elevation-1);
+  --shadow-sm: var(--md-elevation-2);
+  --shadow-md: var(--md-elevation-3);
+
+  --radius-xs: var(--md-shape-xs);
+  --radius-sm: var(--md-shape-sm);
+  --radius-md: var(--md-shape-md);
+  --radius-lg: var(--md-shape-lg);
+  --radius-xl: var(--md-shape-xl);
+  --radius-pill: var(--md-shape-full);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --md-primary: #afc6ff;
+  --md-on-primary: #0a2a66;
+  --md-primary-container: #1a438f;
+  --md-on-primary-container: #d9e3ff;
+  --md-primary-state: rgb(175 198 255 / 12%);
+
+  --md-secondary: #ffb59f;
+  --md-on-secondary: #5a1e0c;
+  --md-secondary-container: #7a2f1c;
+  --md-on-secondary-container: #ffdbd0;
+
+  --md-tertiary: #b5ccb8;
+  --md-on-tertiary: #213528;
+  --md-tertiary-container: #3c5344;
+  --md-on-tertiary-container: #d1e8d4;
+
+  --md-error: #ffb4ab;
+  --md-on-error: #690005;
+  --md-error-container: #93000a;
+  --md-on-error-container: #ffdad6;
+  --md-warning: #ffd166;
+  --md-on-warning: #3d2a00;
+  --md-warning-container: #6b4a00;
+  --md-on-warning-container: #ffe7ae;
+  --md-success: #8bd5a4;
+  --md-on-success: #00391c;
+  --md-success-container: #00522b;
+  --md-on-success-container: #a8f0c0;
+
+  --md-surface: #121619;
+  --md-surface-dim: #0c0f12;
+  --md-surface-container-lowest: #171d21;
+  --md-surface-container-low: #1c2328;
+  --md-surface-container: #222b30;
+  --md-surface-container-high: #2b353b;
+  --md-surface-container-highest: #354148;
+  --md-surface-variant: #46545a;
+  --md-on-surface: #f2f0ea;
+  --md-on-surface-variant: #c5cbc7;
+  --md-outline: #8c9892;
+  --md-outline-variant: #465450;
+  --md-inverse-surface: #e5e2da;
+  --md-inverse-on-surface: #2b3234;
+  --md-scrim: rgb(0 0 0 / 60%);
+
+  --md-elevation-1: 0 1px 2px rgb(0 0 0 / 28%);
+  --md-elevation-2:
+    0 4px 12px rgb(0 0 0 / 30%),
+    0 1px 3px rgb(0 0 0 / 20%);
+  --md-elevation-3:
+    0 8px 24px rgb(0 0 0 / 38%),
+    0 2px 6px rgb(0 0 0 / 24%);
+}

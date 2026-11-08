@@ -169,8 +169,9 @@ describe("RiskListPage —— 列表展示", () => {
 
     await screen.findByText("aaa111");
     // model_run_id=3 对应 random_forest，应翻成中文名并带特征集
-    expect(await screen.findByText(/随机森林/)).toBeTruthy();
+    expect((await screen.findAllByText(/随机森林/)).length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText(/kamei14/)).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "模型" })).toBeTruthy();
   });
 
   it("模型清单取不到时退回显示 #id，不影响列表", async () => {
@@ -205,6 +206,18 @@ describe("RiskListPage —— 列表展示", () => {
     expect(within(table).getByText("92%")).toBeTruthy();
     expect(within(table).getByText("高风险")).toBeTruthy();
     expect(within(table).getByText("中风险")).toBeTruthy();
+  });
+
+  it("展示审查概览、本页风险构成和优先审查建议", async () => {
+    stubFetch(riskPage());
+    renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
+    await screen.findByText("aaa111");
+
+    expect(screen.getByText("Effort-aware 审查效率")).toBeTruthy();
+    expect(screen.getByText("本页风险构成")).toBeTruthy();
+    expect(screen.getByText("优先审查建议")).toBeTruthy();
+    expect(screen.getByText("当前页高风险")).toBeTruthy();
+    expect(screen.getByText("占本页 50%")).toBeTruthy();
   });
 
   it("加载过程中显示加载提示", () => {

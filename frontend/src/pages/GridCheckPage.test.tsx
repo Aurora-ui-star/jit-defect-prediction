@@ -29,9 +29,8 @@ describe("九宫格自检页", () => {
   it("每格给出状态标签，且汇总数字与格子数一致", () => {
     render(<GridCheckPage />);
 
-    // 汇总行：「共 9 格：1 格可用、5 格部分完成、2 格等后端接口、1 格不在本期范围」
+    // 汇总行由真实状态计算，不再写死某一格一定可用
     expect(screen.getByText(/共 9 格/)).toBeTruthy();
-    // 当前实现里只有「模型训练」是完全可用的
     const done = screen.getAllByText("可用");
     expect(done.length).toBeGreaterThanOrEqual(1);
   });
@@ -51,7 +50,7 @@ describe("九宫格自检页", () => {
     await userEvent.click(screen.getByRole("button", { name: /不在本期范围/ }));
 
     // 「多种形态」是唯一 status=out 的格子，筛选后仍显示；
-    // 「模型训练」是 done，应被过滤掉
+    // 「模型训练」不是 out，应被过滤掉
     expect(screen.getByText("多种形态")).toBeTruthy();
     expect(screen.queryByText("模型训练")).toBeNull();
   });
@@ -71,8 +70,8 @@ describe("九宫格自检页", () => {
 
     // 评估页指标全空、归因为空这两件事实必须在页面上写明，
     // 不能只标个「等接口」就过去——评委问起来要能立刻答出原因
-    expect(screen.getByText(/auc \/ f1 \/ precision \/ mcc \/ popt 均为空/)).toBeTruthy();
-    expect(screen.getByText(/top_factors 为空/)).toBeTruthy();
-    expect(screen.getByText(/diff/)).toBeTruthy();
+    expect(screen.getByText(/阈值配置与按阈值重算接口尚未实现/)).toBeTruthy();
+    expect(screen.getByText(/归因为空时如实提示重新分析/)).toBeTruthy();
+    expect(screen.getByText(/源码 diff/)).toBeTruthy();
   });
 });

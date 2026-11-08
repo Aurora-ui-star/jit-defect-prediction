@@ -44,6 +44,8 @@ export interface ConsoleState {
   repo: number | null;
   /** 当前提交哈希；仅 `detail` 视图有意义 */
   commit: string | null;
+  /** 跨页面共享的模型选择；null 表示沿用当前生效模型 */
+  model: number | null;
   /** 风险等级筛选；null 表示不筛 */
   level: RiskLevel | null;
   sort: RiskSort;
@@ -52,6 +54,8 @@ export interface ConsoleState {
   size: number;
   granularity: TrendGranularity;
   featureSet: FeatureSet;
+  /** 显式演示模式：仅前端样例数据，不调用缺失接口 */
+  demo: boolean;
 }
 
 /** 默认状态：仓库管理页、不筛等级、按概率降序、第一页。 */
@@ -59,12 +63,14 @@ export const DEFAULT_CONSOLE_STATE: ConsoleState = {
   view: "repositories",
   repo: null,
   commit: null,
+  model: null,
   level: null,
   sort: DEFAULT_RISK_SORT,
   page: 1,
   size: DEFAULT_PAGE_SIZE,
   granularity: "month",
   featureSet: "kamei14",
+  demo: false,
 };
 
 const VIEWS: readonly ConsoleView[] = [
@@ -101,13 +107,16 @@ export function parseConsoleState(search: string): ConsoleState {
   const view = params.get("view");
   const repo = params.get("repo");
   const commit = params.get("commit");
+  const model = params.get("model");
   const level = params.get("level");
   const sort = params.get("sort");
   const granularity = params.get("granularity");
   const featureSet = params.get("featureSet");
+  const demo = params.get("demo") === "1";
 
   const repoId = repo === null ? null : toInt(repo, 0, 1, Number.MAX_SAFE_INTEGER);
   const commitHash = commit && commit.trim() ? commit.trim() : null;
+  const modelId = model === null ? null : toInt(model, 0, 1, Number.MAX_SAFE_INTEGER);
 
   // 没有 view 参数时的推断顺序与改造前一致：有 commit 进详情，有 repo 进风险列表
   const inferredView: ConsoleView = commitHash
@@ -120,12 +129,14 @@ export function parseConsoleState(search: string): ConsoleState {
     view: VIEWS.includes(view as ConsoleView) ? (view as ConsoleView) : inferredView,
     repo: repoId === null || repoId < 1 ? null : repoId,
     commit: commitHash,
+    model: modelId === null || modelId < 1 ? null : modelId,
     level: LEVELS.includes(level as RiskLevel) ? (level as RiskLevel) : null,
     sort: sort === "time_desc" ? "time_desc" : DEFAULT_RISK_SORT,
     page: toInt(params.get("page"), 1, 1, MAX_PAGE),
     size: toInt(params.get("size"), DEFAULT_PAGE_SIZE, 1, MAX_SIZE),
     granularity: granularity === "week" ? "week" : "month",
     featureSet: featureSet === "kamei14+semantic" ? "kamei14+semantic" : "kamei14",
+    demo,
   };
 }
 
@@ -136,6 +147,7 @@ export function stringifyConsoleState(state: ConsoleState): string {
   if (state.view !== DEFAULT_CONSOLE_STATE.view) params.set("view", state.view);
   if (state.repo !== null) params.set("repo", String(state.repo));
   if (state.commit) params.set("commit", state.commit);
+  if (state.model !== null) params.set("model", String(state.model));
   if (state.level !== null) params.set("level", state.level);
   if (state.sort !== DEFAULT_CONSOLE_STATE.sort) params.set("sort", state.sort);
   if (state.page !== 1) params.set("page", String(state.page));
@@ -146,6 +158,7 @@ export function stringifyConsoleState(state: ConsoleState): string {
   if (state.featureSet !== DEFAULT_CONSOLE_STATE.featureSet) {
     params.set("featureSet", state.featureSet);
   }
+  if (state.demo) params.set("demo", "1");
 
   return params.toString();
 }
@@ -157,7 +170,14 @@ export function stringifyConsoleState(state: ConsoleState): string {
  * 以为筛选坏了。这条之前在风险列表页是手写的，现在统一在状态层处理，
  * 新增页面不会再漏。
  */
-const RESET_PAGE_KEYS: readonly (keyof ConsoleState)[] = ["repo", "level", "sort", "size", "featureSet"];
+const RESET_PAGE_KEYS: readonly (keyof ConsoleState)[] = [
+  "repo",
+  "model",
+  "level",
+  "sort",
+  "size",
+  "featureSet",
+];
 
 /** 合并 patch，并施加「换筛选就回第一页」的规则。 */
 export function mergeConsoleState(
@@ -254,7 +274,12 @@ export function resetConsoleStoreForTests(initial: Partial<ConsoleState> = {}): 
   cachedSearch = "\u0000";
   cachedState = { ...DEFAULT_CONSOLE_STATE, ...initial };
   if (typeof window !== "undefined") {
-    window.history.replaceState(null, "", stringifyConsoleState(cachedState) || window.location.pathname);
+    const search = stringifyConsoleState(cachedState);
+    window.history.replaceState(
+      null,
+      "",
+      search ? `${window.location.pathname}?${search}` : window.location.pathname,
+    );
   }
   emit();
 }

@@ -1,6 +1,6 @@
 /** API-01 / API-02：仓库接入与仓库列表。契约见《产品设计文档》2.3、2.4。 */
 
-import { apiGet, apiPost } from "./client";
+import { apiDelete, apiGet, apiPost } from "./client";
 import type { CreateRepositoryRequest, Repository, RepositoryPage } from "./types";
 
 /** 仓库列表默认每页条数，与后端分页约定一致。 */
@@ -20,4 +20,13 @@ export function createRepository(payload: CreateRepositoryRequest): Promise<Repo
 export function fetchRepositories(page = 1, size = REPO_PAGE_SIZE): Promise<RepositoryPage> {
   const params = new URLSearchParams({ page: String(page), size: String(size) });
   return apiGet<RepositoryPage>(`/repositories?${params.toString()}`);
+}
+
+/** 删除仓库及其提交、特征、预测和模型产物。 */
+export function deleteRepository(
+  repositoryId: number,
+): Promise<{ deleted: number; deleted_models: number[] }> {
+  return apiDelete<{ deleted: number; deleted_models: number[] }>(
+    `/repositories/${repositoryId}`,
+  );
 }

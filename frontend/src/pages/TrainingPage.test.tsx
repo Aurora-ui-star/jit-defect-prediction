@@ -301,6 +301,8 @@ describe("训练页", () => {
     // 指标为 null 时显示「—」，不能显示 0
     expect(screen.getAllByText("—").length).toBeGreaterThan(0);
     expect(screen.getByText("当前生效")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "查看风险提交" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "比较全部模型" })).toBeTruthy();
   });
 
   it("逐轮曲线与「无轮次」提示分别对应两类算法", async () => {
@@ -367,5 +369,19 @@ describe("训练页", () => {
 
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.getByText(/已标注样本 13 条/)).toBeTruthy();
+  });
+
+  it("演示模式在本地生成训练结果，不调用训练接口", async () => {
+    const calls = stubApi();
+    renderWithState(<TrainingPage />, { view: "training", repo: 7, demo: true });
+
+    await screen.findByLabelText("树的数量");
+    await userEvent.click(screen.getByRole("button", { name: "开始训练" }));
+
+    expect(
+      await screen.findByText(/演示模式：本次训练结果由前端样例数据生成/),
+    ).toBeTruthy();
+    expect(calls.some((call) => call.path.includes("/train"))).toBe(false);
+    expect(screen.getAllByText("逻辑回归").length).toBeGreaterThan(0);
   });
 });

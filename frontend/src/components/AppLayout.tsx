@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { Drawer, Dropdown } from "antd";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import type { AuthUser } from "../api/auth";
@@ -38,9 +39,19 @@ interface AppLayoutProps {
   /** 顶栏显示的仓库/提交上下文，如「仓库 #5」 */
   context?: string | null;
   onNavigate: (key: PageKey) => void;
+  /** 返回当前页面的上一级；根页面不传 */
+  onBack?: () => void;
   health?: HealthSummary | null;
   themeMode: ThemeMode;
   onToggleTheme: () => void;
+  /** 当前侧栏是否收起；传入时由外层控制，不传则使用组件内部状态 */
+  collapsed?: boolean;
+  onToggleCollapsed?: (collapsed: boolean) => void;
+  /** 用户偏好暂时无法同步时的非阻塞提示 */
+  preferencesNotice?: string | null;
+  /** 是否处于显式演示模式 */
+  demoMode?: boolean;
+  onToggleDemo?: () => void;
   /** 已登录用户；未启用登录或未登录时为 null */
   user?: AuthUser | null;
   /** 退出登录；未启用登录时不传，侧栏不显示退出入口 */
@@ -76,49 +87,49 @@ interface NavGroup {
 }
 
 /**
- * 导航按业务分组：数据接入 → 风险分析 → 模型与评估 → 调试。
+ * 导航按 JIT 实际工作流排序：
+ * 数据准备 → 模型构建 → 预测与审查 → 质量复盘 → 验收调试。
  *
- * 分组而不是平铺，是因为页面已从 5 个涨到 10 个：平铺时长列表难以扫读，
- * 也看不出「这些页面属于同一条链路」。
+ * 研究工具通常按「训练完成后再预测、预测完成后再审查」组织操作；
+ * 侧栏如果先放风险页，会让首次使用者误以为没有模型也能直接审查。
  */
 const NAV_GROUPS: NavGroup[] = [
   {
-    title: "数据接入",
+    title: "数据准备",
     items: [
       { key: "repositories", label: "仓库管理", hint: "接入与解析", icon: "repositories" },
       { key: "datasets", label: "数据集", hint: "样本与清洗", icon: "datasets" },
     ],
   },
   {
-    title: "风险分析",
-    items: [
-      { key: "risks", label: "风险提交", hint: "优先审查清单", icon: "risks" },
-      { key: "dashboard", label: "趋势概览", hint: "质量走向", icon: "dashboard" },
-    ],
-  },
-  {
-    title: "模型与评估",
+    title: "模型构建",
     items: [
       { key: "training", label: "模型训练", hint: "算法与超参", icon: "training" },
       { key: "evaluation", label: "模型评估", hint: "阈值与指标", icon: "evaluation" },
       { key: "models", label: "模型管理", hint: "对比与生效", icon: "models" },
-      { key: "predict", label: "预测", hint: "选数据集", icon: "predict" },
     ],
   },
   {
-    title: "验收对照",
+    title: "预测与审查",
+    items: [
+      { key: "predict", label: "预测", hint: "批量打分", icon: "predict" },
+      { key: "risks", label: "风险提交", hint: "优先审查清单", icon: "risks" },
+    ],
+  },
+  {
+    title: "质量复盘",
+    items: [{ key: "dashboard", label: "趋势概览", hint: "质量走向", icon: "dashboard" }],
+  },
+  {
+    title: "验收与调试",
     items: [
       {
         key: "gridcheck",
         label: "九宫格自检",
-        hint: "按项目要求逐格对照",
+        hint: "验收对照",
         icon: "gridcheck",
+        badge: "验收",
       },
-    ],
-  },
-  {
-    title: "调试",
-    items: [
       { key: "debug", label: "调试台", hint: "临时，测试后删除", icon: "debug", badge: "临时" },
     ],
   },
@@ -232,37 +243,25 @@ function CollapseGlyph({ collapsed }: { collapsed: boolean }) {
   );
 }
 
-/**
- * 全站工作台外壳。
- *
- * 桌面端使用固定侧边栏承载导航与运行环境信息，主区域只保留业务内容；
- * 窄屏时侧栏折叠成横向导航，避免在小屏上挤占内容宽度。
- */
-export function AppLayout({
-  active,
-  context,
+function SidebarContent({
+  selectedKey,
+  collapsed,
+  onToggleCollapsed,
   onNavigate,
   health,
-  themeMode,
-  onToggleTheme,
-  user,
-  onSignOut,
-  children,
-}: AppLayoutProps) {
-  const selectedKey = navKeyOf(active);
+  showHead = true,
+}: {
+  selectedKey: PageKey;
+  collapsed: boolean;
+  onToggleCollapsed?: () => void;
+  onNavigate: (key: PageKey) => void;
+  health?: HealthSummary | null;
+  showHead?: boolean;
+}) {
   const online = health?.status === "ok";
-  const [collapsed, setCollapsed] = useState(() => {
-    if (typeof window === "undefined") return false;
-    return window.localStorage.getItem("jit-sidebar-collapsed") === "true";
-  });
-
-  useEffect(() => {
-    window.localStorage.setItem("jit-sidebar-collapsed", String(collapsed));
-  }, [collapsed]);
-
   return (
-    <div className={collapsed ? "app-shell is-collapsed" : "app-shell"}>
-      <aside className={collapsed ? "app-sidebar is-collapsed" : "app-sidebar"}>
+    <>
+      {showHead && (
         <div className="sidebar-head">
           <button
             type="button"
@@ -276,73 +275,59 @@ export function AppLayout({
               <span>Quality Intelligence</span>
             </span>
           </button>
-          <div className="sidebar-head-actions">
-            <button
-              type="button"
-              className="sidebar-icon-button"
-              onClick={onToggleTheme}
-              title={themeMode === "dark" ? "切换到浅色模式" : "切换到深色模式"}
-              aria-label={themeMode === "dark" ? "切换到浅色模式" : "切换到深色模式"}
-            >
-              <ThemeGlyph mode={themeMode} />
-            </button>
-            <button
-              type="button"
-              className="sidebar-icon-button sidebar-collapse"
-              onClick={() => setCollapsed((value) => !value)}
-              title={collapsed ? "展开侧栏" : "收起侧栏"}
-              aria-label={collapsed ? "展开侧栏" : "收起侧栏"}
-              aria-expanded={!collapsed}
-            >
-              <CollapseGlyph collapsed={collapsed} />
-            </button>
-          </div>
+          {onToggleCollapsed && (
+            <div className="sidebar-head-actions">
+              <button
+                type="button"
+                className="sidebar-icon-button sidebar-collapse"
+                onClick={onToggleCollapsed}
+                title={collapsed ? "展开侧栏" : "收起侧栏"}
+                aria-label={collapsed ? "展开侧栏" : "收起侧栏"}
+                aria-expanded={!collapsed}
+              >
+                <CollapseGlyph collapsed={collapsed} />
+              </button>
+            </div>
+          )}
         </div>
+      )}
 
-        {/* 10 个条目在矮屏上会超出侧栏高度，这里单独滚动，避免把运行状态区挤出视口 */}
-        <div className="sidebar-nav-scroll">
-          <nav className="sidebar-nav" aria-label="主导航">
-            {NAV_GROUPS.map((group) => (
-              <div className="sidebar-nav-group" key={group.title}>
-                <div className="sidebar-section-label">{group.title}</div>
-                {group.items.map((item) => (
-                  <button
-                    key={item.key}
-                    type="button"
-                    className={
-                      item.key === selectedKey
-                        ? "sidebar-nav-item is-active"
-                        : "sidebar-nav-item"
-                    }
-                    aria-current={item.key === selectedKey ? "page" : undefined}
-                    onClick={() => onNavigate(item.key)}
-                    title={collapsed ? item.label : undefined}
-                  >
-                    <span className="sidebar-nav-icon">
-                      <NavGlyph kind={item.icon} />
-                    </span>
-                    <span className="sidebar-nav-copy">
-                      <strong>
-                        {item.label}
-                        {item.badge && <span className="sidebar-nav-badge">{item.badge}</span>}
-                      </strong>
-                      <span>{item.hint}</span>
-                    </span>
-                  </button>
-                ))}
-              </div>
-            ))}
-          </nav>
-        </div>
+      <div className="sidebar-nav-scroll">
+        <nav className="sidebar-nav" aria-label="主导航">
+          {NAV_GROUPS.map((group) => (
+            <div className="sidebar-nav-group" key={group.title}>
+              <div className="sidebar-section-label">{group.title}</div>
+              {group.items.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  className={
+                    item.key === selectedKey
+                      ? "sidebar-nav-item is-active"
+                      : "sidebar-nav-item"
+                  }
+                  aria-current={item.key === selectedKey ? "page" : undefined}
+                  onClick={() => onNavigate(item.key)}
+                  title={collapsed ? item.label : undefined}
+                >
+                  <span className="sidebar-nav-icon">
+                    <NavGlyph kind={item.icon} />
+                  </span>
+                  <span className="sidebar-nav-copy">
+                    <strong>
+                      {item.label}
+                      {item.badge && <span className="sidebar-nav-badge">{item.badge}</span>}
+                    </strong>
+                    <span>{item.hint}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          ))}
+        </nav>
+      </div>
 
-        <div className="sidebar-spacer" />
-
-        <div className="sidebar-context-card">
-          <span className="sidebar-card-kicker">当前上下文</span>
-          <strong>{context ?? "全部仓库"}</strong>
-          <p>指标与风险均只读取当前工作区数据</p>
-        </div>
-
+      <div className="sidebar-footer">
         <div className="sidebar-runtime" aria-label="运行环境状态">
           <span
             className={online ? "runtime-dot is-online" : "runtime-dot"}
@@ -352,46 +337,263 @@ export function AppLayout({
           <span className="sidebar-runtime-meta">
             {online
               ? health?.database === "ok"
-                ? `API v${health.version}`
+                ? `v${health.version}`
                 : "数据库异常"
-              : "请启动后端"}
+              : "未连接"}
           </span>
         </div>
+      </div>
+    </>
+  );
+}
 
-        <div className="sidebar-account">
-          <span className="sidebar-avatar" aria-hidden="true">
-            {(user?.display_name || user?.username || "评").slice(0, 1)}
-          </span>
-          <span className="sidebar-account-copy">
-            <strong>{user ? user.display_name || user.username : "评审工作区"}</strong>
-            <span>{user ? user.username : "本地演示环境"}</span>
-          </span>
-          {onSignOut && (
-            <button
-              type="button"
-              className="sidebar-signout"
-              onClick={onSignOut}
-              aria-label="退出登录"
-              title="退出登录"
-            >
-              退出
-            </button>
-          )}
-        </div>
+/**
+ * 全站工作台外壳。
+ *
+ * 桌面端使用可收起的固定侧栏；窄屏时侧栏进入抽屉，不在内容左侧继续占用宽度。
+ * 主题、用户菜单和运行状态都在顶栏，保证侧栏收起后关键入口仍然可达。
+ */
+export function AppLayout({
+  active,
+  context,
+  onNavigate,
+  onBack,
+  health,
+  themeMode,
+  onToggleTheme,
+  collapsed: controlledCollapsed,
+  onToggleCollapsed,
+  preferencesNotice,
+  demoMode = false,
+  onToggleDemo,
+  user,
+  onSignOut,
+  children,
+}: AppLayoutProps) {
+  const selectedKey = navKeyOf(active);
+  const [internalCollapsed, setInternalCollapsed] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return window.localStorage.getItem("jit-sidebar-collapsed") === "true";
+  });
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [topbarHidden, setTopbarHidden] = useState(false);
+  const topbarRef = useRef<HTMLElement | null>(null);
+  const collapsed = controlledCollapsed ?? internalCollapsed;
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let lastY = Math.max(0, window.scrollY);
+    let frame = 0;
+
+    const update = () => {
+      frame = 0;
+      const y = Math.max(0, window.scrollY);
+      const delta = y - lastY;
+      if (y <= 24) {
+        setTopbarHidden(false);
+      } else if (
+        delta > 8 &&
+        !topbarRef.current?.contains(document.activeElement)
+      ) {
+        setTopbarHidden(true);
+      } else if (delta < -8) {
+        setTopbarHidden(false);
+      }
+      lastY = y;
+    };
+
+    const onScroll = () => {
+      if (frame !== 0) return;
+      frame =
+        typeof window.requestAnimationFrame === "function"
+          ? window.requestAnimationFrame(update)
+          : window.setTimeout(update, 16);
+    };
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (frame !== 0) {
+        if (typeof window.cancelAnimationFrame === "function") {
+          window.cancelAnimationFrame(frame);
+        } else {
+          window.clearTimeout(frame);
+        }
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    setTopbarHidden(false);
+  }, [active]);
+
+  useEffect(() => {
+    if (controlledCollapsed !== undefined) return;
+    window.localStorage.setItem("jit-sidebar-collapsed", String(internalCollapsed));
+  }, [controlledCollapsed, internalCollapsed]);
+
+  const toggleCollapsed = () => {
+    const next = !collapsed;
+    if (onToggleCollapsed) onToggleCollapsed(next);
+    if (controlledCollapsed === undefined) setInternalCollapsed(next);
+  };
+
+  const navigate = (key: PageKey) => {
+    setMobileNavOpen(false);
+    onNavigate(key);
+  };
+
+  const userMenu = onSignOut
+    ? {
+        items: [
+          {
+            key: "identity",
+            label: `${user?.display_name || user?.username || "评审用户"} · ${
+              user?.username ?? "已登录"
+            }`,
+            disabled: true,
+          },
+          { type: "divider" as const },
+          {
+            key: "logout",
+            label: "退出登录",
+            onClick: onSignOut,
+          },
+        ],
+      }
+    : undefined;
+
+  const userTrigger = (
+    <>
+      <span className="user-menu-avatar" aria-hidden="true">
+        {(user?.display_name || user?.username || "评").slice(0, 1)}
+      </span>
+      <span className="user-menu-copy">
+        <strong>{user ? user.display_name || user.username : "本地演示环境"}</strong>
+        <span>{user ? user.username : "未启用登录"}</span>
+      </span>
+    </>
+  );
+
+  return (
+    <div className={collapsed ? "app-shell is-collapsed" : "app-shell"}>
+      <aside className={collapsed ? "app-sidebar is-collapsed" : "app-sidebar"}>
+        <SidebarContent
+          selectedKey={selectedKey}
+          collapsed={collapsed}
+          onToggleCollapsed={toggleCollapsed}
+          onNavigate={navigate}
+          health={health}
+        />
       </aside>
 
+      <Drawer
+        placement="left"
+        width={286}
+        open={mobileNavOpen}
+        onClose={() => setMobileNavOpen(false)}
+        className="mobile-nav-drawer"
+        title="工作台导航"
+      >
+        <SidebarContent
+          selectedKey={selectedKey}
+          collapsed={false}
+          onNavigate={navigate}
+          health={health}
+          showHead={false}
+        />
+      </Drawer>
+
       <div className="app-main">
-        <header className="app-topbar">
-          <div className="app-breadcrumbs">
-            <span>JIT Workspace</span>
-            <span className="breadcrumb-separator">/</span>
-            <strong>{PAGE_LABELS[active]}</strong>
+        <header
+          ref={topbarRef}
+          className={topbarHidden ? "app-topbar is-hidden" : "app-topbar"}
+          aria-hidden={topbarHidden || undefined}
+          inert={topbarHidden || undefined}
+        >
+          <div className="app-topbar-left">
+            <button
+              type="button"
+              className="topbar-menu-button"
+              onClick={() => setMobileNavOpen(true)}
+              aria-label="打开导航菜单"
+            >
+              <svg viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M3 5h14M3 10h14M3 15h14" />
+              </svg>
+            </button>
+            {onBack && (
+              <button
+                type="button"
+                className="topbar-back-button"
+                onClick={onBack}
+                title="返回上一级"
+                aria-label="返回上一级页面"
+              >
+                <svg viewBox="0 0 20 20" aria-hidden="true">
+                  <path d="m12.5 4.5-5.5 5.5 5.5 5.5M7.5 10h9" />
+                </svg>
+              </button>
+            )}
+            <div className="app-breadcrumbs">
+              <span>JIT Workspace</span>
+              <span className="breadcrumb-separator">/</span>
+              <strong>{PAGE_LABELS[active]}</strong>
+            </div>
           </div>
+
           <div className="app-topbar-tail">
-            <span className="topbar-insight">提交级质量守门</span>
-            <span className="topbar-context">{context ?? "未选择仓库"}</span>
+            {preferencesNotice && (
+              <span className="topbar-context-pill" title={preferencesNotice}>
+                {preferencesNotice}
+              </span>
+            )}
+            <span className="topbar-context-pill">{context ?? "未选择仓库"}</span>
+            {onToggleDemo && (
+              <button
+                type="button"
+                className={
+                  demoMode
+                    ? "topbar-demo-button is-active"
+                    : "topbar-demo-button"
+                }
+                aria-pressed={demoMode}
+                aria-label={demoMode ? "关闭演示模式" : "开启演示模式"}
+                onClick={onToggleDemo}
+              >
+                {demoMode ? "演示数据" : "演示模式"}
+              </button>
+            )}
+            <button
+              type="button"
+              className="topbar-icon-button"
+              onClick={onToggleTheme}
+              title={themeMode === "dark" ? "切换到浅色模式" : "切换到深色模式"}
+              aria-label={themeMode === "dark" ? "切换到浅色模式" : "切换到深色模式"}
+            >
+              <ThemeGlyph mode={themeMode} />
+            </button>
+            {userMenu ? (
+              <Dropdown menu={userMenu} trigger={["click"]} placement="bottomRight">
+                <button
+                  type="button"
+                  className="user-menu-trigger"
+                  aria-label="用户菜单"
+                >
+                  {userTrigger}
+                </button>
+              </Dropdown>
+            ) : (
+              <span className="user-menu-trigger">{userTrigger}</span>
+            )}
           </div>
         </header>
+
+        {demoMode && (
+          <div className="demo-mode-banner" role="status">
+            演示模式：训练、评估、预测和模型管理正在展示前端样例数据，不代表真实模型结果。
+          </div>
+        )}
 
         <main className="app-content">
           <div className="app-content-inner">{children}</div>

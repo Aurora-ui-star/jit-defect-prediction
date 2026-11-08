@@ -2,6 +2,7 @@ import { Alert, Card, Col, Row, Select, Statistic, Table, Tag } from "antd";
 import { useEffect, useState } from "react";
 
 import { apiGet, asApiError } from "../api/client";
+import { PageFrame } from "../components/console/PageFrame";
 import { useConsoleState } from "../state/consoleState";
 
 /**
@@ -114,18 +115,46 @@ export function DebugPage() {
         </span>
       ),
     },
-    { title: "AUC", dataIndex: "auc", render: (_: unknown, row: ModelRow) => fmt(row.auc) },
-    { title: "F1", dataIndex: "f1", render: (_: unknown, row: ModelRow) => fmt(row.f1) },
+    {
+      title: "AUC",
+      dataIndex: "auc",
+      align: "right" as const,
+      className: "num-cell",
+      render: (_: unknown, row: ModelRow) => fmt(row.auc),
+    },
+    {
+      title: "F1",
+      dataIndex: "f1",
+      align: "right" as const,
+      className: "num-cell",
+      render: (_: unknown, row: ModelRow) => fmt(row.f1),
+    },
     {
       title: "Precision",
       dataIndex: "precision",
+      align: "right" as const,
+      className: "num-cell",
       render: (_: unknown, row: ModelRow) => fmt(row.precision),
     },
-    { title: "MCC", dataIndex: "mcc", render: (_: unknown, row: ModelRow) => fmt(row.mcc) },
-    { title: "Popt", dataIndex: "popt", render: (_: unknown, row: ModelRow) => fmt(row.popt) },
+    {
+      title: "MCC",
+      dataIndex: "mcc",
+      align: "right" as const,
+      className: "num-cell",
+      render: (_: unknown, row: ModelRow) => fmt(row.mcc),
+    },
+    {
+      title: "Popt",
+      dataIndex: "popt",
+      align: "right" as const,
+      className: "num-cell",
+      render: (_: unknown, row: ModelRow) => fmt(row.popt),
+    },
     {
       title: "Recall@20%LOC",
       dataIndex: "recall_at_20pct_loc",
+      align: "right" as const,
+      className: "num-cell",
       render: (_: unknown, row: ModelRow) => fmt(row.recall_at_20pct_loc),
     },
   ];
@@ -133,13 +162,12 @@ export function DebugPage() {
   const ablation = data?.ablation;
 
   return (
-    <div className="debug-page">
-      <div className="page-head">
-        <h2>调试台（临时 / 测试后删除）</h2>
-        <p className="muted">
-          只读接口，不写库。用于核对「深层语义特征是否真的进入模型」与「每个模型的训练指标」。
-        </p>
-      </div>
+    <PageFrame
+      eyebrow="验收与调试"
+      title="调试台"
+      description="只读接口，不写库。用于核对深层语义特征是否进入模型与每个模型的训练指标。"
+      actions={<Tag color="gold">临时</Tag>}
+    >
 
       <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
         <Col>
@@ -261,6 +289,6 @@ export function DebugPage() {
           </Card>
         </>
       )}
-    </div>
+    </PageFrame>
   );
 }

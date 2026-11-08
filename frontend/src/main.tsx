@@ -1,11 +1,10 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import "@ant-design/v5-patch-for-react-19";
 
-// Inter 自托管：浏览器按 unicode-range 只取需要的子集（latin 约 48 kB）。
-// 数字与拉丁字母用它，中文回落雅黑 UI / 苹方 —— 见 index.css 的 --font。
-import "@fontsource-variable/inter";
 import App from "./App";
-import "./index.css";
+// 旧样式由 styles/index.css 放进 legacy layer，新 Material 3 语义层拥有覆盖权。
+import "./styles/index.css";
 
 const container = document.getElementById("root");
 if (container) {
