@@ -1,4 +1,4 @@
-import { Alert, Button, Descriptions, Select, Space } from "antd";
+import { Alert, Button, Descriptions } from "antd";
 import { useState } from "react";
 
 import { asApiError } from "../api/client";
@@ -39,31 +39,41 @@ export function DatasetImportCard() {
     }
   };
 
+  const selectedOption = DATASET_OPTIONS.find((item) => item.key === datasetKey);
+
   return (
     <SectionCard
       title="公开数据集"
       description="导入已有的公开缺陷数据集，登记来源、标签口径与质量结论。"
       extra={<span className="panel-kicker">API-07</span>}
     >
-      <p style={{ marginBottom: 16 }}>
-        从公开缺陷数据集导入样本，登记来源、标签口径与质量结论；原始 CSV 不入库。
-      </p>
+      <div className="dataset-option-list" role="listbox" aria-label="公开数据集">
+        {DATASET_OPTIONS.map((item) => (
+          <button
+            type="button"
+            key={item.key}
+            role="option"
+            aria-selected={datasetKey === item.key}
+            className={`dataset-option${datasetKey === item.key ? " is-selected" : ""}`}
+            onClick={() => setDatasetKey(item.key)}
+          >
+            <span className="dataset-option-main">
+              <strong>{item.label}</strong>
+              <span>{item.hint}</span>
+            </span>
+            <code>{item.key}</code>
+          </button>
+        ))}
+      </div>
 
-      <Space.Compact style={{ width: "100%" }}>
-        <Select
-          aria-label="公开数据集"
-          value={datasetKey}
-          onChange={setDatasetKey}
-          style={{ minWidth: 300 }}
-          options={DATASET_OPTIONS.map((item) => ({
-            value: item.key,
-            label: `${item.label}（${item.key}）`,
-          }))}
-        />
+      <div className="dataset-import-actions">
         <Button type="primary" loading={submitting} onClick={() => void handleImport()}>
           导入数据集
         </Button>
-      </Space.Compact>
+        <span className="ui-field-hint">
+          {selectedOption ? `当前选择：${selectedOption.label}；原始 CSV 不入库。` : "原始 CSV 不入库。"}
+        </span>
+      </div>
 
       {error && <Alert style={{ marginTop: 16 }} type="error" showIcon message={error} />}
 

@@ -633,6 +633,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(320px, 0.85fr);
   gap: 24px;
+  align-items: start;
 }
 
 .risk-composition {
@@ -1715,17 +1716,87 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 24px;
-  align-items: stretch;
+  align-items: start;
 }
 
 .dataset-import-grid > .ui-section-card {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
+  height: auto;
 }
 
-.dataset-import-grid > .ui-section-card > .ui-section-body {
-  flex: 1 1 auto;
+.dataset-option-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.dataset-option {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 11px 13px;
+  color: var(--md-on-surface);
+  text-align: left;
+  cursor: pointer;
+  background: var(--md-surface-container-low);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-md);
+  transition:
+    background-color var(--md-motion-short) var(--md-ease-standard),
+    border-color var(--md-motion-short) var(--md-ease-standard);
+}
+
+.dataset-option:hover {
+  background: var(--md-surface-container-high);
+}
+
+.dataset-option.is-selected {
+  background: var(--md-primary-container);
+  border-color: var(--md-primary);
+}
+
+.dataset-option-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dataset-option-main strong {
+  overflow: hidden;
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dataset-option-main span {
+  overflow: hidden;
+  font-size: var(--text-xs);
+  color: var(--md-on-surface-variant);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dataset-option code {
+  color: var(--md-outline);
+  font-size: var(--text-2xs);
+  white-space: nowrap;
+}
+
+.dataset-import-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.dataset-import-actions .ui-field-hint {
+  flex: 1 1 220px;
+  min-width: 0;
 }
 
 .csv-upload-grid {
@@ -2481,6 +2552,10 @@
 
   .repo-form .repo-form-submit-item {
     grid-column: 1;
+  }
+
+  .dataset-option code {
+    display: none;
   }
 
   .control-divider,
