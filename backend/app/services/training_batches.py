@@ -1,0 +1,294 @@
+"""A1 训练批次服务：只读已算好的特征，按配置训练所选模型。
+
+与离线管线的区别：
+
+- 不克隆、不解析、不重算特征，只读 `feature_vector`；
+- 训练集比例、模型列表、超参由请求决定；
+- 一次训练写一个 `batch_id`，逐模型状态汇总成批次状态，供训练页轮询。
+
+逐轮指标（`training_epoch`）依赖 C1 给模型 fit 增加 epoch 回调；C1 合并前
+深度模型只写最终指标，`history` 返回空数组。
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+from pathlib import Path
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.errors import ApiError, ErrorCode
+from app.models.feature_vector import FeatureSet, FeatureVector
+from app.models.model_run import ModelRun
+from app.models.repository import Repository
+from app.offline.artifact import save_model
+from app.offline.features import ALL_FEATURES, FEATURE_TO_COLUMN
+from app.offline.metrics import effort_unaware_metrics, popt, recall_at_effort
+from app.offline.models import ModelRegistry
+from app.offline.pipeline import MIN_TEST_POSITIVES, history_windows
+from app.offline.samples import (
+    InsufficientSamplesError,
+    Sample,
+    split_by_time,
+)
+from app.offline.training import train_all, training_data_from_samples
+from app.repositories import FeatureVectorRepo
+from app.services.model_management import models_dir
+
+VALID_FEATURE_SETS = {item.value for item in FeatureSet}
+DEFAULT_TRAIN_RATIO = 0.8
+DEFAULT_EPOCHS = 30
+DEFAULT_LEARNING_RATE = 0.01
+DEFAULT_HIDDEN = 64
+VALID_STATUSES = {"PENDING", "RUNNING", "DONE", "FAILED"}
+
+
+def _models_map() -> dict[str, type]:
+    from app.offline import classic_models, deep_models
+
+    return {**classic_models.MODELS, **deep_models.MODELS}
+
+
+def validate_config(
+    *,
+    feature_set: str,
+    models: list[str] | None,
+    train_ratio: float,
+    epochs: int | None = None,
+    learning_rate: float | None = None,
+    hidden: int | None = None,
+) -> dict:
+    """校验训练配置，非法时抛 TRAIN_CONFIG_INVALID；返回归一化配置。"""
+    if feature_set not in VALID_FEATURE_SETS:
+        raise ApiError(ErrorCode.TRAIN_CONFIG_INVALID, f"未知特征集：{feature_set}")
+
+    available = _models_map()
+    selected = list(dict.fromkeys(models or sorted(available)))
+    unknown = [item for item in selected if item not in available]
+    if not selected or unknown:
+        raise ApiError(
+            ErrorCode.TRAIN_CONFIG_INVALID,
+            f"模型取值非法：{unknown or '空列表'}",
+        )
+
+    if not 0.5 <= train_ratio <= 0.9:
+        raise ApiError(ErrorCode.TRAIN_CONFIG_INVALID, "train_ratio 需在 0.5~0.9 之间")
+    if epochs is not None and not 1 <= epochs <= 200:
+        raise ApiError(ErrorCode.TRAIN_CONFIG_INVALID, "epochs 需在 1~200 之间")
+    if learning_rate is not None and not 0 < learning_rate <= 1:
+        raise ApiError(ErrorCode.TRAIN_CONFIG_INVALID, "learning_rate 需在 (0, 1] 之间")
+    if hidden is not None and hidden < 1:
+        raise ApiError(ErrorCode.TRAIN_CONFIG_INVALID, "hidden 必须为正整数")
+
+    return {
+        "feature_set": feature_set,
+        "models": selected,
+        "train_ratio": train_ratio,
+        "epochs": epochs if epochs is not None else DEFAULT_EPOCHS,
+        "learning_rate": learning_rate if learning_rate is not None else DEFAULT_LEARNING_RATE,
+        "hidden": hidden if hidden is not None else DEFAULT_HIDDEN,
+    }
+
+
+def _sample_from_row(vector: FeatureVector, commit) -> Sample | None:
+    """把一条特征向量转成训练样本；标签缺失或特征缺失时返回 None。"""
+    label = commit.is_defect_introducing
+    if label is None:
+        return None
+
+    features: dict[str, float] = {}
+    for name, column in FEATURE_TO_COLUMN.items():
+        value = getattr(vector, column)
+        if value is None:
+            return None
+        features[name] = float(value)
+
+    if vector.semantic_vector:
+        for index, value in enumerate(vector.semantic_vector):
+            features[f"s{index}"] = float(value)
+
+    return Sample(
+        commit_hash=commit.commit_hash,
+        committed_at=commit.committed_at,
+        features=features,
+        label=bool(label),
+    )
+
+
+def _feature_names(samples: list[Sample]) -> list[str]:
+    """按样本实际包含的键决定列序；有语义特征时追加 s0..sN。"""
+    semantic = sorted(
+        (key for key in samples[0].features if key.startswith("s")),
+        key=lambda key: int(key[1:]),
+    )
+    return [*ALL_FEATURES, *semantic]
+
+
+def _batch_payload(session: Session, runs: list[ModelRun]) -> dict:
+    config = (runs[0].config or {}) if runs else {}
+    statuses = [run.status for run in runs]
+    if "FAILED" in statuses:
+        status = "FAILED"
+    elif any(item in {"PENDING", "RUNNING"} for item in statuses):
+        status = "RUNNING"
+    else:
+        status = "DONE"
+
+    models = []
+    for run in runs:
+        history = [
+            {"epoch": epoch.epoch, "loss": epoch.loss, "val_auc": epoch.val_auc}
+            for epoch in sorted(run.epochs, key=lambda item: item.epoch)
+        ]
+        models.append(
+            {
+                "model_run_id": run.id,
+                "key": run.model_type,
+                "name": run.name,
+                "status": run.status,
+                "error": run.error,
+                "metrics": {
+                    "auc": run.auc,
+                    "f1": run.f1,
+                    "precision": run.precision,
+                    "mcc": run.mcc,
+                    "recall_at_20pct_loc": run.recall_at_20pct_loc,
+                    "popt": run.popt,
+                },
+                "history": history,
+                "is_active": run.is_active,
+            }
+        )
+
+    return {
+        "batch_id": runs[0].batch_id if runs else None,
+        "repository_id": runs[0].repository_id if runs else None,
+        "status": status,
+        "message": next((run.error for run in runs if run.error), None),
+        "config": config,
+        "split": config.get("split"),
+        "models": models,
+    }
+
+
+def start_training(session: Session, repository: Repository, payload: dict) -> dict:
+    """按配置训练所选模型，返回批次结果（同步执行，完成后即 DONE/FAILED）。"""
+    config = validate_config(
+        feature_set=payload.get("feature_set", FeatureSet.KAMEI14.value),
+        models=payload.get("models"),
+        train_ratio=payload.get("train_ratio", DEFAULT_TRAIN_RATIO),
+        epochs=payload.get("epochs"),
+        learning_rate=payload.get("learning_rate"),
+        hidden=payload.get("hidden"),
+    )
+
+    rows = FeatureVectorRepo(session).list_by_repository(
+        repository.id, feature_set=config["feature_set"]
+    )
+    samples = [sample for vector, commit in rows if (sample := _sample_from_row(vector, commit))]
+    if not samples:
+        raise ApiError(
+            ErrorCode.INSUFFICIENT_LABELED_SAMPLES,
+            "该仓库还没有已标注且特征完整的样本，请先完成分析",
+        )
+
+    try:
+        train, test = split_by_time(samples, train_ratio=config["train_ratio"])
+    except InsufficientSamplesError as exc:
+        raise ApiError(ErrorCode.INSUFFICIENT_LABELED_SAMPLES, str(exc)) from exc
+
+    test_positives = sum(1 for sample in test if sample.label)
+    if test_positives < MIN_TEST_POSITIVES:
+        raise ApiError(
+            ErrorCode.INSUFFICIENT_LABELED_SAMPLES,
+            f"测试集正例仅 {test_positives} 个（门槛 {MIN_TEST_POSITIVES}），请增加分析范围",
+        )
+
+    feature_names = _feature_names(train)
+    data_train = training_data_from_samples(train, feature_names=feature_names)
+    data_test = training_data_from_samples(test, feature_names=feature_names)
+    windows = history_windows(samples)
+    history_train = [windows[sample.commit_hash] for sample in train]
+    history_test = [windows[sample.commit_hash] for sample in test]
+    effort = [
+        float(sample.features.get("LA", 0.0)) + float(sample.features.get("LD", 0.0))
+        for sample in test
+    ]
+
+    batch_id = uuid.uuid4().hex
+    config["split"] = {"train_samples": len(train), "test_samples": len(test)}
+    selected = config["models"]
+    models_map = _models_map()
+    registry = ModelRegistry()
+    for model_type in selected:
+        registry.register(model_type, models_map[model_type])
+
+    runs: dict[str, ModelRun] = {}
+    for model_type in selected:
+        run = ModelRun(
+            name=f"{model_type}-{repository.id}-{batch_id[:6]}",
+            model_type=model_type,
+            feature_set=config["feature_set"],
+            repository_id=repository.id,
+            batch_id=batch_id,
+            config=config,
+            status="PENDING",
+        )
+        session.add(run)
+        runs[model_type] = run
+    session.flush()
+    session.commit()
+
+    report = train_all(
+        data_train.features,
+        data_train.labels,
+        registry=registry,
+        history=history_train,
+    )
+
+    try:
+        artifacts_dir = Path(models_dir())
+        for model_type in selected:
+            run = runs[model_type]
+            model = report.models.get(model_type)
+            if model is None:
+                run.status = "FAILED"
+                run.error = report.error_of(model_type) or "训练失败"
+                continue
+
+            scores = model.predict_proba(data_test.features, history=history_test)
+            unaware = effort_unaware_metrics(data_test.labels, scores)
+            run.auc = unaware.auc
+            run.f1 = unaware.f1
+            run.precision = unaware.precision
+            run.mcc = unaware.mcc
+            run.recall_at_20pct_loc = recall_at_effort(data_test.labels, scores, effort)
+            run.popt = popt(data_test.labels, scores, effort)
+            run.trained_at = datetime.now(UTC).replace(tzinfo=None)
+            run.status = "DONE"
+            run.error = None
+            session.flush()
+            save_model(model, artifacts_dir / f"{run.id}.pkl")
+
+        session.commit()
+    except Exception as exc:  # noqa: BLE001 - 批次失败要落库而不是 500
+        session.rollback()
+        for run in runs.values():
+            run.status = "FAILED"
+            run.error = f"{type(exc).__name__}: {exc}"
+        session.commit()
+        raise
+
+    return _batch_payload(session, list(runs.values()))
+
+
+def get_batch(session: Session, batch_id: str) -> dict:
+    """按 batch_id 返回批次状态；不存在时抛 TRAINING_BATCH_NOT_FOUND。"""
+    runs = list(
+        session.scalars(select(ModelRun).where(ModelRun.batch_id == batch_id).order_by(ModelRun.id))
+    )
+    if not runs:
+        raise ApiError(ErrorCode.TRAINING_BATCH_NOT_FOUND)
+    return _batch_payload(session, runs)

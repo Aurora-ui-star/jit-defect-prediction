@@ -8,6 +8,7 @@ from app.models.feature_vector import FEATURE_LABELS, FEATURE_NAMES, FeatureSet,
 from app.models.model_run import ModelRun, ModelType
 from app.models.prediction import Prediction, RiskLevel
 from app.models.repository import Repository, TaskStatus
+from app.models.training_epoch import TrainingEpoch
 from app.models.user import User
 from app.models.user_setting import UserSetting
 
@@ -26,6 +27,7 @@ __all__ = [
     "Repository",
     "RiskLevel",
     "TaskStatus",
+    "TrainingEpoch",
     "User",
     "UserSetting",
 ]
