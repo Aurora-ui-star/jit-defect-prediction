@@ -1,9 +1,23 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { App as AntApp } from "antd";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ModelManagementPage } from "./ModelManagementPage";
+import {
+  currentConsoleState,
+  renderWithState,
+  resetConsole,
+} from "../test/consoleTestUtils";
+
+function renderPage() {
+  return render(
+    <AntApp>
+      <ModelManagementPage />
+    </AntApp>,
+  );
+}
 
 afterEach(() => {
   cleanup();
@@ -81,7 +95,7 @@ function stubApi(models: unknown = MODELS, activateFails = false): string[] {
 describe("模型管理页", () => {
   it("列出全部模型，算法显示中文名而不是后端键名", async () => {
     stubApi();
-    render(<ModelManagementPage />);
+    renderPage();
 
     expect(await screen.findByText("随机森林")).toBeTruthy();
     expect(screen.getByText("深度神经网络")).toBeTruthy();
@@ -90,7 +104,7 @@ describe("模型管理页", () => {
 
   it("指标为空显示「—」，不显示成 0", async () => {
     stubApi();
-    render(<ModelManagementPage />);
+    renderPage();
 
     await screen.findByText("随机森林");
     // 第 2 个模型 6 个指标全空
@@ -100,7 +114,7 @@ describe("模型管理页", () => {
 
   it("生效模型有标记，且不提供「设为生效」入口", async () => {
     stubApi();
-    render(<ModelManagementPage />);
+    renderPage();
 
     await screen.findByText("随机森林");
     expect(screen.getByText("生效")).toBeTruthy();
@@ -108,9 +122,20 @@ describe("模型管理页", () => {
     expect(screen.getAllByRole("button", { name: "设为生效" })).toHaveLength(1);
   });
 
+  it("生效模型提供下一步进入风险审查", async () => {
+    stubApi();
+    resetConsole({ repo: 7 });
+    renderPage();
+
+    await screen.findByText("随机森林");
+    await userEvent.click(screen.getByRole("button", { name: "查看风险提交" }));
+
+    expect(currentConsoleState()).toMatchObject({ view: "risks", repo: 7 });
+  });
+
   it("点击设为生效会下发对应 id 并刷新清单", async () => {
     const calls = stubApi();
-    render(<ModelManagementPage />);
+    renderPage();
 
     await screen.findByText("随机森林");
     await userEvent.click(screen.getByRole("button", { name: "设为生效" }));
@@ -124,7 +149,7 @@ describe("模型管理页", () => {
 
   it("切换失败时给出可读原因", async () => {
     stubApi(MODELS, true);
-    render(<ModelManagementPage />);
+    renderPage();
 
     await screen.findByText("随机森林");
     await userEvent.click(screen.getByRole("button", { name: "设为生效" }));
@@ -135,7 +160,7 @@ describe("模型管理页", () => {
 
   it("勾选不足两个时给出提示而不是空对比表", async () => {
     stubApi();
-    render(<ModelManagementPage />);
+    renderPage();
 
     await screen.findByText("随机森林");
     expect(screen.getByText(/勾选两个及以上模型即可横向对比/)).toBeTruthy();
@@ -143,7 +168,7 @@ describe("模型管理页", () => {
 
   it("勾选两个模型后展示「指标 × 模型」对比表", async () => {
     stubApi();
-    render(<ModelManagementPage />);
+    renderPage();
 
     await screen.findByText("随机森林");
     // 用 data-row-key 精确定位数据行，避免把表头的全选框算进来
@@ -165,34 +190,56 @@ describe("模型管理页", () => {
     expect(headers[2]).toContain("深度神经网络");
   });
 
-  it("删除按钮禁用并说明原因，不是点了没反应", async () => {
+  it("生效模型禁止删除，非生效模型删除前说明影响", async () => {
     stubApi();
-    render(<ModelManagementPage />);
+    renderPage();
 
     await screen.findByText("随机森林");
     const deletes = screen.getAllByRole("button", { name: "删除" });
     expect(deletes.length).toBe(2);
-    for (const button of deletes) {
-      expect((button as HTMLButtonElement).disabled).toBe(true);
-    }
-    expect(screen.getByText(/需后端提供删除接口/)).toBeTruthy();
+    expect((deletes[0] as HTMLButtonElement).disabled).toBe(true);
+    expect((deletes[1] as HTMLButtonElement).disabled).toBe(false);
+
+    await userEvent.click(deletes[1]);
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/预测结果/)).toBeTruthy();
+    expect(within(dialog).getByText(/无法恢复/)).toBeTruthy();
   });
 
   it("空清单给出空态与去训练页入口", async () => {
     const onGoTraining = vi.fn();
     stubApi({ code: 0, message: "ok", traceId: "t", data: { total: 0, items: [] } });
-    render(<ModelManagementPage onGoTraining={onGoTraining} />);
+    render(
+      <AntApp>
+        <ModelManagementPage onGoTraining={onGoTraining} />
+      </AntApp>,
+    );
 
     expect(await screen.findByText(/还没有已训练模型/)).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "去训练页" }));
     expect(onGoTraining).toHaveBeenCalledTimes(1);
   });
 
-  it("未传训练页回调时不渲染该按钮", async () => {
+  it("未传训练页回调时仍可跳转到训练页", async () => {
     stubApi({ code: 0, message: "ok", traceId: "t", data: { total: 0, items: [] } });
-    render(<ModelManagementPage />);
+    renderPage();
 
     await screen.findByText(/还没有已训练模型/);
-    expect(screen.queryByRole("button", { name: "去训练页" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "去训练页" }));
+    expect(new URLSearchParams(window.location.search).get("view")).toBe("training");
+  });
+
+  it("演示模式展示 8 个样例模型且不请求模型接口", async () => {
+    const calls = stubApi();
+    renderWithState(
+      <AntApp>
+        <ModelManagementPage />
+      </AntApp>,
+      { demo: true },
+    );
+
+    expect(await screen.findByText("xgboost-7-3")).toBeTruthy();
+    expect(screen.getByText(/共 8 个模型/)).toBeTruthy();
+    expect(calls.filter((call) => call.endsWith("/models"))).toHaveLength(0);
   });
 });

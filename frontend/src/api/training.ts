@@ -37,6 +37,38 @@ export interface AlgorithmList {
   algorithms: AlgorithmMeta[];
 }
 
+interface RawParamMeta {
+  key?: string;
+  name?: string;
+  label?: string;
+  type: ParamType;
+  default: number | string | boolean;
+  min?: number | null;
+  max?: number | null;
+  minimum?: number | null;
+  maximum?: number | null;
+  step?: number | null;
+  choices?: string[] | null;
+}
+
+interface RawAlgorithmMeta {
+  key: string;
+  name: string;
+  category: "classic" | "deep";
+  description: string;
+  params: RawParamMeta[];
+}
+
+const PARAM_LABELS: Record<string, string> = {
+  n_estimators: "树数量",
+  max_depth: "最大深度",
+  learning_rate: "学习率",
+  C: "正则强度 C",
+  alpha: "平滑系数",
+  epochs: "训练轮数",
+  hidden: "隐藏层宽度",
+};
+
 /** 模型指标；训练未完成时为 null。 */
 export interface ModelMetrics {
   auc: number | null;
@@ -110,8 +142,28 @@ export interface TrainRequest {
 }
 
 /** 查询算法清单及其可调参数元数据（训练页表单完全由它驱动）。 */
-export function fetchAlgorithms(): Promise<AlgorithmList> {
-  return apiGet<AlgorithmList>("/algorithms");
+export async function fetchAlgorithms(): Promise<AlgorithmList> {
+  const raw = await apiGet<{ algorithms: RawAlgorithmMeta[] }>("/algorithms");
+  return {
+    algorithms: raw.algorithms.map((algorithm) => ({
+      ...algorithm,
+      params: algorithm.params.map((param) => {
+        const key = param.key ?? param.name ?? "";
+        return {
+          key,
+          label: param.label ?? PARAM_LABELS[key] ?? key,
+          type: param.type,
+          default: param.default,
+          min: param.min ?? param.minimum ?? null,
+          max: param.max ?? param.maximum ?? null,
+          step:
+            param.step ??
+            (param.type === "int" ? 1 : param.type === "float" ? 0.001 : null),
+          choices: param.choices ?? null,
+        };
+      }),
+    })),
+  };
 }
 
 /** 发起一次训练；立即返回批次标识，训练在后台执行。 */

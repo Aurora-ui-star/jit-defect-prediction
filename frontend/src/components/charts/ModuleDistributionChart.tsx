@@ -3,8 +3,8 @@ import ReactEChartsCore from "echarts-for-react/lib/core";
 import { useMemo, useRef } from "react";
 
 import type { ModuleRiskItem } from "../../api/types";
-import { TEXT_MUTED } from "../../theme/tokens";
 import { formatShare, riskColor } from "../../utils/moduleRisk";
+import { useChartTheme } from "./chartTheme";
 import { echarts } from "./echarts";
 import { useAutoResize } from "./useAutoResize";
 
@@ -35,6 +35,7 @@ function chartHeight(count: number): number {
  */
 export function ModuleDistributionChart({ modules }: ModuleDistributionChartProps) {
   const chartRef = useRef<EChartsReactCore | null>(null);
+  const theme = useChartTheme();
   useAutoResize(chartRef);
 
   // ECharts 的类目轴自下而上绘制，反转后与列表的「最活跃在最上」一致
@@ -46,7 +47,7 @@ export function ModuleDistributionChart({ modules }: ModuleDistributionChartProp
       grid: { left: 12, right: 96, top: 12, bottom: 24, containLabel: true },
       tooltip: {
         trigger: "item",
-        backgroundColor: "rgba(13, 22, 40, 0.92)",
+        backgroundColor: "rgba(27, 35, 43, 0.94)",
         borderWidth: 0,
         textStyle: { color: "#ffffff", fontSize: 12 },
         formatter: (params: { name: string; dataIndex: number }) => {
@@ -67,18 +68,18 @@ export function ModuleDistributionChart({ modules }: ModuleDistributionChartProp
       xAxis: {
         type: "value",
         minInterval: 1,
-        axisLabel: { color: TEXT_MUTED, fontSize: 11 },
+        axisLabel: { color: theme.muted, fontSize: 11 },
         splitLine: {
-          lineStyle: { color: "rgba(148, 163, 184, 0.14)", type: "dashed" },
+          lineStyle: { color: theme.grid, type: "dashed" },
         },
       },
       yAxis: {
         type: "category",
         data: ordered.map((item) => item.module),
-        axisLine: { lineStyle: { color: "rgba(148, 163, 184, 0.28)" } },
+        axisLine: { lineStyle: { color: theme.grid } },
         axisTick: { show: false },
         axisLabel: {
-          color: TEXT_MUTED,
+          color: theme.muted,
           fontSize: 11,
           // 模块名过长时截断，避免把绘图区挤没
           width: 120,
@@ -100,7 +101,7 @@ export function ModuleDistributionChart({ modules }: ModuleDistributionChartProp
           label: {
             show: true,
             position: "right",
-            color: TEXT_MUTED,
+            color: theme.muted,
             fontSize: 11,
             formatter: (params: { dataIndex: number }) => {
               const item = ordered[params.dataIndex];
@@ -111,7 +112,7 @@ export function ModuleDistributionChart({ modules }: ModuleDistributionChartProp
         },
       ],
     }),
-    [ordered],
+    [ordered, theme],
   );
 
   return (

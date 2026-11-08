@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DatasetPage } from "./DatasetPage";
+import { currentConsoleState, resetConsole } from "../test/consoleTestUtils";
 
 afterEach(() => {
   cleanup();
@@ -211,6 +212,15 @@ describe("数据集页", () => {
     expect(screen.getByText("未标注")).toBeTruthy();
   });
 
+  it("导入入口位于数据集页，公开导入与 CSV 上传同时可见", async () => {
+    stubApi();
+    render(<DatasetPage />);
+
+    expect(await screen.findByText("公开数据集")).toBeTruthy();
+    expect(screen.getByText("CSV 样本上传")).toBeTruthy();
+    expect(screen.getByLabelText("选择 CSV 文件")).toBeTruthy();
+  });
+
   it("已标注数为 0 时正例率显示「—」而不是 0%", async () => {
     stubApi({
       "/sample-stats": {
@@ -348,5 +358,40 @@ describe("数据集页", () => {
         paths.some((p) => p.includes("/samples") && p.includes("kamei14%2Bsemantic")),
       ).toBe(true),
     );
+  });
+
+  it("翻到下一页会把 page 参数传给样本接口", async () => {
+    const paths = stubApi({
+      "/samples": {
+        ...SAMPLES,
+        data: { ...SAMPLES.data, total: 300 },
+      },
+    });
+    render(<DatasetPage />);
+    await screen.findByText("8405");
+
+    const pageTwo = document.querySelector(".ant-pagination-item-2");
+    expect(pageTwo).toBeTruthy();
+    await userEvent.click(pageTwo as HTMLElement);
+
+    await waitFor(() =>
+      expect(paths.some((p) => p.includes("/samples?") && p.includes("page=2"))).toBe(true),
+    );
+  });
+
+  it("样本就绪后可直接进入训练，并保留仓库与特征集", async () => {
+    stubApi();
+    resetConsole({ repo: 7, featureSet: "kamei14+semantic" });
+    render(<DatasetPage />);
+
+    const next = await screen.findByRole("button", { name: "进入模型训练" });
+    await waitFor(() => expect((next as HTMLButtonElement).disabled).toBe(false));
+    await userEvent.click(next);
+
+    expect(currentConsoleState()).toMatchObject({
+      view: "training",
+      repo: 7,
+      featureSet: "kamei14+semantic",
+    });
   });
 });

@@ -30,7 +30,8 @@ export function RepositoryForm({
   return (
     <Form
       form={form}
-      layout="inline"
+      layout="vertical"
+      colon={false}
       requiredMark={false}
       initialValues={{ url: "", maxCommits: "" }}
       onFinish={(values) =>
@@ -45,25 +46,35 @@ export function RepositoryForm({
         help={serverErrors?.url ? <span role="alert">{serverErrors.url}</span> : undefined}
         className="repo-form-url-item"
       >
-        <Input placeholder="https://github.com/owner/repo" allowClear />
+        <Input
+          placeholder="https://github.com/owner/repo"
+          allowClear
+          autoComplete="off"
+          spellCheck={false}
+        />
       </Form.Item>
 
       <Form.Item
         label="提交数上限"
         name="maxCommits"
+        className="repo-form-limit-item"
         validateStatus={serverErrors?.max_commits ? "error" : undefined}
         help={
           serverErrors?.max_commits ? <span role="alert">{serverErrors.max_commits}</span> : undefined
         }
       >
         <Input
-          style={{ width: 96 }}
           placeholder={String(MAX_COMMITS_RANGE.defaultValue)}
           allowClear
+          autoComplete="off"
+          inputMode="numeric"
         />
       </Form.Item>
 
-      <Form.Item>
+      <Form.Item
+        className="repo-form-submit-item"
+        label={<span className="sr-only">提交操作</span>}
+      >
         <Button type="primary" htmlType="submit" loading={submitting} disabled={submitting}>
           {submitting ? "提交中…" : "开始分析"}
         </Button>

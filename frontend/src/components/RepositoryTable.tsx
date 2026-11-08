@@ -13,6 +13,8 @@ interface RepositoryTableProps {
   onOpenRiskList: (repositoryId: number) => void;
   /** 触发一次重新分析（同步）；未提供时不展示该操作 */
   onResync?: (repositoryId: number) => void;
+  /** 删除仓库及其关联数据；未提供时按钮禁用 */
+  onDelete?: (repositoryId: number) => void;
   /**
    * 当前时间戳，用于计算「已等待 / 已运行」时长。
    *
@@ -76,13 +78,15 @@ export function RepositoryTable({
   items,
   onOpenRiskList,
   onResync,
+  onDelete,
   now = Date.now(),
 }: RepositoryTableProps) {
   const columns: ColumnsType<Repository> = [
     {
       title: "ID",
       dataIndex: "id",
-      width: 56,
+      width: 48,
+      align: "center",
       className: "num-cell",
       render: (id: number) => <span className="muted">#{id}</span>,
     },
@@ -103,7 +107,9 @@ export function RepositoryTable({
     {
       title: "默认分支",
       dataIndex: "default_branch",
-      width: 96,
+      width: 88,
+      align: "center",
+      className: "repo-col-branch",
       render: (branch: string | null) =>
         branch ? <span className="branch-pill">{branch}</span> : <span className="muted">—</span>,
     },
@@ -112,26 +118,29 @@ export function RepositoryTable({
       dataIndex: "commits",
       // 5 个字（约 63px）+ 左右内边距 28px + 与相邻 5 字表头的留白。
       // 124 时两列表头只隔 28px，读起来像一整串「已采集提交 高风险提交」
-      width: 108,
+      width: 92,
+      align: "center",
       // 不设 align（统一左对齐）：数值右对齐虽是通用规范，但本表数值仅 0–600，
       // 右对齐带来的比较优势有限，却让表头一行出现三种对齐方式——
       // 而 5 字表头右对齐后会紧贴相邻列的表头，读起来像一整串文字。
-      className: "num-cell",
+      className: "num-cell repo-col-commits",
       render: (commits: number) => commits,
     },
     {
       title: "高风险提交",
       dataIndex: "high_risk_commits",
-      width: 108,
-      className: "num-cell",
+      width: 92,
+      align: "center",
+      className: "num-cell repo-col-high",
       render: (count: number) =>
         count > 0 ? <span className="text-danger">{count}</span> : <span className="muted">0</span>,
     },
     {
       title: "最近同步",
       dataIndex: "last_analyzed_at",
-      width: 158,
-      className: "time-cell",
+      width: 154,
+      align: "center",
+      className: "time-cell repo-col-time",
       render: (value: string | null) =>
         value ? formatDateTime(value) : <span className="muted">尚未同步</span>,
     },
@@ -139,15 +148,16 @@ export function RepositoryTable({
       title: "分析状态",
       dataIndex: "status",
       // 加宽：原 100px 放不下「条纹进度条 + 已等待 N 天」两行内容
-      width: 168,
+      width: 160,
       render: (_status: RepoStatus, repo) => <StatusCell repo={repo} now={now} />,
     },
     {
       title: "操作",
       key: "actions",
-      // 固定宽度：三个链接文字的总宽 + 间距。给足即可，
-      // 不要再让它吸收余量——那会让右侧空出一大片。
-      width: 196,
+      // 固定宽度：三个链接文字的总宽 + 间距，保持一行。
+      width: 200,
+      align: "center",
+      fixed: "right",
       // 全部左对齐（含本列）。为避免「同步 / 重新连接」宽度差把后面的
       // 「移除」顶得左右跳，给中间那个链接固定宽度，见 .row-actions-resync
       render: (_, repo) => (
@@ -171,7 +181,13 @@ export function RepositoryTable({
             {/* Figma：失败的行显示「重新连接」，其余显示「同步」 */}
             {repo.status === "FAILED" ? "重新连接" : "同步"}
           </Button>
-          <Button type="link" size="small" disabled onClick={() => undefined}>
+          <Button
+            type="link"
+            size="small"
+            danger
+            disabled={!onDelete}
+            onClick={() => onDelete?.(repo.id)}
+          >
             移除
           </Button>
         </div>
@@ -182,6 +198,7 @@ export function RepositoryTable({
   return (
     <Table<Repository>
       rowKey="id"
+      className="repository-table"
       columns={columns}
       dataSource={items}
       pagination={false}
@@ -189,8 +206,6 @@ export function RepositoryTable({
       // fixed：宽度按声明的列宽分配，弹性列吸收余量。
       // auto 会让浏览器按内容猜宽度，长路径与短文本混在一起时列宽忽宽忽窄。
       tableLayout="fixed"
-      // 1220：固定列合计 1040，低于此宽度改为横向滚动，
-      // 而不是继续压缩「仓库」列（再窄 owner/repo 与 URL 都会截断难看）
       scroll={{ x: 1000 }}
     />
   );

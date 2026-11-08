@@ -1,23 +1,37 @@
-import { Alert, Button, Card, Empty, Table, Tag } from "antd";
+import { Alert, App as AntApp, Button, Empty, Modal, Table, Tag } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { asApiError } from "../api/client";
-import { fetchModels, modelLabel } from "../api/models";
+import { deleteModel, fetchModels, modelLabel } from "../api/models";
 import type { MetricKey, ModelRun } from "../api/models";
 import { activateModel } from "../api/training";
-import { PageHeading } from "../components/PageHeading";
+import { PageFrame } from "../components/console/PageFrame";
+import { SectionCard } from "../components/console/SectionCard";
+import { WorkflowNext } from "../components/console/WorkflowNext";
 import { StateHint } from "../components/StateHint";
+import { goTo, useConsoleState } from "../state/consoleState";
+import { DEMO_MODELS } from "../demo/mockConsoleData";
 import { formatDateTime } from "../utils/format";
 
 /** 指标列定义：键名与 `GET /models` 的字段一致，顺序即展示顺序。 */
-const METRIC_COLUMNS: { key: MetricKey; label: string; hint: string }[] = [
-  { key: "auc", label: "AUC", hint: "整体排序能力" },
-  { key: "f1", label: "F1", hint: "精确率与召回率的调和平均" },
-  { key: "precision", label: "Precision", hint: "判为风险的提交中真正有缺陷的比例" },
-  { key: "mcc", label: "MCC", hint: "类别不平衡下更稳健的相关系数" },
-  { key: "recall_at_20pct_loc", label: "Recall@20%LOC", hint: "effort-aware：审查前 20% 代码行时的召回" },
-  { key: "popt", label: "Popt", hint: "effort-aware：与最优排序的差距，越接近 1 越好" },
+const METRIC_COLUMNS: { key: MetricKey; label: string; hint: string; width: number }[] = [
+  { key: "auc", label: "AUC", hint: "整体排序能力", width: 84 },
+  { key: "f1", label: "F1", hint: "精确率与召回率的调和平均", width: 72 },
+  { key: "precision", label: "Precision", hint: "判为风险的提交中真正有缺陷的比例", width: 104 },
+  { key: "mcc", label: "MCC", hint: "类别不平衡下更稳健的相关系数", width: 82 },
+  {
+    key: "recall_at_20pct_loc",
+    label: "Recall@20%LOC",
+    hint: "effort-aware：审查前 20% 代码行时的召回",
+    width: 136,
+  },
+  {
+    key: "popt",
+    label: "Popt",
+    hint: "effort-aware：与最优排序的差距，越接近 1 越好",
+    width: 74,
+  },
 ];
 
 /** 指标格式化：null 显示「—」，不当 0 显示。 */
@@ -40,15 +54,24 @@ interface ModelManagementPageProps {
  * 完全隐藏会显得这一格缺功能；禁用加说明比隐藏诚实，也避免出现点了没反应的按钮。
  */
 export function ModelManagementPage({ onGoTraining }: ModelManagementPageProps) {
+  const { message } = AntApp.useApp();
+  const { demo } = useConsoleState();
   const [models, setModels] = useState<ModelRun[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<number[]>([]);
   const [activating, setActivating] = useState<number | null>(null);
+  const [deleting, setDeleting] = useState<number | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<ModelRun | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
+    if (demo) {
+      setModels(DEMO_MODELS);
+      setLoading(false);
+      return;
+    }
     try {
       const data = await fetchModels();
       setModels(data.items);
@@ -58,17 +81,28 @@ export function ModelManagementPage({ onGoTraining }: ModelManagementPageProps) 
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [demo]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
   const handleActivate = async (modelRunId: number) => {
+    if (demo) {
+      setModels((current) =>
+        current.map((model) => ({
+          ...model,
+          is_active: model.id === modelRunId,
+        })),
+      );
+      message.success("演示模式：仅在前端切换生效模型");
+      return;
+    }
     setActivating(modelRunId);
     setError(null);
     try {
       await activateModel(modelRunId);
+      message.success("生效模型已切换");
       // 生效标记是全局唯一的，重新拉清单比本地打补丁更可靠
       await load();
     } catch (cause) {
@@ -79,12 +113,44 @@ export function ModelManagementPage({ onGoTraining }: ModelManagementPageProps) 
     }
   };
 
+  const handleDelete = (model: ModelRun) => {
+    if (model.is_active) {
+      message.warning("当前生效模型不能直接删除，请先把其他模型设为生效");
+      return;
+    }
+    setPendingDelete(model);
+  };
+
+  const confirmDelete = async () => {
+    if (!pendingDelete) return;
+    if (demo) {
+      setModels((current) => current.filter((model) => model.id !== pendingDelete.id));
+      setPendingDelete(null);
+      message.success("演示模式：模型已从前端样例清单移除");
+      return;
+    }
+    setDeleting(pendingDelete.id);
+    setError(null);
+    try {
+      await deleteModel(pendingDelete.id);
+      message.success("模型及其预测结果已删除");
+      setPendingDelete(null);
+      await load();
+    } catch (cause) {
+      setError(asApiError(cause).message);
+    } finally {
+      setDeleting(null);
+    }
+  };
+
   const columns = useMemo<ColumnsType<ModelRun>>(
     () => [
       {
         title: "模型",
         dataIndex: "name",
-        width: 210,
+        width: 220,
+        fixed: "left",
+        className: "model-name-column",
         render: (name: string, row) => (
           <span className="model-name">
             <strong>{name}</strong>
@@ -95,20 +161,30 @@ export function ModelManagementPage({ onGoTraining }: ModelManagementPageProps) 
       {
         title: "算法",
         dataIndex: "model_type",
-        width: 130,
+        width: 140,
+        className: "model-algorithm-column",
         render: (type: string) => modelLabel(type),
       },
-      { title: "特征集", dataIndex: "feature_set", width: 150 },
+      {
+        title: "特征集",
+        dataIndex: "feature_set",
+        width: 160,
+        className: "model-feature-column",
+      },
       {
         title: "训练时间",
         dataIndex: "trained_at",
-        width: 150,
+        width: 132,
+        align: "center" as const,
+        className: "time-cell model-time-column",
         render: (value: string | null) => (value ? formatDateTime(value) : "—"),
       },
       ...METRIC_COLUMNS.map((column) => ({
         title: column.label,
         key: column.key,
-        width: 116,
+        width: column.width,
+        align: "right" as const,
+        className: "num-cell",
         // 排序在前端做：模型数量是个位到几十的量级，不值得为此改接口
         sorter: (a: ModelRun, b: ModelRun) => {
           const left = a[column.key];
@@ -123,7 +199,10 @@ export function ModelManagementPage({ onGoTraining }: ModelManagementPageProps) 
       {
         title: "操作",
         key: "actions",
-        width: 200,
+        width: 170,
+        align: "center" as const,
+        fixed: "right",
+        className: "model-action-column",
         render: (_: unknown, row: ModelRun) => (
           <span className="model-actions">
             {row.is_active ? (
@@ -138,7 +217,15 @@ export function ModelManagementPage({ onGoTraining }: ModelManagementPageProps) 
                 设为生效
               </Button>
             )}
-            <Button size="small" type="link" danger disabled title="需后端提供删除接口">
+            <Button
+              size="small"
+              type="link"
+              danger
+              loading={deleting === row.id}
+              disabled={row.is_active}
+              title={row.is_active ? "请先切换生效模型" : undefined}
+              onClick={() => handleDelete(row)}
+            >
               删除
             </Button>
           </span>
@@ -147,7 +234,7 @@ export function ModelManagementPage({ onGoTraining }: ModelManagementPageProps) 
     ],
     // handleActivate 只依赖 activating 与 load
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [activating],
+    [activating, deleting],
   );
 
   /** 对比区：把选中模型按指标横向排开。 */
@@ -163,38 +250,38 @@ export function ModelManagementPage({ onGoTraining }: ModelManagementPageProps) 
 
   const picked = models.filter((model) => selected.includes(model.id));
   const activeCount = models.filter((model) => model.is_active).length;
+  const activeModel = models.find((model) => model.is_active) ?? null;
 
   return (
-    <>
-      <PageHeading
+    <PageFrame
         eyebrow="模型与评估"
         title="模型管理"
         description="查看全部已训练模型，按指标横向对比，并把其中一个设为生效。"
-        extra={
+        actions={
           !loading && models.length > 0 ? (
             <span className="muted">
               共 {models.length} 个模型 · {activeCount === 1 ? "1 个生效" : `${activeCount} 个生效`}
             </span>
           ) : undefined
         }
-      />
+      >
 
       {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
 
-      <Card
+      <SectionCard
         title="模型清单"
-        className="panel-card"
         extra={<span className="panel-kicker">① 已训练模型</span>}
       >
         {loading ? (
           <StateHint kind="loading" message="正在读取模型清单…" />
         ) : models.length === 0 ? (
           <Empty description="系统中还没有已训练模型。先接入仓库并完成分析，或前往训练页发起一次训练。">
-            {onGoTraining && (
-              <Button type="primary" onClick={onGoTraining}>
+              <Button
+                type="primary"
+                onClick={onGoTraining ?? (() => goTo({ view: "training" }))}
+              >
                 去训练页
               </Button>
-            )}
           </Empty>
         ) : (
           <>
@@ -203,24 +290,26 @@ export function ModelManagementPage({ onGoTraining }: ModelManagementPageProps) 
             </p>
             <Table<ModelRun>
               rowKey="id"
+              className="model-table"
               size="small"
               dataSource={models}
               columns={columns}
               pagination={false}
-              scroll={{ x: 1200 }}
+              tableLayout="fixed"
+              scroll={{ x: 1420 }}
               rowSelection={{
+                fixed: true,
                 selectedRowKeys: selected,
                 onChange: (keys) => setSelected(keys as number[]),
               }}
             />
           </>
         )}
-      </Card>
+      </SectionCard>
 
       {models.length > 0 && (
-        <Card
+        <SectionCard
           title="多模型对比"
-          className="panel-card"
           extra={<span className="panel-kicker">④ 多算法对比</span>}
         >
           {picked.length < 2 ? (
@@ -255,18 +344,49 @@ export function ModelManagementPage({ onGoTraining }: ModelManagementPageProps) 
               </table>
             </div>
           )}
-        </Card>
+        </SectionCard>
       )}
 
-      <Card className="panel-card">
-        <p className="muted" style={{ marginBottom: 6 }}>
-          删除能力：按钮已置灰。<strong>{"需后端提供删除接口 DELETE /models/{id}"}</strong>
-          （分工 B9），且删除生效模型前需先切换。接口就绪后此处启用。
-        </p>
+      <SectionCard>
         <p className="muted">
-          训练新模型请前往训练页；本页只负责查看、对比与切换生效，不重复提供训练表单。
+          删除模型会连带移除它的预测结果；当前生效模型需要先切换到其他模型。
+          训练新模型请前往训练页，本页不重复提供训练表单。
+          本页只管理生效模型；评估与预测页可以单独选择分析模型，不会改变这里的生效状态。
         </p>
-      </Card>
-    </>
+      </SectionCard>
+
+      {activeModel && (
+        <WorkflowNext
+          step="05 · 预测与审查"
+          title="生效模型已就绪，进入风险审查"
+          description={`当前生效模型：${activeModel.name}。风险列表会按它的缺陷概率排序，并展示 Recall@20%LOC 与 Popt。`}
+          actions={
+            <>
+              <Button type="primary" onClick={() => goTo({ view: "risks" })}>
+                查看风险提交
+              </Button>
+              <Button className="soft-button" onClick={() => goTo({ view: "training" })}>
+                继续训练模型
+              </Button>
+            </>
+          }
+        />
+      )}
+
+      <Modal
+        open={pendingDelete !== null}
+        title={pendingDelete ? `删除模型「${pendingDelete.name}」？` : "删除模型"}
+        okText="确认删除"
+        cancelText="取消"
+        okButtonProps={{ danger: true }}
+        confirmLoading={deleting !== null}
+        onOk={() => void confirmDelete()}
+        onCancel={() => setPendingDelete(null)}
+      >
+        <p>
+          删除会同时移除该模型记录、模型文件以及它产生的全部预测结果，且无法恢复。
+        </p>
+      </Modal>
+    </PageFrame>
   );
 }
