@@ -3,7 +3,8 @@ import { cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { EvaluationPage, PredictPage } from "./ConsolePlaceholders";
+import { EvaluationPage } from "./EvaluationPage";
+import { PredictPage } from "./PredictPage";
 import { DEMO_MODELS, demoEvaluationAt } from "../demo/mockConsoleData";
 import { currentConsoleState, renderWithState } from "../test/consoleTestUtils";
 

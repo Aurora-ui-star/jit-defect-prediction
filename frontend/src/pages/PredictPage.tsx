@@ -63,7 +63,10 @@ function PredictPageInner() {
       // 只展示本仓库模型与全局模型；未训练的仓库可用全局模型兜底
       setModels(
         data.items.filter(
-          (item) => item.repository_id === repo || item.repository_id === null,
+          (item) =>
+            item.repository_id === repo ||
+            // 只把真正的全局模型列为兜底；历史无归属模型（如 cnn-3-1）不算
+            (item.repository_id === null && item.name.startsWith("global-")),
         ),
       );
     } catch (cause) {
@@ -112,7 +115,7 @@ function PredictPageInner() {
             placeholder="选择仓库"
             value={repo ?? undefined}
             onChange={(value) => {
-              setConsoleState({ repo: value });
+              setConsoleState({ repo: value, model: null });
               setResult(null);
             }}
             options={repositories.map((item) => ({
@@ -165,7 +168,8 @@ function PredictPageInner() {
         ) : (
           <div>
             <p>
-              已用 <strong>{result.model_name}</strong>（{scopeLabel(result)}，{result.feature_set}
+              已用 <strong>{result.model_name}</strong>（{scopeLabel(result)}，
+              {result.feature_set}
               ）预测 <strong>{result.predicted}</strong> 条提交。
             </p>
             <Space size="middle" wrap>
