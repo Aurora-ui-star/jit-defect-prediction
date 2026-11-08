@@ -291,6 +291,10 @@ class GitRepo:
 
         return ranges, files
 
+    def head(self, ref: str = "HEAD") -> str:
+        """返回指定引用（默认 HEAD）的提交哈希；供定时同步判断是否有新提交。"""
+        return self._git("rev-parse", ref).strip()
+
     def added_line_ranges(self, commit_hash: str) -> dict[str, list[list[int]]]:
         """返回新增行在**新文件侧**的行范围（行级定位用）。
 

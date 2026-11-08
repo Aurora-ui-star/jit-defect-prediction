@@ -17,12 +17,14 @@ from pathlib import Path
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.db.session import SessionLocal
 from app.models.feature_vector import FeatureSet
 from app.models.repository import AnalysisStage, Repository, TaskStatus
 from app.offline.ingest import CloneError, clone_repository
 from app.offline.pipeline import PipelineConfig, run_pipeline
 from app.offline.semantic import CodeEncoder
+from app.offline.sync import sync_all
 from app.repositories import CommitRepo
 
 logger = logging.getLogger(__name__)
@@ -136,10 +138,32 @@ def run_forever(
     poll_seconds: float = DEFAULT_POLL_SECONDS,
     config: PipelineConfig | None = None,
     encoder: CodeEncoder | None = None,
+    sync_enabled: bool = False,
+    sync_interval_seconds: float = 1800.0,
 ) -> None:
-    """持续轮询并执行任务；空闲时休眠。"""
-    logger.info("离线 worker 启动：work_dir=%s，轮询间隔=%.1fs", work_dir, poll_seconds)
+    """持续轮询并执行任务；空闲时休眠。
+
+    `sync_enabled` 打开后，每 `sync_interval_seconds` 巡检一次已分析仓库（A7），
+    发现新提交就把仓库重新排队，由主循环执行增量分析。
+    """
+    logger.info(
+        "离线 worker 启动：work_dir=%s，轮询间隔=%.1fs，定时同步=%s（间隔 %.0fs）",
+        work_dir,
+        poll_seconds,
+        "开" if sync_enabled else "关",
+        sync_interval_seconds,
+    )
+    last_sync = time.monotonic()
     while True:
+        if sync_enabled and time.monotonic() - last_sync >= sync_interval_seconds:
+            try:
+                with SessionLocal() as session:
+                    summary = sync_all(session, work_dir=work_dir)
+                logger.info("定时同步完成：%s", summary)
+            except Exception:  # noqa: BLE001 - 巡检失败不应让 worker 退出
+                logger.exception("定时同步异常")
+            last_sync = time.monotonic()
+
         try:
             with SessionLocal() as session:
                 result = run_once(session, work_dir=work_dir, config=config, encoder=encoder)
@@ -188,7 +212,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         action="store_true",
         help="只训练与预测，跳过解析/标注/特征计算（复用已入库的特征，调模型时用）",
     )
+    parser.add_argument(
+        "--sync",
+        action="store_true",
+        help="开启定时同步：定期巡检已分析仓库并拉取新提交（A7）",
+    )
+    parser.add_argument(
+        "--sync-interval",
+        type=float,
+        default=None,
+        help="定时同步间隔（秒），默认读 JIT_SYNC_INTERVAL_SECONDS（1800）",
+    )
     args = parser.parse_args(argv)
+    settings = get_settings()
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
@@ -220,6 +256,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             poll_seconds=args.poll,
             config=config,
             encoder=encoder,
+            sync_enabled=args.sync or settings.sync_enabled,
+            sync_interval_seconds=(
+                args.sync_interval
+                if args.sync_interval is not None
+                else float(settings.sync_interval_seconds)
+            ),
         )
         return 0
 
