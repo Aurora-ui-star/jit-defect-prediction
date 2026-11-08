@@ -49,6 +49,21 @@ class FeatureVectorRepo(BaseRepo[FeatureVector]):
             stmt = stmt.where(FeatureVector.is_excluded.is_(False))
         return [tuple(row) for row in self.session.execute(stmt).all()]
 
+    def list_all_labeled(
+        self, *, feature_set: str | None = None
+    ) -> Sequence[tuple[FeatureVector, Commit]]:
+        """跨仓库返回全部已标注且未被排除的特征向量（全局模型训练用）。"""
+        stmt = (
+            select(FeatureVector, Commit)
+            .join(Commit, FeatureVector.commit_id == Commit.id)
+            .where(Commit.is_defect_introducing.is_not(None))
+            .where(FeatureVector.is_excluded.is_(False))
+            .order_by(Commit.committed_at, Commit.id)
+        )
+        if feature_set is not None:
+            stmt = stmt.where(FeatureVector.feature_set == feature_set)
+        return [tuple(row) for row in self.session.execute(stmt).all()]
+
     def _filtered_stmt(
         self,
         repository_id: int,

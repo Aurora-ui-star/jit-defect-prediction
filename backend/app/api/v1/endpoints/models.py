@@ -11,11 +11,13 @@ from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.errors import success
 from app.db.session import get_db
 from app.models.model_run import ModelRun
+from app.services.global_model import train_global_model
 from app.services.model_management import activate_model, delete_model
 from app.services.model_runs import list_model_evaluations
 
@@ -63,6 +65,23 @@ def list_models(db: DbSession) -> dict:
             "items": [_model_payload(model) for model in models],
         }
     )
+
+
+class GlobalTrainRequest(BaseModel):
+    """全局模型训练请求：用所有仓库的样本训练跨仓库兜底模型。"""
+
+    feature_set: str = Field(default="kamei14", max_length=40)
+    models: list[str] | None = None
+    train_ratio: float = 0.8
+    epochs: int | None = None
+    learning_rate: float | None = None
+    hidden: int | None = None
+
+
+@router.post("/models/global", summary="训练全局模型")
+def train_global(payload: GlobalTrainRequest, db: DbSession) -> dict:
+    """用所有仓库的已标注样本训练全局模型，训练完成后最优者自动生效。"""
+    return success(train_global_model(db, payload.model_dump()))
 
 
 @router.put("/models/{model_run_id}/activate", summary="切换生效模型")

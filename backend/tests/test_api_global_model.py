@@ -1,0 +1,157 @@
+"""A2 全局模型与模型来源标注测试。"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+
+import pytest
+from sqlalchemy.orm import Session
+
+from app.models.commit import Commit
+from app.models.feature_vector import FeatureVector
+from app.models.model_run import ModelRun
+from app.models.prediction import Prediction
+from app.models.repository import Repository
+from app.repositories import RepositoryRepo
+
+
+def _seed_repos(session: Session, *, repos: int = 2, per_repo: int = 80) -> list[Repository]:
+    created: list[Repository] = []
+    base = datetime(2025, 1, 1)
+    for repo_index in range(repos):
+        repository = RepositoryRepo(session).upsert(f"https://github.com/apache/repo{repo_index}")
+        session.commit()
+        created.append(repository)
+        for index in range(per_repo):
+            commit = Commit(
+                repository_id=repository.id,
+                commit_hash=f"{repo_index:02d}{index:038x}",
+                author=f"dev{index % 5}",
+                committed_at=base + timedelta(days=repo_index * per_repo + index),
+                is_defect_introducing=index % 2 == 0,
+            )
+            session.add(commit)
+            session.flush()
+            session.add(
+                FeatureVector(
+                    commit_id=commit.id,
+                    f1_ns=index % 5,
+                    f2_nd=index % 3,
+                    f3_nf=index % 4,
+                    f4_entropy=0.1 + (index % 9) / 10,
+                    f5_la=index % 8,
+                    f6_ld=index % 6,
+                    f7_lt=index * 2,
+                    f8_fix=index % 2 == 0,
+                    f9_ndev=index % 5,
+                    f10_age=float(index % 20),
+                    f11_sexp=0.1 + (index % 7) / 20,
+                    f12_rexp=0.05 + (index % 4) / 20,
+                    f13_exp=0.3 + (index % 6) / 10,
+                    f14_nuc=index % 4,
+                )
+            )
+    session.commit()
+    return created
+
+
+def test_train_global_model(client, session, tmp_path, monkeypatch) -> None:
+    pytest.importorskip("sklearn", reason='需要机器学习依赖：pip install -e ".[ml]"')
+    monkeypatch.setenv("JIT_MODELS_DIR", str(tmp_path))
+    _seed_repos(session)
+
+    response = client.post("/api/v1/models/global", json={"models": ["logistic"]})
+
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert data["repository_id"] is None
+    assert data["is_active"] is True
+    assert data["auc"] is not None
+
+
+def test_train_global_model_rejects_unknown_model(client, session) -> None:
+    _seed_repos(session)
+
+    response = client.post("/api/v1/models/global", json={"models": ["magic"]})
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "TRAIN_CONFIG_INVALID"
+
+
+def test_train_global_model_without_samples(client) -> None:
+    response = client.post("/api/v1/models/global", json={"models": ["logistic"]})
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "INSUFFICIENT_LABELED_SAMPLES"
+
+
+def _seed_prediction(session: Session, *, repository_id: int | None) -> Repository:
+    repository = RepositoryRepo(session).upsert("https://github.com/apache/activemq")
+    session.commit()
+    commit = Commit(
+        repository_id=repository.id,
+        commit_hash="a" * 40,
+        author="alice",
+        committed_at=datetime(2026, 1, 1),
+    )
+    model = ModelRun(
+        name="global-logistic-a" if repository_id is None else "logistic-1-1",
+        model_type="logistic",
+        repository_id=repository_id,
+        auc=0.8,
+        is_active=repository_id is None,
+    )
+    session.add_all([commit, model])
+    session.flush()
+    session.add(
+        Prediction(
+            commit_id=commit.id,
+            model_run_id=model.id,
+            risk_probability=0.9,
+            risk_level="HIGH",
+        )
+    )
+    session.commit()
+    return repository
+
+
+def test_risk_list_marks_global_scope(client, session: Session) -> None:
+    repository = _seed_prediction(session, repository_id=None)
+
+    data = client.get(f"/api/v1/repositories/{repository.id}/predictions").json()["data"]
+
+    assert data["model_scope"] == "global"
+    assert data["total"] == 1
+
+
+def test_risk_list_marks_repo_scope(client, session: Session) -> None:
+    # 先建仓库再让模型归属它
+    repository = RepositoryRepo(session).upsert("https://github.com/apache/activemq")
+    session.commit()
+    commit = Commit(
+        repository_id=repository.id,
+        commit_hash="b" * 40,
+        author="bob",
+        committed_at=datetime(2026, 1, 2),
+    )
+    model = ModelRun(
+        name="logistic-repo",
+        model_type="logistic",
+        repository_id=repository.id,
+        auc=0.9,
+    )
+    session.add_all([commit, model])
+    session.flush()
+    session.add(
+        Prediction(
+            commit_id=commit.id,
+            model_run_id=model.id,
+            risk_probability=0.8,
+            risk_level="HIGH",
+        )
+    )
+    session.commit()
+
+    data = client.get(f"/api/v1/repositories/{repository.id}/predictions").json()["data"]
+
+    assert data["model_scope"] == "repo"

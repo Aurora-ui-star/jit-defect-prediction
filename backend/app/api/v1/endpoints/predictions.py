@@ -102,6 +102,7 @@ def list_predictions(
             "page": result.page,
             "size": result.size,
             "model_run_id": result.model_run_id,
+            "model_scope": result.model_scope,
             "items": [_list_item_payload(item) for item in result.items],
         }
     )
