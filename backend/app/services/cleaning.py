@@ -50,7 +50,9 @@ def compute_stats(
     session: Session, repository: Repository, *, feature_set: str = DEFAULT_FEATURE_SET
 ) -> dict:
     """样本统计：总数 / 已标注 / 缺陷 / 正例率 + 重复 / 缺失 / 冲突 / 最近清洗时间。"""
-    rows = FeatureVectorRepo(session).list_by_repository(repository.id, feature_set=feature_set)
+    rows = FeatureVectorRepo(session).list_by_repository(
+        repository.id, feature_set=feature_set, include_superset=True
+    )
     groups: dict[tuple, int] = {}
     missing = 0
     labeled = defects = 0
@@ -89,7 +91,7 @@ def run_cleaning(session: Session, repository: Repository, steps: list[str]) -> 
 
     repo = FeatureVectorRepo(session)
     rows = repo.list_by_repository(
-        repository.id, feature_set=DEFAULT_FEATURE_SET, include_excluded=True
+        repository.id, feature_set=DEFAULT_FEATURE_SET, include_excluded=True, include_superset=True
     )
     # 每次清洗都从原始数据重新评估，避免重复执行把排除标记越积越多
     for vector, _ in rows:
@@ -167,7 +169,7 @@ def feature_distribution(
 
     repo = FeatureVectorRepo(session)
     all_rows = repo.list_by_repository(
-        repository.id, feature_set=DEFAULT_FEATURE_SET, include_excluded=True
+        repository.id, feature_set=DEFAULT_FEATURE_SET, include_excluded=True, include_superset=True
     )
     before_values = [
         float(getattr(vector, feature))
@@ -187,7 +189,9 @@ def feature_distribution(
                 "total": 0,
                 "bins": [],
             }
-        rows = repo.list_by_repository(repository.id, feature_set=DEFAULT_FEATURE_SET)
+        rows = repo.list_by_repository(
+            repository.id, feature_set=DEFAULT_FEATURE_SET, include_superset=True
+        )
     else:
         rows = all_rows
 

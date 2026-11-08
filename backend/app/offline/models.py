@@ -113,10 +113,10 @@ class ModelRegistry:
         """返回已登记的类型标识，按字典序排列。"""
         return sorted(self._types)
 
-    def create(self, model_type: str) -> DefectModel:
-        """按类型标识构造一个未训练的模型实例。"""
+    def create(self, model_type: str, params: dict | None = None) -> DefectModel:
+        """按类型标识构造一个未训练的模型实例；`params` 为可调超参。"""
         try:
-            return self._types[model_type]()
+            return self._types[model_type](params)
         except KeyError as exc:
             raise KeyError(f"未注册的模型类型：{model_type}") from exc
 

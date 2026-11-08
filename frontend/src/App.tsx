@@ -1,8 +1,4 @@
-import {
-  App as AntApp,
-  ConfigProvider,
-  Skeleton,
-} from "antd";
+import { App as AntApp, ConfigProvider, Skeleton } from "antd";
 import zhCN from "antd/locale/zh_CN";
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 
@@ -39,7 +35,9 @@ const RepositoryListPage = lazy(() =>
   })),
 );
 const RiskListPage = lazy(() =>
-  import("./pages/RiskListPage").then((module) => ({ default: module.RiskListPage })),
+  import("./pages/RiskListPage").then((module) => ({
+    default: module.RiskListPage,
+  })),
 );
 const CommitDetailPage = lazy(() =>
   import("./pages/CommitDetailPage").then((module) => ({
@@ -47,13 +45,19 @@ const CommitDetailPage = lazy(() =>
   })),
 );
 const Dashboard = lazy(() =>
-  import("./pages/DashboardPage").then((module) => ({ default: module.DashboardPage })),
+  import("./pages/DashboardPage").then((module) => ({
+    default: module.DashboardPage,
+  })),
 );
 const DatasetPage = lazy(() =>
-  import("./pages/DatasetPage").then((module) => ({ default: module.DatasetPage })),
+  import("./pages/DatasetPage").then((module) => ({
+    default: module.DatasetPage,
+  })),
 );
 const TrainingPage = lazy(() =>
-  import("./pages/TrainingPage").then((module) => ({ default: module.TrainingPage })),
+  import("./pages/TrainingPage").then((module) => ({
+    default: module.TrainingPage,
+  })),
 );
 const ModelManagementPage = lazy(() =>
   import("./pages/ModelManagementPage").then((module) => ({
@@ -61,18 +65,20 @@ const ModelManagementPage = lazy(() =>
   })),
 );
 const GridCheckPage = lazy(() =>
-  import("./pages/GridCheckPage").then((module) => ({ default: module.GridCheckPage })),
+  import("./pages/GridCheckPage").then((module) => ({
+    default: module.GridCheckPage,
+  })),
 );
 const DebugPage = lazy(() =>
   import("./pages/DebugPage").then((module) => ({ default: module.DebugPage })),
 );
 const EvaluationPage = lazy(() =>
-  import("./pages/ConsolePlaceholders").then((module) => ({
+  import("./pages/EvaluationPage").then((module) => ({
     default: module.EvaluationPage,
   })),
 );
 const PredictPage = lazy(() =>
-  import("./pages/ConsolePlaceholders").then((module) => ({
+  import("./pages/PredictPage").then((module) => ({
     default: module.PredictPage,
   })),
 );
@@ -161,7 +167,10 @@ export default function App() {
     }
   }, [preferencesReady, rememberRepository, state.repo]);
 
-  const handleLogin = async (payload: { username: string; password: string }) => {
+  const handleLogin = async (payload: {
+    username: string;
+    password: string;
+  }) => {
     const session = await loginRequest(payload);
     saveToken(session.token);
     setUser(session.user);
@@ -231,9 +240,7 @@ export default function App() {
                 : null
             }
             demoMode={state.demo}
-            onToggleDemo={() =>
-              writeConsoleState({ demo: !state.demo })
-            }
+            onToggleDemo={() => writeConsoleState({ demo: !state.demo })}
             user={user}
             onSignOut={authEnabled ? handleSignOut : undefined}
           >

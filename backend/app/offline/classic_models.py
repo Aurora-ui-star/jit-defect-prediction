@@ -25,7 +25,8 @@ class _SklearnModel(DefectModel):
 
     category: ClassVar[str] = "classic"
 
-    def __init__(self) -> None:
+    def __init__(self, params: dict | None = None) -> None:
+        self.params = params or {}
         self._estimator: Any = None
 
     def _build_estimator(self) -> Any:
@@ -51,6 +52,7 @@ class LogisticRegressionModel(_SklearnModel):
 
     def _build_estimator(self) -> Any:
         return require("sklearn.linear_model").LogisticRegression(
+            C=float(self.params.get("C", 1.0)),
             max_iter=1000,
             random_state=RANDOM_STATE,
         )
@@ -63,7 +65,7 @@ class RandomForestModel(_SklearnModel):
 
     def _build_estimator(self) -> Any:
         return require("sklearn.ensemble").RandomForestClassifier(
-            n_estimators=N_ESTIMATORS,
+            n_estimators=int(self.params.get("n_estimators", N_ESTIMATORS)),
             random_state=RANDOM_STATE,
             n_jobs=1,
         )
@@ -76,7 +78,9 @@ class XGBoostModel(_SklearnModel):
 
     def _build_estimator(self) -> Any:
         return require("xgboost").XGBClassifier(
-            n_estimators=N_ESTIMATORS,
+            n_estimators=int(self.params.get("n_estimators", N_ESTIMATORS)),
+            max_depth=int(self.params.get("max_depth", 6)),
+            learning_rate=float(self.params.get("learning_rate", 0.1)),
             random_state=RANDOM_STATE,
             n_jobs=1,
             eval_metric="logloss",
@@ -90,7 +94,9 @@ class NaiveBayesModel(_SklearnModel):
     name: ClassVar[str] = ModelType.NAIVE_BAYES.value
 
     def _build_estimator(self) -> Any:
-        return require("sklearn.naive_bayes").GaussianNB()
+        return require("sklearn.naive_bayes").GaussianNB(
+            var_smoothing=float(self.params.get("var_smoothing", 1e-9))
+        )
 
 
 CLASSIC_MODELS: dict[str, type[DefectModel]] = {

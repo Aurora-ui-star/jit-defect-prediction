@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Path
 from pydantic import BaseModel, Field
@@ -29,6 +29,7 @@ class TrainRequest(BaseModel):
     epochs: int | None = None
     learning_rate: float | None = None
     hidden: int | None = None
+    hyperparams: dict[str, dict[str, Any]] | None = None
 
 
 @router.post("/repositories/{repository_id}/train", summary="发起训练批次")

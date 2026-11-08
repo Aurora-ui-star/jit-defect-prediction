@@ -64,6 +64,9 @@ export interface Repository {
   progress_percent: number | null;
   /** 进度心跳时间；用「多久没更新」判断是否卡住 */
   progress_updated_at: string | null;
+  /** 风险分级阈值：后端默认 0.7/0.3，可按仓库覆盖 */
+  threshold_high?: number;
+  threshold_medium?: number;
 }
 
 /** API-02 的分页响应数据。 */

@@ -46,8 +46,17 @@ def train_global_model(session: Session, payload: dict) -> dict:
         hidden=payload.get("hidden"),
     )
 
-    rows = FeatureVectorRepo(session).list_all_labeled(feature_set=config["feature_set"])
-    samples = [sample for vector, commit in rows if (sample := _sample_from_row(vector, commit))]
+    feature_set = config["feature_set"]
+    rows = FeatureVectorRepo(session).list_all_labeled(
+        feature_set=feature_set,
+        include_superset=feature_set == FeatureSet.KAMEI14.value,
+    )
+    with_semantic = feature_set == FeatureSet.KAMEI14_SEMANTIC.value
+    samples = [
+        sample
+        for vector, commit in rows
+        if (sample := _sample_from_row(vector, commit, with_semantic=with_semantic))
+    ]
     if not samples:
         raise ApiError(
             ErrorCode.INSUFFICIENT_LABELED_SAMPLES,
@@ -106,6 +115,7 @@ def train_global_model(session: Session, payload: dict) -> dict:
         data_train.labels,
         registry=registry,
         history=history_train,
+        model_params=config.get("hyperparams"),
     )
 
     artifacts_dir = Path(models_dir())

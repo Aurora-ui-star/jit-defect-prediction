@@ -235,6 +235,9 @@ class _BrokenModel(DefectModel):
     name = "broken"
     category = "classic"
 
+    def __init__(self, params=None) -> None:
+        self.params = params or {}
+
     def fit(self, features, labels, *, history=None) -> None:
         raise RuntimeError("模拟训练失败")
 

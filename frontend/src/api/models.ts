@@ -22,6 +22,8 @@ export interface ModelRun {
   recall_at_20pct_loc: number | null;
   popt: number | null;
   is_active: boolean;
+  /** 模型所属仓库；null 表示全局模型 */
+  repository_id?: number | null;
 }
 
 export interface ModelList {
@@ -56,7 +58,10 @@ export function fetchModels(): Promise<ModelList> {
 }
 
 /** 在模型列表中按 id 找出当前生效的那条；找不到返回 null。 */
-export function findModelById(models: ModelRun[], id: number | null): ModelRun | null {
+export function findModelById(
+  models: ModelRun[],
+  id: number | null,
+): ModelRun | null {
   if (id === null) return null;
   return models.find((model) => model.id === id) ?? null;
 }
@@ -73,9 +78,4 @@ export function deleteModel(modelRunId: number): Promise<{ deleted: number }> {
  * 用整体 keyof 会让「按 name 排序」这类误用也能通过类型检查。
  */
 export type MetricKey =
-  | "auc"
-  | "f1"
-  | "precision"
-  | "mcc"
-  | "recall_at_20pct_loc"
-  | "popt";
+  "auc" | "f1" | "precision" | "mcc" | "recall_at_20pct_loc" | "popt";

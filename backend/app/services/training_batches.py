@@ -37,6 +37,7 @@ from app.offline.samples import (
 )
 from app.offline.training import train_all, training_data_from_samples
 from app.repositories import FeatureVectorRepo
+from app.services.algorithms import ALGORITHMS
 from app.services.model_management import models_dir
 
 VALID_FEATURE_SETS = {item.value for item in FeatureSet}
@@ -61,6 +62,7 @@ def validate_config(
     epochs: int | None = None,
     learning_rate: float | None = None,
     hidden: int | None = None,
+    hyperparams: dict[str, dict] | None = None,
 ) -> dict:
     """校验训练配置，非法时抛 TRAIN_CONFIG_INVALID；返回归一化配置。"""
     if feature_set not in VALID_FEATURE_SETS:
@@ -84,6 +86,20 @@ def validate_config(
     if hidden is not None and hidden < 1:
         raise ApiError(ErrorCode.TRAIN_CONFIG_INVALID, "hidden 必须为正整数")
 
+    cleaned = _validate_hyperparams(selected, hyperparams)
+    # 兼容旧的顶层参数：只作用于深度模型，且不覆盖显式传入的逐模型参数
+    deep_keys = {"dnn", "lstm", "cnn", "transformer"}
+    for key in selected:
+        if key not in deep_keys:
+            continue
+        target = cleaned.setdefault(key, {})
+        if epochs is not None:
+            target.setdefault("epochs", epochs)
+        if learning_rate is not None:
+            target.setdefault("learning_rate", learning_rate)
+        if hidden is not None:
+            target.setdefault("hidden", hidden)
+
     return {
         "feature_set": feature_set,
         "models": selected,
@@ -91,34 +107,73 @@ def validate_config(
         "epochs": epochs if epochs is not None else DEFAULT_EPOCHS,
         "learning_rate": learning_rate if learning_rate is not None else DEFAULT_LEARNING_RATE,
         "hidden": hidden if hidden is not None else DEFAULT_HIDDEN,
+        "hyperparams": cleaned,
     }
 
 
-def _sample_from_row(vector: FeatureVector, commit, *, label: bool | None = None) -> Sample | None:
+def _validate_hyperparams(
+    selected: list[str], hyperparams: dict[str, dict] | None
+) -> dict[str, dict]:
+    """按算法清单校验逐模型超参，未知参数 / 类型或范围不符都拒绝。"""
+    meta_by_key = {item.key: {param.name: param for param in item.params} for item in ALGORITHMS}
+    cleaned: dict[str, dict] = {}
+    for key, values in (hyperparams or {}).items():
+        if key not in selected:
+            raise ApiError(
+                ErrorCode.TRAIN_CONFIG_INVALID,
+                f"超参里出现未选择的模型：{key}",
+            )
+        meta = meta_by_key.get(key)
+        if meta is None or not isinstance(values, dict):
+            raise ApiError(ErrorCode.TRAIN_CONFIG_INVALID, f"模型 {key} 的超参格式非法")
+        cleaned[key] = {}
+        for name, value in values.items():
+            param = meta.get(name)
+            if param is None:
+                raise ApiError(ErrorCode.TRAIN_CONFIG_INVALID, f"{key} 不支持参数：{name}")
+            if param.type == "int" and not isinstance(value, int):
+                raise ApiError(ErrorCode.TRAIN_CONFIG_INVALID, f"{key}.{name} 需为整数")
+            if param.type == "float" and not isinstance(value, (int, float)):
+                raise ApiError(ErrorCode.TRAIN_CONFIG_INVALID, f"{key}.{name} 需为数值")
+            if not param.minimum <= value <= param.maximum:
+                raise ApiError(
+                    ErrorCode.TRAIN_CONFIG_INVALID,
+                    f"{key}.{name} 需在 {param.minimum}~{param.maximum} 之间",
+                )
+            cleaned[key][name] = value
+    return cleaned
+
+
+def _sample_from_row(
+    vector: FeatureVector, commit, *, label: bool | None = None, with_semantic: bool = True
+) -> Sample | None:
     """把一条特征向量转成训练样本；标签缺失或特征缺失时返回 None。
 
     `label` 非 None 时优先使用（上传数据集的标签覆盖仓库标签）。
     """
-    value = commit.is_defect_introducing if label is None else label
-    if value is None:
+    label_value = commit.is_defect_introducing if label is None else label
+    if label_value is None:
+        return None
+    # 语义特征集训练要求样本真带语义向量，否则列会对不齐
+    if with_semantic and not vector.semantic_vector:
         return None
 
     features: dict[str, float] = {}
     for name, column in FEATURE_TO_COLUMN.items():
-        value = getattr(vector, column)
-        if value is None:
+        feature_value = getattr(vector, column)
+        if feature_value is None:
             return None
-        features[name] = float(value)
+        features[name] = float(feature_value)
 
-    if vector.semantic_vector:
-        for index, value in enumerate(vector.semantic_vector):
-            features[f"s{index}"] = float(value)
+    if with_semantic and vector.semantic_vector:
+        for index, semantic_value in enumerate(vector.semantic_vector):
+            features[f"s{index}"] = float(semantic_value)
 
     return Sample(
         commit_hash=commit.commit_hash,
         committed_at=commit.committed_at,
         features=features,
-        label=bool(value),
+        label=bool(label_value),
     )
 
 
@@ -187,11 +242,15 @@ def start_training(session: Session, repository: Repository, payload: dict) -> d
         epochs=payload.get("epochs"),
         learning_rate=payload.get("learning_rate"),
         hidden=payload.get("hidden"),
+        hyperparams=payload.get("hyperparams"),
     )
 
     rows = FeatureVectorRepo(session).list_by_repository(
-        repository.id, feature_set=config["feature_set"]
+        repository.id,
+        feature_set=config["feature_set"],
+        include_superset=config["feature_set"] == FeatureSet.KAMEI14.value,
     )
+    with_semantic = config["feature_set"] == FeatureSet.KAMEI14_SEMANTIC.value
 
     dataset_id = payload.get("dataset_id")
     if dataset_id is not None:
@@ -211,7 +270,9 @@ def start_training(session: Session, repository: Repository, payload: dict) -> d
         for vector, commit in rows:
             if commit.commit_hash not in uploaded:
                 continue
-            sample = _sample_from_row(vector, commit, label=uploaded[commit.commit_hash])
+            sample = _sample_from_row(
+                vector, commit, label=uploaded[commit.commit_hash], with_semantic=with_semantic
+            )
             if sample is None:
                 continue
             samples.append(sample)
@@ -225,7 +286,9 @@ def start_training(session: Session, repository: Repository, payload: dict) -> d
             )
     else:
         samples = [
-            sample for vector, commit in rows if (sample := _sample_from_row(vector, commit))
+            sample
+            for vector, commit in rows
+            if (sample := _sample_from_row(vector, commit, with_semantic=with_semantic))
         ]
 
     if not samples:
@@ -286,6 +349,7 @@ def start_training(session: Session, repository: Repository, payload: dict) -> d
         data_train.labels,
         registry=registry,
         history=history_train,
+        model_params=config.get("hyperparams"),
     )
 
     try:
@@ -313,7 +377,7 @@ def start_training(session: Session, repository: Repository, payload: dict) -> d
             save_model(model, artifacts_dir / f"{run.id}.pkl")
 
         session.commit()
-    except Exception as exc:  # noqa: BLE001 - 批次失败要落库而不是 500
+    except Exception as exc:  # noqa: BLE001 - 训练失败要落状态而不是只打日志
         session.rollback()
         for run in runs.values():
             run.status = "FAILED"

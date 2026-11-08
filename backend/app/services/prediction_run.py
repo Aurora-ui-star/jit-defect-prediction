@@ -52,7 +52,9 @@ def run_prediction(session: Session, *, model_run_id: int, repository_id: int) -
         raise ApiError(ErrorCode.PREDICTION_NOT_READY, "模型产物不存在，请重新训练该模型")
 
     vectors = FeatureVectorRepo(session).list_by_repository(
-        repository.id, feature_set=model.feature_set
+        repository.id,
+        feature_set=model.feature_set,
+        include_superset=model.feature_set == FeatureSet.KAMEI14.value,
     )
     if not vectors:
         raise ApiError(

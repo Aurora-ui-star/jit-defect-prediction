@@ -41,7 +41,9 @@ describe("九宫格自检页", () => {
     const goTraining = screen.getByRole("button", { name: /去训练页/ });
     await userEvent.click(goTraining);
 
-    expect(new URLSearchParams(window.location.search).get("view")).toBe("training");
+    expect(new URLSearchParams(window.location.search).get("view")).toBe(
+      "training",
+    );
   });
 
   it("按状态筛选后只显示该状态的格子", async () => {
@@ -70,7 +72,7 @@ describe("九宫格自检页", () => {
 
     // 评估页指标全空、归因为空这两件事实必须在页面上写明，
     // 不能只标个「等接口」就过去——评委问起来要能立刻答出原因
-    expect(screen.getByText(/阈值配置与按阈值重算接口尚未实现/)).toBeTruthy();
+    expect(screen.getByText(/指标勾选后端暂未提供/)).toBeTruthy();
     expect(screen.getByText(/归因为空时如实提示重新分析/)).toBeTruthy();
     expect(screen.getByText(/源码 diff/)).toBeTruthy();
   });

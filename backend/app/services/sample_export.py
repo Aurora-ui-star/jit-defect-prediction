@@ -115,7 +115,11 @@ def export_samples(
     但还没样本」，与「特征没算」是两回事。
     """
     feature_repo = FeatureVectorRepo(session)
-    rows = feature_repo.list_by_repository(repository.id, feature_set=feature_set.value)
+    rows = feature_repo.list_by_repository(
+        repository.id,
+        feature_set=feature_set.value,
+        include_superset=feature_set is FeatureSet.KAMEI14,
+    )
 
     if not rows:
         commit_count = CommitRepo(session).count_by_repository(repository.id)

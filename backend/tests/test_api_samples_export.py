@@ -131,7 +131,8 @@ def test_export_kamei14_content_matches_feature_set(session: Session) -> None:
     assert record["f10_age"] == "3.141593"
 
 
-def test_export_excludes_other_feature_set_rows(session: Session) -> None:
+def test_export_feature_set_views(session: Session) -> None:
+    """专家视图包含语义样本（它们同样有 14 维）；语义视图只含真有向量的样本。"""
     repository = _repository(session)
     only_kamei = _commit(session, repository, "b" * 40)
     _feature(session, only_kamei)
@@ -141,7 +142,7 @@ def test_export_excludes_other_feature_set_rows(session: Session) -> None:
     kamei_rows = _parse(export_samples(session, repository, FeatureSet.KAMEI14).content)
     semantic_rows = _parse(export_samples(session, repository, FeatureSet.KAMEI14_SEMANTIC).content)
 
-    assert [row[0] for row in kamei_rows[1:]] == ["b" * 40]
+    assert [row[0] for row in kamei_rows[1:]] == ["b" * 40, "c" * 40]
     assert [row[0] for row in semantic_rows[1:]] == ["c" * 40]
 
 

@@ -126,3 +126,34 @@ def test_sample_stats_unknown_repository(client) -> None:
 
     assert response.status_code == 404
     assert response.json()["code"] == "REPOSITORY_NOT_FOUND"
+
+
+def test_samples_kamei14_view_includes_semantic_rows(client, session: Session) -> None:
+    """只算过语义特征的仓库，在「纯专家」视图下也应能看到 14 维样本。"""
+    repository = RepositoryRepo(session).upsert("https://github.com/a/semantic-only")
+    session.commit()
+    commit = Commit(
+        repository_id=repository.id,
+        commit_hash="e" * 40,
+        author="dev",
+        committed_at=datetime(2026, 1, 1),
+        is_defect_introducing=True,
+    )
+    session.add(commit)
+    session.flush()
+    session.add(
+        FeatureVector(
+            commit_id=commit.id,
+            feature_set="kamei14+semantic",
+            semantic_vector=[0.1, 0.2],
+            f14_nuc=3,
+        )
+    )
+    session.commit()
+
+    data = client.get(
+        f"/api/v1/repositories/{repository.id}/samples",
+        params={"feature_set": "kamei14"},
+    ).json()["data"]
+
+    assert data["total"] == 1

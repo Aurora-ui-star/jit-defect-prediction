@@ -12,7 +12,7 @@ from datetime import datetime
 from sqlalchemy.orm import Session
 
 from app.models.commit import Commit
-from app.models.feature_vector import FEATURE_NAMES, FeatureVector
+from app.models.feature_vector import FEATURE_NAMES, FeatureSet, FeatureVector
 from app.models.repository import Repository
 from app.repositories import FeatureVectorRepo
 
@@ -59,8 +59,12 @@ def list_samples(
 ) -> SamplePage:
     """分页查询某仓库已算出特征的样本，按提交时间升序。"""
     repo = FeatureVectorRepo(session)
+    include_superset = feature_set == FeatureSet.KAMEI14.value
     total = repo.count_by_repository(
-        repository.id, feature_set=feature_set, labeled_only=labeled_only
+        repository.id,
+        feature_set=feature_set,
+        labeled_only=labeled_only,
+        include_superset=include_superset,
     )
     page = max(page, 1)
     offset = (page - 1) * size
@@ -70,6 +74,7 @@ def list_samples(
         labeled_only=labeled_only,
         offset=offset,
         limit=size,
+        include_superset=include_superset,
     )
     return SamplePage(
         total=total,
@@ -84,10 +89,23 @@ def sample_stats(
 ) -> SampleStats:
     """返回数据集页顶部的统计数字，可按特征集过滤。"""
     repo = FeatureVectorRepo(session)
+    include_superset = feature_set == FeatureSet.KAMEI14.value
     return SampleStats(
-        total=repo.count_by_repository(repository.id, feature_set=feature_set),
-        labeled=repo.count_by_repository(repository.id, feature_set=feature_set, labeled_only=True),
-        defects=repo.count_by_repository(repository.id, feature_set=feature_set, defects_only=True),
+        total=repo.count_by_repository(
+            repository.id, feature_set=feature_set, include_superset=include_superset
+        ),
+        labeled=repo.count_by_repository(
+            repository.id,
+            feature_set=feature_set,
+            labeled_only=True,
+            include_superset=include_superset,
+        ),
+        defects=repo.count_by_repository(
+            repository.id,
+            feature_set=feature_set,
+            defects_only=True,
+            include_superset=include_superset,
+        ),
     )
 
 

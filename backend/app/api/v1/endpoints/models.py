@@ -49,6 +49,7 @@ def _model_payload(model: ModelRun) -> dict:
         "recall_at_20pct_loc": model.recall_at_20pct_loc,
         "popt": model.popt,
         "is_active": model.is_active,
+        "repository_id": model.repository_id,
     }
 
 

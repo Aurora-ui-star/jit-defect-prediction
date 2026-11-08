@@ -73,7 +73,7 @@ ALGORITHMS: tuple[AlgorithmInfo, ...] = (
         name="朴素贝叶斯",
         category="classic",
         description="概率基线，训练极快，可与其余模型形成速度对照。",
-        params=(AlgorithmParam("alpha", "float", 1.0, 0.0001, 10.0),),
+        params=(AlgorithmParam("var_smoothing", "float", 1e-09, 1e-12, 1e-01),),
     ),
     AlgorithmInfo(
         key=ModelType.DNN.value,

@@ -7,10 +7,26 @@ from collections.abc import Sequence
 from sqlalchemy import func, select
 
 from app.models.commit import Commit
-from app.models.feature_vector import FEATURE_NAMES, FeatureVector
+from app.models.feature_vector import FEATURE_NAMES, FeatureSet, FeatureVector
 from app.repositories.base import BaseRepo
 
 UPDATABLE_FIELDS: tuple[str, ...] = (*FEATURE_NAMES, "feature_set", "semantic_vector")
+
+
+def _feature_set_condition(feature_set: str | None, include_superset: bool):
+    """构造特征集过滤条件。
+
+    `kamei14` 读取视图包含带语义的样本（它们同样保存 14 维专家特征），
+    否则只算过语义特征的仓库在纯专家视图下会显示 0 条；训练时再由
+    `with_semantic` 决定是否真的把语义列喂给模型。
+    """
+    if feature_set is None:
+        return None
+    if include_superset and feature_set == FeatureSet.KAMEI14.value:
+        return FeatureVector.feature_set.in_(
+            (FeatureSet.KAMEI14.value, FeatureSet.KAMEI14_SEMANTIC.value)
+        )
+    return FeatureVector.feature_set == feature_set
 
 
 class FeatureVectorRepo(BaseRepo[FeatureVector]):
@@ -30,6 +46,7 @@ class FeatureVectorRepo(BaseRepo[FeatureVector]):
         *,
         feature_set: str | None = None,
         include_excluded: bool = False,
+        include_superset: bool = False,
     ) -> Sequence[tuple[FeatureVector, Commit]]:
         """按提交时间升序返回某仓库的特征向量及其提交（一次查询带出，避免 N+1）。
 
@@ -43,14 +60,15 @@ class FeatureVectorRepo(BaseRepo[FeatureVector]):
             .where(Commit.repository_id == repository_id)
             .order_by(Commit.committed_at, Commit.id)
         )
-        if feature_set is not None:
-            stmt = stmt.where(FeatureVector.feature_set == feature_set)
+        condition = _feature_set_condition(feature_set, include_superset)
+        if condition is not None:
+            stmt = stmt.where(condition)
         if not include_excluded:
             stmt = stmt.where(FeatureVector.is_excluded.is_(False))
         return [tuple(row) for row in self.session.execute(stmt).all()]
 
     def list_all_labeled(
-        self, *, feature_set: str | None = None
+        self, *, feature_set: str | None = None, include_superset: bool = False
     ) -> Sequence[tuple[FeatureVector, Commit]]:
         """跨仓库返回全部已标注且未被排除的特征向量（全局模型训练用）。"""
         stmt = (
@@ -60,8 +78,9 @@ class FeatureVectorRepo(BaseRepo[FeatureVector]):
             .where(FeatureVector.is_excluded.is_(False))
             .order_by(Commit.committed_at, Commit.id)
         )
-        if feature_set is not None:
-            stmt = stmt.where(FeatureVector.feature_set == feature_set)
+        condition = _feature_set_condition(feature_set, include_superset)
+        if condition is not None:
+            stmt = stmt.where(condition)
         return [tuple(row) for row in self.session.execute(stmt).all()]
 
     def _filtered_stmt(
@@ -72,6 +91,7 @@ class FeatureVectorRepo(BaseRepo[FeatureVector]):
         labeled_only: bool,
         defects_only: bool = False,
         include_excluded: bool = False,
+        include_superset: bool = False,
     ):
         """构造「某仓库的特征 + 提交」过滤条件（列表、统计共用）。"""
         stmt = (
@@ -79,8 +99,9 @@ class FeatureVectorRepo(BaseRepo[FeatureVector]):
             .join(Commit, FeatureVector.commit_id == Commit.id)
             .where(Commit.repository_id == repository_id)
         )
-        if feature_set is not None:
-            stmt = stmt.where(FeatureVector.feature_set == feature_set)
+        condition = _feature_set_condition(feature_set, include_superset)
+        if condition is not None:
+            stmt = stmt.where(condition)
         if not include_excluded:
             stmt = stmt.where(FeatureVector.is_excluded.is_(False))
         if labeled_only or defects_only:
@@ -97,10 +118,16 @@ class FeatureVectorRepo(BaseRepo[FeatureVector]):
         labeled_only: bool = False,
         offset: int = 0,
         limit: int = 20,
+        include_superset: bool = False,
     ) -> list[tuple[FeatureVector, Commit]]:
         """分页返回某仓库的特征向量与提交，按提交时间升序（数据集页用）。"""
         stmt = (
-            self._filtered_stmt(repository_id, feature_set=feature_set, labeled_only=labeled_only)
+            self._filtered_stmt(
+                repository_id,
+                feature_set=feature_set,
+                labeled_only=labeled_only,
+                include_superset=include_superset,
+            )
             .order_by(Commit.committed_at, Commit.id)
             .offset(offset)
             .limit(limit)
@@ -114,6 +141,7 @@ class FeatureVectorRepo(BaseRepo[FeatureVector]):
         feature_set: str | None = None,
         labeled_only: bool = False,
         defects_only: bool = False,
+        include_superset: bool = False,
     ) -> int:
         """统计某仓库的特征行数，可按已标注 / 缺陷过滤。"""
         base = self._filtered_stmt(
@@ -121,6 +149,7 @@ class FeatureVectorRepo(BaseRepo[FeatureVector]):
             feature_set=feature_set,
             labeled_only=labeled_only,
             defects_only=defects_only,
+            include_superset=include_superset,
         )
         stmt = select(func.count()).select_from(base.subquery())
         return int(self.session.scalar(stmt) or 0)

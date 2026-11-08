@@ -134,6 +134,7 @@ def train_all(
     *,
     registry: ModelRegistry | None = None,
     history: Features | None = None,
+    model_params: dict[str, dict] | None = None,
 ) -> TrainingReport:
     """训练注册表中的全部模型，返回成功模型与逐模型的训练结果。
 
@@ -146,7 +147,7 @@ def train_all(
 
     for model_type in active.types():
         try:
-            model = active.create(model_type)
+            model = active.create(model_type, (model_params or {}).get(model_type))
             model.fit(features, labels, history=history)
         # 隔离任意模型实现抛出的异常，单个模型失败不中断其余模型（任务 5.6）
         except Exception as exc:  # noqa: BLE001

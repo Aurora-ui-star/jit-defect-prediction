@@ -25,11 +25,15 @@ def get_algorithms() -> dict:
                     "description": item.description,
                     "params": [
                         {
+                            "key": param.name,
                             "name": param.name,
+                            "label": param.name,
                             "type": param.type,
                             "default": param.default,
                             "min": param.minimum,
                             "max": param.maximum,
+                            "step": 1 if param.type == "int" else None,
+                            "choices": None,
                         }
                         for param in item.params
                     ],

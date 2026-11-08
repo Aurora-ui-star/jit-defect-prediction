@@ -1,6 +1,6 @@
 /** API-03：查询某仓库的风险提交列表。契约见《产品设计文档》2.5。 */
 
-import { apiDownload, apiGet } from "./client";
+import { apiDownload, apiGet, apiPost } from "./client";
 import type { DownloadResult } from "./client";
 import type { RiskListQuery, RiskPredictionPage } from "./types";
 
@@ -51,4 +51,25 @@ export function exportRiskList(
     fallbackFilename: `risk_commits_${repositoryId}.csv`,
     countHeader: "X-Risk-Count",
   });
+}
+
+/** A6：用指定模型预测指定仓库（跨仓库预测）。 */
+export interface PredictionRunResult {
+  repository_id: number;
+  model_run_id: number;
+  model_name: string;
+  model_source_repository_id: number | null;
+  model_scope: "repo" | "global" | "cross";
+  feature_set: string;
+  predicted: number;
+  created: number;
+  updated: number;
+  skipped: number;
+}
+
+export function runPrediction(payload: {
+  model_run_id: number;
+  repository_id: number;
+}): Promise<PredictionRunResult> {
+  return apiPost<PredictionRunResult>("/predictions/run", payload);
 }

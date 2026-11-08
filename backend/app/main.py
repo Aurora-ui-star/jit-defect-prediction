@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 
 from app import __version__
 from app.api.v1.router import api_router
@@ -37,6 +37,34 @@ CORS_ORIGINS = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
 ]
+
+#: Swagger 分组说明，顺序即页面展示顺序（按使用流程排列）。
+OPENAPI_TAGS = [
+    {"name": "health", "description": "健康检查与服务存活探测。"},
+    {"name": "auth", "description": "注册、登录、当前用户与用户设置。"},
+    {
+        "name": "repositories",
+        "description": "仓库接入、分析任务、风险阈值、删除与清洗预览。",
+    },
+    {"name": "training", "description": "训练批次、逐轮指标、全局模型与设为生效。"},
+    {
+        "name": "predictions",
+        "description": "风险提交列表、提交详情、行级定位与指定模型预测。",
+    },
+    {"name": "models", "description": "模型评估结果查询与模型生命周期管理。"},
+    {"name": "datasets", "description": "公开数据集与 CSV 样本导入。"},
+    {"name": "samples", "description": "样本浏览、统计、清洗与导出。"},
+    {"name": "trend", "description": "缺陷引入趋势与按模块的风险分布。"},
+    {"name": "algorithms", "description": "算法清单与可调参数元数据。"},
+    {"name": "debug", "description": "临时调试接口（答辩前删除）。"},
+]
+
+SWAGGER_UI_PARAMETERS = {
+    "docExpansion": "none",
+    "filter": True,
+    "persistAuthorization": True,
+    "displayRequestDuration": True,
+}
 
 
 @asynccontextmanager
@@ -67,9 +95,24 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title=settings.app_name,
         version=__version__,
-        description="即时软件缺陷预测系统（JIT Defect Prediction System）后端服务",
+        description=(
+            "即时软件缺陷预测系统（JIT Defect Prediction System）后端服务。\n\n"
+            "- 统一响应信封：`{code, message, data, traceId}`，`code=0` 表示成功；\n"
+            "- 除 `/health` 与 `/auth/*` 外均需登录，Swagger 里先调登录接口拿 token；\n"
+            "- 接口路径统一以 `/api/v1` 开头。"
+        ),
+        openapi_tags=OPENAPI_TAGS,
+        docs_url="/docs",
+        redoc_url="/redoc",
+        openapi_url="/openapi.json",
+        swagger_ui_parameters=SWAGGER_UI_PARAMETERS,
         lifespan=lifespan,
     )
+
+    @app.get("/", include_in_schema=False)
+    async def _index() -> RedirectResponse:
+        """根路径直接跳转到 Swagger UI。"""
+        return RedirectResponse(url="/docs")
 
     app.add_middleware(
         CORSMiddleware,

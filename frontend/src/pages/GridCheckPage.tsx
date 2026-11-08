@@ -76,9 +76,9 @@ const CELLS: GridCell[] = [
     title: "模型训练",
     items: ["划分训练集测试集", "选择一个或多个算法", "设置超参数"],
     note: "对比模型性能时可选多个算法",
-    status: "blocked",
+    status: "done",
     detail:
-      "训练页界面已完成，但当前 dev 仍缺 POST /repositories/{id}/train 与 GET /training-batches/{id}，因此不能发起真实训练，本格不标记为可用。",
+      "训练页已接通 `POST /repositories/{id}/train` 与 `GET /training-batches/{id}`；可选算法、逐模型超参、训练集比例，完成后展示逐轮曲线与指标，可设为生效。",
     target: { view: "training", label: "去训练页" },
   },
   {
@@ -86,9 +86,9 @@ const CELLS: GridCell[] = [
     title: "模型预测",
     items: ["加载模型", "选择待预测数据集", "展示预测概率与标签"],
     note: "未训练则加载库中现成模型，训练过则自动加载自己的模型",
-    status: "partial",
+    status: "done",
     detail:
-      "风险提交列表、详情与导出可用；「选模型 + 选待预测仓库」批量预测仍缺 POST /predictions/run，因此只完成结果查看侧。",
+      "预测页支持选择模型与待预测仓库，调用 `POST /predictions/run` 出概率与标签；未训练过的仓库回退全局模型，预测完成后可跳转风险列表查看。",
     target: { view: "risks", label: "查看预测结果" },
   },
   {
@@ -96,9 +96,9 @@ const CELLS: GridCell[] = [
     title: "预测性能评估",
     items: ["设置缺陷阈值", "选择性能指标"],
     note: "选定指标后展示具体数值",
-    status: "blocked",
+    status: "partial",
     detail:
-      "模型指标可查看，但阈值配置与按阈值重算接口尚未实现；本格保持阻塞，不用前端假数据代替。",
+      "评估页可按仓库设置风险阈值（`PUT /repositories/{id}/threshold`），展示模型 AUC / F1 / Precision / MCC / Popt / Recall@20%LOC；指标勾选后端暂未提供。",
     target: { view: "evaluation", label: "查看评估页" },
   },
   {
@@ -185,17 +185,18 @@ function GridCard({ cell }: { cell: GridCell }) {
 
 export function GridCheckPage() {
   const [filter, setFilter] = useState<GridStatus | "all">("all");
-  const shown = filter === "all" ? CELLS : CELLS.filter((cell) => cell.status === filter);
-  const counts = (status: GridStatus) => CELLS.filter((cell) => cell.status === status).length;
+  const shown =
+    filter === "all" ? CELLS : CELLS.filter((cell) => cell.status === filter);
+  const counts = (status: GridStatus) =>
+    CELLS.filter((cell) => cell.status === status).length;
 
   return (
     <PageFrame
-        eyebrow="验收对照"
-        title="九宫格功能自检"
-        description="按《项目要求》附图的九格能力逐条对照当前实现。每格给出状态与去看的入口，避免按图验收时找不到对应界面。"
-        actions={<Legend />}
-      >
-
+      eyebrow="验收对照"
+      title="九宫格功能自检"
+      description="按《项目要求》附图的九格能力逐条对照当前实现。每格给出状态与去看的入口，避免按图验收时找不到对应界面。"
+      actions={<Legend />}
+    >
       <SectionCard>
         <div className="grid-summary">
           <p className="grid-summary-line">
@@ -206,16 +207,22 @@ export function GridCheckPage() {
             <strong>{counts("out")}</strong> 格不在本期范围。
           </p>
           <div className="grid-filters">
-            {(["all", "done", "partial", "blocked", "out"] as const).map((key) => (
-              <button
-                key={key}
-                type="button"
-                className={filter === key ? "grid-filter is-active" : "grid-filter"}
-                onClick={() => setFilter(key)}
-              >
-                {key === "all" ? `全部 ${CELLS.length}` : `${STATUS_META[key].label} ${counts(key)}`}
-              </button>
-            ))}
+            {(["all", "done", "partial", "blocked", "out"] as const).map(
+              (key) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={
+                    filter === key ? "grid-filter is-active" : "grid-filter"
+                  }
+                  onClick={() => setFilter(key)}
+                >
+                  {key === "all"
+                    ? `全部 ${CELLS.length}`
+                    : `${STATUS_META[key].label} ${counts(key)}`}
+                </button>
+              ),
+            )}
           </div>
         </div>
         <p className="muted">
