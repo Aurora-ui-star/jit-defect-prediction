@@ -1,24 +1,24 @@
 ## 1. 数据层
 
-- [ ] 1.1 `model_run` 增加 `batch_id`（可空字符串，建索引）与 `config`（JSON 文本，可空），验证：迁移正反向可执行，既有记录两列为空不受影响
-- [ ] 1.2 新增 `training_epoch` 表（model_run_id、epoch、loss、val_auc），验证：同一 model_run 的 epoch 唯一，级联删除随 model_run 移除
-- [ ] 1.3 生成 alembic 迁移并核对既有表不受影响，验证：`alembic upgrade head` 在既有本地库上成功
+- [x] 1.1 `model_run` 增加 `batch_id`（可空字符串，建索引）与 `config`（JSON 文本，可空），验证：迁移正反向可执行，既有记录两列为空不受影响
+- [x] 1.2 新增 `training_epoch` 表（model_run_id、epoch、loss、val_auc），验证：同一 model_run 的 epoch 唯一，级联删除随 model_run 移除
+- [x] 1.3 生成 alembic 迁移并核对既有表不受影响，验证：`alembic upgrade head` 在既有本地库上成功
 
 ## 2. 领域与服务
 
-- [ ] 2.1 实现训练配置校验（feature_set 取值、models 键名、train_ratio 0.5~0.9、超参类型与范围），验证：单测覆盖每类非法输入并返回 TRAIN_CONFIG_INVALID
-- [ ] 2.2 实现「只读 feature_vector、不触发克隆与解析」的训练入口，验证：单测断言训练过程中未调用克隆与解析函数
-- [ ] 2.3 实现批次状态聚合（全 DONE 为 DONE、有 FAILED 为 FAILED、其余 RUNNING），验证：单测覆盖四类组合
+- [x] 2.1 实现训练配置校验（feature_set 取值、models 键名、train_ratio 0.5~0.9、超参类型与范围），验证：单测覆盖每类非法输入并返回 TRAIN_CONFIG_INVALID
+- [x] 2.2 实现「只读 feature_vector、不触发克隆与解析」的训练入口，验证：单测断言训练过程中未调用克隆与解析函数
+- [x] 2.3 实现批次状态聚合（全 DONE 为 DONE、有 FAILED 为 FAILED、其余 RUNNING），验证：单测覆盖四类组合
 - [ ] 2.4 实现逐轮记录落库，验证：单测断言深度模型写入多轮、经典模型不写
-- [ ] 2.5 实现切换生效模型的原子操作，验证：单测断言切换后仅一个 is_active 为真，异常回滚后仍仅一个
+- [x] 2.5 实现切换生效模型的原子操作，验证：单测断言切换后仅一个 is_active 为真，异常回滚后仍仅一个
 
 ## 3. 接口与在线服务
 
 - [x] 3.1 实现 `GET /algorithms`，验证：接口测试断言 8 个算法齐全、无参数算法的 params 为空数组而非缺失
-- [ ] 3.2 实现 `POST /repositories/{id}/train`，验证：接口测试覆盖正常发起、比例越界、模型键非法、样本不足、仓库解析中、仓库不存在
-- [ ] 3.3 实现 `GET /training-batches/{batch_id}`，验证：接口测试覆盖 QUEUED/RUNNING/DONE/FAILED、切分结果、逐轮记录、批次不存在
+- [x] 3.2 实现 `POST /repositories/{id}/train`，验证：接口测试覆盖正常发起、比例越界、模型键非法、样本不足、仓库解析中、仓库不存在
+- [x] 3.3 实现 `GET /training-batches/{batch_id}`，验证：接口测试覆盖 QUEUED/RUNNING/DONE/FAILED、切分结果、逐轮记录、批次不存在
 - [x] 3.4 实现 `PUT /models/{model_run_id}/activate`，验证：接口测试断言切换后旧模型不再生效、模型不存在返回 MODEL_RUN_NOT_FOUND
-- [ ] 3.5 在错误码表登记 TRAIN_CONFIG_INVALID(400)、INSUFFICIENT_LABELED_SAMPLES(422)、MODEL_RUN_NOT_FOUND(404)，验证：错误码总数同步到文档
+- [x] 3.5 在错误码表登记 TRAIN_CONFIG_INVALID(400)、INSUFFICIENT_LABELED_SAMPLES(422)、MODEL_RUN_NOT_FOUND(404)，验证：错误码总数同步到文档
 
 ## 4. 前端数据层
 

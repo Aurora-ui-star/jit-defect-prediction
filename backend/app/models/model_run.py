@@ -6,7 +6,18 @@ from datetime import datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from sqlalchemy import BigInteger, Boolean, DateTime, Float, ForeignKey, Index, String, func
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, BigIntPK
@@ -14,6 +25,7 @@ from app.models.feature_vector import FeatureSet
 
 if TYPE_CHECKING:
     from app.models.prediction import Prediction
+    from app.models.training_epoch import TrainingEpoch
 
 
 class ModelType(StrEnum):
@@ -63,7 +75,18 @@ class ModelRun(Base):
         BigInteger, ForeignKey("repository.id", ondelete="SET NULL"), index=True
     )
 
+    # 训练批次（A1）：同一批训练出的模型共享一个 batch_id；
+    # config 存本次训练配置（feature_set / models / train_ratio / 超参 / 切分）。
+    batch_id: Mapped[str | None] = mapped_column(String(36), index=True)
+    config: Mapped[dict | None] = mapped_column(JSON)
+    #: PENDING / RUNNING / DONE / FAILED
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="DONE")
+    error: Mapped[str | None] = mapped_column(Text)
+
     predictions: Mapped[list[Prediction]] = relationship(back_populates="model_run")
+    epochs: Mapped[list[TrainingEpoch]] = relationship(
+        back_populates="model_run", cascade="all, delete-orphan"
+    )
 
     def __repr__(self) -> str:
         return f"<ModelRun {self.model_type} active={self.is_active} auc={self.auc}>"

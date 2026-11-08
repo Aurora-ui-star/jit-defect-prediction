@@ -60,6 +60,7 @@ def test_core_tables_registered(engine) -> None:
         "user_setting",
         "cleaning_run",
         "dataset_sample",
+        "training_epoch",
     }
 
 

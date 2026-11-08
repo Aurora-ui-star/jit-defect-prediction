@@ -1,10 +1,10 @@
 ## 1. 工程脚手架与基线
 
-- [ ] 1.1 用 Docker Compose 编排 MySQL 8 并强制 utf8mb4
+- [x] 1.1 用 Docker Compose 编排 MySQL 8 并强制 utf8mb4
 
 ## 9. 部署与文档
 
-- [ ] 9.1 编写 Docker Compose 一键启动（前端 / 后端 / MySQL / 离线分析）
+- [x] 9.1 编写 Docker Compose 一键启动（前端 / 后端 / MySQL / 离线分析）
 - [ ] 9.2 编写用户手册（安装、启动、核心操作）
 - [ ] 9.3 归档本变更并确认 `openspec/specs/` 与实现一致
 - [ ] 9.4 拆分离线分析容器（含预训练模型依赖）
@@ -27,9 +27,9 @@
 ## 11. 验证
 
 - [ ] 11.1 验证 1.1：`docker compose up -d mysql` 后可连接且 `SHOW VARIABLES LIKE 'character_set_database'` 为 utf8mb4
-- [ ] 11.2 验证 9.1：一条命令启动后前端页面与后端接口均可访问
+- [x] 11.2 验证 9.1：一条命令启动后前端页面与后端接口均可访问
 - [ ] 11.3 验证 9.2：由 1 名非作者成员按手册独立操作成功
-- [ ] 11.4 验证 9.3：`openspec validate --all --strict` 通过
+- [x] 11.4 验证 9.3：`openspec validate --all --strict` 通过
 - [ ] 11.5 验证 9.4：容器内可完成一次语义特征提取
 - [x] 11.6 验证 10.1：该测试在 CI 中稳定通过
 - [x] 11.7 验证 10.2：各路径返回约定的错误码与提示，不出现 500
