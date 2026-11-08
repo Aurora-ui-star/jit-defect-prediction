@@ -10,6 +10,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Path, Query
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.v1.serializers import iso_utc
@@ -37,6 +38,7 @@ from app.services.prediction import (
     list_risk_predictions,
     model_for_repository,
 )
+from app.services.prediction_run import run_prediction
 from app.services.risk_export import export_risk_list
 
 router = APIRouter(tags=["predictions"])
@@ -102,6 +104,7 @@ def list_predictions(
             "page": result.page,
             "size": result.size,
             "model_run_id": result.model_run_id,
+            "model_scope": result.model_scope,
             "items": [_list_item_payload(item) for item in result.items],
         }
     )
@@ -263,6 +266,25 @@ def get_commit_localization(
                 for item in result.lines
             ],
         }
+    )
+
+
+class RunPredictionRequest(BaseModel):
+    """A6：用指定模型预测指定仓库。"""
+
+    model_run_id: int = Field(ge=1)
+    repository_id: int = Field(ge=1)
+
+
+@router.post("/predictions/run", summary="跨仓库预测")
+def run_prediction_endpoint(payload: RunPredictionRequest, db: DbSession) -> dict:
+    """用某个模型预测任意仓库；特征集不匹配返回 FEATURE_SET_MISMATCH。"""
+    return success(
+        run_prediction(
+            db,
+            model_run_id=payload.model_run_id,
+            repository_id=payload.repository_id,
+        )
     )
 
 

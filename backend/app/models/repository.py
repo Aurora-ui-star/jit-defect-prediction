@@ -6,7 +6,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, Integer, String, UniqueConstraint, func
+from sqlalchemy import DateTime, Float, Integer, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, BigIntPK
@@ -65,6 +65,12 @@ class Repository(Base):
     progress_done: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     progress_total: Mapped[int | None] = mapped_column(Integer)
     progress_updated_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+    # ---- 仓库级风险阈值（A3） ----
+    # 为空时沿用全局设置 JIT_RISK_THRESHOLD_HIGH / JIT_RISK_THRESHOLD_MEDIUM；
+    # 修改后由接口重算该仓库存量预测的风险等级。
+    threshold_high: Mapped[float | None] = mapped_column(Float)
+    threshold_medium: Mapped[float | None] = mapped_column(Float)
 
     commits: Mapped[list[Commit]] = relationship(
         back_populates="repository", cascade="all, delete-orphan"

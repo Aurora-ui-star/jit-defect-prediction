@@ -40,7 +40,6 @@ from app.offline.samples import (
 from app.offline.semantic import CodeEncoder, extract_semantic_vectors
 from app.offline.szz import classify_defect_type, defect_introducing_map
 from app.offline.training import train_all, training_data_from_samples
-from app.repositories import ModelRunRepo
 from app.repositories.feature_vector import FeatureVectorRepo
 from app.services.model_runs import register_best_model
 
@@ -418,7 +417,10 @@ def _predicting(context: PipelineContext) -> None:
         ).first()
         active = candidate
     if active is None:
-        active = ModelRunRepo(context.session).get_active()
+        # A2：本仓库没有模型时回退到全局模型（全部仓库样本训练）
+        from app.services.global_model import global_model
+
+        active = global_model(context.session)
     if active is None or active.repository_id not in (None, context.repository.id):
         context.notes.append("本仓库还没有可用模型，跳过预测")
         return
@@ -464,7 +466,14 @@ def _predicting(context: PipelineContext) -> None:
         context.session.execute(delete(Prediction).where(Prediction.commit_id.in_(ids)))
         context.session.commit()
     batch = predict_and_persist(
-        context.session, model, active, features, commit_ids, history=history
+        context.session,
+        model,
+        active,
+        features,
+        commit_ids,
+        history=history,
+        high=context.repository.threshold_high,
+        medium=context.repository.threshold_medium,
     )
     context.notes.append(f"预测 {batch.predicted} 条提交（按分位数分级）")
 

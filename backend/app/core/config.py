@@ -47,6 +47,12 @@ class Settings(BaseSettings):
     #: `JIT_CLEANUP_ORPHANS_ON_START=true`。测试环境（pytest）始终跳过。
     cleanup_orphans_on_start: bool = False
 
+    # ---- 定时同步（A7，图 3⑨ 最小形态） ----
+    #: worker 是否定期巡检已接入仓库并拉取新提交；默认关闭，避免意外触发克隆流量。
+    sync_enabled: bool = False
+    #: 巡检间隔（秒），默认 30 分钟。
+    sync_interval_seconds: int = 1800
+
     # ---- 克隆镜像（可选） ----
     #: 克隆 GitHub 仓库时改用的镜像前缀，留空表示直连。
     #:

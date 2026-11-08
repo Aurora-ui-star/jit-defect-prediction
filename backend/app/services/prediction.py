@@ -46,6 +46,8 @@ class RiskListPage:
     size: int
     model_run_id: int
     items: list[RiskListItem]
+    #: `repo` = 本仓库自己训练的模型；`global` = 跨仓库全局兜底模型（A2）
+    model_scope: str = "repo"
 
 
 def _page_size(requested: int | None) -> int:
@@ -78,7 +80,13 @@ def model_for_repository(session: Session, repository_id: int) -> ModelRun | Non
         .order_by(ModelRun.auc.desc(), Prediction.model_run_id.desc())
     )
     model_id = session.scalars(stmt).first()
-    return session.get(ModelRun, model_id) if model_id is not None else None
+    if model_id is not None:
+        return session.get(ModelRun, model_id)
+
+    # A2：本仓库没有可用模型时回退到全局模型（构建时用全部仓库样本训练）
+    from app.services.global_model import global_model
+
+    return global_model(session)
 
 
 def list_risk_predictions(
@@ -135,6 +143,7 @@ def list_risk_predictions(
         size=page_size,
         model_run_id=model.id,
         items=items,
+        model_scope="repo" if model.repository_id == repository_id else "global",
     )
 
 

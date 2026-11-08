@@ -1,0 +1,166 @@
+"""A2 全局模型：用所有仓库的已标注样本训练一个跨仓库兜底模型。
+
+- `model_run.repository_id = NULL` 表示全局模型；
+- 本仓库无法训练 / 没有本仓库模型时，风险列表与离线预测回退到全局模型；
+- 训练产出与普通批次共享 `batch_id` / `config` / 逐模型状态字段。
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+from pathlib import Path
+
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session
+
+from app.core.errors import ApiError, ErrorCode
+from app.models.feature_vector import FeatureSet
+from app.models.model_run import ModelRun
+from app.offline.artifact import save_model
+from app.offline.metrics import effort_unaware_metrics, popt, recall_at_effort
+from app.offline.models import ModelRegistry
+from app.offline.pipeline import MIN_TEST_POSITIVES, history_windows
+from app.offline.samples import InsufficientSamplesError, split_by_time
+from app.offline.training import train_all, training_data_from_samples
+from app.repositories import FeatureVectorRepo
+from app.services.model_management import models_dir
+from app.services.training_batches import (
+    _feature_names,
+    _models_map,
+    _sample_from_row,
+    validate_config,
+)
+
+DEFAULT_GLOBAL_MODELS = ("logistic", "random_forest")
+
+
+def train_global_model(session: Session, payload: dict) -> dict:
+    """用所有仓库样本训练全局模型，返回最优模型的 payload。"""
+    config = validate_config(
+        feature_set=payload.get("feature_set", FeatureSet.KAMEI14.value),
+        models=payload.get("models") or list(DEFAULT_GLOBAL_MODELS),
+        train_ratio=payload.get("train_ratio", 0.8),
+        epochs=payload.get("epochs"),
+        learning_rate=payload.get("learning_rate"),
+        hidden=payload.get("hidden"),
+    )
+
+    rows = FeatureVectorRepo(session).list_all_labeled(feature_set=config["feature_set"])
+    samples = [sample for vector, commit in rows if (sample := _sample_from_row(vector, commit))]
+    if not samples:
+        raise ApiError(
+            ErrorCode.INSUFFICIENT_LABELED_SAMPLES,
+            "没有任何仓库有已标注且特征完整的样本，无法训练全局模型",
+        )
+
+    try:
+        train, test = split_by_time(samples, train_ratio=config["train_ratio"])
+    except InsufficientSamplesError as exc:
+        raise ApiError(ErrorCode.INSUFFICIENT_LABELED_SAMPLES, str(exc)) from exc
+
+    test_positives = sum(1 for sample in test if sample.label)
+    if test_positives < MIN_TEST_POSITIVES:
+        raise ApiError(
+            ErrorCode.INSUFFICIENT_LABELED_SAMPLES,
+            f"全局测试集正例仅 {test_positives} 个（门槛 {MIN_TEST_POSITIVES}）",
+        )
+
+    feature_names = _feature_names(train)
+    data_train = training_data_from_samples(train, feature_names=feature_names)
+    data_test = training_data_from_samples(test, feature_names=feature_names)
+    windows = history_windows(samples)
+    history_train = [windows[sample.commit_hash] for sample in train]
+    history_test = [windows[sample.commit_hash] for sample in test]
+    effort = [
+        float(sample.features.get("LA", 0.0)) + float(sample.features.get("LD", 0.0))
+        for sample in test
+    ]
+
+    batch_id = uuid.uuid4().hex
+    config["split"] = {"train_samples": len(train), "test_samples": len(test)}
+    config["scope"] = "global"
+    models_map = _models_map()
+    registry = ModelRegistry()
+    for model_type in config["models"]:
+        registry.register(model_type, models_map[model_type])
+
+    runs: dict[str, ModelRun] = {}
+    for model_type in config["models"]:
+        run = ModelRun(
+            name=f"global-{model_type}-{batch_id[:6]}",
+            model_type=model_type,
+            feature_set=config["feature_set"],
+            repository_id=None,
+            batch_id=batch_id,
+            config=config,
+            status="PENDING",
+        )
+        session.add(run)
+        runs[model_type] = run
+    session.flush()
+    session.commit()
+
+    report = train_all(
+        data_train.features,
+        data_train.labels,
+        registry=registry,
+        history=history_train,
+    )
+
+    artifacts_dir = Path(models_dir())
+    best: ModelRun | None = None
+    for model_type, run in runs.items():
+        model = report.models.get(model_type)
+        if model is None:
+            run.status = "FAILED"
+            run.error = report.error_of(model_type) or "训练失败"
+            continue
+        scores = model.predict_proba(data_test.features, history=history_test)
+        metrics = effort_unaware_metrics(data_test.labels, scores)
+        run.auc = metrics.auc
+        run.f1 = metrics.f1
+        run.precision = metrics.precision
+        run.mcc = metrics.mcc
+        run.recall_at_20pct_loc = recall_at_effort(data_test.labels, scores, effort)
+        run.popt = popt(data_test.labels, scores, effort)
+        run.trained_at = datetime.now(UTC).replace(tzinfo=None)
+        run.status = "DONE"
+        session.flush()
+        save_model(model, artifacts_dir / f"{run.id}.pkl")
+        if best is None or (run.auc or 0.0) > (best.auc or 0.0):
+            best = run
+
+    # 全系统只保留一个生效模型：全局训练完成后把最优全局模型设为生效
+    session.execute(update(ModelRun).values(is_active=False))
+    if best is not None:
+        best.is_active = True
+    session.commit()
+
+    result = best or next(iter(runs.values()))
+    return {
+        "id": result.id,
+        "name": result.name,
+        "model_type": result.model_type,
+        "feature_set": result.feature_set,
+        "trained_at": result.trained_at.isoformat() if result.trained_at else None,
+        "auc": result.auc,
+        "f1": result.f1,
+        "precision": result.precision,
+        "mcc": result.mcc,
+        "recall_at_20pct_loc": result.recall_at_20pct_loc,
+        "popt": result.popt,
+        "is_active": result.is_active,
+        "batch_id": result.batch_id,
+        "repository_id": None,
+    }
+
+
+def global_model(session: Session) -> ModelRun | None:
+    """返回当前生效的全局模型；没有生效全局模型时返回 None。
+
+    只认 `is_active`：仓库里可能残留历史全局模型（未生效），它们不应被兜底使用。
+    """
+    return session.scalar(
+        select(ModelRun).where(ModelRun.is_active.is_(True)).where(ModelRun.repository_id.is_(None))
+    )
