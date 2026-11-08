@@ -8,6 +8,8 @@ import pytest
 from sqlalchemy.orm import Session
 
 from app.models.commit import Commit
+from app.models.dataset import Dataset
+from app.models.dataset_sample import DatasetSample
 from app.models.feature_vector import FeatureVector
 from app.models.repository import Repository
 from app.repositories import RepositoryRepo
@@ -126,6 +128,35 @@ def test_train_unknown_repository(client) -> None:
 
     assert response.status_code == 404
     assert response.json()["code"] == "REPOSITORY_NOT_FOUND"
+
+
+def test_train_with_unknown_dataset(client, session) -> None:
+    repository = _seed_repository(session)
+
+    response = client.post(
+        f"/api/v1/repositories/{repository.id}/train",
+        json={"models": ["logistic"], "dataset_id": 9999},
+    )
+
+    assert response.status_code == 404
+    assert response.json()["code"] == "DATASET_NOT_FOUND"
+
+
+def test_train_with_unmatched_dataset(client, session) -> None:
+    repository = _seed_repository(session)
+    dataset = Dataset(dataset_key="upload-demo", name="Demo")
+    session.add(dataset)
+    session.flush()
+    session.add(DatasetSample(dataset_id=dataset.id, commit_hash="f" * 40))
+    session.commit()
+
+    response = client.post(
+        f"/api/v1/repositories/{repository.id}/train",
+        json={"models": ["logistic"], "dataset_id": dataset.id},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "INSUFFICIENT_LABELED_SAMPLES"
 
 
 def test_batch_not_found(client) -> None:

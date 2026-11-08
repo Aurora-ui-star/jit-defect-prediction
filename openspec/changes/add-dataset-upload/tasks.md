@@ -14,6 +14,7 @@
 
 - [x] 3.1 实现 `POST /datasets/upload`（text/csv，query 传 name / source），返回数据集与质量结论
 - [x] 3.2 实现 `GET /datasets/{id}/samples` 分页查询；数据集不存在返回 DATASET_NOT_FOUND
+- [x] 3.3 训练接入：`POST /repositories/{id}/train` 支持可选 `dataset_id`，用上传标签覆盖仓库标签，只取能与仓库特征匹配的提交
 
 ## 10. 验证
 

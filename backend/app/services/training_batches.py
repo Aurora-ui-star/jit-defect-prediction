@@ -20,6 +20,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError, ErrorCode
+from app.models.dataset import Dataset
+from app.models.dataset_sample import DatasetSample
 from app.models.feature_vector import FeatureSet, FeatureVector
 from app.models.model_run import ModelRun
 from app.models.repository import Repository
@@ -92,10 +94,13 @@ def validate_config(
     }
 
 
-def _sample_from_row(vector: FeatureVector, commit) -> Sample | None:
-    """把一条特征向量转成训练样本；标签缺失或特征缺失时返回 None。"""
-    label = commit.is_defect_introducing
-    if label is None:
+def _sample_from_row(vector: FeatureVector, commit, *, label: bool | None = None) -> Sample | None:
+    """把一条特征向量转成训练样本；标签缺失或特征缺失时返回 None。
+
+    `label` 非 None 时优先使用（上传数据集的标签覆盖仓库标签）。
+    """
+    value = commit.is_defect_introducing if label is None else label
+    if value is None:
         return None
 
     features: dict[str, float] = {}
@@ -113,7 +118,7 @@ def _sample_from_row(vector: FeatureVector, commit) -> Sample | None:
         commit_hash=commit.commit_hash,
         committed_at=commit.committed_at,
         features=features,
-        label=bool(label),
+        label=bool(value),
     )
 
 
@@ -187,7 +192,42 @@ def start_training(session: Session, repository: Repository, payload: dict) -> d
     rows = FeatureVectorRepo(session).list_by_repository(
         repository.id, feature_set=config["feature_set"]
     )
-    samples = [sample for vector, commit in rows if (sample := _sample_from_row(vector, commit))]
+
+    dataset_id = payload.get("dataset_id")
+    if dataset_id is not None:
+        # B5 训练接入：上传 CSV 只提供「提交哈希 + 标签」，特征仍取本仓库已算好的；
+        # 只使用哈希能在本仓库特征中找到的提交，未匹配的静默跳过并记入 config。
+        dataset = session.get(Dataset, dataset_id)
+        if dataset is None:
+            raise ApiError(ErrorCode.DATASET_NOT_FOUND)
+        uploaded = {
+            sample.commit_hash: sample.is_defect_introducing
+            for sample in session.scalars(
+                select(DatasetSample).where(DatasetSample.dataset_id == dataset_id)
+            )
+        }
+        samples = []
+        matched = 0
+        for vector, commit in rows:
+            if commit.commit_hash not in uploaded:
+                continue
+            sample = _sample_from_row(vector, commit, label=uploaded[commit.commit_hash])
+            if sample is None:
+                continue
+            samples.append(sample)
+            matched += 1
+        config["dataset_id"] = dataset_id
+        config["uploaded_matched"] = matched
+        if not samples:
+            raise ApiError(
+                ErrorCode.INSUFFICIENT_LABELED_SAMPLES,
+                "上传数据集里没有能与本仓库特征匹配的已标注提交",
+            )
+    else:
+        samples = [
+            sample for vector, commit in rows if (sample := _sample_from_row(vector, commit))
+        ]
+
     if not samples:
         raise ApiError(
             ErrorCode.INSUFFICIENT_LABELED_SAMPLES,
