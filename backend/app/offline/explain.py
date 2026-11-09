@@ -215,11 +215,19 @@ def _check_inputs(
     feature_names: Sequence[str],
     method: str,
 ) -> None:
-    """两种归因方法共用的入参校验。"""
+    """两种归因方法共用的入参校验。
+
+    只用纯 Python 检查，不导入 numpy：维度不匹配这类调用错误应当在加载可选依赖
+    之前就暴露出来，否则只装 ``.[dev]`` 的环境（CI 即如此）会得到「缺少 numpy」
+    这种与真实问题无关的报错。
+    """
     if len(features) != len(feature_names):
         raise ValueError(f"特征维度（{len(features)}）与特征名（{len(feature_names)}）不一致")
     if not background:
         raise ValueError(f"{method.upper()} 归因需要背景样本，用于估计基准值")
+    first = next(iter(background))
+    if len(first) != len(features):
+        raise ValueError(f"背景样本维度（{len(first)}）与特征维度（{len(features)}）不一致")
 
 
 def attribute(
