@@ -134,6 +134,11 @@ def train_global_model(session: Session, payload: dict) -> dict:
         run.mcc = metrics.mcc
         run.recall_at_20pct_loc = recall_at_effort(data_test.labels, scores, effort)
         run.popt = popt(data_test.labels, scores, effort)
+        # C8：留存测试集打分，评估页按全局默认阈值重算 F1/Precision/Recall
+        run.test_scores = {
+            "labels": [int(label) for label in data_test.labels],
+            "scores": [float(score) for score in scores],
+        }
         run.trained_at = datetime.now(UTC).replace(tzinfo=None)
         run.status = "DONE"
         session.flush()

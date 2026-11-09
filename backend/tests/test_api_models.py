@@ -8,9 +8,11 @@ from __future__ import annotations
 
 from datetime import datetime
 
+import pytest
 from sqlalchemy.orm import Session
 
 from app.models.model_run import ModelRun
+from app.models.repository import Repository
 
 TRAINED_AT = datetime(2026, 10, 1, 9, 0, 0)
 
@@ -28,6 +30,8 @@ def _model(
     active: bool = False,
     model_type: str = "logistic",
     feature_set: str = "kamei14",
+    repository_id: int | None = None,
+    test_scores: dict | None = None,
 ) -> ModelRun:
     """造一条模型记录；指标全部可空，用于覆盖 NULL 分支。"""
     model = ModelRun(
@@ -42,6 +46,8 @@ def _model(
         recall_at_20pct_loc=recall_at_20pct_loc,
         popt=popt,
         is_active=active,
+        repository_id=repository_id,
+        test_scores=test_scores,
     )
     session.add(model)
     session.commit()
@@ -189,3 +195,48 @@ def test_models_metrics_param_invalid_returns_400(client) -> None:
 
     assert response.status_code == 400
     assert response.json()["code"] == "INVALID_METRIC"
+
+
+def test_models_recompute_metrics_with_repository_threshold(client, session: Session) -> None:
+    """C8：仓库阈值从 0.7 调到 0.5 后，F1 / Precision / Recall 跟着变，AUC 不变。"""
+    repository = Repository(url="https://example.test/c8-threshold", threshold_high=0.7)
+    session.add(repository)
+    session.commit()
+    _model(
+        session,
+        name="with-scores",
+        auc=0.86,
+        f1=0.10,
+        precision=0.10,
+        repository_id=repository.id,
+        test_scores={"labels": [1, 1, 0, 0, 0], "scores": [0.9, 0.6, 0.55, 0.2, 0.1]},
+    )
+
+    strict = client.get("/api/v1/models").json()["data"]["items"][0]
+    assert strict["threshold"] == 0.7
+    assert strict["recall"] == 0.5
+    assert strict["auc"] == 0.86
+
+    repository.threshold_high = 0.5
+    session.commit()
+
+    loose = client.get("/api/v1/models").json()["data"]["items"][0]
+    assert loose["threshold"] == 0.5
+    assert loose["recall"] == 1.0
+    # 放宽阈值多召回一个正例，但把一个负例判成正例，Precision 下降、F1 上升
+    assert loose["precision"] == pytest.approx(2 / 3)
+    assert loose["f1"] > strict["f1"]
+    # AUC / effort-aware 指标与阈值无关
+    assert loose["auc"] == strict["auc"]
+
+
+def test_models_without_test_scores_report_stored_metrics(client, session: Session) -> None:
+    """历史记录没有测试集打分：返回存值，recall / threshold 为 null。"""
+    _model(session, name="legacy", auc=0.7, f1=0.42, precision=0.38)
+
+    item = client.get("/api/v1/models").json()["data"]["items"][0]
+
+    assert item["f1"] == 0.42
+    assert item["precision"] == 0.38
+    assert item["recall"] is None
+    assert item["threshold"] is None

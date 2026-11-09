@@ -16,8 +16,12 @@ export interface ModelRun {
   feature_set: string;
   trained_at: string | null;
   auc: number | null;
+  /** F1 / Precision / Recall 由后端按仓库当前风险阈值重算（C8） */
   f1: number | null;
   precision: number | null;
+  recall: number | null;
+  /** 本次重算采用的判定阈值；历史记录（无测试集打分）为 null */
+  threshold: number | null;
   mcc: number | null;
   recall_at_20pct_loc: number | null;
   popt: number | null;

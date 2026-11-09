@@ -19,6 +19,7 @@ from app.db.session import get_db
 from app.models.model_run import ModelRun
 from app.services.global_model import train_global_model
 from app.services.model_management import activate_model, delete_model
+from app.services.model_metrics import metrics_for_run
 from app.services.model_runs import list_model_evaluations
 
 router = APIRouter(tags=["models"])
@@ -61,15 +62,24 @@ def parse_metrics(raw: str | None) -> set[str] | None:
     return set(keys)
 
 
-def _model_payload(model: ModelRun, metrics: set[str] | None = None) -> dict:
+def _model_payload(
+    model: ModelRun,
+    selected: set[str] | None = None,
+    computed: dict | None = None,
+) -> dict:
     """把一条模型记录序列化为 API-06 列表项。
 
     指标可能为 NULL（训练失败或尚未评估），原样返回 ``null`` 而不是省略字段，
     前端才能区分「没有这个指标」与「接口漏了这个字段」。
 
-    ``metrics`` 指定时只返回勾选的指标字段，其余指标字段省略（而非置 null）；
+    ``selected`` 指定时只返回勾选的指标字段，其余指标字段省略（而非置 null）；
     固定字段（id / name / model_type / feature_set / trained_at / is_active）始终返回。
+
+    ``computed`` 是按仓库当前阈值读时重算的 F1 / Precision / Recall（C8）；
+    ``recall`` / ``threshold`` 不是可勾选的指标列，只要传了 ``computed`` 就返回，
+    历史记录（无测试集打分）为 ``null``。
     """
+    values = {key: getattr(model, key) for key in METRIC_KEYS}
     payload = {
         "id": model.id,
         "name": model.name,
@@ -77,9 +87,14 @@ def _model_payload(model: ModelRun, metrics: set[str] | None = None) -> dict:
         "feature_set": model.feature_set,
         "trained_at": _iso(model.trained_at),
     }
+    if computed is not None:
+        values["f1"] = computed["f1"]
+        values["precision"] = computed["precision"]
+        payload["recall"] = computed["recall"]
+        payload["threshold"] = computed["threshold"]
     for key in METRIC_KEYS:
-        if metrics is None or key in metrics:
-            payload[key] = getattr(model, key)
+        if selected is None or key in selected:
+            payload[key] = values[key]
     payload["is_active"] = model.is_active
     payload["repository_id"] = model.repository_id
     return payload
@@ -102,7 +117,9 @@ def list_models(
     return success(
         {
             "total": len(models),
-            "items": [_model_payload(model, selected) for model in models],
+            "items": [
+                _model_payload(model, selected, metrics_for_run(db, model)) for model in models
+            ],
         }
     )
 
@@ -128,7 +145,7 @@ def train_global(payload: GlobalTrainRequest, db: DbSession) -> dict:
 def activate(model_run_id: Annotated[int, Path(ge=1)], db: DbSession) -> dict:
     """把指定模型置为生效；其余模型自动置为非生效。"""
     model = activate_model(db, model_run_id)
-    return success(_model_payload(model))
+    return success(_model_payload(model, computed=metrics_for_run(db, model)))
 
 
 @router.delete("/models/{model_run_id}", summary="删除模型记录")

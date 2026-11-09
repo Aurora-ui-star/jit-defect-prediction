@@ -31,9 +31,24 @@ def test_effort_unaware_matches_hand_computed_values() -> None:
     result = effort_unaware_metrics(LABELS, SCORES)
 
     assert result.precision == pytest.approx(3 / 5, abs=TOLERANCE)
+    assert result.recall == pytest.approx(1.0, abs=TOLERANCE)
     assert result.f1 == pytest.approx(0.75, abs=TOLERANCE)
     assert result.mcc == pytest.approx(0.6, abs=TOLERANCE)
     assert result.auc == pytest.approx(0.8, abs=TOLERANCE)
+
+
+def test_recall_counts_hit_positives() -> None:
+    """Recall = TP / (TP + FN)：只命中一半正例时为 0.5，全部命中为 1。"""
+    half = effort_unaware_metrics([1, 1, 0], [0.9, 0.2, 0.1])
+    full = effort_unaware_metrics([1, 1, 0], [0.9, 0.8, 0.1])
+
+    assert half.recall == pytest.approx(0.5, abs=TOLERANCE)
+    assert full.recall == pytest.approx(1.0, abs=TOLERANCE)
+
+
+def test_no_positives_in_sample_yields_zero_recall() -> None:
+    """样本中没有正例时 Recall 取 0.0，不除零报错。"""
+    assert effort_unaware_metrics([0, 0], [0.9, 0.1]).recall == 0.0
 
 
 def test_threshold_boundary_counts_as_positive() -> None:

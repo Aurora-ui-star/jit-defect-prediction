@@ -41,6 +41,7 @@ class EffortUnawareMetrics:
     auc: float
     f1: float
     precision: float
+    recall: float
     mcc: float
 
 
@@ -117,9 +118,9 @@ def effort_unaware_metrics(
     *,
     threshold: float = DEFAULT_THRESHOLD,
 ) -> EffortUnawareMetrics:
-    """计算 effort-unaware 四项指标：AUC、F1、Precision、MCC。
+    """计算 effort-unaware 指标：AUC、F1、Precision、Recall、MCC。
 
-    F1 与 Precision 无正例预测或样本中无正例时取 0.0，不报错。
+    F1、Precision 与 Recall 在无正例预测或样本中无正例时取 0.0，不报错。
     """
     _validate(y_true, y_score)
     tp, tn, fp, fn = confusion_counts(y_true, y_score, threshold)
@@ -132,6 +133,7 @@ def effort_unaware_metrics(
         auc=roc_auc(y_true, y_score),
         f1=f1,
         precision=precision,
+        recall=recall,
         mcc=matthews_correlation(tp, tn, fp, fn),
     )
 
