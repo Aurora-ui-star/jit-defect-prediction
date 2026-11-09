@@ -26,6 +26,7 @@ from typing import Any, ClassVar
 
 from app.models.model_run import ModelType
 from app.offline.features import ALL_FEATURES
+from app.offline.hyperparams import Hyperparams
 from app.offline.models import DefectModel, Features, Labels, as_features, as_labels, require
 
 SEED = 20261015
@@ -82,13 +83,34 @@ class _TorchModel(DefectModel):
 
     category: ClassVar[str] = "deep"
 
-    def __init__(self) -> None:
+    def __init__(self, hyperparams: Hyperparams | None = None) -> None:
+        super().__init__(hyperparams)
         self._network: Any = None
         self._scaler: Any = None
         self._history_dim = 0
 
-    def _build_network(self, input_dim: int, torch: Any, *, history_dim: int = 0) -> Any:
-        """按输入维度构造网络；由子类实现。"""
+    @property
+    def epochs(self) -> int:
+        """训练轮数；未显式指定时回落到模块常量。"""
+        return int(self.hyperparams.get("epochs", EPOCHS))
+
+    @property
+    def learning_rate(self) -> float:
+        """Adam 学习率；未显式指定时回落到模块常量。"""
+        return float(self.hyperparams.get("learning_rate", LEARNING_RATE))
+
+    @property
+    def hidden(self) -> int:
+        """隐层维度；未显式指定时回落到该模型的原有默认值。"""
+        return int(self.hyperparams.get("hidden", self.default_hidden))
+
+    default_hidden: ClassVar[int] = HIDDEN
+    """该模型的隐层默认值；DNN 覆盖为 :data:`DNN_HIDDEN`。"""
+
+    def _build_network(
+        self, input_dim: int, torch: Any, *, hidden: int, history_dim: int = 0
+    ) -> Any:
+        """按输入维度与隐层宽度构造网络；由子类实现。"""
         raise NotImplementedError
 
     def _forward(self, network: Any, batch_x: Any, batch_h: Any) -> Any:
@@ -141,7 +163,7 @@ class _TorchModel(DefectModel):
         # 限制线程数：torch 默认吃满所有核心，训练期间会把整机拖卡
         torch.set_num_threads(min(2, torch.get_num_threads()))
         self._network = self._build_network(
-            int(matrix.shape[1]), torch, history_dim=self._history_dim
+            int(matrix.shape[1]), torch, hidden=self.hidden, history_dim=self._history_dim
         )
 
         # 时间顺序已在样本侧排好，切最后 20% 作内部验证集：验证 AUC 连续 3 次不升就停，
@@ -162,7 +184,7 @@ class _TorchModel(DefectModel):
         train_h = history_matrix[: len(train_x)] if history_matrix is not None else None
         val_h = history_matrix[len(train_x) :] if history_matrix is not None and has_val else None
 
-        optimizer = torch.optim.Adam(self._network.parameters(), lr=LEARNING_RATE)
+        optimizer = torch.optim.Adam(self._network.parameters(), lr=self.learning_rate)
         weight = positive_weight(torch.as_tensor(train_y, dtype=torch.float32), torch)
         criterion = torch.nn.BCEWithLogitsLoss(pos_weight=weight)
 
@@ -177,7 +199,7 @@ class _TorchModel(DefectModel):
         best_auc = -1.0
         best_state = None
         stale = 0
-        for epoch in range(EPOCHS):
+        for epoch in range(self.epochs):
             self._network.train()
             order = torch.randperm(len(train_x), generator=generator).tolist()
             for start in range(0, len(order), BATCH_SIZE):
@@ -229,11 +251,14 @@ class DNNModel(_TorchModel):
     """全连接网络，用于捕捉特征的非线性组合。"""
 
     name: ClassVar[str] = ModelType.DNN.value
+    default_hidden: ClassVar[int] = DNN_HIDDEN
 
-    def _build_network(self, input_dim: int, torch: Any, *, history_dim: int = 0) -> Any:
+    def _build_network(
+        self, input_dim: int, torch: Any, *, hidden: int, history_dim: int = 0
+    ) -> Any:
         from app.offline.torch_networks import DnnNetwork
 
-        return DnnNetwork(input_dim, DNN_HIDDEN)
+        return DnnNetwork(input_dim, hidden)
 
 
 class LSTMModel(_TorchModel):
@@ -244,10 +269,12 @@ class LSTMModel(_TorchModel):
 
     name: ClassVar[str] = ModelType.LSTM.value
 
-    def _build_network(self, input_dim: int, torch: Any, *, history_dim: int = 0) -> Any:
+    def _build_network(
+        self, input_dim: int, torch: Any, *, hidden: int, history_dim: int = 0
+    ) -> Any:
         from app.offline.torch_networks import LstmNetwork
 
-        return LstmNetwork(input_dim, HIDDEN, history_dim)
+        return LstmNetwork(input_dim, hidden, history_dim)
 
     def _forward(self, network: Any, batch_x: Any, batch_h: Any) -> Any:
         return network(batch_x, batch_h)
@@ -258,10 +285,12 @@ class CNNModel(_TorchModel):
 
     name: ClassVar[str] = ModelType.CNN.value
 
-    def _build_network(self, input_dim: int, torch: Any, *, history_dim: int = 0) -> Any:
+    def _build_network(
+        self, input_dim: int, torch: Any, *, hidden: int, history_dim: int = 0
+    ) -> Any:
         from app.offline.torch_networks import CnnNetwork
 
-        return CnnNetwork(HIDDEN, CNN_DROPOUT)
+        return CnnNetwork(hidden, CNN_DROPOUT)
 
 
 class TransformerModel(_TorchModel):
@@ -274,10 +303,12 @@ class TransformerModel(_TorchModel):
 
     name: ClassVar[str] = ModelType.TRANSFORMER.value
 
-    def _build_network(self, input_dim: int, torch: Any, *, history_dim: int = 0) -> Any:
+    def _build_network(
+        self, input_dim: int, torch: Any, *, hidden: int, history_dim: int = 0
+    ) -> Any:
         from app.offline.torch_networks import TransformerNetwork
 
-        return TransformerNetwork(input_dim, HIDDEN, DROPOUT, SEMANTIC_GROUP_SIZE)
+        return TransformerNetwork(input_dim, hidden, DROPOUT, SEMANTIC_GROUP_SIZE)
 
 
 DEEP_MODELS: dict[str, type[DefectModel]] = {

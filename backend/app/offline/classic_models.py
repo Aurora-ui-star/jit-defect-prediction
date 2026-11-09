@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any, ClassVar
 
 from app.models.model_run import ModelType
+from app.offline.hyperparams import Hyperparams
 from app.offline.models import DefectModel, Features, Labels, as_features, as_labels, require
 
 RANDOM_STATE = 20261015
@@ -25,7 +26,8 @@ class _SklearnModel(DefectModel):
 
     category: ClassVar[str] = "classic"
 
-    def __init__(self) -> None:
+    def __init__(self, hyperparams: Hyperparams | None = None) -> None:
+        super().__init__(hyperparams)
         self._estimator: Any = None
 
     def _build_estimator(self) -> Any:
@@ -51,6 +53,7 @@ class LogisticRegressionModel(_SklearnModel):
 
     def _build_estimator(self) -> Any:
         return require("sklearn.linear_model").LogisticRegression(
+            C=float(self.hyperparams.get("C", 1.0)),
             max_iter=1000,
             random_state=RANDOM_STATE,
         )
@@ -63,7 +66,7 @@ class RandomForestModel(_SklearnModel):
 
     def _build_estimator(self) -> Any:
         return require("sklearn.ensemble").RandomForestClassifier(
-            n_estimators=N_ESTIMATORS,
+            n_estimators=int(self.hyperparams.get("n_estimators", N_ESTIMATORS)),
             random_state=RANDOM_STATE,
             n_jobs=1,
         )
@@ -76,7 +79,9 @@ class XGBoostModel(_SklearnModel):
 
     def _build_estimator(self) -> Any:
         return require("xgboost").XGBClassifier(
-            n_estimators=N_ESTIMATORS,
+            n_estimators=int(self.hyperparams.get("n_estimators", N_ESTIMATORS)),
+            max_depth=int(self.hyperparams.get("max_depth", 6)),
+            learning_rate=float(self.hyperparams.get("learning_rate", 0.3)),
             random_state=RANDOM_STATE,
             n_jobs=1,
             eval_metric="logloss",
@@ -90,7 +95,10 @@ class NaiveBayesModel(_SklearnModel):
     name: ClassVar[str] = ModelType.NAIVE_BAYES.value
 
     def _build_estimator(self) -> Any:
-        return require("sklearn.naive_bayes").GaussianNB()
+        # GaussianNB 的可调项是方差平滑；此前误写成 MultinomialNB 的 alpha，实际没生效
+        return require("sklearn.naive_bayes").GaussianNB(
+            var_smoothing=float(self.hyperparams.get("var_smoothing", 1e-9)),
+        )
 
 
 CLASSIC_MODELS: dict[str, type[DefectModel]] = {
