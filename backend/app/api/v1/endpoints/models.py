@@ -10,11 +10,11 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends, Path, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.core.errors import success
+from app.core.errors import ApiError, ErrorCode, success
 from app.db.session import get_db
 from app.models.model_run import ModelRun
 from app.services.global_model import train_global_model
@@ -30,40 +30,79 @@ def _iso(value: datetime | None) -> str | None:
     return value.isoformat() if value else None
 
 
-def _model_payload(model: ModelRun) -> dict:
+# 合法指标键，顺序即序列化顺序；与前端 `MetricKey` 保持一致。
+METRIC_KEYS: tuple[str, ...] = (
+    "auc",
+    "f1",
+    "precision",
+    "mcc",
+    "recall_at_20pct_loc",
+    "popt",
+)
+VALID_METRICS: frozenset[str] = frozenset(METRIC_KEYS)
+
+
+def parse_metrics(raw: str | None) -> set[str] | None:
+    """解析 ``metrics`` 查询参数（逗号分隔的指标键名）。
+
+    返回 ``None`` 表示未指定——返回全部指标，保持向后兼容；
+    否则返回去重后的键名集合。非法键名抛 :class:`ApiError`（INVALID_METRIC），
+    与非法 ``feature_set`` 报 INVALID_FEATURE_SET 的口径一致，不静默忽略。
+    """
+    if raw is None:
+        return None
+    keys = [part.strip() for part in raw.split(",") if part.strip()]
+    invalid = sorted({key for key in keys if key not in VALID_METRICS})
+    if invalid:
+        raise ApiError(
+            ErrorCode.INVALID_METRIC,
+            f"非法指标名：{', '.join(invalid)}（可选：{', '.join(METRIC_KEYS)}）",
+        )
+    return set(keys)
+
+
+def _model_payload(model: ModelRun, metrics: set[str] | None = None) -> dict:
     """把一条模型记录序列化为 API-06 列表项。
 
     指标可能为 NULL（训练失败或尚未评估），原样返回 ``null`` 而不是省略字段，
     前端才能区分「没有这个指标」与「接口漏了这个字段」。
+
+    ``metrics`` 指定时只返回勾选的指标字段，其余指标字段省略（而非置 null）；
+    固定字段（id / name / model_type / feature_set / trained_at / is_active）始终返回。
     """
-    return {
+    payload = {
         "id": model.id,
         "name": model.name,
         "model_type": model.model_type,
         "feature_set": model.feature_set,
         "trained_at": _iso(model.trained_at),
-        "auc": model.auc,
-        "f1": model.f1,
-        "precision": model.precision,
-        "mcc": model.mcc,
-        "recall_at_20pct_loc": model.recall_at_20pct_loc,
-        "popt": model.popt,
-        "is_active": model.is_active,
-        "repository_id": model.repository_id,
     }
+    for key in METRIC_KEYS:
+        if metrics is None or key in metrics:
+            payload[key] = getattr(model, key)
+    payload["is_active"] = model.is_active
+    payload["repository_id"] = model.repository_id
+    return payload
 
 
 @router.get("/models", summary="查询模型评估结果")
-def list_models(db: DbSession) -> dict:
+def list_models(
+    db: DbSession,
+    metrics: Annotated[
+        str | None, Query(description="逗号分隔的指标键名，如 auc,mcc；不传返回全部")
+    ] = None,
+) -> dict:
     """返回全部模型记录，按 AUC 降序排列，并标识当前生效模型（API-06）。
 
+    ``metrics`` 可指定只返回部分指标列（如 ``auc,mcc``），不传则返回全部。
     空库时返回 ``{"total": 0, "items": []}``，不报错。
     """
+    selected = parse_metrics(metrics)
     models = list_model_evaluations(db)
     return success(
         {
             "total": len(models),
-            "items": [_model_payload(model) for model in models],
+            "items": [_model_payload(model, selected) for model in models],
         }
     )
 

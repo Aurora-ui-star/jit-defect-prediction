@@ -49,12 +49,20 @@ export function modelLabel(modelType: string): string {
 }
 
 /**
- * 查询全部模型记录（API-06）。
+ * 查询模型记录（API-06）。
  *
  * 后端当前不支持按仓库过滤，返回的是全库模型；调用方需按 id 自行匹配。
+ *
+ * ``metrics`` 可选：传入指标键数组时，后端只返回这些指标列（其余字段省略），
+ * 用于按需拉取部分指标列的场景；不传则返回全部指标。模型管理页数据量小，
+ * 默认全量拉取后在前端过滤列，不传此参数。
  */
-export function fetchModels(): Promise<ModelList> {
-  return apiGet<ModelList>("/models");
+export function fetchModels(metrics?: MetricKey[]): Promise<ModelList> {
+  const path =
+    metrics && metrics.length > 0
+      ? `/models?metrics=${metrics.join(",")}`
+      : "/models";
+  return apiGet<ModelList>(path);
 }
 
 /** 在模型列表中按 id 找出当前生效的那条；找不到返回 null。 */
@@ -79,3 +87,13 @@ export function deleteModel(modelRunId: number): Promise<{ deleted: number }> {
  */
 export type MetricKey =
   "auc" | "f1" | "precision" | "mcc" | "recall_at_20pct_loc" | "popt";
+
+/** 全部指标键，顺序即展示顺序；模型管理页用其做指标勾选的默认值。 */
+export const ALL_METRIC_KEYS: readonly MetricKey[] = [
+  "auc",
+  "f1",
+  "precision",
+  "mcc",
+  "recall_at_20pct_loc",
+  "popt",
+];
