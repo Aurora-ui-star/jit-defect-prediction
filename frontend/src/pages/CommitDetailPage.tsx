@@ -1,8 +1,9 @@
-import { Alert, Button, Card, Progress, Space, Table, Tag } from "antd";
+import { Alert, Button, Card, Progress, Segmented, Space, Table, Tag } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { asApiError } from "../api/client";
+import type { AttributionMethod } from "../api/commits";
 import { fetchCommitDetail, fetchLocalization } from "../api/commits";
 import { ERROR_CODES } from "../api/errors";
 import type { CommitDetail, LocalizationResponse } from "../api/types";
@@ -44,10 +45,24 @@ export function CommitDetailPage() {
   const [error, setError] = useState<DetailError | null>(null);
   const [loading, setLoading] = useState(true);
 
+  /**
+   * 所选 XAI 方法。切换只重拉详情，不整页转圈——顶部概率与特征证据与解释方法无关，
+   * 反复闪烁反而让人以为换了提交。
+   */
+  const [method, setMethod] = useState<AttributionMethod>("shap");
+  const [methodLoading, setMethodLoading] = useState(false);
+  const loadedCommit = useRef<string | null>(null);
+
   // 行级定位是按需拉取的：一次提交可能有几百条变更行，不能拖慢详情首屏。
   const [localization, setLocalization] = useState<LocalizationResponse | null>(null);
   const [localizationLoading, setLocalizationLoading] = useState(false);
   const [localizationError, setLocalizationError] = useState<string | null>(null);
+
+  // 换提交时清空上一条提交的定位结果；只换解释方法时应保留
+  useEffect(() => {
+    setLocalization(null);
+    setLocalizationError(null);
+  }, [commitHash]);
 
   useEffect(() => {
     let cancelled = false;
@@ -58,12 +73,13 @@ export function CommitDetailPage() {
       setError({ code: "MISSING_COMMIT", message: "未指定要查看的提交，请从风险列表进入。" });
       return;
     }
-    setLoading(true);
+    const sameCommit = loadedCommit.current === commitHash;
+    loadedCommit.current = commitHash;
+    if (sameCommit) setMethodLoading(true);
+    else setLoading(true);
     setError(null);
-    setLocalization(null);
-    setLocalizationError(null);
 
-    fetchCommitDetail(commitHash)
+    fetchCommitDetail(commitHash, method)
       .then((result) => {
         if (!cancelled) setDetail(result);
       })
@@ -74,13 +90,15 @@ export function CommitDetailPage() {
         setError({ code: String(apiError.code), message: apiError.message });
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (cancelled) return;
+        setLoading(false);
+        setMethodLoading(false);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [commitHash]);
+  }, [commitHash, method]);
 
   const handleLocalize = async () => {
     if (commitHash === null) return;
@@ -205,8 +223,23 @@ export function CommitDetailPage() {
               <Card
                 title="风险因素归因"
                 className="panel-card"
-                extra={<span className="panel-kicker">SHAP</span>}
+                extra={<span className="panel-kicker">{method.toUpperCase()}</span>}
               >
+                <div className="xai-switch">
+                  <Segmented<AttributionMethod>
+                    value={method}
+                    onChange={setMethod}
+                    disabled={methodLoading}
+                    options={[
+                      { label: "SHAP", value: "shap" },
+                      { label: "LIME", value: "lime" },
+                    ]}
+                  />
+                  <span className="muted">
+                    SHAP 反映相对训练基准的全局贡献；LIME 用局部线性代理近似本次预测。
+                  </span>
+                </div>
+
                 <ShapChart factors={detail.top_factors} />
 
                 {detail.top_factors.length > 0 && (

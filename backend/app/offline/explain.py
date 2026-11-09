@@ -20,10 +20,19 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import Any
 
 from app.models.feature_vector import FEATURE_LABELS, FEATURE_NAMES
 from app.offline.models import DefectModel, require
+
+
+class AttributionMethod(StrEnum):
+    """可切换的 XAI 归因方法（对应接口的 ``method`` 查询参数）。"""
+
+    SHAP = "shap"
+    LIME = "lime"
+
 
 TOP_FACTORS = 5
 """默认保留的风险因素条数（《产品设计文档》「取贡献最大的 3–7 项」的中间值）。"""
@@ -57,6 +66,85 @@ FEATURE_PHRASES: dict[str, str] = {
 }
 
 DEFAULT_PHRASE = "该特征取值推高了预测"
+
+LIME_NUM_SAMPLES = 1000
+"""LIME 每次归因生成的扰动样本数；样本越多代理越稳，1000 条在 782 维上约 1 次批量预测。"""
+
+LIME_KERNEL_WIDTH = 0.75
+"""指数核宽度系数：``σ = 0.75·√d``，与 LIME 原始论文的取值一致。"""
+
+LIME_RIDGE = 1e-4
+"""岭回归正则强度：防止高度相关的语义维度让代理线性系统病态。"""
+
+LIME_SEED = 20261109
+"""固定随机种子：同一输入重复请求必须得到同一组贡献度，否则前端每次刷新图形都会跳。"""
+
+
+def _lime_split(mask: Any, row: Any, background: Any, rng: Any) -> Any:
+    """``mask`` 为 1 的位置保留原值，为 0 的位置替换为该特征在背景样本中的随机取值。"""
+    numpy = require("numpy")
+    # 逐元素独立取背景样本：indices[i, j] 决定第 i 条扰动样本第 j 维的替换值
+    indices = rng.integers(0, len(background), size=mask.shape)
+    replacement = background[indices, numpy.arange(mask.shape[1])]
+    return mask * row + (1.0 - mask) * replacement
+
+
+def attribute_lime(
+    model: DefectModel,
+    features: Sequence[float],
+    background: Sequence[Sequence[float]],
+    *,
+    feature_names: Sequence[str] = FEATURE_NAMES,
+    top_k: int = TOP_FACTORS,
+    num_samples: int = LIME_NUM_SAMPLES,
+    seed: int = LIME_SEED,
+) -> list[RiskFactor]:
+    """用 LIME（局部加权线性代理）计算单次预测的特征贡献度。
+
+    不依赖 ``lime`` 包：LIME 的原始定义就是「局部扰动 + 加权线性回归」，这里用既有的
+    numpy 直接实现（见本变更 design.md D4）：
+
+    1. 对每个特征以 p=0.5 决定保留原值还是从背景样本采样，得到二进制掩码；
+    2. 合成样本交给模型，取正类概率作为被解释的目标；
+    3. 以「被扰动的特征数」为距离，指数核加权；
+    4. 在标准化空间做加权岭回归，再把系数换算回概率单位，量纲与 SHAP 一致。
+    """
+    _check_inputs(features, background, feature_names, AttributionMethod.LIME)
+
+    numpy = require("numpy")
+    background_array = numpy.asarray(background, dtype=float)
+    row = numpy.asarray(features, dtype=float)
+    if background_array.ndim != 2 or background_array.shape[1] != row.shape[0]:
+        raise ValueError(
+            f"背景样本维度（{background_array.shape}）与特征维度（{row.shape[0]}）不一致"
+        )
+
+    mean = background_array.mean(axis=0)
+    std = background_array.std(axis=0)
+    std[std < 1e-12] = 1.0
+    standardized = (row - mean) / std
+
+    rng = numpy.random.default_rng(seed)
+    mask = rng.integers(0, 2, size=(num_samples, row.shape[0])).astype(float)
+    synthetic = _lime_split(mask, row, background_array, rng)
+
+    probabilities = numpy.asarray(model.predict_proba(synthetic.tolist()), dtype=float)
+    # 距离 = 被扰动（换成背景值）的特征数；原论文用二进制掩码的欧氏距离
+    distances = numpy.sqrt(((1.0 - mask) ** 2).sum(axis=1))
+    weights = numpy.exp(-(distances**2) / (LIME_KERNEL_WIDTH * numpy.sqrt(row.shape[0])) ** 2)
+
+    # 加权岭回归：在标准化空间拟合 p(z) ≈ wᵀz，再换算回概率单位
+    design = (mask * standardized) * numpy.sqrt(weights)[:, None]
+    target = probabilities * numpy.sqrt(weights)
+    ridge = numpy.sqrt(LIME_RIDGE) * numpy.eye(row.shape[0])
+    coefficients = numpy.linalg.lstsq(
+        numpy.vstack([design, ridge]),
+        numpy.concatenate([target, numpy.zeros(row.shape[0])]),
+        rcond=None,
+    )[0]
+    contributions = coefficients * standardized
+
+    return rank_factors(contributions, features, feature_names=feature_names, top_k=top_k)
 
 
 @dataclass(frozen=True)
@@ -121,6 +209,19 @@ def rank_factors(
     return factors[:top_k]
 
 
+def _check_inputs(
+    features: Sequence[float],
+    background: Sequence[Sequence[float]],
+    feature_names: Sequence[str],
+    method: str,
+) -> None:
+    """两种归因方法共用的入参校验。"""
+    if len(features) != len(feature_names):
+        raise ValueError(f"特征维度（{len(features)}）与特征名（{len(feature_names)}）不一致")
+    if not background:
+        raise ValueError(f"{method.upper()} 归因需要背景样本，用于估计基准值")
+
+
 def attribute(
     model: DefectModel,
     features: Sequence[float],
@@ -135,10 +236,7 @@ def attribute(
     `background` 是用于估计基准值的背景样本（通常取训练集的一个子集）；
     没有背景样本就无法定义「相对于什么而言的贡献」，因此缺失时直接报错。
     """
-    if len(features) != len(feature_names):
-        raise ValueError(f"特征维度（{len(features)}）与特征名（{len(feature_names)}）不一致")
-    if not background:
-        raise ValueError("SHAP 归因需要背景样本，用于估计基准值")
+    _check_inputs(features, background, feature_names, AttributionMethod.SHAP)
 
     numpy = require("numpy")
     shap = require("shap")
@@ -168,9 +266,18 @@ SEMANTIC_FACTOR_LABEL = "语义特征（768 维合计）"
 """语义维度合并后展示的名称：单个 ``s583`` 没有业务含义，合起来才有。"""
 
 
-def _is_semantic(feature: str) -> bool:
+def is_semantic_feature(feature: str) -> bool:
     """语义向量各维的列名形如 ``s583``。"""
     return len(feature) > 1 and feature[0] == "s" and feature[1:].isdigit()
+
+
+def has_raw_semantic_dimensions(factors: Sequence[Mapping[str, Any]]) -> bool:
+    """判断一组已落库的风险因素是否是「逐维语义」的旧口径。
+
+    旧版本未合并语义维度时，``top_factors`` 里会出现 ``s583`` 这类条目；
+    识别到它们即可判定缓存过期，应按合并后的口径重算。
+    """
+    return any(is_semantic_feature(str(item.get("feature", ""))) for item in factors)
 
 
 def build_top_factors(
@@ -186,8 +293,8 @@ def build_top_factors(
     if not factors:
         return [dict(FALLBACK_FACTOR)]
 
-    experts = [factor for factor in factors if not _is_semantic(factor.name)]
-    semantic = [factor for factor in factors if _is_semantic(factor.name)]
+    experts = [factor for factor in factors if not is_semantic_feature(factor.name)]
+    semantic = [factor for factor in factors if is_semantic_feature(factor.name)]
 
     items = [factor.as_dict() for factor in experts]
     if semantic:
@@ -212,16 +319,36 @@ def explain(
     *,
     feature_names: Sequence[str] = FEATURE_NAMES,
     top_k: int = TOP_FACTORS,
+    method: str = AttributionMethod.SHAP,
     nsamples: int | str = "auto",
+    num_samples: int = LIME_NUM_SAMPLES,
 ) -> list[dict[str, Any]]:
-    """归因 + 自然语言化：产出可直接写入 ``prediction.top_factors`` 的结构。"""
-    factors = attribute(
-        model,
-        features,
-        background,
-        feature_names=feature_names,
-        # 先拿到全部维度：若只取前 7 名，语义维度会把 14 个专家特征全部挤掉
-        top_k=len(feature_names),
-        nsamples=nsamples,
-    )
+    """归因 + 自然语言化：产出可直接写入 ``prediction.attributions`` 的结构。
+
+    ``method`` 决定用哪种 XAI 方法；两种方法的产出都经过同一条
+    :func:`rank_factors` → :func:`build_top_factors` 链路，因此结构逐字段一致。
+    """
+    # 先拿到全部维度：若只取前 5 名，语义维度会把 14 个专家特征全部挤掉
+    full_k = len(feature_names)
+    if method == AttributionMethod.SHAP:
+        factors = attribute(
+            model,
+            features,
+            background,
+            feature_names=feature_names,
+            top_k=full_k,
+            nsamples=nsamples,
+        )
+    elif method == AttributionMethod.LIME:
+        factors = attribute_lime(
+            model,
+            features,
+            background,
+            feature_names=feature_names,
+            top_k=full_k,
+            num_samples=num_samples,
+        )
+    else:
+        supported = "、".join(item.value for item in AttributionMethod)
+        raise ValueError(f"不支持的 XAI 方法：{method}（可选：{supported}）")
     return build_top_factors(factors, top_k=top_k)

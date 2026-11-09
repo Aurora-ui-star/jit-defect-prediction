@@ -61,6 +61,11 @@ class Prediction(Base):
     risk_probability: Mapped[float] = mapped_column(Float, nullable=False)
     risk_level: Mapped[str] = mapped_column(String(10), nullable=False)
     top_factors: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON)
+    attributions: Mapped[dict[str, list[dict[str, Any]]] | None] = mapped_column(JSON)
+    """按 XAI 方法缓存的归因结果：``{"shap": [...], "lime": [...]}``。
+
+    ``top_factors`` 保留并镜像默认方法的结果，供既有读取方（修复建议）使用。
+    """
     predicted_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, server_default=func.now()
     )

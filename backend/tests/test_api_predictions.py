@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 import pytest
 from sqlalchemy.orm import Session
 
+from app.api.v1.endpoints import predictions as predictions_endpoint
 from app.models.commit import Commit
 from app.models.feature_vector import FeatureSet, FeatureVector
 from app.models.model_run import ModelRun
@@ -225,3 +226,122 @@ def test_commit_detail_not_ready_without_prediction(client, session: Session) ->
 
     assert response.status_code == 409
     assert response.json()["code"] == "PREDICTION_NOT_READY"
+
+
+# ------------------------------------------------- C3：XAI 方法切换与按需归因
+
+
+def _save_artifact(directory, model_run_id: int) -> None:
+    """训练并落一个 14 维逻辑回归产物，供详情页的按需归因使用。"""
+    numpy = pytest.importorskip("numpy")
+    pytest.importorskip("sklearn")
+    from app.offline.artifact import save_model
+    from app.offline.classic_models import CLASSIC_MODELS
+
+    rng = numpy.random.default_rng(20261109)
+    features = rng.normal(size=(80, 14))
+    labels = (features[:, 0] + features[:, 2] > 0).astype(int).tolist()
+    model = CLASSIC_MODELS["logistic"]()
+    model.fit(features.tolist(), labels)
+    save_model(model, directory / f"{model_run_id}.pkl")
+
+
+def _detail(client, commit_hash: str, **params):
+    return client.get(f"/api/v1/commits/{commit_hash}", params=params)
+
+
+def test_commit_detail_lime_returns_same_structure_as_shap(
+    client, session: Session, tmp_path, monkeypatch
+) -> None:
+    """C3：两种 XAI 方法都能出结果，且返回结构逐字段一致。
+
+    `_seed` 造的模型与特征向量都是 kamei14（无语义向量），因此本用例同时验证：
+    纯 14 维特征集不再因「语义向量为空」而跳过归因。
+    """
+    repository, model = _seed(session)
+    _save_artifact(tmp_path, model.id)
+    monkeypatch.setattr(predictions_endpoint, "DEFAULT_MODELS_DIR", tmp_path)
+
+    commit_hash = f"{2:040x}"
+    shap_body = _detail(client, commit_hash, method="shap").json()
+    lime_body = _detail(client, commit_hash, method="lime").json()
+
+    assert shap_body["code"] == lime_body["code"] == 0
+    shap_factors = shap_body["data"]["top_factors"]
+    lime_factors = lime_body["data"]["top_factors"]
+    assert shap_factors and lime_factors
+    assert set(shap_factors[0]) == set(lime_factors[0])
+
+
+def test_commit_detail_rejects_unknown_xai_method(client, session: Session) -> None:
+    """非法方法名由参数校验拦下（422），而不是悄悄退回默认实现。"""
+    _seed(session)
+
+    response = _detail(client, f"{1:040x}", method="anchor")
+
+    assert response.status_code == 422
+
+
+def test_commit_detail_attribution_failure_keeps_detail(
+    client, session: Session, tmp_path, monkeypatch
+) -> None:
+    """归因失败只降级为空列表，详情本身仍正常返回（不再静默，但也不报错）。"""
+    _seed(session)
+    monkeypatch.setattr(predictions_endpoint, "DEFAULT_MODELS_DIR", tmp_path)
+
+    response = _detail(client, f"{2:040x}", method="lime")
+
+    assert response.status_code == 200
+    assert response.json()["data"]["top_factors"] == []
+
+
+def test_attributions_cache_keeps_both_methods(
+    client, session: Session, tmp_path, monkeypatch
+) -> None:
+    """两种方法的归因分别缓存，互不覆盖；top_factors 始终镜像 SHAP。"""
+    repository, model = _seed(session)
+    _save_artifact(tmp_path, model.id)
+    monkeypatch.setattr(predictions_endpoint, "DEFAULT_MODELS_DIR", tmp_path)
+
+    commit_hash = f"{2:040x}"
+    shap_factors = _detail(client, commit_hash, method="shap").json()["data"]["top_factors"]
+    lime_factors = _detail(client, commit_hash, method="lime").json()["data"]["top_factors"]
+
+    session.expire_all()
+    commit = session.query(Commit).filter_by(commit_hash=commit_hash).one()
+    prediction = session.query(Prediction).filter_by(commit_id=commit.id).one()
+
+    assert set(prediction.attributions or {}) == {"shap", "lime"}
+    assert prediction.attributions["shap"] == shap_factors
+    assert prediction.attributions["lime"] == lime_factors
+    assert prediction.top_factors == shap_factors
+
+
+def test_legacy_semantic_cached_factors_are_recomputed(
+    client, session: Session, tmp_path, monkeypatch
+) -> None:
+    """旧缓存含逐维语义列名时判定为过期，重算并按合并口径覆盖。"""
+    repository, model = _seed(session)
+    _save_artifact(tmp_path, model.id)
+    monkeypatch.setattr(predictions_endpoint, "DEFAULT_MODELS_DIR", tmp_path)
+
+    commit = session.query(Commit).filter_by(commit_hash=f"{1:040x}").one()
+    prediction = session.query(Prediction).filter_by(commit_id=commit.id).one()
+    prediction.top_factors = [
+        {"feature": "s583", "value": 0.1, "contribution": 0.4, "description": "旧口径"}
+    ]
+    session.commit()
+
+    factors = _detail(client, f"{1:040x}").json()["data"]["top_factors"]
+
+    assert all(not str(item["feature"]).startswith("s5") for item in factors)
+
+
+def test_commit_detail_defaults_to_shap(client, session: Session) -> None:
+    """不带 method 时按 SHAP 返回，与显式 method=shap 一致。"""
+    _seed(session)
+
+    default_body = _detail(client, f"{1:040x}").json()
+    explicit_body = _detail(client, f"{1:040x}", method="shap").json()
+
+    assert default_body["data"]["top_factors"] == explicit_body["data"]["top_factors"]
