@@ -37,11 +37,23 @@ EPOCHS = 30
 LEARNING_RATE = 0.01
 """Adam 优化器学习率。"""
 
-HIDDEN = 16
-"""隐层维度（各类模型共用，样本规模不大取较小值）。"""
+HIDDEN = 64
+"""隐层维度（各类模型共用）。
+
+原为 16：16 维隐层在 782 维输入上表达力不足，CNN 的全局最大池化尤其容易被压到
+同一段分数，AUC 趋近随机；且训练页表单的默认值一直是 64，与实现不一致。
+统一为 64 后，深度模型与 DNN 的口径一致（C6）。
+"""
 
 DNN_HIDDEN = 64
 """DNN 的隐层维度：16 维太窄，输出会退化成分段阶跃（概率只有 0 或 1）。"""
+
+LABEL_SMOOTHING = 0.05
+"""标签平滑强度：目标 0/1 映射为 0.05/0.95。
+
+小样本、类别不平衡时，硬标签会把输出推向饱和，概率失去分辨力；
+平滑后既能保留排序能力，也让「按分位数分级」不会退化成任意划分。
+"""
 
 BATCH_SIZE = 64
 """训练批大小。全批量时 782 个 token 的注意力矩阵是 O(批 × token²)，
@@ -61,6 +73,15 @@ SEMANTIC_GROUP_SIZE = 32
 
 逐维当 token 时自注意力是 O(782²)，分组后 token 数降到约 39，计算量降约 400 倍；
 用投影而不是均值池化，768 维信息不丢失。"""
+
+
+def smooth_labels(target: Any, epsilon: float = LABEL_SMOOTHING) -> Any:
+    """把硬标签 0/1 平滑为 ``epsilon`` / ``1 - epsilon``。
+
+    纯函数，不依赖 torch：单测可直接用列表以外的任意支持算术运算的对象验证口径，
+    训练循环里再传 tensor。
+    """
+    return target * (1.0 - 2.0 * epsilon) + epsilon
 
 
 def positive_weight(target: Any, torch: Any) -> Any | None:
@@ -190,9 +211,10 @@ class _TorchModel(DefectModel):
             for start in range(0, len(order), BATCH_SIZE):
                 index = order[start : start + BATCH_SIZE]
                 batch_x = torch.as_tensor(train_x[index], dtype=torch.float32)
-                batch_y = (
-                    torch.as_tensor(train_y[index], dtype=torch.float32).view(-1, 1) * 0.9 + 0.05
-                )  # 标签平滑：目标 0/1 -> 0.05/0.95
+                # 标签平滑：目标 0/1 -> 0.05/0.95（口径集中在 smooth_labels）
+                batch_y = smooth_labels(
+                    torch.as_tensor(train_y[index], dtype=torch.float32).view(-1, 1)
+                )
                 batch_h = history_tensor[index] if history_tensor is not None else None
                 optimizer.zero_grad()
                 loss = criterion(self._forward(self._network, batch_x, batch_h), batch_y)
