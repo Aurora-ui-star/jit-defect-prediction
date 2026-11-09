@@ -27,6 +27,7 @@ from app.models.model_run import ModelRun
 from app.models.repository import Repository
 from app.offline.artifact import save_model
 from app.offline.features import ALL_FEATURES, FEATURE_TO_COLUMN
+from app.offline.hyperparams import InvalidHyperparameterError, resolve
 from app.offline.metrics import effort_unaware_metrics, popt, recall_at_effort
 from app.offline.models import ModelRegistry
 from app.offline.pipeline import MIN_TEST_POSITIVES, history_windows
@@ -37,7 +38,6 @@ from app.offline.samples import (
 )
 from app.offline.training import train_all, training_data_from_samples
 from app.repositories import FeatureVectorRepo
-from app.services.algorithms import ALGORITHMS
 from app.services.model_management import models_dir
 
 VALID_FEATURE_SETS = {item.value for item in FeatureSet}
@@ -86,19 +86,35 @@ def validate_config(
     if hidden is not None and hidden < 1:
         raise ApiError(ErrorCode.TRAIN_CONFIG_INVALID, "hidden 必须为正整数")
 
-    cleaned = _validate_hyperparams(selected, hyperparams)
+    provided = {
+        key: dict(values) for key, values in (hyperparams or {}).items() if isinstance(values, dict)
+    }
+    unselected = [key for key in provided if key not in selected]
+    if unselected:
+        raise ApiError(
+            ErrorCode.TRAIN_CONFIG_INVALID,
+            f"超参里出现未选择的模型：{'、'.join(unselected)}",
+        )
+
     # 兼容旧的顶层参数：只作用于深度模型，且不覆盖显式传入的逐模型参数
     deep_keys = {"dnn", "lstm", "cnn", "transformer"}
     for key in selected:
         if key not in deep_keys:
             continue
-        target = cleaned.setdefault(key, {})
+        target = provided.setdefault(key, {})
         if epochs is not None:
             target.setdefault("epochs", epochs)
         if learning_rate is not None:
             target.setdefault("learning_rate", learning_rate)
         if hidden is not None:
             target.setdefault("hidden", hidden)
+
+    resolved: dict[str, dict] = {}
+    for key in selected:
+        try:
+            resolved[key] = resolve(key, provided.get(key))
+        except (InvalidHyperparameterError, TypeError) as exc:
+            raise ApiError(ErrorCode.TRAIN_CONFIG_INVALID, str(exc)) from exc
 
     return {
         "feature_set": feature_set,
@@ -107,41 +123,8 @@ def validate_config(
         "epochs": epochs if epochs is not None else DEFAULT_EPOCHS,
         "learning_rate": learning_rate if learning_rate is not None else DEFAULT_LEARNING_RATE,
         "hidden": hidden if hidden is not None else DEFAULT_HIDDEN,
-        "hyperparams": cleaned,
+        "hyperparams": resolved,
     }
-
-
-def _validate_hyperparams(
-    selected: list[str], hyperparams: dict[str, dict] | None
-) -> dict[str, dict]:
-    """按算法清单校验逐模型超参，未知参数 / 类型或范围不符都拒绝。"""
-    meta_by_key = {item.key: {param.name: param for param in item.params} for item in ALGORITHMS}
-    cleaned: dict[str, dict] = {}
-    for key, values in (hyperparams or {}).items():
-        if key not in selected:
-            raise ApiError(
-                ErrorCode.TRAIN_CONFIG_INVALID,
-                f"超参里出现未选择的模型：{key}",
-            )
-        meta = meta_by_key.get(key)
-        if meta is None or not isinstance(values, dict):
-            raise ApiError(ErrorCode.TRAIN_CONFIG_INVALID, f"模型 {key} 的超参格式非法")
-        cleaned[key] = {}
-        for name, value in values.items():
-            param = meta.get(name)
-            if param is None:
-                raise ApiError(ErrorCode.TRAIN_CONFIG_INVALID, f"{key} 不支持参数：{name}")
-            if param.type == "int" and not isinstance(value, int):
-                raise ApiError(ErrorCode.TRAIN_CONFIG_INVALID, f"{key}.{name} 需为整数")
-            if param.type == "float" and not isinstance(value, (int, float)):
-                raise ApiError(ErrorCode.TRAIN_CONFIG_INVALID, f"{key}.{name} 需为数值")
-            if not param.minimum <= value <= param.maximum:
-                raise ApiError(
-                    ErrorCode.TRAIN_CONFIG_INVALID,
-                    f"{key}.{name} 需在 {param.minimum}~{param.maximum} 之间",
-                )
-            cleaned[key][name] = value
-    return cleaned
 
 
 def _sample_from_row(
@@ -349,7 +332,7 @@ def start_training(session: Session, repository: Repository, payload: dict) -> d
         data_train.labels,
         registry=registry,
         history=history_train,
-        model_params=config.get("hyperparams"),
+        hyperparams=config.get("hyperparams"),
     )
 
     try:

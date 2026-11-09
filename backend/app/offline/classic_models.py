@@ -8,10 +8,13 @@
 
 from __future__ import annotations
 
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from app.models.model_run import ModelType
 from app.offline.models import DefectModel, Features, Labels, as_features, as_labels, require
+
+if TYPE_CHECKING:  # pragma: no cover - 仅供类型检查，避免与 hyperparams 形成循环导入
+    from app.offline.hyperparams import Hyperparams
 
 RANDOM_STATE = 20261015
 """固定随机种子：随机森林与 XGBoost 需要，保证同一份数据训练结果可复现。"""
@@ -25,8 +28,8 @@ class _SklearnModel(DefectModel):
 
     category: ClassVar[str] = "classic"
 
-    def __init__(self, params: dict | None = None) -> None:
-        self.params = params or {}
+    def __init__(self, hyperparams: Hyperparams | None = None) -> None:
+        super().__init__(hyperparams)
         self._estimator: Any = None
 
     def _build_estimator(self) -> Any:
@@ -52,7 +55,7 @@ class LogisticRegressionModel(_SklearnModel):
 
     def _build_estimator(self) -> Any:
         return require("sklearn.linear_model").LogisticRegression(
-            C=float(self.params.get("C", 1.0)),
+            C=float(self.hyperparams.get("C", 1.0)),
             max_iter=1000,
             random_state=RANDOM_STATE,
         )
@@ -65,7 +68,7 @@ class RandomForestModel(_SklearnModel):
 
     def _build_estimator(self) -> Any:
         return require("sklearn.ensemble").RandomForestClassifier(
-            n_estimators=int(self.params.get("n_estimators", N_ESTIMATORS)),
+            n_estimators=int(self.hyperparams.get("n_estimators", N_ESTIMATORS)),
             random_state=RANDOM_STATE,
             n_jobs=1,
         )
@@ -78,9 +81,9 @@ class XGBoostModel(_SklearnModel):
 
     def _build_estimator(self) -> Any:
         return require("xgboost").XGBClassifier(
-            n_estimators=int(self.params.get("n_estimators", N_ESTIMATORS)),
-            max_depth=int(self.params.get("max_depth", 6)),
-            learning_rate=float(self.params.get("learning_rate", 0.1)),
+            n_estimators=int(self.hyperparams.get("n_estimators", N_ESTIMATORS)),
+            max_depth=int(self.hyperparams.get("max_depth", 6)),
+            learning_rate=float(self.hyperparams.get("learning_rate", 0.3)),
             random_state=RANDOM_STATE,
             n_jobs=1,
             eval_metric="logloss",
@@ -94,8 +97,9 @@ class NaiveBayesModel(_SklearnModel):
     name: ClassVar[str] = ModelType.NAIVE_BAYES.value
 
     def _build_estimator(self) -> Any:
+        # GaussianNB 的可调项是方差平滑；此前误写成 MultinomialNB 的 alpha，实际没生效
         return require("sklearn.naive_bayes").GaussianNB(
-            var_smoothing=float(self.params.get("var_smoothing", 1e-9))
+            var_smoothing=float(self.hyperparams.get("var_smoothing", 1e-9)),
         )
 
 

@@ -115,7 +115,7 @@ def train_global_model(session: Session, payload: dict) -> dict:
         data_train.labels,
         registry=registry,
         history=history_train,
-        model_params=config.get("hyperparams"),
+        hyperparams=config.get("hyperparams"),
     )
 
     artifacts_dir = Path(models_dir())
