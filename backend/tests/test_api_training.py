@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
+import time
 from datetime import datetime, timedelta
 
 import pytest
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.models.commit import Commit
 from app.models.dataset import Dataset
 from app.models.dataset_sample import DatasetSample
 from app.models.feature_vector import FeatureVector
+from app.models.model_run import ModelRun
 from app.models.repository import Repository
 from app.repositories import RepositoryRepo
+from app.services import training_batches
 
 URL = "https://github.com/apache/activemq"
 SAMPLES = 150
@@ -58,7 +61,28 @@ def _seed_repository(session: Session, *, labeled: bool = True) -> Repository:
     return repository
 
 
-def test_train_single_model_returns_done_batch(client, session, tmp_path, monkeypatch) -> None:
+@pytest.fixture()
+def background_session(engine, monkeypatch):
+    """让后台训练线程与测试使用同一个数据库。"""
+    factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    monkeypatch.setattr(training_batches, "SessionLocal", factory)
+    return factory
+
+
+def _wait_batch(client, batch_id: str, timeout: float = 60.0) -> dict:
+    deadline = time.monotonic() + timeout
+    data: dict = {}
+    while time.monotonic() < deadline:
+        data = client.get(f"/api/v1/training-batches/{batch_id}").json()["data"]
+        if data["status"] in {"DONE", "FAILED"}:
+            return data
+        time.sleep(0.1)
+    raise AssertionError(f"训练批次未在 {timeout}s 内完成：{data}")
+
+
+def test_train_single_model_runs_in_background(
+    client, session, tmp_path, monkeypatch, background_session
+) -> None:
     pytest.importorskip("sklearn", reason='需要机器学习依赖：pip install -e ".[ml]"')
     monkeypatch.setenv("JIT_MODELS_DIR", str(tmp_path))
     repository = _seed_repository(session)
@@ -70,20 +94,91 @@ def test_train_single_model_returns_done_batch(client, session, tmp_path, monkey
 
     assert response.status_code == 200
     data = response.json()["data"]
-    assert data["status"] == "DONE", data
-    assert data["split"]["train_samples"] == 120
-    assert data["split"]["test_samples"] == 30
-    model = data["models"][0]
+    assert data["status"] in {"PENDING", "RUNNING", "DONE"}
+
+    batch = _wait_batch(client, data["batch_id"])
+    assert batch["status"] == "DONE"
+    assert batch["split"] == {"train_samples": 120, "test_samples": 30}
+    model = batch["models"][0]
     assert model["key"] == "logistic"
     assert model["status"] == "DONE"
     assert model["metrics"]["auc"] is not None
+    # 经典模型没有轮次概念
     assert model["history"] == []
-    run_id = model["model_run_id"]
-
-    batch = client.get(f"/api/v1/training-batches/{data['batch_id']}").json()["data"]
-    assert batch["batch_id"] == data["batch_id"]
-    assert batch["models"][0]["model_run_id"] == run_id
     assert any(tmp_path.glob("*.pkl"))
+    # 训练完成后自动登记唯一的生效模型
+    session.expire_all()
+    assert session.query(ModelRun).filter(ModelRun.is_active.is_(True)).count() == 1
+
+
+def test_deep_model_persists_epoch_history(
+    client, session, tmp_path, monkeypatch, background_session
+) -> None:
+    pytest.importorskip("sklearn", reason='需要机器学习依赖：pip install -e ".[ml]"')
+    pytest.importorskip("torch", reason='需要深度学习依赖：pip install -e ".[ml]"')
+    from app.models.training_epoch import TrainingEpoch
+
+    monkeypatch.setenv("JIT_MODELS_DIR", str(tmp_path))
+    repository = _seed_repository(session)
+
+    response = client.post(
+        f"/api/v1/repositories/{repository.id}/train",
+        json={"models": ["dnn"], "hyperparams": {"dnn": {"epochs": 2}}},
+    )
+    assert response.status_code == 200
+
+    batch = _wait_batch(client, response.json()["data"]["batch_id"])
+    history = batch["models"][0]["history"]
+    assert history
+    assert [point["epoch"] for point in history] == list(range(1, len(history) + 1))
+    assert all(point["loss"] is not None for point in history)
+
+    session.expire_all()
+    assert session.query(TrainingEpoch).count() == len(history)
+
+
+def test_concurrent_training_is_rejected(client, session) -> None:
+    repository = _seed_repository(session)
+    session.add(
+        ModelRun(
+            name="already-running",
+            model_type="logistic",
+            feature_set="kamei14",
+            repository_id=repository.id,
+            batch_id="running",
+            status="PENDING",
+            config={},
+        )
+    )
+    session.commit()
+
+    response = client.post(
+        f"/api/v1/repositories/{repository.id}/train",
+        json={"models": ["logistic"]},
+    )
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "REPO_ALREADY_ANALYZING"
+
+
+def test_recover_marks_interrupted_batches(background_session, session) -> None:
+    repository = _seed_repository(session)
+    run = ModelRun(
+        name="interrupted",
+        model_type="logistic",
+        feature_set="kamei14",
+        repository_id=repository.id,
+        batch_id="interrupted",
+        status="PENDING",
+        config={},
+    )
+    session.add(run)
+    session.commit()
+
+    assert training_batches.recover_interrupted_batches() == 1
+
+    session.expire_all()
+    assert session.get(ModelRun, run.id).status == "FAILED"
 
 
 def test_train_rejects_invalid_ratio(client, session, tmp_path, monkeypatch) -> None:

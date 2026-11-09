@@ -153,3 +153,39 @@ def test_models_ties_are_ordered_by_id(client, session: Session) -> None:
     items = client.get("/api/v1/models").json()["data"]["items"]
 
     assert [item["id"] for item in items] == [first.id, second.id]
+
+
+def test_models_metrics_param_filters_columns(client, session: Session) -> None:
+    """metrics=auc,mcc 只返回勾选的指标列，其余指标字段省略（C2）。"""
+    _model(
+        session,
+        name="filtered",
+        auc=0.91,
+        f1=0.72,
+        precision=0.68,
+        mcc=0.55,
+        recall_at_20pct_loc=0.44,
+        popt=0.33,
+    )
+
+    item = client.get("/api/v1/models?metrics=auc,mcc").json()["data"]["items"][0]
+
+    assert item["auc"] == 0.91
+    assert item["mcc"] == 0.55
+    assert "f1" not in item
+    assert "precision" not in item
+    assert "recall_at_20pct_loc" not in item
+    assert "popt" not in item
+    # 固定字段不受过滤影响
+    assert item["name"] == "filtered"
+    assert item["model_type"] == "logistic"
+    assert item["feature_set"] == "kamei14"
+    assert item["is_active"] is False
+
+
+def test_models_metrics_param_invalid_returns_400(client) -> None:
+    """非法指标名返回 400 与 INVALID_METRIC，不静默忽略（C2）。"""
+    response = client.get("/api/v1/models?metrics=auc,notametric")
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "INVALID_METRIC"

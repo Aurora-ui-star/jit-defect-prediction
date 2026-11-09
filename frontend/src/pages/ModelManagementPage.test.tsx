@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { App as AntApp } from "antd";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -77,7 +83,12 @@ function stubApi(models: unknown = MODELS, activateFails = false): string[] {
         json: () =>
           Promise.resolve(
             activateFails
-              ? { code: "MODEL_RUN_NOT_FOUND", message: "模型不存在", data: null, traceId: "t" }
+              ? {
+                  code: "MODEL_RUN_NOT_FOUND",
+                  message: "模型不存在",
+                  data: null,
+                  traceId: "t",
+                }
               : { code: 0, message: "ok", data: {}, traceId: "t" },
           ),
       } as unknown as Response);
@@ -141,10 +152,18 @@ describe("模型管理页", () => {
     await userEvent.click(screen.getByRole("button", { name: "设为生效" }));
 
     await waitFor(() =>
-      expect(calls.some((c) => c.includes("PUT") && c.includes("/models/2/activate"))).toBe(true),
+      expect(
+        calls.some(
+          (c) => c.includes("PUT") && c.includes("/models/2/activate"),
+        ),
+      ).toBe(true),
     );
     // 切换后重新拉清单，而不是本地打补丁
-    await waitFor(() => expect(calls.filter((c) => c.endsWith("/models")).length).toBeGreaterThan(1));
+    await waitFor(() =>
+      expect(calls.filter((c) => c.endsWith("/models")).length).toBeGreaterThan(
+        1,
+      ),
+    );
   });
 
   it("切换失败时给出可读原因", async () => {
@@ -175,16 +194,20 @@ describe("模型管理页", () => {
     const rows = document.querySelectorAll("tr[data-row-key]");
     expect(rows.length).toBe(2);
     for (const row of Array.from(rows)) {
-      await userEvent.click(row.querySelector(".ant-checkbox-input") as HTMLElement);
+      await userEvent.click(
+        row.querySelector(".ant-checkbox-input") as HTMLElement,
+      );
     }
 
     // 对比表用自定义 table，从表头文本确认存在两列模型
     await waitFor(() =>
-      expect(document.querySelectorAll(".compare-table thead th").length).toBe(3),
+      expect(document.querySelectorAll(".compare-table thead th").length).toBe(
+        3,
+      ),
     );
-    const headers = Array.from(document.querySelectorAll(".compare-table thead th")).map(
-      (th) => th.textContent ?? "",
-    );
+    const headers = Array.from(
+      document.querySelectorAll(".compare-table thead th"),
+    ).map((th) => th.textContent ?? "");
     expect(headers.length).toBe(3); // 指标 + 2 个模型
     expect(headers[1]).toContain("随机森林");
     expect(headers[2]).toContain("深度神经网络");
@@ -208,7 +231,12 @@ describe("模型管理页", () => {
 
   it("空清单给出空态与去训练页入口", async () => {
     const onGoTraining = vi.fn();
-    stubApi({ code: 0, message: "ok", traceId: "t", data: { total: 0, items: [] } });
+    stubApi({
+      code: 0,
+      message: "ok",
+      traceId: "t",
+      data: { total: 0, items: [] },
+    });
     render(
       <AntApp>
         <ModelManagementPage onGoTraining={onGoTraining} />
@@ -221,12 +249,19 @@ describe("模型管理页", () => {
   });
 
   it("未传训练页回调时仍可跳转到训练页", async () => {
-    stubApi({ code: 0, message: "ok", traceId: "t", data: { total: 0, items: [] } });
+    stubApi({
+      code: 0,
+      message: "ok",
+      traceId: "t",
+      data: { total: 0, items: [] },
+    });
     renderPage();
 
     await screen.findByText(/还没有已训练模型/);
     await userEvent.click(screen.getByRole("button", { name: "去训练页" }));
-    expect(new URLSearchParams(window.location.search).get("view")).toBe("training");
+    expect(new URLSearchParams(window.location.search).get("view")).toBe(
+      "training",
+    );
   });
 
   it("演示模式展示 8 个样例模型且不请求模型接口", async () => {
@@ -241,5 +276,42 @@ describe("模型管理页", () => {
     expect(await screen.findByText("xgboost-7-3")).toBeTruthy();
     expect(screen.getByText(/共 8 个模型/)).toBeTruthy();
     expect(calls.filter((call) => call.endsWith("/models"))).toHaveLength(0);
+  });
+
+  it("勾选两个指标后表格只显示这两列（C2）", async () => {
+    stubApi();
+    render(<ModelManagementPage />);
+
+    await screen.findByText("随机森林");
+
+    const metricHeaders = () =>
+      Array.from(document.querySelectorAll(".ant-table-thead th")).map(
+        (th) => th.textContent ?? "",
+      );
+
+    // 默认全选：6 个指标列头都在
+    expect(metricHeaders()).toEqual(
+      expect.arrayContaining([
+        "AUC",
+        "F1",
+        "Precision",
+        "MCC",
+        "Recall@20%LOC",
+        "Popt",
+      ]),
+    );
+
+    // 取消勾选除 AUC、MCC 外的 4 个指标
+    for (const name of ["F1", "Precision", "Recall@20%LOC", "Popt"]) {
+      await userEvent.click(screen.getByRole("checkbox", { name }));
+    }
+
+    const after = metricHeaders();
+    expect(after).toContain("AUC");
+    expect(after).toContain("MCC");
+    expect(after).not.toContain("F1");
+    expect(after).not.toContain("Precision");
+    expect(after).not.toContain("Recall@20%LOC");
+    expect(after).not.toContain("Popt");
   });
 });

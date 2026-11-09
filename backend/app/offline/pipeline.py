@@ -42,6 +42,7 @@ from app.offline.szz import classify_defect_type, defect_introducing_map
 from app.offline.training import train_all, training_data_from_samples
 from app.repositories.feature_vector import FeatureVectorRepo
 from app.services.model_runs import register_best_model
+from app.services.thresholds import thresholds_for
 
 STAGE_PARSING = "PARSING"
 STAGE_LABELING = "LABELING"
@@ -465,6 +466,7 @@ def _predicting(context: PipelineContext) -> None:
     if ids:
         context.session.execute(delete(Prediction).where(Prediction.commit_id.in_(ids)))
         context.session.commit()
+    high, medium = thresholds_for(context.repository)
     batch = predict_and_persist(
         context.session,
         model,
@@ -472,10 +474,10 @@ def _predicting(context: PipelineContext) -> None:
         features,
         commit_ids,
         history=history,
-        high=context.repository.threshold_high,
-        medium=context.repository.threshold_medium,
+        high=high,
+        medium=medium,
     )
-    context.notes.append(f"预测 {batch.predicted} 条提交（按分位数分级）")
+    context.notes.append(f"预测 {batch.predicted} 条提交（按仓库阈值分级）")
 
 
 def default_steps(config: PipelineConfig) -> list[PipelineStep]:

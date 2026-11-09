@@ -3,9 +3,21 @@
 import { apiGet } from "./client";
 import type { CommitDetail, CommitDiff, LocalizationResponse } from "./types";
 
+/**
+ * XAI 归因方法。
+ *
+ * 两种方法返回完全相同的结构，因此前端不需要按方法分支渲染。
+ * 省略时后端默认用 `shap`，与历史行为一致。
+ */
+export type AttributionMethod = "shap" | "lime";
+
 /** 查询单次提交的详情（14 维特征、缺陷概率、风险因素）。 */
-export function fetchCommitDetail(commitHash: string): Promise<CommitDetail> {
-  return apiGet<CommitDetail>(`/commits/${encodeURIComponent(commitHash)}`);
+export function fetchCommitDetail(
+  commitHash: string,
+  method?: AttributionMethod,
+): Promise<CommitDetail> {
+  const suffix = method === undefined ? "" : `?method=${method}`;
+  return apiGet<CommitDetail>(`/commits/${encodeURIComponent(commitHash)}${suffix}`);
 }
 
 /** 查询提交的可疑代码行定位（API-09）；按需调用，避免拖慢详情首屏。 */

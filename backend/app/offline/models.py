@@ -17,13 +17,18 @@ from __future__ import annotations
 
 import importlib
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from types import ModuleType
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
+
+if TYPE_CHECKING:  # pragma: no cover - 仅供类型检查
+    from app.offline.hyperparams import Hyperparams
 
 Features = Sequence[Sequence[float]]
 Labels = Sequence[int]
 Contribution = dict[str, Any]
+EpochCallback = Callable[[int, float | None, float | None], None]
+"""逐轮回调：参数为（轮次, 训练损失, 验证 AUC）；无验证集时 AUC 为 None。"""
 
 
 def require(module: str) -> ModuleType:
@@ -59,6 +64,13 @@ class DefectModel(ABC):
     category: ClassVar[str] = ""
     """模型类别：``classic``（经典机器学习）或 ``deep``（深度学习）。"""
 
+    def __init__(self, hyperparams: Hyperparams | None = None) -> None:
+        """``hyperparams`` 由 :func:`app.offline.hyperparams.resolve` 校验并补齐默认值。
+
+        允许为 None：旧产物反序列化与既有测试都直接构造实例，此时各实现回落到自身常量。
+        """
+        self.hyperparams: Hyperparams = dict(hyperparams or {})
+
     @abstractmethod
     def fit(
         self,
@@ -66,6 +78,7 @@ class DefectModel(ABC):
         labels: Labels,
         *,
         history: Features | None = None,
+        on_epoch: EpochCallback | None = None,
     ) -> None:
         """在给定特征与缺陷标签上训练模型。
 
@@ -113,16 +126,36 @@ class ModelRegistry:
         """返回已登记的类型标识，按字典序排列。"""
         return sorted(self._types)
 
-    def create(self, model_type: str, params: dict | None = None) -> DefectModel:
-        """按类型标识构造一个未训练的模型实例；`params` 为可调超参。"""
+    def create(self, model_type: str, hyperparams: Mapping[str, Any] | None = None) -> DefectModel:
+        """按类型标识构造一个未训练的模型实例。
+
+        ``hyperparams`` 中的非法参数名或越界取值会抛
+        :class:`~app.offline.hyperparams.InvalidHyperparameterError`；
+        未传时全部取默认值。
+        """
+        # 延迟导入：hyperparams 需要读取 deep_models 的默认值常量，模块级导入会形成
+        # models → hyperparams → deep_models → models 的循环。
+        from app.offline.hyperparams import resolve
+
         try:
-            return self._types[model_type](params)
+            model_class = self._types[model_type]
         except KeyError as exc:
             raise KeyError(f"未注册的模型类型：{model_type}") from exc
+        return model_class(resolve(model_type, hyperparams))
 
-    def create_all(self) -> dict[str, DefectModel]:
-        """构造全部已登记类型的未训练实例。"""
-        return {model_type: self.create(model_type) for model_type in self.types()}
+    def create_all(
+        self, hyperparams: Mapping[str, Mapping[str, Any]] | None = None
+    ) -> dict[str, DefectModel]:
+        """构造全部已登记类型的未训练实例。
+
+        ``hyperparams`` 按模型类型分别给出参数，例如
+        ``{"random_forest": {"n_estimators": 50}}``；未列出的模型取默认值。
+        """
+        per_type = hyperparams or {}
+        return {
+            model_type: self.create(model_type, per_type.get(model_type))
+            for model_type in self.types()
+        }
 
 
 def default_registry() -> ModelRegistry:

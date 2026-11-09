@@ -42,7 +42,9 @@ def train(
     repository = db.get(Repository, repository_id)
     if repository is None:
         raise ApiError(ErrorCode.REPOSITORY_NOT_FOUND, f"仓库 {repository_id} 不存在")
-    return success(training_batches.start_training(db, repository, payload.model_dump()))
+    return success(
+        training_batches.start_training(db, repository, payload.model_dump(), background=True)
+    )
 
 
 @router.get("/training-batches/{batch_id}", summary="查询训练批次")

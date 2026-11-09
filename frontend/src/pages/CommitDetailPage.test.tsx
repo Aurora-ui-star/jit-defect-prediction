@@ -60,7 +60,7 @@ describe("CommitDetailPage —— 正常展示", () => {
     renderWithState(<CommitDetailPage />, { view: "detail", commit: "a1b2c3d" });
 
     expect(await screen.findByText("a1b2c3d")).toBeTruthy();
-    expect(calls[0]).toBe("/api/v1/commits/a1b2c3d");
+    expect(calls[0]).toBe("/api/v1/commits/a1b2c3d?method=shap");
     // 顶部「提交信息」与下方「风险结论」用同一精度（整数），不再一处 92.0% 一处 92%
     expect(screen.getAllByText(/^92%$/).length).toBeGreaterThan(0);
     expect(screen.getAllByText("高风险").length).toBeGreaterThan(0);
@@ -178,6 +178,51 @@ describe("CommitDetailPage —— 导航", () => {
     const calls = stubFetch(detailEnvelope());
     renderWithState(<CommitDetailPage />, { view: "detail", commit: "a b/c" });
     await waitFor(() => expect(calls).toHaveLength(1));
-    expect(calls[0]).toBe("/api/v1/commits/a%20b%2Fc");
+    expect(calls[0]).toBe("/api/v1/commits/a%20b%2Fc?method=shap");
+  });
+});
+
+describe("CommitDetailPage —— XAI 方法切换（C3）", () => {
+  const shapFactor = {
+    feature: "NF 修改文件数",
+    value: 3,
+    contribution: 0.82,
+    description: "SHAP：修改文件数偏多",
+  };
+  const limeFactor = {
+    feature: "LD 删除代码行数",
+    value: 46,
+    contribution: 0.51,
+    description: "LIME：删除代码行数偏多",
+  };
+
+  it("默认按 SHAP 请求；切到 LIME 后按 method=lime 重新请求并渲染新结果", async () => {
+    const calls: string[] = [];
+    let round = 0;
+    vi.stubGlobal("fetch", (url: string) => {
+      calls.push(String(url));
+      const payload = detailEnvelope({
+        top_factors: round++ === 0 ? [shapFactor] : [limeFactor],
+      });
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve(payload),
+      } as unknown as Response);
+    });
+
+    renderWithState(<CommitDetailPage />, { view: "detail", commit: "a1b2c3d" });
+    await screen.findByText("a1b2c3d");
+    expect(calls[0]).toBe("/api/v1/commits/a1b2c3d?method=shap");
+    expect(await screen.findByText(shapFactor.description)).toBeTruthy();
+
+    fireEvent.click(screen.getByText("LIME"));
+
+    await waitFor(() =>
+      expect(calls).toContain("/api/v1/commits/a1b2c3d?method=lime"),
+    );
+    expect(await screen.findByText(limeFactor.description)).toBeTruthy();
+    // 卡片角标随所选方法变化，不再固定写 SHAP
+    expect(screen.getAllByText("LIME").length).toBeGreaterThan(1);
   });
 });

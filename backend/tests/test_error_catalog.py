@@ -14,8 +14,8 @@ def test_every_error_code_has_status_and_message() -> None:
 
 
 def test_error_code_count_matches_design_doc() -> None:
-    """设计文档 2.2 表 15 条 + 登录 3 条 + 模型管理 2 条 + 清洗 2 条。"""
-    assert len(ErrorCode) == 28
+    """设计文档 2.2 表 15 条 + 登录 3 条 + 模型管理 2 条 + 清洗 2 条 + 指标非法 1 条，共 29 条。"""
+    assert len(ErrorCode) == 29
 
 
 def test_dataset_and_feature_set_error_codes() -> None:

@@ -6,7 +6,8 @@
 from __future__ import annotations
 
 import io
-from typing import Annotated, Literal
+import logging
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Path, Query
 from fastapi.responses import StreamingResponse
@@ -17,11 +18,16 @@ from app.api.v1.serializers import iso_utc
 from app.core.errors import ApiError, ErrorCode, success
 from app.db.session import get_db
 from app.models.commit import Commit
+from app.models.feature_vector import FeatureSet
 from app.models.model_run import ModelRun
 from app.models.prediction import Prediction, RiskLevel
 from app.models.repository import Repository
 from app.offline.artifact import load_model
-from app.offline.explain import explain
+from app.offline.explain import (
+    AttributionMethod,
+    explain,
+    has_raw_semantic_dimensions,
+)
 from app.offline.features import FEATURE_TO_COLUMN
 from app.offline.pipeline import DEFAULT_MODELS_DIR, input_feature_names
 from app.repositories import CommitRepo, ModelRunRepo, PredictionRepo
@@ -141,14 +147,24 @@ def export_predictions(
     )
 
 
-def _detail_payload(detail: CommitDetail) -> dict:
+logger = logging.getLogger(__name__)
+
+AttributionMethodLiteral = Literal["shap", "lime"]
+"""接口可选的 XAI 方法；用 `Literal` 约束，非法值由 FastAPI 直接返回 422。"""
+
+BACKGROUND_SAMPLES = 30
+"""归因背景样本上限：取该仓库最近的其它提交，用来估计「相对什么而言的贡献」。"""
+
+
+def _detail_payload(detail: CommitDetail, factors: list[dict[str, Any]]) -> dict:
     """把提交详情序列化为 API-04 响应体（含修复建议，任务 7.14）。"""
     commit = detail.commit
     prediction = detail.prediction
 
     # 修复建议只针对已判为高风险的提交（规格「查看高风险提交的修复建议」）。
+    # 依据的是本次请求所选 XAI 方法的归因结果，避免图形与建议来自两套口径。
     if prediction.risk_level == RiskLevel.HIGH.value:
-        suggestions, suggestion_note = build_fix_suggestions(prediction.top_factors)
+        suggestions, suggestion_note = build_fix_suggestions(factors)
     else:
         suggestions, suggestion_note = [], "该提交未被判为高风险，不生成修复建议"
 
@@ -157,56 +173,129 @@ def _detail_payload(detail: CommitDetail) -> dict:
         "risk_probability": prediction.risk_probability,
         "risk_level": prediction.risk_level,
         "features": detail.features,
-        "top_factors": prediction.top_factors or [],
+        "top_factors": factors,
         "fix_suggestions": suggestions,
         "fix_suggestion_note": suggestion_note,
         "fix_suggestion_disclaimer": FIX_SUGGESTION_DISCLAIMER,
     }
 
 
-def _ensure_attribution(db: Session, prediction: Prediction, commit: Commit) -> None:
-    """首次查看详情时补算 SHAP 归因并落库；任何失败都不影响详情返回。
+def _cached_attributions(prediction: Prediction) -> dict[str, list[dict[str, Any]]]:
+    """读取按方法缓存的归因结果，并把旧版 ``top_factors`` 视为 SHAP 缓存。
 
-    不在批量预测时算：782 维上每条 1~2 秒，2000 条要一小时。改成按需计算后
-    「点开哪个算哪个」，算完写回 ``prediction.top_factors``，下次直接读。
+    旧缓存若仍是「逐维语义」口径（含 ``s583`` 这类列名），判定为过期、不采用，
+    由 :func:`_compute_attribution` 重算覆盖。
     """
-    if prediction.top_factors:
-        return
+    cached = {
+        str(method): list(items)
+        for method, items in (prediction.attributions or {}).items()
+        if isinstance(items, list)
+    }
+    legacy = prediction.top_factors
+    if legacy and not has_raw_semantic_dimensions(legacy):
+        cached.setdefault(AttributionMethod.SHAP.value, list(legacy))
+    return cached
+
+
+def _feature_names_for(run: ModelRun, vector) -> list[str]:
+    """按模型的特征集决定输入列序；语义特征集缺语义向量时给出可诊断的原因。"""
+    semantic_dim = len(vector.semantic_vector or [])
+    if run.feature_set == FeatureSet.KAMEI14_SEMANTIC.value and semantic_dim == 0:
+        raise ValueError("生效模型使用语义特征集，但该提交没有语义向量")
+    return input_feature_names(run.feature_set, semantic_dim)
+
+
+def _compute_attribution(
+    db: Session,
+    prediction: Prediction,
+    commit: Commit,
+    method: str,
+) -> list[dict[str, Any]]:
+    """按指定方法计算归因；失败原因抛给调用方记录日志，不在此处吞掉。"""
     run = db.get(ModelRun, prediction.model_run_id)
     if run is None:
-        return
+        raise ValueError(f"预测结果引用的模型 {prediction.model_run_id} 不存在")
     artifact = DEFAULT_MODELS_DIR / f"{run.id}.pkl"
     if not artifact.exists():
-        return
+        raise FileNotFoundError(f"模型产物缺失：{artifact}")
+
     repo = FeatureVectorRepo(db)
     current = repo.get_by_commit(commit.id)
-    if current is None or current.semantic_vector is None:
-        return
+    if current is None:
+        raise ValueError(f"提交 {commit.commit_hash[:8]} 缺少特征向量")
 
-    semantic_dim = len(current.semantic_vector)
-    names = input_feature_names(run.feature_set, semantic_dim)
+    names = _feature_names_for(run, current)
 
     def row_of(vector) -> list[float]:
         values = [float(getattr(vector, column)) for column in FEATURE_TO_COLUMN.values()]
         values.extend(float(value) for value in (vector.semantic_vector or []))
         return values[: len(names)]
 
+    background: list[list[float]] = []
+    wants_semantic = run.feature_set == FeatureSet.KAMEI14_SEMANTIC.value
+    for item in repo.list_by_repository(commit.repository_id):
+        if len(background) >= BACKGROUND_SAMPLES:
+            break
+        # list_by_repository 返回 (FeatureVector, Commit) 元组
+        vector = item[0] if isinstance(item, tuple) else item
+        if vector.commit_id == commit.id:
+            continue
+        # 语义模型只能拿带语义向量的背景，否则 SHAP/LIME 维度对不齐
+        if wants_semantic and not vector.semantic_vector:
+            continue
+        background.append(row_of(vector))
+    if not background:
+        raise ValueError("背景样本为空：该仓库除本条提交外没有其它特征向量")
+
+    model = load_model(artifact)
+    return explain(
+        model,
+        row_of(current),
+        background,
+        feature_names=names,
+        method=method,
+        nsamples=256,
+    )
+
+
+def _ensure_attribution(
+    db: Session,
+    prediction: Prediction,
+    commit: Commit,
+    method: str,
+) -> list[dict[str, Any]]:
+    """首次以某种方法查看详情时补算归因并按方法缓存；失败不影响详情返回。
+
+    不在批量预测时算：782 维上每条 1~2 秒，2000 条要一小时。改成按需计算后
+    「点开哪个算哪个」，算完写回 ``prediction.attributions``，下次直接读。
+
+    失败时记录带堆栈的告警（而非静默返回）——否则「产物缺失 / 列数不匹配 /
+    背景样本为空」在行为上完全等价，排查时无从下手。
+    """
+    cached = _cached_attributions(prediction)
+    if method in cached:
+        factors = cached[method]
+        if method == AttributionMethod.SHAP and prediction.top_factors != factors:
+            prediction.top_factors = factors
+            db.commit()
+        return factors
+
     try:
-        model = load_model(artifact)
-        background = []
-        for item in repo.list_by_repository(commit.repository_id):
-            if len(background) >= 30:
-                break
-            # list_by_repository 返回 (FeatureVector, Commit) 元组
-            vector = item[0] if isinstance(item, tuple) else item
-            if vector.commit_id == commit.id:
-                continue
-            background.append(row_of(vector))
-        factors = explain(model, row_of(current), background, feature_names=names, nsamples=256)
+        factors = _compute_attribution(db, prediction, commit, method)
     except Exception:  # noqa: BLE001 - 归因是增强信息，失败不应拖垮详情页
-        return
-    prediction.top_factors = factors
+        logger.warning(
+            "提交 %s 的 %s 归因计算失败，详情响应将不含风险因素",
+            commit.commit_hash[:8],
+            method,
+            exc_info=True,
+        )
+        return []
+
+    prediction.attributions = {**cached, method: factors}
+    if method == AttributionMethod.SHAP:
+        prediction.top_factors = factors
     db.commit()
+    return factors
 
 
 @router.get("/commits/{commit_hash}", summary="查询提交详情与风险解释")
@@ -214,16 +303,18 @@ def get_commit(
     db: DbSession,
     commit_hash: Annotated[str, Path(min_length=1, max_length=40)],
     repository_id: Annotated[int | None, Query(ge=1)] = None,
+    method: Annotated[AttributionMethodLiteral, Query()] = AttributionMethod.SHAP.value,
 ) -> dict:
     """查询单次提交的 Kamei 14 维特征、缺陷概率与风险因素（API-04）。
 
     提交不存在返回 COMMIT_NOT_FOUND；有提交但无预测结果返回 PREDICTION_NOT_READY。
     提交哈希跨仓库可能重复，可用 `repository_id` 消歧。
+    `method` 选择 XAI 方法（`shap` 默认 / `lime`），两种结果结构一致。
     """
     detail = get_commit_detail(db, commit_hash, repository_id=repository_id)
-    # 详情页首次查看时补算 SHAP 归因（按需计算 + 落库缓存）
-    _ensure_attribution(db, detail.prediction, detail.commit)
-    return success(_detail_payload(detail))
+    # 详情页首次查看时补算归因（按需计算 + 按方法落库缓存）
+    factors = _ensure_attribution(db, detail.prediction, detail.commit, method)
+    return success(_detail_payload(detail, factors))
 
 
 @router.get("/commits/{commit_hash}/localization", summary="查询可疑代码行定位")
@@ -288,4 +379,4 @@ def run_prediction_endpoint(payload: RunPredictionRequest, db: DbSession) -> dic
     )
 
 
-__all__ = ["RiskLevelLiteral", "SortLiteral", "router"]
+__all__ = ["AttributionMethodLiteral", "RiskLevelLiteral", "SortLiteral", "router"]

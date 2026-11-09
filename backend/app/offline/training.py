@@ -14,9 +14,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Any
 
 from app.offline.features import ALL_FEATURES
 from app.offline.models import DefectModel, Features, Labels, ModelRegistry, default_registry
@@ -122,10 +123,11 @@ def train_samples(
     *,
     registry: ModelRegistry | None = None,
     feature_names: Sequence[str] = ALL_FEATURES,
+    hyperparams: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> TrainingReport:
     """在样本集上训练全部已注册模型：组装矩阵 + 训练。"""
     data = training_data_from_samples(samples, feature_names=feature_names)
-    return train_all(data.features, data.labels, registry=registry)
+    return train_all(data.features, data.labels, registry=registry, hyperparams=hyperparams)
 
 
 def train_all(
@@ -134,21 +136,32 @@ def train_all(
     *,
     registry: ModelRegistry | None = None,
     history: Features | None = None,
-    model_params: dict[str, dict] | None = None,
+    hyperparams: Mapping[str, Mapping[str, Any]] | None = None,
+    on_epoch: Callable[[str, int, float | None, float | None], None] | None = None,
 ) -> TrainingReport:
     """训练注册表中的全部模型，返回成功模型与逐模型的训练结果。
 
     未显式提供注册表时使用 :func:`app.offline.models.default_registry`
     （经典机器学习 4 种 + 深度学习 4 种）。
+
+    ``hyperparams`` 按模型类型给出参数，例如 ``{"random_forest": {"n_estimators": 50}}``；
+    未列出的模型取默认值。参数非法时该模型记为失败，其余模型照常训练——
+    与单个模型训练失败隔离的口径一致。
     """
     active = registry if registry is not None else default_registry()
+    per_type = hyperparams or {}
     models: dict[str, DefectModel] = {}
     outcomes: list[TrainingOutcome] = []
 
     for model_type in active.types():
         try:
-            model = active.create(model_type, (model_params or {}).get(model_type))
-            model.fit(features, labels, history=history)
+            model = active.create(model_type, per_type.get(model_type))
+            epoch_cb = (
+                (lambda epoch, loss, auc, mt=model_type: on_epoch(mt, epoch, loss, auc))
+                if on_epoch
+                else None
+            )
+            model.fit(features, labels, history=history, on_epoch=epoch_cb)
         # 隔离任意模型实现抛出的异常，单个模型失败不中断其余模型（任务 5.6）
         except Exception as exc:  # noqa: BLE001
             outcomes.append(

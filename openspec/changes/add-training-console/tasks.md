@@ -6,10 +6,11 @@
 
 ## 2. 领域与服务
 
+- [x] 2.0 超参定义与校验（C1）：`app/offline/hyperparams.py` 集中定义 8 种模型的可调参数（默认值、类型、范围），构造模型时校验并补齐默认值，参数直达算法实现；`GET /algorithms` 与训练侧共用同一份定义，验证：`tests/test_offline_hyperparams.py` 覆盖默认值、未知参数、类型不符与越界
 - [x] 2.1 实现训练配置校验（feature_set 取值、models 键名、train_ratio 0.5~0.9、超参类型与范围），验证：单测覆盖每类非法输入并返回 TRAIN_CONFIG_INVALID
 - [x] 2.2 实现「只读 feature_vector、不触发克隆与解析」的训练入口，验证：单测断言训练过程中未调用克隆与解析函数
 - [x] 2.3 实现批次状态聚合（全 DONE 为 DONE、有 FAILED 为 FAILED、其余 RUNNING），验证：单测覆盖四类组合
-- [ ] 2.4 实现逐轮记录落库，验证：单测断言深度模型写入多轮、经典模型不写
+- [x] 2.4 实现逐轮记录落库：模型 fit 增加 on_epoch 回调，深度模型每轮写入 training_epoch，经典模型不写；验证：	ests/test_api_training.py 断言深度模型 history 多轮、经典模型为空
 - [x] 2.5 实现切换生效模型的原子操作，验证：单测断言切换后仅一个 is_active 为真，异常回滚后仍仅一个
 
 ## 3. 接口与在线服务
