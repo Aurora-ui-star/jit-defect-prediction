@@ -14,10 +14,19 @@ import pytest
 
 from app.models.model_run import ModelType
 from app.offline.classic_models import LogisticRegressionModel, RandomForestModel
-from app.offline.deep_models import CNNModel, DNNModel, LSTMModel, TransformerModel
+from app.offline.deep_models import (
+    DNN_HIDDEN,
+    HIDDEN,
+    CNNModel,
+    DNNModel,
+    LSTMModel,
+    TransformerModel,
+)
 from app.offline.hyperparams import InvalidHyperparameterError, resolve, specs_for
 from app.offline.models import ModelRegistry
 from app.offline.training import TrainingStatus, train_all
+
+SKLEARN_REASON = '需要机器学习依赖：pip install -e ".[ml]"'
 
 
 class TestResolve:
@@ -81,6 +90,7 @@ class TestParamsReachModel:
     """参数必须真的作用到算法实现上，而不只是记在属性里。"""
 
     def test_随机森林的树数量参数生效(self, data) -> None:
+        pytest.importorskip("sklearn", reason=SKLEARN_REASON)
         features, labels = data
         model = RandomForestModel(resolve(ModelType.RANDOM_FOREST.value, {"n_estimators": 10}))
 
@@ -89,6 +99,7 @@ class TestParamsReachModel:
         assert len(model._estimator.estimators_) == 10  # noqa: SLF001 - 断言参数确实传给了估计器
 
     def test_不传参数时保持原有树数量(self, data) -> None:
+        pytest.importorskip("sklearn", reason=SKLEARN_REASON)
         features, labels = data
         model = RandomForestModel(resolve(ModelType.RANDOM_FOREST.value))
 
@@ -97,6 +108,7 @@ class TestParamsReachModel:
         assert len(model._estimator.estimators_) == 200  # noqa: SLF001
 
     def test_逻辑回归的正则化强度生效(self, data) -> None:
+        pytest.importorskip("sklearn", reason=SKLEARN_REASON)
         features, labels = data
         model = LogisticRegressionModel(resolve(ModelType.LOGISTIC.value, {"C": 0.5}))
 
@@ -123,7 +135,12 @@ class TestDeepParams:
 
     @pytest.mark.parametrize(
         ("model_class", "expected_hidden"),
-        [(DNNModel, 64), (LSTMModel, 16), (CNNModel, 16), (TransformerModel, 16)],
+        [
+            (DNNModel, DNN_HIDDEN),
+            (LSTMModel, HIDDEN),
+            (CNNModel, HIDDEN),
+            (TransformerModel, HIDDEN),
+        ],
     )
     def test_默认值沿用各模型原有常量(self, model_class, expected_hidden) -> None:
         model = model_class(resolve(model_class.name))
@@ -137,6 +154,7 @@ class TestTrainingIsolation:
     """一个模型的超参非法，不应影响其余模型训练。"""
 
     def test_非法参数只让该模型失败(self) -> None:
+        pytest.importorskip("sklearn", reason=SKLEARN_REASON)
         registry = ModelRegistry()
         registry.register(ModelType.LOGISTIC.value, LogisticRegressionModel)
         registry.register(ModelType.RANDOM_FOREST.value, RandomForestModel)
