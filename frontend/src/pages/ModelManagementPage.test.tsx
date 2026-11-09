@@ -195,4 +195,32 @@ describe("模型管理页", () => {
     await screen.findByText(/还没有已训练模型/);
     expect(screen.queryByRole("button", { name: "去训练页" })).toBeNull();
   });
+
+  it("勾选两个指标后表格只显示这两列（C2）", async () => {
+    stubApi();
+    render(<ModelManagementPage />);
+
+    await screen.findByText("随机森林");
+
+    const metricHeaders = () =>
+      Array.from(document.querySelectorAll(".ant-table-thead th")).map((th) => th.textContent ?? "");
+
+    // 默认全选：6 个指标列头都在
+    expect(metricHeaders()).toEqual(
+      expect.arrayContaining(["AUC", "F1", "Precision", "MCC", "Recall@20%LOC", "Popt"]),
+    );
+
+    // 取消勾选除 AUC、MCC 外的 4 个指标
+    for (const name of ["F1", "Precision", "Recall@20%LOC", "Popt"]) {
+      await userEvent.click(screen.getByRole("checkbox", { name }));
+    }
+
+    const after = metricHeaders();
+    expect(after).toContain("AUC");
+    expect(after).toContain("MCC");
+    expect(after).not.toContain("F1");
+    expect(after).not.toContain("Precision");
+    expect(after).not.toContain("Recall@20%LOC");
+    expect(after).not.toContain("Popt");
+  });
 });

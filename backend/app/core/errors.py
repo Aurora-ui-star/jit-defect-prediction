@@ -28,6 +28,7 @@ class ErrorCode(StrEnum):
     RATE_LIMITED = "RATE_LIMITED"
     INTERNAL_ERROR = "INTERNAL_ERROR"
     INVALID_FEATURE_SET = "INVALID_FEATURE_SET"
+    INVALID_METRIC = "INVALID_METRIC"
     DATASET_NOT_FOUND = "DATASET_NOT_FOUND"
     DATASET_ALREADY_IMPORTED = "DATASET_ALREADY_IMPORTED"
     FEATURE_NOT_READY = "FEATURE_NOT_READY"
@@ -54,6 +55,7 @@ HTTP_STATUS: dict[ErrorCode, int] = {
     ErrorCode.RATE_LIMITED: 429,
     ErrorCode.INTERNAL_ERROR: 500,
     ErrorCode.INVALID_FEATURE_SET: 400,
+    ErrorCode.INVALID_METRIC: 400,
     ErrorCode.DATASET_NOT_FOUND: 404,
     ErrorCode.DATASET_ALREADY_IMPORTED: 409,
     ErrorCode.FEATURE_NOT_READY: 409,
@@ -80,6 +82,7 @@ ERROR_MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.RATE_LIMITED: "请求过于频繁",
     ErrorCode.INTERNAL_ERROR: "服务内部错误",
     ErrorCode.INVALID_FEATURE_SET: "特征集取值非法",
+    ErrorCode.INVALID_METRIC: "评价指标名非法",
     ErrorCode.DATASET_NOT_FOUND: "公开数据集不存在",
     ErrorCode.DATASET_ALREADY_IMPORTED: "该数据集已导入",
     ErrorCode.FEATURE_NOT_READY: "特征尚未计算完成",

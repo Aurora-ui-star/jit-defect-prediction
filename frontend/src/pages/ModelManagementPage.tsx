@@ -1,9 +1,9 @@
-import { Alert, Button, Card, Empty, Table, Tag } from "antd";
+import { Alert, Button, Card, Checkbox, Empty, Table, Tag } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { asApiError } from "../api/client";
-import { fetchModels, modelLabel } from "../api/models";
+import { ALL_METRIC_KEYS, fetchModels, modelLabel } from "../api/models";
 import type { MetricKey, ModelRun } from "../api/models";
 import { activateModel } from "../api/training";
 import { PageHeading } from "../components/PageHeading";
@@ -45,6 +45,8 @@ export function ModelManagementPage({ onGoTraining }: ModelManagementPageProps) 
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<number[]>([]);
   const [activating, setActivating] = useState<number | null>(null);
+  // 勾选显示的指标列；默认全选，去勾选后表格与对比区只保留勾选的列。
+  const [visibleMetrics, setVisibleMetrics] = useState<MetricKey[]>([...ALL_METRIC_KEYS]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -105,7 +107,7 @@ export function ModelManagementPage({ onGoTraining }: ModelManagementPageProps) 
         width: 150,
         render: (value: string | null) => (value ? formatDateTime(value) : "—"),
       },
-      ...METRIC_COLUMNS.map((column) => ({
+      ...METRIC_COLUMNS.filter((column) => visibleMetrics.includes(column.key)).map((column) => ({
         title: column.label,
         key: column.key,
         width: 116,
@@ -145,21 +147,21 @@ export function ModelManagementPage({ onGoTraining }: ModelManagementPageProps) 
         ),
       },
     ],
-    // handleActivate 只依赖 activating 与 load
+    // handleActivate 只依赖 activating 与 load；指标列随勾选增删
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [activating],
+    [activating, visibleMetrics],
   );
 
   /** 对比区：把选中模型按指标横向排开。 */
   const compareRows = useMemo(() => {
     const picked = models.filter((model) => selected.includes(model.id));
-    return METRIC_COLUMNS.map((column) => ({
+    return METRIC_COLUMNS.filter((column) => visibleMetrics.includes(column.key)).map((column) => ({
       key: column.key,
       label: column.label,
       hint: column.hint,
       values: picked.map((model) => ({ id: model.id, name: model.name, value: model[column.key] })),
     }));
-  }, [models, selected]);
+  }, [models, selected, visibleMetrics]);
 
   const picked = models.filter((model) => selected.includes(model.id));
   const activeCount = models.filter((model) => model.is_active).length;
@@ -201,6 +203,16 @@ export function ModelManagementPage({ onGoTraining }: ModelManagementPageProps) 
             <p className="muted" style={{ marginBottom: 12 }}>
               点击任一指标列头可排序；指标为「—」表示该模型尚未评估，排序时统一排在末尾。
             </p>
+            <div className="metric-filter" style={{ marginBottom: 12 }}>
+              <span className="muted" style={{ marginRight: 8 }}>
+                显示指标：
+              </span>
+              <Checkbox.Group
+                options={METRIC_COLUMNS.map((column) => ({ label: column.label, value: column.key }))}
+                value={visibleMetrics}
+                onChange={(values) => setVisibleMetrics(values as MetricKey[])}
+              />
+            </div>
             <Table<ModelRun>
               rowKey="id"
               size="small"
