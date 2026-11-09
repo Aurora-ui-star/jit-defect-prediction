@@ -12,7 +12,9 @@
 
 from __future__ import annotations
 
+import threading
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -20,11 +22,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError, ErrorCode
+from app.db.session import SessionLocal
 from app.models.dataset import Dataset
 from app.models.dataset_sample import DatasetSample
 from app.models.feature_vector import FeatureSet, FeatureVector
 from app.models.model_run import ModelRun
 from app.models.repository import Repository
+from app.models.training_epoch import TrainingEpoch
 from app.offline.artifact import save_model
 from app.offline.features import ALL_FEATURES, FEATURE_TO_COLUMN
 from app.offline.hyperparams import InvalidHyperparameterError, resolve
@@ -36,9 +40,10 @@ from app.offline.samples import (
     Sample,
     split_by_time,
 )
-from app.offline.training import train_all, training_data_from_samples
+from app.offline.training import TrainingData, train_all, training_data_from_samples
 from app.repositories import FeatureVectorRepo
 from app.services.model_management import models_dir
+from app.services.model_runs import register_best_model
 
 VALID_FEATURE_SETS = {item.value for item in FeatureSet}
 DEFAULT_TRAIN_RATIO = 0.8
@@ -216,18 +221,21 @@ def _batch_payload(session: Session, runs: list[ModelRun]) -> dict:
     }
 
 
-def start_training(session: Session, repository: Repository, payload: dict) -> dict:
-    """按配置训练所选模型，返回批次结果（同步执行，完成后即 DONE/FAILED）。"""
-    config = validate_config(
-        feature_set=payload.get("feature_set", FeatureSet.KAMEI14.value),
-        models=payload.get("models"),
-        train_ratio=payload.get("train_ratio", DEFAULT_TRAIN_RATIO),
-        epochs=payload.get("epochs"),
-        learning_rate=payload.get("learning_rate"),
-        hidden=payload.get("hidden"),
-        hyperparams=payload.get("hyperparams"),
-    )
+@dataclass(frozen=True)
+class _TrainingPrep:
+    """一次训练所需的纯数据（可安全传给后台线程）。"""
 
+    config: dict
+    feature_names: list[str]
+    data_train: TrainingData
+    data_test: TrainingData
+    history_train: list[list[float]]
+    history_test: list[list[float]]
+    effort: list[float]
+
+
+def _prepare(session: Session, repository: Repository, config: dict) -> _TrainingPrep:
+    """读取已入库特征、组装样本并按时间切分；不训练。"""
     rows = FeatureVectorRepo(session).list_by_repository(
         repository.id,
         feature_set=config["feature_set"],
@@ -235,10 +243,9 @@ def start_training(session: Session, repository: Repository, payload: dict) -> d
     )
     with_semantic = config["feature_set"] == FeatureSet.KAMEI14_SEMANTIC.value
 
-    dataset_id = payload.get("dataset_id")
+    dataset_id = config.get("dataset_id")
     if dataset_id is not None:
-        # B5 训练接入：上传 CSV 只提供「提交哈希 + 标签」，特征仍取本仓库已算好的；
-        # 只使用哈希能在本仓库特征中找到的提交，未匹配的静默跳过并记入 config。
+        # B5 训练接入：上传 CSV 只提供「提交哈希 + 标签」，特征仍取本仓库已算好的
         dataset = session.get(Dataset, dataset_id)
         if dataset is None:
             raise ApiError(ErrorCode.DATASET_NOT_FOUND)
@@ -248,7 +255,7 @@ def start_training(session: Session, repository: Repository, payload: dict) -> d
                 select(DatasetSample).where(DatasetSample.dataset_id == dataset_id)
             )
         }
-        samples = []
+        samples: list[Sample] = []
         matched = 0
         for vector, commit in rows:
             if commit.commit_hash not in uploaded:
@@ -260,12 +267,11 @@ def start_training(session: Session, repository: Repository, payload: dict) -> d
                 continue
             samples.append(sample)
             matched += 1
-        config["dataset_id"] = dataset_id
         config["uploaded_matched"] = matched
         if not samples:
             raise ApiError(
                 ErrorCode.INSUFFICIENT_LABELED_SAMPLES,
-                "上传数据集里没有能与本仓库特征匹配的已标注提交",
+                "上传数据集里没有与本仓库特征匹配且已标注的提交",
             )
     else:
         samples = [
@@ -277,7 +283,7 @@ def start_training(session: Session, repository: Repository, payload: dict) -> d
     if not samples:
         raise ApiError(
             ErrorCode.INSUFFICIENT_LABELED_SAMPLES,
-            "该仓库还没有已标注且特征完整的样本，请先完成分析",
+            "该仓库还没有已标注且特征完整的数据，无法训练",
         )
 
     try:
@@ -289,30 +295,152 @@ def start_training(session: Session, repository: Repository, payload: dict) -> d
     if test_positives < MIN_TEST_POSITIVES:
         raise ApiError(
             ErrorCode.INSUFFICIENT_LABELED_SAMPLES,
-            f"测试集正例仅 {test_positives} 个（门槛 {MIN_TEST_POSITIVES}），请增加分析范围",
+            f"测试集正例只有 {test_positives} 个（门槛 {MIN_TEST_POSITIVES}），请扩大仓库范围",
         )
 
     feature_names = _feature_names(train)
-    data_train = training_data_from_samples(train, feature_names=feature_names)
-    data_test = training_data_from_samples(test, feature_names=feature_names)
     windows = history_windows(samples)
-    history_train = [windows[sample.commit_hash] for sample in train]
-    history_test = [windows[sample.commit_hash] for sample in test]
-    effort = [
-        float(sample.features.get("LA", 0.0)) + float(sample.features.get("LD", 0.0))
-        for sample in test
-    ]
-
-    batch_id = uuid.uuid4().hex
     config["split"] = {"train_samples": len(train), "test_samples": len(test)}
-    selected = config["models"]
+    return _TrainingPrep(
+        config=config,
+        feature_names=feature_names,
+        data_train=training_data_from_samples(train, feature_names=feature_names),
+        data_test=training_data_from_samples(test, feature_names=feature_names),
+        history_train=[windows[sample.commit_hash] for sample in train],
+        history_test=[windows[sample.commit_hash] for sample in test],
+        effort=[
+            float(sample.features.get("LA", 0.0)) + float(sample.features.get("LD", 0.0))
+            for sample in test
+        ],
+    )
+
+
+def _build_registry(config: dict) -> ModelRegistry:
     models_map = _models_map()
     registry = ModelRegistry()
-    for model_type in selected:
+    for model_type in config["models"]:
         registry.register(model_type, models_map[model_type])
+    return registry
 
+
+def _execute(
+    session: Session,
+    runs: dict[str, ModelRun],
+    config: dict,
+    prep: _TrainingPrep,
+) -> None:
+    """训练、评估、落逐轮指标、保存产物并登记生效模型。"""
+    collected: dict[str, list[tuple[int, float | None, float | None]]] = {}
+
+    def on_epoch(model_type: str, epoch: int, loss: float | None, auc: float | None) -> None:
+        collected.setdefault(model_type, []).append((epoch, loss, auc))
+
+    report = train_all(
+        prep.data_train.features,
+        prep.data_train.labels,
+        registry=_build_registry(config),
+        history=prep.history_train,
+        hyperparams=config.get("hyperparams"),
+        on_epoch=on_epoch,
+    )
+
+    try:
+        artifacts_dir = Path(models_dir())
+        for model_type in config["models"]:
+            run = runs[model_type]
+            model = report.models.get(model_type)
+            if model is None:
+                run.status = "FAILED"
+                run.error = report.error_of(model_type) or "训练失败"
+                continue
+
+            scores = model.predict_proba(prep.data_test.features, history=prep.history_test)
+            unaware = effort_unaware_metrics(prep.data_test.labels, scores)
+            run.auc = unaware.auc
+            run.f1 = unaware.f1
+            run.precision = unaware.precision
+            run.mcc = unaware.mcc
+            run.recall_at_20pct_loc = recall_at_effort(prep.data_test.labels, scores, prep.effort)
+            run.popt = popt(prep.data_test.labels, scores, prep.effort)
+            run.trained_at = datetime.now(UTC).replace(tzinfo=None)
+            run.status = "DONE"
+            run.error = None
+            session.flush()
+            for epoch, loss, auc in collected.get(model_type, []):
+                session.add(
+                    TrainingEpoch(
+                        model_run_id=run.id,
+                        epoch=epoch,
+                        loss=loss,
+                        val_auc=auc,
+                    )
+                )
+            save_model(model, artifacts_dir / f"{run.id}.pkl")
+
+        session.commit()
+        register_best_model(session, [run for run in runs.values() if run.status == "DONE"])
+    except Exception as exc:  # noqa: BLE001 - 训练失败要落状态而不是只打日志
+        session.rollback()
+        for run in runs.values():
+            if run.status != "DONE":
+                run.status = "FAILED"
+                run.error = f"{type(exc).__name__}: {exc}"
+        session.commit()
+        raise
+
+
+def _run_batch(batch_id: str, prep: _TrainingPrep, config: dict) -> None:
+    """后台线程入口：独立 session，避免跨线程复用连接。"""
+    with SessionLocal() as session:
+        runs = {
+            run.model_type: run
+            for run in session.scalars(select(ModelRun).where(ModelRun.batch_id == batch_id))
+        }
+        if not runs:
+            return
+        try:
+            _execute(session, runs, config, prep)
+        except Exception:  # noqa: BLE001 - 失败状态已由 _execute 落库
+            session.rollback()
+
+
+def start_training(
+    session: Session,
+    repository: Repository,
+    payload: dict,
+    *,
+    background: bool = False,
+) -> dict:
+    """创建训练批次；`background=True` 时立即返回，训练在线程内执行。"""
+    config = validate_config(
+        feature_set=payload.get("feature_set", FeatureSet.KAMEI14.value),
+        models=payload.get("models"),
+        train_ratio=payload.get("train_ratio", DEFAULT_TRAIN_RATIO),
+        epochs=payload.get("epochs"),
+        learning_rate=payload.get("learning_rate"),
+        hidden=payload.get("hidden"),
+        hyperparams=payload.get("hyperparams"),
+    )
+    if payload.get("dataset_id") is not None:
+        config["dataset_id"] = payload["dataset_id"]
+
+    # 同一仓库同时只允许一个训练批次，避免并发写模型与生效标记
+    running = session.scalars(
+        select(ModelRun)
+        .where(ModelRun.repository_id == repository.id)
+        .where(ModelRun.status.in_(("PENDING", "RUNNING")))
+    ).first()
+    if running is not None:
+        raise ApiError(
+            ErrorCode.REPO_ALREADY_ANALYZING,
+            f"该仓库已有训练批次 {running.batch_id} 正在进行",
+        )
+
+    prep = _prepare(session, repository, config)
+
+    batch_id = uuid.uuid4().hex
     runs: dict[str, ModelRun] = {}
-    for model_type in selected:
+    for model_type in config["models"]:
         run = ModelRun(
             name=f"{model_type}-{repository.id}-{batch_id[:6]}",
             model_type=model_type,
@@ -327,48 +455,26 @@ def start_training(session: Session, repository: Repository, payload: dict) -> d
     session.flush()
     session.commit()
 
-    report = train_all(
-        data_train.features,
-        data_train.labels,
-        registry=registry,
-        history=history_train,
-        hyperparams=config.get("hyperparams"),
-    )
+    if background:
+        threading.Thread(target=_run_batch, args=(batch_id, prep, config), daemon=True).start()
+        return _batch_payload(session, list(runs.values()))
 
-    try:
-        artifacts_dir = Path(models_dir())
-        for model_type in selected:
-            run = runs[model_type]
-            model = report.models.get(model_type)
-            if model is None:
-                run.status = "FAILED"
-                run.error = report.error_of(model_type) or "训练失败"
-                continue
-
-            scores = model.predict_proba(data_test.features, history=history_test)
-            unaware = effort_unaware_metrics(data_test.labels, scores)
-            run.auc = unaware.auc
-            run.f1 = unaware.f1
-            run.precision = unaware.precision
-            run.mcc = unaware.mcc
-            run.recall_at_20pct_loc = recall_at_effort(data_test.labels, scores, effort)
-            run.popt = popt(data_test.labels, scores, effort)
-            run.trained_at = datetime.now(UTC).replace(tzinfo=None)
-            run.status = "DONE"
-            run.error = None
-            session.flush()
-            save_model(model, artifacts_dir / f"{run.id}.pkl")
-
-        session.commit()
-    except Exception as exc:  # noqa: BLE001 - 训练失败要落状态而不是只打日志
-        session.rollback()
-        for run in runs.values():
-            run.status = "FAILED"
-            run.error = f"{type(exc).__name__}: {exc}"
-        session.commit()
-        raise
-
+    _execute(session, runs, config, prep)
     return _batch_payload(session, list(runs.values()))
+
+
+def recover_interrupted_batches() -> int:
+    """启动时把上次中断的批次标记为失败，避免页面一直停在 RUNNING。"""
+    with SessionLocal() as session:
+        rows = list(
+            session.scalars(select(ModelRun).where(ModelRun.status.in_(("PENDING", "RUNNING"))))
+        )
+        for run in rows:
+            run.status = "FAILED"
+            run.error = "服务重启，训练中断"
+        if rows:
+            session.commit()
+        return len(rows)
 
 
 def get_batch(session: Session, batch_id: str) -> dict:

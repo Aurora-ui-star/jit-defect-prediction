@@ -14,7 +14,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
@@ -137,6 +137,7 @@ def train_all(
     registry: ModelRegistry | None = None,
     history: Features | None = None,
     hyperparams: Mapping[str, Mapping[str, Any]] | None = None,
+    on_epoch: Callable[[str, int, float | None, float | None], None] | None = None,
 ) -> TrainingReport:
     """训练注册表中的全部模型，返回成功模型与逐模型的训练结果。
 
@@ -155,7 +156,12 @@ def train_all(
     for model_type in active.types():
         try:
             model = active.create(model_type, per_type.get(model_type))
-            model.fit(features, labels, history=history)
+            epoch_cb = (
+                (lambda epoch, loss, auc, mt=model_type: on_epoch(mt, epoch, loss, auc))
+                if on_epoch
+                else None
+            )
+            model.fit(features, labels, history=history, on_epoch=epoch_cb)
         # 隔离任意模型实现抛出的异常，单个模型失败不中断其余模型（任务 5.6）
         except Exception as exc:  # noqa: BLE001
             outcomes.append(

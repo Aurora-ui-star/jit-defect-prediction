@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import importlib
 from abc import ABC, abstractmethod
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from types import ModuleType
 from typing import TYPE_CHECKING, Any, ClassVar
 
@@ -27,6 +27,8 @@ if TYPE_CHECKING:  # pragma: no cover - 仅供类型检查
 Features = Sequence[Sequence[float]]
 Labels = Sequence[int]
 Contribution = dict[str, Any]
+EpochCallback = Callable[[int, float | None, float | None], None]
+"""逐轮回调：参数为（轮次, 训练损失, 验证 AUC）；无验证集时 AUC 为 None。"""
 
 
 def require(module: str) -> ModuleType:
@@ -76,6 +78,7 @@ class DefectModel(ABC):
         labels: Labels,
         *,
         history: Features | None = None,
+        on_epoch: EpochCallback | None = None,
     ) -> None:
         """在给定特征与缺陷标签上训练模型。
 

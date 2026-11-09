@@ -36,7 +36,14 @@ class _SklearnModel(DefectModel):
         """构造底层估计器；由子类实现。"""
         raise NotImplementedError
 
-    def fit(self, features: Features, labels: Labels, *, history: Features | None = None) -> None:
+    def fit(
+        self,
+        features: Features,
+        labels: Labels,
+        *,
+        history: Features | None = None,
+        on_epoch: object = None,
+    ) -> None:
         self._estimator = self._build_estimator()
         self._estimator.fit(as_features(features), as_labels(labels))
 

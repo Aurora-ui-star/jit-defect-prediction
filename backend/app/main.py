@@ -84,6 +84,17 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
                 logger.info("启动时清理孤儿模型产物 %d 个", removed)
         except Exception:  # noqa: BLE001 - 清理失败不应阻止服务启动
             logger.warning("启动时清理孤儿模型产物失败", exc_info=True)
+
+    if engine.dialect.name != "sqlite" and not os.environ.get("PYTEST_CURRENT_TEST"):
+        # 后台训练线程随进程消失，把残留批次标记为失败，避免页面一直轮询 RUNNING
+        from app.services.training_batches import recover_interrupted_batches
+
+        try:
+            interrupted = recover_interrupted_batches()
+            if interrupted:
+                logger.warning("标记 %d 个中断的训练批次为失败", interrupted)
+        except Exception:  # noqa: BLE001 - 恢复失败不应阻止服务启动
+            logger.warning("恢复中断训练批次失败", exc_info=True)
     yield
 
 

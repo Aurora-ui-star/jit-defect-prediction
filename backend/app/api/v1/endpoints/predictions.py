@@ -232,12 +232,16 @@ def _compute_attribution(
         return values[: len(names)]
 
     background: list[list[float]] = []
+    wants_semantic = run.feature_set == FeatureSet.KAMEI14_SEMANTIC.value
     for item in repo.list_by_repository(commit.repository_id):
         if len(background) >= BACKGROUND_SAMPLES:
             break
         # list_by_repository 返回 (FeatureVector, Commit) 元组
         vector = item[0] if isinstance(item, tuple) else item
         if vector.commit_id == commit.id:
+            continue
+        # 语义模型只能拿带语义向量的背景，否则 SHAP/LIME 维度对不齐
+        if wants_semantic and not vector.semantic_vector:
             continue
         background.append(row_of(vector))
     if not background:
