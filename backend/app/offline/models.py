@@ -19,9 +19,10 @@ import importlib
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
 from types import ModuleType
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
-from app.offline.hyperparams import Hyperparams, resolve
+if TYPE_CHECKING:  # pragma: no cover - 仅供类型检查
+    from app.offline.hyperparams import Hyperparams
 
 Features = Sequence[Sequence[float]]
 Labels = Sequence[int]
@@ -129,6 +130,10 @@ class ModelRegistry:
         :class:`~app.offline.hyperparams.InvalidHyperparameterError`；
         未传时全部取默认值。
         """
+        # 延迟导入：hyperparams 需要读取 deep_models 的默认值常量，模块级导入会形成
+        # models → hyperparams → deep_models → models 的循环。
+        from app.offline.hyperparams import resolve
+
         try:
             model_class = self._types[model_type]
         except KeyError as exc:

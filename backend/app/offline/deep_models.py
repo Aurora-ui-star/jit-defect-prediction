@@ -22,12 +22,14 @@
 
 from __future__ import annotations
 
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from app.models.model_run import ModelType
 from app.offline.features import ALL_FEATURES
-from app.offline.hyperparams import Hyperparams
 from app.offline.models import DefectModel, Features, Labels, as_features, as_labels, require
+
+if TYPE_CHECKING:  # pragma: no cover - 仅供类型检查，避免与 hyperparams 形成循环导入
+    from app.offline.hyperparams import Hyperparams
 
 SEED = 20261015
 """固定随机种子，保证同一份数据训练结果可复现。"""

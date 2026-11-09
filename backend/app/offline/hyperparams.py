@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.models.model_run import ModelType
+from app.offline.deep_models import DNN_HIDDEN, EPOCHS, HIDDEN, LEARNING_RATE
 
 Hyperparams = dict[str, float | int]
 """一份已解析的超参：参数名 → 取值。"""
@@ -39,12 +40,12 @@ class InvalidHyperparameterError(ValueError):
     """参数名未知、类型不符或取值越界。"""
 
 
-# 深度模型共用的训练参数；``hidden`` 的默认值按模型分别给出（见下方 SPECS）。
-_DEEP_EPOCHS = 30
-"""训练轮数默认值，与 ``deep_models.EPOCHS`` 一致。"""
+# 深度模型共用的训练参数；默认值直接取实现里的常量，避免两处各写一份而漂移。
+_DEEP_EPOCHS = EPOCHS
+"""训练轮数默认值，来自 ``deep_models.EPOCHS``。"""
 
-_DEEP_LEARNING_RATE = 0.01
-"""Adam 学习率默认值，与 ``deep_models.LEARNING_RATE`` 一致。"""
+_DEEP_LEARNING_RATE = LEARNING_RATE
+"""Adam 学习率默认值，来自 ``deep_models.LEARNING_RATE``。"""
 
 
 def _deep_specs(hidden_default: int) -> tuple[HyperparamSpec, ...]:
@@ -73,10 +74,11 @@ SPECS: dict[str, tuple[HyperparamSpec, ...]] = {
     ),
     # GaussianNB 的可调项是方差平滑，不是 MultinomialNB 的 alpha
     ModelType.NAIVE_BAYES.value: (HyperparamSpec("var_smoothing", "float", 1e-9, 1e-12, 0.1),),
-    ModelType.DNN.value: _deep_specs(hidden_default=64),
-    ModelType.LSTM.value: _deep_specs(hidden_default=16),
-    ModelType.CNN.value: _deep_specs(hidden_default=16),
-    ModelType.TRANSFORMER.value: _deep_specs(hidden_default=16),
+    # 隐层默认值直接取实现里的常量，避免「表单默认 64、模型实际 16」的漂移
+    ModelType.DNN.value: _deep_specs(hidden_default=DNN_HIDDEN),
+    ModelType.LSTM.value: _deep_specs(hidden_default=HIDDEN),
+    ModelType.CNN.value: _deep_specs(hidden_default=HIDDEN),
+    ModelType.TRANSFORMER.value: _deep_specs(hidden_default=HIDDEN),
 }
 """模型类型 → 可调参数定义；顺序即表单展示顺序。"""
 
