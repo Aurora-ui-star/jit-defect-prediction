@@ -238,7 +238,7 @@ class _BrokenModel(DefectModel):
     def __init__(self, params=None) -> None:
         self.params = params or {}
 
-    def fit(self, features, labels, *, history=None) -> None:
+    def fit(self, features, labels, *, history=None, on_epoch=None) -> None:
         raise RuntimeError("模拟训练失败")
 
     def predict_proba(self, features, *, history=None) -> list[float]:

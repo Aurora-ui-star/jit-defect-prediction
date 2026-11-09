@@ -92,3 +92,28 @@ def test_persist_predictions_uses_repository_thresholds(session: Session) -> Non
         session.query(Prediction).filter_by(model_run_id=model.id, commit_id=commit.id).one()
     )
     assert prediction.risk_level == "HIGH"
+
+
+def test_thresholds_fall_back_to_global_settings(session: Session) -> None:
+    from app.core.config import get_settings
+    from app.services.thresholds import thresholds_for
+
+    settings = get_settings()
+    repository = RepositoryRepo(session).upsert("https://github.com/a/fallback")
+    session.commit()
+
+    assert thresholds_for(repository) == (
+        float(settings.risk_threshold_high),
+        float(settings.risk_threshold_medium),
+    )
+
+
+def test_thresholds_prefer_repository_override(session: Session) -> None:
+    from app.services.thresholds import thresholds_for
+
+    repository = RepositoryRepo(session).upsert("https://github.com/a/override")
+    repository.threshold_high = 0.6
+    repository.threshold_medium = 0.2
+    session.commit()
+
+    assert thresholds_for(repository) == (0.6, 0.2)

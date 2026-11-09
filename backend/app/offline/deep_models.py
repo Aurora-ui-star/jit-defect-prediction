@@ -26,7 +26,15 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from app.models.model_run import ModelType
 from app.offline.features import ALL_FEATURES
-from app.offline.models import DefectModel, Features, Labels, as_features, as_labels, require
+from app.offline.models import (
+    DefectModel,
+    EpochCallback,
+    Features,
+    Labels,
+    as_features,
+    as_labels,
+    require,
+)
 
 if TYPE_CHECKING:  # pragma: no cover - 仅供类型检查，避免与 hyperparams 形成循环导入
     from app.offline.hyperparams import Hyperparams
@@ -147,7 +155,14 @@ class _TorchModel(DefectModel):
                 outputs.extend(float(value) for value in torch.sigmoid(logits).view(-1))
         return outputs
 
-    def fit(self, features: Features, labels: Labels, *, history: Features | None = None) -> None:
+    def fit(
+        self,
+        features: Features,
+        labels: Labels,
+        *,
+        history: Features | None = None,
+        on_epoch: EpochCallback | None = None,
+    ) -> None:
         torch = require("torch")
         preprocessing = require("sklearn.preprocessing")
         metrics = require("sklearn.metrics")
@@ -204,6 +219,8 @@ class _TorchModel(DefectModel):
         for epoch in range(self.epochs):
             self._network.train()
             order = torch.randperm(len(train_x), generator=generator).tolist()
+            epoch_loss = 0.0
+            steps = 0
             for start in range(0, len(order), BATCH_SIZE):
                 index = order[start : start + BATCH_SIZE]
                 batch_x = torch.as_tensor(train_x[index], dtype=torch.float32)
@@ -215,20 +232,25 @@ class _TorchModel(DefectModel):
                 loss = criterion(self._forward(self._network, batch_x, batch_h), batch_y)
                 loss.backward()
                 optimizer.step()
-            if not has_val or (epoch + 1) % 2:
-                continue
-            scores = self._scores(val_x, torch, val_tensor)
-            auc = float(metrics.roc_auc_score(val_y, scores))
-            if auc > best_auc + 1e-4:
-                best_auc = auc
-                best_state = {
-                    key: value.clone() for key, value in self._network.state_dict().items()
-                }
-                stale = 0
-            else:
-                stale += 1
-                if stale >= 3:
-                    break
+                epoch_loss += float(loss.item())
+                steps += 1
+
+            auc: float | None = None
+            if has_val:
+                scores = self._scores(val_x, torch, val_tensor)
+                auc = float(metrics.roc_auc_score(val_y, scores))
+                if auc > best_auc + 1e-4:
+                    best_auc = auc
+                    best_state = {
+                        key: value.clone() for key, value in self._network.state_dict().items()
+                    }
+                    stale = 0
+                else:
+                    stale += 1
+            if on_epoch is not None:
+                on_epoch(epoch + 1, epoch_loss / max(1, steps), auc)
+            if stale >= 3:
+                break
         if best_state is not None:
             self._network.load_state_dict(best_state)
 
