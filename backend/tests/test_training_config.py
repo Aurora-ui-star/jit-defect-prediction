@@ -1,6 +1,6 @@
 """训练配置与超参透传测试（C1 相关）。
 
-覆盖：逐模型超参校验、非法参数拒绝、超参真正传给模型构造函数。
+覆盖：逐模型超参校验（未知/越界/类型）、默认值补齐、超参真正传给模型。
 """
 
 from __future__ import annotations
@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 
 from app.core.errors import ApiError, ErrorCode
-from app.offline.models import DefectModel, ModelRegistry
+from app.offline.models import ModelRegistry
 from app.offline.training import train_all
 from app.services import training_batches
 
@@ -21,10 +21,15 @@ def test_validate_config_keeps_nested_hyperparams() -> None:
         hyperparams={"logistic": {"C": 0.5}, "dnn": {"epochs": 5, "hidden": 32}},
     )
 
-    assert config["hyperparams"] == {
-        "logistic": {"C": 0.5},
-        "dnn": {"epochs": 5, "hidden": 32},
+    assert config["hyperparams"]["logistic"] == {"C": 0.5}
+    # 未显式给出的参数回落到实现默认值，避免「表单默认 64、实现 16」的漂移
+    assert config["hyperparams"]["dnn"] == {
+        "epochs": 5,
+        "learning_rate": 0.01,
+        "hidden": 32,
     }
+    # 未传超参的模型也要有完整默认值
+    assert config["hyperparams"]["dnn"]["hidden"] == 32
 
 
 @pytest.mark.parametrize(
@@ -49,27 +54,17 @@ def test_validate_config_rejects_bad_hyperparams(hyperparams: dict) -> None:
 
 
 def test_train_all_passes_params_to_model() -> None:
-    class CaptureModel(DefectModel):
-        name = "capture"
-        category = "classic"
-
-        def __init__(self, params=None) -> None:
-            self.params = params or {}
-
-        def fit(self, features, labels, *, history=None) -> None:
-            return None
-
-        def predict_proba(self, features, *, history=None) -> list[float]:
-            return [0.5 for _ in features]
+    pytest.importorskip("sklearn", reason='需要机器学习依赖：pip install -e ".[ml]"')
+    from app.offline.classic_models import CLASSIC_MODELS
 
     registry = ModelRegistry()
-    registry.register("capture", CaptureModel)
+    registry.register("logistic", CLASSIC_MODELS["logistic"])
 
     report = train_all(
-        [[0.0], [1.0]],
-        [0, 1],
+        [[0.0, 0.1], [1.0, 0.9], [0.2, 0.3], [0.8, 0.7]],
+        [0, 1, 0, 1],
         registry=registry,
-        model_params={"capture": {"epochs": 5}},
+        hyperparams={"logistic": {"C": 0.25}},
     )
 
-    assert report.models["capture"].params == {"epochs": 5}
+    assert report.models["logistic"].hyperparams["C"] == 0.25
