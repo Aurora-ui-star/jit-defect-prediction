@@ -63,6 +63,97 @@ function metric(value: number | null): string {
   return value === null ? "—" : value.toFixed(3);
 }
 
+const MODEL_ORDER = [
+  "logistic",
+  "random_forest",
+  "xgboost",
+  "naive_bayes",
+  "dnn",
+  "lstm",
+  "cnn",
+  "transformer",
+];
+
+const FEATURE_SET_LABELS: Record<string, string> = {
+  kamei14: "仅专家特征",
+  "kamei14+semantic": "专家 + 语义",
+};
+
+function featureSetLabel(value: string): string {
+  return FEATURE_SET_LABELS[value] ?? value;
+}
+
+interface FeatureSetPair {
+  modelType: string;
+  expert: ModelRun | null;
+  semantic: ModelRun | null;
+}
+
+type ComparablePair = FeatureSetPair & {
+  expert: ModelRun;
+  semantic: ModelRun;
+};
+
+function isComparablePair(pair: FeatureSetPair): pair is ComparablePair {
+  return pair.expert !== null && pair.semantic !== null;
+}
+
+/** 同一算法同一特征集可能训练多次，只取最新一条，避免把历史记录混进对照。 */
+function latestRun(runs: ModelRun[]): ModelRun | null {
+  return runs.reduce<ModelRun | null>((latest, run) => {
+    if (latest === null) return run;
+    const latestTime = latest.trained_at ?? "";
+    const runTime = run.trained_at ?? "";
+    if (runTime !== latestTime) return runTime > latestTime ? run : latest;
+    return run.id > latest.id ? run : latest;
+  }, null);
+}
+
+/**
+ * 按算法配对两类特征集。
+ *
+ * 需求只要求「同一批模型」在两类特征集上训练，因此这里以 model_type 为配对键；
+ * 任一侧缺失也保留该算法，交给界面明确标注「未参与对比」。
+ */
+function buildFeatureSetPairs(models: ModelRun[]): FeatureSetPair[] {
+  const grouped = new Map<string, ModelRun[]>();
+  for (const model of models) {
+    const runs = grouped.get(model.model_type) ?? [];
+    runs.push(model);
+    grouped.set(model.model_type, runs);
+  }
+
+  return [...grouped.entries()]
+    .map(([modelType, runs]) => ({
+      modelType,
+      expert: latestRun(runs.filter((run) => run.feature_set === "kamei14")),
+      semantic: latestRun(
+        runs.filter((run) => run.feature_set === "kamei14+semantic"),
+      ),
+    }))
+    .sort((left, right) => {
+      const leftIndex = MODEL_ORDER.indexOf(left.modelType);
+      const rightIndex = MODEL_ORDER.indexOf(right.modelType);
+      if (leftIndex === -1 && rightIndex === -1) {
+        return left.modelType.localeCompare(right.modelType);
+      }
+      if (leftIndex === -1) return 1;
+      if (rightIndex === -1) return -1;
+      return leftIndex - rightIndex;
+    });
+}
+
+type DeltaTone = "up" | "down" | "flat" | "none";
+
+function deltaMeta(delta: number | null): { text: string; tone: DeltaTone } {
+  if (delta === null) return { text: "—", tone: "none" };
+  if (Math.abs(delta) < 0.0005) return { text: "持平", tone: "flat" };
+  return {
+    text: `${delta > 0 ? "+" : ""}${delta.toFixed(3)}`,
+    tone: delta > 0 ? "up" : "down",
+  };
+}
+
 interface ModelManagementPageProps {
   /** 前往训练页的入口；未提供时只显示文字提示 */
   onGoTraining?: () => void;
@@ -202,6 +293,7 @@ export function ModelManagementPage({
         dataIndex: "feature_set",
         width: 160,
         className: "model-feature-column",
+        render: (value: string) => featureSetLabel(value),
       },
       {
         title: "训练时间",
@@ -288,6 +380,25 @@ export function ModelManagementPage({
     }));
   }, [models, selected, visibleMetrics]);
 
+  const featureSetPairs = useMemo(() => buildFeatureSetPairs(models), [models]);
+  const comparablePairs = featureSetPairs.filter(isComparablePair);
+  const aucComparable = comparablePairs.filter(
+    (pair) => pair.expert.auc !== null && pair.semantic.auc !== null,
+  );
+  const aucWins = aucComparable.filter((pair) => {
+    const expertAuc = pair.expert.auc;
+    const semanticAuc = pair.semantic.auc;
+    return (
+      expertAuc !== null &&
+      semanticAuc !== null &&
+      semanticAuc > expertAuc
+    );
+  }).length;
+  const singleSidedCount = featureSetPairs.length - comparablePairs.length;
+  const activeMetrics = METRIC_COLUMNS.filter((column) =>
+    visibleMetrics.includes(column.key),
+  );
+
   const picked = models.filter((model) => selected.includes(model.id));
   const activeCount = models.filter((model) => model.is_active).length;
   const activeModel = models.find((model) => model.is_active) ?? null;
@@ -366,6 +477,155 @@ export function ModelManagementPage({
           </>
         )}
       </SectionCard>
+
+      {models.length > 0 && (
+        <SectionCard
+          title="语义特征增益"
+          description="同一算法分别使用「仅专家特征」与「专家 + 语义」训练后的指标对照，用于回答语义特征是否带来增益。"
+          extra={<span className="panel-kicker">FEATURE SET A/B</span>}
+        >
+          <div className="feature-compare-summary">
+            <div className="stat-tile">
+              <span className="stat-tile-label">可比算法</span>
+              <span className="stat-tile-value">{comparablePairs.length}</span>
+              <span className="stat-tile-hint">
+                共 {featureSetPairs.length} 个算法有模型记录
+              </span>
+            </div>
+            <div className="stat-tile">
+              <span className="stat-tile-label">AUC 提升</span>
+              <span className="stat-tile-value">
+                {aucWins} / {aucComparable.length}
+              </span>
+              <span className="stat-tile-hint">
+                仅统计两侧 AUC 均可用的算法
+              </span>
+            </div>
+            <div className="stat-tile">
+              <span className="stat-tile-label">单侧缺失</span>
+              <span className="stat-tile-value">{singleSidedCount}</span>
+              <span className="stat-tile-hint">
+                缺一侧时只展示已有结果，不计算差值
+              </span>
+            </div>
+          </div>
+
+          {comparablePairs.length === 0 && (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 16 }}
+              message="当前没有算法同时具备两类特征集记录，只能查看单侧结果。请在训练页用同一批算法分别训练两类特征集。"
+            />
+          )}
+
+          <div className="feature-compare-meta">
+            <span>差值 = 专家 + 语义 − 仅专家；↑ 表示该指标更高。</span>
+            <span className="feature-compare-legend">
+              <span>
+                <i className="feature-compare-dot is-expert" />
+                仅专家特征
+              </span>
+              <span>
+                <i className="feature-compare-dot is-semantic" />
+                专家 + 语义
+              </span>
+              <span>
+                <i className="feature-compare-dot is-delta" />
+                差值
+              </span>
+            </span>
+          </div>
+
+          {activeMetrics.length === 0 ? (
+            <p className="muted">
+              当前没有勾选任何指标。请在上方「显示指标」中至少选择一个指标。
+            </p>
+          ) : (
+            <div className="feature-compare-grid">
+              {featureSetPairs.map((pair) => {
+                const both = isComparablePair(pair);
+                return (
+                  <article
+                    className="feature-compare-card"
+                    key={pair.modelType}
+                    aria-label={`${modelLabel(pair.modelType)} 特征集对比`}
+                  >
+                    <header className="feature-compare-card-head">
+                      <div>
+                        <h3 className="feature-compare-card-title">
+                          {modelLabel(pair.modelType)} · 特征集对照
+                        </h3>
+                        <p className="feature-compare-card-note">
+                          {both
+                            ? "两类特征集均已评估，可直接查看差值"
+                            : "仅单侧有模型记录，不计算差值"}
+                        </p>
+                      </div>
+                      <Tag color={both ? "green" : "orange"}>
+                        {both ? "可对比" : "单侧"}
+                      </Tag>
+                    </header>
+
+                    <div className="feature-compare-metrics">
+                      {activeMetrics.map((column) => {
+                        const left = pair.expert?.[column.key] ?? null;
+                        const right = pair.semantic?.[column.key] ?? null;
+                        const delta =
+                          left !== null && right !== null ? right - left : null;
+                        const meta = deltaMeta(delta);
+                        return (
+                          <div
+                            className="feature-compare-metric"
+                            key={column.key}
+                          >
+                            <span className="feature-compare-metric-label">
+                              {column.label}
+                            </span>
+                            <div className="feature-compare-values">
+                              <span
+                                className="feature-compare-value is-expert"
+                                title="仅专家特征"
+                              >
+                                {metric(left)}
+                              </span>
+                              <span
+                                className="feature-compare-arrow"
+                                aria-hidden="true"
+                              >
+                                →
+                              </span>
+                              <span
+                                className="feature-compare-value is-semantic"
+                                title="专家 + 语义"
+                              >
+                                {metric(right)}
+                              </span>
+                              <span
+                                className={`feature-compare-delta is-${meta.tone}`}
+                              >
+                                {meta.text}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {!both && (
+                      <p className="feature-compare-missing">
+                        {pair.expert
+                          ? "专家 + 语义：未参与对比，该算法尚无含语义特征集的模型记录。"
+                          : "仅专家特征：未参与对比，该算法尚无专家特征集的模型记录。"}
+                      </p>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </SectionCard>
+      )}
 
       {models.length > 0 && (
         <SectionCard

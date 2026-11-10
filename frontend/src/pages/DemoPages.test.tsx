@@ -59,7 +59,8 @@ describe("演示模式页面", () => {
     ).toContain("随机森林");
   });
 
-  it("集中式样例数据包含 8 个模型", () => {
-    expect(DEMO_MODELS).toHaveLength(8);
+  it("集中式样例数据包含 8 个算法 × 2 类特征集", () => {
+    expect(DEMO_MODELS).toHaveLength(16);
+    expect(new Set(DEMO_MODELS.map((model) => model.model_type)).size).toBe(8);
   });
 });
