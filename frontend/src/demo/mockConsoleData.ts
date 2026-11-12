@@ -96,7 +96,41 @@ const MODEL_NAMES: Record<string, string> = {
   transformer: "Transformer",
 };
 
-export const DEMO_MODELS: ModelRun[] = Object.entries(MODEL_METRICS).map(
+type DemoModelMetrics = (typeof MODEL_METRICS)[string];
+
+const SEMANTIC_LIFT: DemoModelMetrics = {
+  auc: 0.018,
+  f1: 0.014,
+  precision: 0.009,
+  mcc: 0.016,
+  recall_at_20pct_loc: 0.021,
+  popt: 0.017,
+};
+
+/**
+ * 由专家特征指标推导语义特征指标。
+ *
+ * 演示数据必须为同一算法同时提供两类特征集，否则模型管理页的
+ * 「语义特征增益」无法构成模型 × 特征集对照。
+ */
+function shiftMetrics(
+  metrics: DemoModelMetrics,
+  direction: 1 | -1,
+  index: number,
+): DemoModelMetrics {
+  // 个别算法的 precision 在加入语义特征后略降，让差值颜色同时覆盖增益与代价。
+  const precisionBias = direction === 1 && index % 3 === 0 ? -0.018 : 0;
+  const next = Object.fromEntries(
+    Object.entries(metrics).map(([key, value]) => {
+      const lift = SEMANTIC_LIFT[key as keyof DemoModelMetrics];
+      const delta = direction * lift + (key === "precision" ? precisionBias : 0);
+      return [key, Number(Math.min(1, Math.max(0, value + delta)).toFixed(3))];
+    }),
+  ) as DemoModelMetrics;
+  return next;
+}
+
+const BASE_DEMO_MODELS: ModelRun[] = Object.entries(MODEL_METRICS).map(
   ([modelType, metrics], index) => ({
     id: index + 1,
     name: `${modelType}-7-${index + 1}`,
@@ -109,6 +143,27 @@ export const DEMO_MODELS: ModelRun[] = Object.entries(MODEL_METRICS).map(
     is_active: modelType === "xgboost",
   }),
 );
+
+const COUNTERPART_DEMO_MODELS: ModelRun[] = Object.entries(
+  MODEL_METRICS,
+).map(([modelType, metrics], index) => {
+  const baseUsesSemantic = DEEP_MODELS.has(modelType);
+  return {
+    id: index + 9,
+    name: `${modelType}-7-${index + 9}`,
+    model_type: modelType,
+    feature_set: baseUsesSemantic ? "kamei14" : "kamei14+semantic",
+    trained_at: `2026-11-07T0${8 + Math.floor(index / 4)}:25:00`,
+    ...shiftMetrics(metrics, baseUsesSemantic ? -1 : 1, index),
+    is_active: false,
+  };
+});
+
+/** 8 个算法 × 2 类特征集，供演示模式做同算法、同切分的对照。 */
+export const DEMO_MODELS: ModelRun[] = [
+  ...BASE_DEMO_MODELS,
+  ...COUNTERPART_DEMO_MODELS,
+];
 
 function epochHistory(seed: number): EpochPoint[] {
   return Array.from({ length: 6 }, (_, index) => ({

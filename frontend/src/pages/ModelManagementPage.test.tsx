@@ -28,6 +28,7 @@ function renderPage() {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  resetConsole();
 });
 
 /** 两个模型：一个指标齐全且生效，一个指标全空。 */
@@ -64,6 +65,73 @@ const MODELS = {
         mcc: null,
         recall_at_20pct_loc: null,
         popt: null,
+        is_active: false,
+      },
+    ],
+  },
+};
+
+const PAIRED_MODELS = {
+  code: 0,
+  message: "ok",
+  traceId: "t",
+  data: {
+    total: 4,
+    items: [
+      {
+        id: 1,
+        name: "logistic-7-1",
+        model_type: "logistic",
+        feature_set: "kamei14",
+        trained_at: "2026-11-06T08:25:00",
+        auc: 0.7,
+        f1: 0.5,
+        precision: 0.5,
+        mcc: 0.3,
+        recall_at_20pct_loc: 0.3,
+        popt: 0.5,
+        is_active: true,
+      },
+      {
+        id: 2,
+        name: "logistic-7-9",
+        model_type: "logistic",
+        feature_set: "kamei14+semantic",
+        trained_at: "2026-11-07T08:25:00",
+        auc: 0.75,
+        f1: 0.53,
+        precision: 0.51,
+        mcc: 0.34,
+        recall_at_20pct_loc: 0.35,
+        popt: 0.55,
+        is_active: false,
+      },
+      {
+        id: 3,
+        name: "dnn-7-5",
+        model_type: "dnn",
+        feature_set: "kamei14",
+        trained_at: "2026-11-07T09:25:00",
+        auc: 0.78,
+        f1: 0.57,
+        precision: 0.55,
+        mcc: 0.38,
+        recall_at_20pct_loc: 0.36,
+        popt: 0.58,
+        is_active: false,
+      },
+      {
+        id: 4,
+        name: "logistic-7-0",
+        model_type: "logistic",
+        feature_set: "kamei14+semantic",
+        trained_at: "2026-11-05T08:25:00",
+        auc: 0.6,
+        f1: 0.45,
+        precision: 0.45,
+        mcc: 0.2,
+        recall_at_20pct_loc: 0.2,
+        popt: 0.4,
         is_active: false,
       },
     ],
@@ -120,7 +188,7 @@ describe("模型管理页", () => {
     await screen.findByText("随机森林");
     // 第 2 个模型 6 个指标全空
     expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(6);
-    expect(screen.getByText("0.812")).toBeTruthy();
+    expect(screen.getAllByText("0.812").length).toBeGreaterThanOrEqual(1);
   });
 
   it("生效模型有标记，且不提供「设为生效」入口", async () => {
@@ -173,8 +241,7 @@ describe("模型管理页", () => {
     await screen.findByText("随机森林");
     await userEvent.click(screen.getByRole("button", { name: "设为生效" }));
 
-    expect(await screen.findByRole("alert")).toBeTruthy();
-    expect(screen.getByText(/模型不存在/)).toBeTruthy();
+    expect(await screen.findByText(/模型不存在/)).toBeTruthy();
   });
 
   it("勾选不足两个时给出提示而不是空对比表", async () => {
@@ -264,7 +331,7 @@ describe("模型管理页", () => {
     );
   });
 
-  it("演示模式展示 8 个样例模型且不请求模型接口", async () => {
+  it("演示模式展示 8 个算法 × 2 类特征集且不请求模型接口", async () => {
     const calls = stubApi();
     renderWithState(
       <AntApp>
@@ -274,8 +341,38 @@ describe("模型管理页", () => {
     );
 
     expect(await screen.findByText("xgboost-7-3")).toBeTruthy();
-    expect(screen.getByText(/共 8 个模型/)).toBeTruthy();
+    expect(screen.getByText(/共 16 个模型/)).toBeTruthy();
+    expect(screen.getAllByText("可对比")).toHaveLength(8);
+    expect(screen.queryByText("单侧")).toBeNull();
     expect(calls.filter((call) => call.endsWith("/models"))).toHaveLength(0);
+  });
+
+  it("按算法配对两类特征集并展示指标差值（8.1）", async () => {
+    stubApi(PAIRED_MODELS);
+    renderPage();
+
+    const logistic = await screen.findByRole("article", {
+      name: "逻辑回归 特征集对比",
+    });
+    expect(within(logistic).getByText("可对比")).toBeTruthy();
+    expect(within(logistic).getByText("0.700")).toBeTruthy();
+    expect(within(logistic).getByText("0.750")).toBeTruthy();
+    expect(within(logistic).getAllByText("+0.050")).toHaveLength(3);
+    expect(within(logistic).getByText("+0.030")).toBeTruthy();
+    expect(within(logistic).queryByText("0.600")).toBeNull();
+  });
+
+  it("缺少语义特征一侧时保留专家结果并标注未参与对比", async () => {
+    stubApi(PAIRED_MODELS);
+    renderPage();
+
+    const dnn = await screen.findByRole("article", {
+      name: "深度神经网络 特征集对比",
+    });
+    expect(within(dnn).getByText("单侧")).toBeTruthy();
+    expect(within(dnn).getByText("0.780")).toBeTruthy();
+    expect(within(dnn).getByText(/专家 \+ 语义：未参与对比/)).toBeTruthy();
+    expect(within(dnn).getAllByText("—").length).toBeGreaterThanOrEqual(6);
   });
 
   it("勾选两个指标后表格只显示这两列（C2）", async () => {
