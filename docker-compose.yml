@@ -23,6 +23,9 @@ services:
   backend:
     build:
       context: ./backend
+      args:
+        # 在线训练需要 ML 依赖（sklearn / torch / shap）；只做接口联调可改回 false
+        INSTALL_ML: "true"
     environment:
       JIT_DATABASE_URL: mysql+pymysql://${MYSQL_USER}:${MYSQL_PASSWORD}@mysql:3306/${MYSQL_DATABASE}?charset=utf8mb4
       JIT_DATASETS_DIR: /datasets
