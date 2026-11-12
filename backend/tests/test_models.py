@@ -18,7 +18,12 @@ import pytest
 from app.models.model_run import ModelType
 from app.offline.artifact import load_model, save_model
 from app.offline.classic_models import CLASSIC_MODELS
-from app.offline.deep_models import DEEP_MODELS, positive_weight
+from app.offline.deep_models import (
+    DEEP_MODELS,
+    LABEL_SMOOTHING,
+    positive_weight,
+    smooth_labels,
+)
 from app.offline.features import ALL_FEATURES
 from app.offline.models import DefectModel, ModelRegistry, default_registry
 from app.offline.samples import Sample
@@ -200,6 +205,23 @@ def test_positive_weight_matches_class_imbalance() -> None:
     # 取平方根：原始比值 3.0 会把输出推饱和，sqrt(3) ≈ 1.732 更平滑
     assert float(weight) == pytest.approx(3.0**0.5)
     assert positive_weight(torch.zeros(4, 1), torch) is None
+
+
+def test_label_smoothing_maps_hard_targets() -> None:
+    """标签平滑口径：0/1 映射为 0.05/0.95；纯函数，不需要 torch。"""
+    assert pytest.approx(0.05) == LABEL_SMOOTHING
+    assert smooth_labels(0.0) == pytest.approx(0.05)
+    assert smooth_labels(1.0) == pytest.approx(0.95)
+    # 强度可调，端点对称
+    assert smooth_labels(0.0, epsilon=0.1) == pytest.approx(0.1)
+    assert smooth_labels(1.0, epsilon=0.1) == pytest.approx(0.9)
+
+
+def test_deep_models_default_to_hidden_64() -> None:
+    """C6：四种深度模型未传超参时隐层统一为 64（与训练页表单默认值一致）。"""
+    assert sorted(DEEP_MODELS) == ["cnn", "dnn", "lstm", "transformer"]
+    for name, model_class in DEEP_MODELS.items():
+        assert model_class().hidden == 64, f"{name} 的默认隐层不是 64"
 
 
 def test_deep_model_fits_scaler_on_training_data() -> None:

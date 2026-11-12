@@ -17,6 +17,8 @@ from app.models.model_run import ModelRun
 from app.models.prediction import Prediction
 from app.models.repository import TaskStatus
 from app.offline import PipelineConfig, run_pipeline
+from app.offline.artifact import save_model
+from app.offline.classic_models import LogisticRegressionModel
 from app.repositories import CommitRepo, RepositoryRepo
 
 COMMITS = 12
@@ -151,3 +153,56 @@ def test_training_skipped_when_samples_insufficient(
 
     session.refresh(repository)
     assert repository.status == TaskStatus.DONE.value
+
+
+def test_predicting_falls_back_to_global_model(
+    session: Session, source_repo: Path, tmp_path: Path
+) -> None:
+    """C6：本仓库正例不足、跳过训练后，预测阶段回退到生效的全局模型。
+
+    回归点：`_PREDICTING` 先找本仓库模型，找不到才用 `repository_id IS NULL`
+    且 `is_active` 的全局模型。这条兜底路径此前没有用例锁定。
+    """
+    pytest.importorskip("sklearn", reason='需要机器学习依赖：pip install -e ".[ml]"')
+    numpy = pytest.importorskip("numpy")
+
+    repository = _seed(session, source_repo)
+    models_dir = tmp_path / "models"
+    models_dir.mkdir()
+
+    # 预置一个全局模型：14 维输入上的线性可分样本，足以让预测阶段加载并打分
+    features = [[float(i % 5), float(i % 3)] + [0.0] * 12 for i in range(40)]
+    labels = [i % 2 for i in range(40)]
+    estimator = LogisticRegressionModel()
+    estimator.fit(numpy.asarray(features, dtype=float), labels)
+
+    global_run = ModelRun(
+        name="global-test",
+        model_type="logistic",
+        feature_set="kamei14",
+        repository_id=None,
+        auc=0.7,
+        status="DONE",
+        is_active=True,
+    )
+    session.add(global_run)
+    session.commit()
+    save_model(estimator, models_dir / f"{global_run.id}.pkl")
+
+    result = run_pipeline(
+        session,
+        repository,
+        source_repo,
+        config=PipelineConfig(
+            training=True,
+            prediction=True,
+            models_dir=models_dir,
+            # 保持默认门槛：样例仓库测试集正例不足，本仓库训练会被跳过
+        ),
+    )
+
+    assert session.query(ModelRun).filter(ModelRun.repository_id == repository.id).count() == 0
+    assert "PREDICTING" in result.stages
+    predictions = session.query(Prediction).all()
+    assert predictions
+    assert all(prediction.model_run_id == global_run.id for prediction in predictions)
