@@ -81,3 +81,50 @@ def test_high_risk_without_attribution_has_no_suggestions(client, session: Sessi
 
     assert data["fix_suggestions"] == []
     assert data["fix_suggestion_note"] == UNAVAILABLE
+
+
+def test_high_risk_detail_uses_llm_when_enabled(client, session: Session, monkeypatch) -> None:
+    """开启大模型后走模型建议，并用「AI 生成」的免责说明。"""
+    from app.core.config import Settings
+    from app.services import fix_suggestions
+
+    _seed(session, top_factors=TOP_FACTORS)
+    settings = Settings(
+        llm_enabled=True,
+        llm_base_url="http://example.test/v1",
+        llm_model="test-model",
+    )
+    monkeypatch.setattr(fix_suggestions, "get_settings", lambda: settings)
+    monkeypatch.setattr(
+        fix_suggestions,
+        "_call_llm",
+        lambda prompt, _settings: (
+            '[{"suggestion": "为并发路径补测试", "risk_factors": ["NF 修改文件数"]}]'
+        ),
+    )
+
+    data = client.get(f"/api/v1/commits/{HASH}").json()["data"]
+
+    assert data["fix_suggestion_disclaimer"] == fix_suggestions.AI_DISCLAIMER
+    assert data["fix_suggestions"] == [
+        {"suggestion": "为并发路径补测试", "risk_factors": ["NF 修改文件数"]}
+    ]
+
+
+def test_template_path_is_used_when_llm_disabled(client, session: Session, monkeypatch) -> None:
+    """开关关闭时不调用大模型，仍返回模板建议与模板免责说明。"""
+    from app.services import fix_suggestions
+
+    _seed(session, top_factors=TOP_FACTORS)
+    called: list[str] = []
+    monkeypatch.setattr(
+        fix_suggestions,
+        "_call_llm",
+        lambda prompt, _settings: called.append(prompt) or "[]",
+    )
+
+    data = client.get(f"/api/v1/commits/{HASH}").json()["data"]
+
+    assert called == []
+    assert data["fix_suggestion_disclaimer"] == DISCLAIMER
+    assert len(data["fix_suggestions"]) == 2
