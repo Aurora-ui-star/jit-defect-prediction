@@ -362,6 +362,11 @@ def _execute(
             run.mcc = unaware.mcc
             run.recall_at_20pct_loc = recall_at_effort(prep.data_test.labels, scores, prep.effort)
             run.popt = popt(prep.data_test.labels, scores, prep.effort)
+            # C8：留存测试集打分，评估页按仓库当前阈值重算 F1/Precision/Recall
+            run.test_scores = {
+                "labels": [int(label) for label in prep.data_test.labels],
+                "scores": [float(score) for score in scores],
+            }
             run.trained_at = datetime.now(UTC).replace(tzinfo=None)
             run.status = "DONE"
             run.error = None

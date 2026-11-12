@@ -110,6 +110,10 @@ def test_training_and_prediction_persist_results(
     assert sum(1 for model in models if model.is_active) == 1
     assert all(model.feature_set == "kamei14" for model in models)
     assert all(model.auc is not None for model in models)
+    # C8：每条记录都留存测试集打分，评估页才能按仓库阈值重算 F1/Precision/Recall
+    for model in models:
+        assert model.test_scores
+        assert len(model.test_scores["labels"]) == len(model.test_scores["scores"]) > 0
     # 深度模型把 nn.Module 定义在 `_build_network` 内部，pickle 能否定位其类
     # 取决于运行环境，因此这里只断言真正要紧的条件：**生效模型必须有产物**，
     # 否则预测阶段加载不到模型。

@@ -380,6 +380,11 @@ def _training(context: PipelineContext) -> None:
             mcc=unaware.mcc,
             popt=popt(data_test.labels, scores, effort),
             recall_at_20pct_loc=recall_at_effort(data_test.labels, scores, effort),
+            # C8：留存测试集打分，评估页按仓库当前阈值重算 F1/Precision/Recall
+            test_scores={
+                "labels": [int(label) for label in data_test.labels],
+                "scores": [float(score) for score in scores],
+            },
         )
         context.session.add(run)
         context.session.commit()

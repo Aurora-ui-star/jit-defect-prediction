@@ -21,6 +21,8 @@ const METRICS: { key: keyof ModelRun; label: string }[] = [
   { key: "auc", label: "AUC" },
   { key: "f1", label: "F1" },
   { key: "precision", label: "Precision" },
+  // 与 Recall@20%LOC 区分：这一列按高风险阈值判定正类（C8）
+  { key: "recall", label: "Recall（阈值）" },
   { key: "mcc", label: "MCC" },
   { key: "recall_at_20pct_loc", label: "Recall@20%LOC" },
   { key: "popt", label: "Popt" },
@@ -57,6 +59,14 @@ function EvaluationPageInner() {
       .catch((cause) => setError(asApiError(cause).message));
   }, []);
 
+  /** 拉取本仓库模型；F1 / Precision / Recall 由后端按当前阈值实时重算（C8）。 */
+  const loadModels = (repositoryId: number) =>
+    fetchModels()
+      .then((data) =>
+        setModels(data.items.filter((item) => item.repository_id === repositoryId)),
+      )
+      .catch((cause) => setError(asApiError(cause).message));
+
   useEffect(() => {
     if (repo === null) {
       setModels([]);
@@ -68,11 +78,7 @@ function EvaluationPageInner() {
         setMedium(repository.threshold_medium ?? 0.3);
       })
       .catch((cause) => setError(asApiError(cause).message));
-    fetchModels()
-      .then((data) =>
-        setModels(data.items.filter((item) => item.repository_id === repo)),
-      )
-      .catch((cause) => setError(asApiError(cause).message));
+    void loadModels(repo);
   }, [repo]);
 
   const columns = useMemo<ColumnsType<ModelRun>>(
@@ -105,9 +111,9 @@ function EvaluationPageInner() {
     setError(null);
     try {
       const result = await updateThreshold(repo, { high, medium });
-      setNote(
-        `已保存阈值，重算 ${result.regraded} 条既有预测的等级`,
-      );
+      // 指标是后端按新阈值实时重算的，这里必须重新拉一次才能看到变化
+      await loadModels(repo);
+      setNote(`已保存阈值，重算 ${result.regraded} 条既有预测的等级，模型指标已按新阈值更新`);
     } catch (cause) {
       setError(asApiError(cause).message);
     } finally {
@@ -176,7 +182,9 @@ function EvaluationPageInner() {
           />
         )}
         <p className="muted">
-          指标按高风险阈值统计；指标勾选（只显示部分列）后端暂未提供。
+          F1 / Precision / Recall 按高风险阈值实时重算，改阈值后自动刷新；
+          本变更之前训练的模型没有留存测试集打分，显示训练时的 0.5 口径值。
+          AUC 与 Recall@20%LOC 与阈值无关。
         </p>
       </SectionCard>
 
