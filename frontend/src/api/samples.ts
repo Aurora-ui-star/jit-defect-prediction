@@ -93,13 +93,32 @@ export interface LabelStats {
 }
 
 /** 清洗步骤标识，与后端一致。 */
-export type CleaningStep = "dedupe" | "drop_missing" | "resolve_inconsistent";
+export type CleaningStep = "dedupe" | "drop_missing" | "resolve_inconsistent" | "normalize";
+
+/** 归一化前后统计：区间来自「当前未排除样本」，仅用于展示这一步做了什么。 */
+export interface FeatureNormalization {
+  min: number;
+  max: number;
+  mean_before: number;
+  std_before: number;
+  mean_after: number;
+  std_after: number;
+}
+
+export interface CleaningNormalization {
+  method: string;
+  scope: string;
+  samples: number;
+  features: Record<string, FeatureNormalization>;
+}
 
 export interface CleaningResult {
   /** 本次实际执行的步骤 */
   steps: CleaningStep[];
-  before: { total: number; labeled: number; defects: number };
-  after: { total: number; labeled: number; defects: number };
+  before: { total: number; labeled: number; defects: number; inconsistent?: number };
+  after: { total: number; labeled: number; defects: number; inconsistent?: number };
+  /** 勾选「归一化处理」时才有 */
+  normalization?: CleaningNormalization | null;
   executed_at: string;
 }
 

@@ -6,6 +6,7 @@
  */
 
 import { apiDelete, apiGet } from "./client";
+import type { ModelScope } from "./types";
 
 /** 一条模型记录。指标可能为 null（训练失败或尚未评估），原样保留不省略。 */
 export interface ModelRun {
@@ -19,12 +20,13 @@ export interface ModelRun {
   /** F1 / Precision / Recall 由后端按仓库当前风险阈值重算（C8） */
   f1: number | null;
   precision: number | null;
+  /** 召回率；与 f1 / precision / mcc 一样随判定阈值变化 */
   recall: number | null;
-  /** 本次重算采用的判定阈值；历史记录（无测试集打分）为 null */
-  threshold: number | null;
   mcc: number | null;
   recall_at_20pct_loc: number | null;
   popt: number | null;
+  /** 上面四项分类指标对应的判定阈值；null 表示历史模型未记录（按 0.50 理解） */
+  threshold: number | null;
   is_active: boolean;
   /** 模型所属仓库；null 表示全局模型 */
   repository_id?: number | null;
@@ -50,6 +52,27 @@ const MODEL_LABELS: Record<string, string> = {
 /** 把模型键名翻成中文；未收录时回退到键名本身。 */
 export function modelLabel(modelType: string): string {
   return MODEL_LABELS[modelType] ?? modelType;
+}
+
+/** 模型来源的中文口径：本仓库模型 / 跨仓库模型 / 全局模型。 */
+export const MODEL_SCOPE_LABELS: Record<ModelScope, string> = {
+  repo: "本仓库模型",
+  cross: "跨仓库模型",
+  global: "全局模型",
+};
+
+/**
+ * 模型来源说明，用于风险列表、趋势、导出等「这批数字是谁算的」场景。
+ *
+ * 跨仓库模型要带上源仓库，否则用户看到「跨仓库模型」也无法回去核对训练数据。
+ */
+export function describeModelScope(
+  scope: ModelScope | undefined,
+  sourceRepositoryId?: number | null,
+): string {
+  const label = MODEL_SCOPE_LABELS[scope ?? "repo"];
+  if ((scope ?? "repo") === "repo") return label;
+  return sourceRepositoryId ? `${label}（源仓库 #${sourceRepositoryId}）` : label;
 }
 
 /**
@@ -90,7 +113,12 @@ export function deleteModel(modelRunId: number): Promise<{ deleted: number }> {
  * 用整体 keyof 会让「按 name 排序」这类误用也能通过类型检查。
  */
 export type MetricKey =
-  "auc" | "f1" | "precision" | "mcc" | "recall_at_20pct_loc" | "popt";
+  | "auc"
+  | "f1"
+  | "precision"
+  | "mcc"
+  | "recall_at_20pct_loc"
+  | "popt";
 
 /** 全部指标键，顺序即展示顺序；模型管理页用其做指标勾选的默认值。 */
 export const ALL_METRIC_KEYS: readonly MetricKey[] = [

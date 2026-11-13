@@ -334,18 +334,13 @@ export function CommitDetailPage() {
                 <div className="threshold-list">
                   <div>
                     <span className="threshold-dot threshold-dot-high" />
-                    <span>高风险</span>
-                    <strong>≥ 70%</strong>
-                  </div>
-                  <div>
-                    <span className="threshold-dot threshold-dot-medium" />
-                    <span>中风险</span>
-                    <strong>30%–70%</strong>
+                    <span>有缺陷</span>
+                    <strong>≥ 50%</strong>
                   </div>
                   <div>
                     <span className="threshold-dot threshold-dot-low" />
-                    <span>低风险</span>
-                    <strong>&lt; 30%</strong>
+                    <span>无缺陷</span>
+                    <strong>&lt; 50%</strong>
                   </div>
                 </div>
               </Card>
@@ -414,7 +409,7 @@ export function CommitDetailPage() {
                     dataIndex: "level",
                     width: 100,
                     align: "center",
-                    render: (value: RiskLevel) => <RiskLevelTag level={value} />,
+                    render: (value: RiskLevel) => <RiskLevelTag level={value} kind="suspicion" />,
                   },
                 ]}
               />

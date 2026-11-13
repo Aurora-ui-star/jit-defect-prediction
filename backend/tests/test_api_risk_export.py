@@ -145,10 +145,11 @@ def test_export_unknown_repository_returns_not_found(client) -> None:
     assert response.json()["code"] == "REPOSITORY_NOT_FOUND"
 
 
-def test_export_without_active_model_returns_not_ready(client, session: Session) -> None:
+def test_export_uses_latest_prediction_model(client, session: Session) -> None:
+    """模型即使未生效，只要是最近一次预测，导出也照常可用。"""
     repository = _seed(session, [("HIGH", 0.5, 1)], active=False)
 
     response = client.get(f"/api/v1/repositories/{repository.id}/predictions/export")
 
-    assert response.status_code == 409
-    assert response.json()["code"] == "PREDICTION_NOT_READY"
+    assert response.status_code == 200
+    assert response.headers["X-Model-Scope"] == "global"

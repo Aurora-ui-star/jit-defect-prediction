@@ -1,11 +1,11 @@
-"""评估指标的读时重算（C8）：按仓库当前风险阈值重算 F1 / Precision / Recall。
+"""评估指标的读时重算（C8）：按仓库当前缺陷阈值重算 F1 / Precision / Recall。
 
 训练时用默认 0.5 阈值算好的指标写进 ``model_run``，审计口径保留不变；评估页需要的是
-「按用户设置的风险阈值，这个模型现在表现如何」，因此在查询时用留存的测试集打分重算。
+「按用户设置的缺陷阈值，这个模型现在表现如何」，因此在查询时用留存的测试集打分重算。
 
 口径见 OpenSpec `model-training`「评估指标随风险阈值重算」：
 
-- 判定为正类的阈值取仓库 ``threshold_high``（高风险下界），全局模型取全局默认值；
+- 判定为正类的阈值取仓库 ``defect_threshold``（未配置时用全局默认 0.5）；
 - AUC 与 effort-aware 指标与阈值无关，沿用训练时的值；
 - 没有 ``test_scores`` 的历史记录回落存值，并让 ``threshold`` 为 ``None``，
   避免把 0.5 口径的值伪装成按当前阈值算出的结果。
@@ -21,19 +21,18 @@ from app.core.config import get_settings
 from app.models.model_run import ModelRun
 from app.models.repository import Repository
 from app.offline.metrics import effort_unaware_metrics
-from app.services.thresholds import thresholds_for
+from app.services.thresholds import threshold_for
 
 
 def threshold_for_run(session: Session, run: ModelRun) -> float:
     """返回该模型评估时使用的判定阈值：仓库模型取仓库阈值，全局模型取默认值。"""
     if run.repository_id is None:
-        return float(get_settings().risk_threshold_high)
+        return float(get_settings().defect_threshold)
     repository = session.get(Repository, run.repository_id)
     if repository is None:
         # 仓库被删除后模型记录仍在（repository_id 置空），按全局默认口径展示
-        return float(get_settings().risk_threshold_high)
-    high, _medium = thresholds_for(repository)
-    return high
+        return float(get_settings().defect_threshold)
+    return threshold_for(repository)
 
 
 def metrics_for_run(session: Session, run: ModelRun) -> dict[str, Any]:

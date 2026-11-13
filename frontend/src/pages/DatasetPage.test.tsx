@@ -277,6 +277,58 @@ describe("数据集页", () => {
     expect((button as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("清洗步骤包含归一化，且说明冲突标注会被排除", async () => {
+    stubApi();
+    render(<DatasetPage />);
+
+    await screen.findByText("8405");
+
+    expect(screen.getByLabelText("去除重复样本")).toBeTruthy();
+    expect(screen.getByLabelText("归一化处理")).toBeTruthy();
+    expect(screen.getByText(/同一提交被 SZZ 与上传数据集给出相反标注时，排除该样本/)).toBeTruthy();
+  });
+
+  it("清洗后展示归一化前后的均值与标准差", async () => {
+    stubApi({
+      "/clean": {
+        code: 0,
+        message: "ok",
+        traceId: "t",
+        data: {
+          steps: ["dedupe", "normalize"],
+          before: { total: 100, labeled: 40, defects: 10, inconsistent: 3 },
+          after: { total: 88, labeled: 40, defects: 10, inconsistent: 3 },
+          executed_at: "2026-11-12T12:00:00+00:00",
+          normalization: {
+            method: "min-max",
+            scope: "all_included",
+            samples: 88,
+            features: {
+              f5_la: {
+                min: 0,
+                max: 20,
+                mean_before: 10,
+                std_before: 5,
+                mean_after: 0.5,
+                std_after: 0.25,
+              },
+            },
+          },
+        },
+      },
+    });
+    render(<DatasetPage />);
+
+    await screen.findByText("8405");
+    await userEvent.click(screen.getByLabelText("归一化处理"));
+    await userEvent.click(screen.getByRole("button", { name: "执行清洗" }));
+
+    expect(await screen.findByLabelText("归一化前后统计")).toBeTruthy();
+    expect(screen.getByText("10.000 → 0.500")).toBeTruthy();
+    expect(screen.getByText("5.000 → 0.250")).toBeTruthy();
+    expect(screen.getByText(/冲突标注 3 → 3/)).toBeTruthy();
+  });
+
   it("未清洗时分布图给出说明而不是空白", async () => {
     stubApi();
     render(<DatasetPage />);
@@ -376,6 +428,36 @@ describe("数据集页", () => {
 
     await waitFor(() =>
       expect(paths.some((p) => p.includes("/samples?") && p.includes("page=2"))).toBe(true),
+    );
+  });
+
+  it("切换每页条数后按新条数重新请求，并回到第 1 页", async () => {
+    const paths = stubApi({
+      "/samples": {
+        ...SAMPLES,
+        data: { ...SAMPLES.data, total: 300 },
+      },
+    });
+    render(<DatasetPage />);
+    await screen.findByText("8405");
+
+    // 先翻到第 2 页，再改每页条数：应当重新请求 size=50 且 page=1
+    await userEvent.click(document.querySelector(".ant-pagination-item-2") as HTMLElement);
+    await waitFor(() =>
+      expect(paths.some((p) => p.includes("/samples?") && p.includes("page=2"))).toBe(true),
+    );
+
+    await userEvent.click(
+      document.querySelector(".table-pagination .ant-select-selector") as HTMLElement,
+    );
+    await userEvent.click(await screen.findByTitle("50 条 / 页"));
+
+    await waitFor(() =>
+      expect(
+        paths.some(
+          (p) => p.includes("/samples?") && p.includes("size=50") && p.includes("page=1"),
+        ),
+      ).toBe(true),
     );
   });
 

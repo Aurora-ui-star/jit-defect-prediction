@@ -40,14 +40,13 @@ export function fetchRepository(repositoryId: number): Promise<Repository> {
   return apiGet<Repository>(`/repositories/${repositoryId}`);
 }
 
-/** 保存仓库的风险分级阈值；后端会按新阈值重算既有预测等级。 */
+/** 保存仓库的缺陷阈值（0~1）；后端会按新阈值重算既有预测结论。 */
 export function updateThreshold(
   repositoryId: number,
-  payload: { high: number; medium: number },
+  payload: { threshold: number },
 ): Promise<{
   repository_id: number;
-  threshold_high: number;
-  threshold_medium: number;
+  threshold: number;
   regraded: number;
 }> {
   return apiPut(`/repositories/${repositoryId}/threshold`, payload);

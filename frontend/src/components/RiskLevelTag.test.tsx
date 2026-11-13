@@ -7,14 +7,14 @@ import { RiskLevelTag } from "./RiskLevelTag";
 afterEach(cleanup);
 
 describe("RiskLevelTag", () => {
-  it("渲染中文等级文字", () => {
+  it("渲染中文结论文字", () => {
     render(<RiskLevelTag level="HIGH" />);
-    expect(screen.getByText("高风险")).toBeTruthy();
+    expect(screen.getByText("有缺陷")).toBeTruthy();
   });
 
   it("按等级套用对应颜色类名", () => {
     render(<RiskLevelTag level="MEDIUM" />);
-    expect(screen.getByText("中风险").className).toContain("tag-medium");
+    expect(screen.getByText("中可疑").className).toContain("tag-medium");
   });
 
   it("三个等级都能渲染且类名互不相同", () => {

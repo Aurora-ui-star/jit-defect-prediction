@@ -17,6 +17,7 @@ const METRICS = [
   { value: "auc", label: "AUC" },
   { value: "f1", label: "F1" },
   { value: "precision", label: "Precision" },
+  { value: "recall", label: "Recall" },
   { value: "mcc", label: "MCC" },
   { value: "recall_at_20pct_loc", label: "Recall@20%LOC" },
   { value: "popt", label: "Popt" },
@@ -140,6 +141,7 @@ export function DemoEvaluationPage() {
     "auc",
     "f1",
     "precision",
+    "recall",
     "mcc",
   ]);
   const result = useMemo(() => demoEvaluationAt(threshold), [threshold]);
@@ -149,6 +151,7 @@ export function DemoEvaluationPage() {
     auc: selectedModel.auc ?? DEMO_EVALUATION_BASE.auc,
     f1: Math.min(1, result.f1 * quality),
     precision: Math.min(1, result.precision * quality),
+    recall: Math.min(1, (selectedModel.recall ?? result.recall) * quality),
     mcc: selectedModel.mcc ?? result.mcc,
     recall_at_20pct_loc:
       selectedModel.recall_at_20pct_loc ?? DEMO_EVALUATION_BASE.recall_at_20pct_loc,

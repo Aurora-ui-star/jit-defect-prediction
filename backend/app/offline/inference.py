@@ -55,8 +55,7 @@ def persist_predictions(
     model_run: ModelRun,
     rows: Sequence[tuple[int, float]],
     *,
-    high: float | None = None,
-    medium: float | None = None,
+    threshold: float | None = None,
 ) -> PredictionBatch:
     """把 ``(提交 id, 缺陷概率)`` 幂等写入 prediction 表。
 
@@ -68,11 +67,12 @@ def persist_predictions(
     existing = repo.existing_commit_ids(model_run.id, commit_ids)
 
     for commit_id, probability in rows:
-        # A3：调用方给了仓库级阈值就按它分级，否则沿用全局默认 0.7 / 0.3
-        if high is not None and medium is not None:
-            risk = classify_risk(probability, high=high, medium=medium)
-        else:
-            risk = classify_risk(probability)
+        # 调用方给了仓库级阈值就按它判定，否则沿用全局默认 0.5
+        risk = (
+            classify_risk(probability, threshold)
+            if threshold is not None
+            else classify_risk(probability)
+        )
         repo.upsert(
             Prediction(
                 commit_id=commit_id,
@@ -100,12 +100,11 @@ def predict_and_persist(
     commit_ids: Sequence[int],
     *,
     history: Features | None = None,
-    high: float | None = None,
-    medium: float | None = None,
+    threshold: float | None = None,
 ) -> PredictionBatch:
     """打分 + 落库的完整入口：模型产物加载后的批量推理（6.6）。"""
     if len(features) != len(commit_ids):
         raise ValueError(f"特征行数（{len(features)}）与提交数（{len(commit_ids)}）不一致")
     probabilities = predict_probabilities(model, features, history=history)
     rows = list(zip(commit_ids, probabilities, strict=True))
-    return persist_predictions(session, model_run, rows, high=high, medium=medium)
+    return persist_predictions(session, model_run, rows, threshold=threshold)

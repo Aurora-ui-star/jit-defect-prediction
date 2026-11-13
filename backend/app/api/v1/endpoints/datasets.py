@@ -6,6 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query, Request, status
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError, ErrorCode, success
@@ -28,6 +29,30 @@ class ImportDatasetRequest(BaseModel):
     source_url: str | None = None
     label_scheme: str | None = None
     clean: bool = True
+
+
+@router.get("/datasets", summary="查询数据集列表")
+def list_datasets(db: DbSession) -> dict:
+    """按登记时间倒序返回已登记的数据集，供训练页选择标签来源。
+
+    不分页：数据集是人工上传的，量级在个位数到几十；空库返回空列表而不是错误，
+    否则训练页无法区分「还没有数据集」和「接口坏了」。
+    """
+    datasets = db.scalars(select(Dataset).order_by(Dataset.imported_at.desc(), Dataset.id.desc()))
+    items = [
+        {
+            "id": dataset.id,
+            "dataset_key": dataset.dataset_key,
+            "name": dataset.name,
+            "source_url": dataset.source_url,
+            "label_scheme": dataset.label_scheme,
+            "sample_count": dataset.sample_count,
+            "quality_note": dataset.quality_note,
+            "imported_at": dataset.imported_at.isoformat(),
+        }
+        for dataset in datasets
+    ]
+    return success({"total": len(items), "items": items})
 
 
 @router.post("/datasets/import", summary="导入公开数据集")

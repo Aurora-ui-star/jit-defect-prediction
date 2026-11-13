@@ -45,12 +45,21 @@ def _remove_artifact(model_id: int) -> None:
 
 
 def activate_model(session: Session, model_id: int) -> ModelRun:
-    """把指定模型置为生效，其余模型置为非生效；不存在返回 MODEL_RUN_NOT_FOUND。"""
+    """把指定模型置为生效，同一作用域内的其他模型置为非生效。
+
+    「作用域」指仓库模型各自一组、全局模型一组：切换仓库 A 的模型不应让仓库 B
+    或全局模型失效（否则跨仓库列表会突然找不到可用模型）。
+    """
     model = session.get(ModelRun, model_id)
     if model is None:
         raise ApiError(ErrorCode.MODEL_RUN_NOT_FOUND)
 
-    session.execute(sql_update(ModelRun).values(is_active=False))
+    stmt = sql_update(ModelRun).values(is_active=False)
+    if model.repository_id is None:
+        stmt = stmt.where(ModelRun.repository_id.is_(None))
+    else:
+        stmt = stmt.where(ModelRun.repository_id == model.repository_id)
+    session.execute(stmt)
     model.is_active = True
     session.commit()
     session.refresh(model)

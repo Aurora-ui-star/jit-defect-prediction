@@ -24,7 +24,7 @@ from app.core.errors import ApiError, ErrorCode
 from app.models.commit import Commit
 from app.models.prediction import Prediction
 from app.models.repository import Repository
-from app.repositories import ModelRunRepo, PredictionRepo
+from app.repositories import PredictionRepo
 
 #: 固定列序（见模块 docstring），一经发布不得随意调整。
 COLUMNS: tuple[str, ...] = (
@@ -43,6 +43,9 @@ class RiskExport:
     content: str
     filename: str
     row_count: int
+    #: 产出这些预测的模型与来源，供接口写入响应头，说明「导出的是哪个模型的结果」
+    model_run_id: int | None = None
+    model_scope: str | None = None
 
 
 def export_risk_list(
@@ -54,12 +57,15 @@ def export_risk_list(
 ) -> RiskExport:
     """导出某仓库在当前筛选条件下的风险清单。
 
-    - 无生效模型 → PREDICTION_NOT_READY（与列表接口一致）
+    - 无可用模型 → PREDICTION_NOT_READY（与列表接口一致）
     - 筛选后没有匹配行 → 表头完整的空 CSV，不报错
     """
-    model = ModelRunRepo(session).get_active()
-    if model is None:
+    from app.services.prediction import resolve_review_model
+
+    resolved = resolve_review_model(session, repository.id)
+    if resolved is None:
         raise ApiError(ErrorCode.PREDICTION_NOT_READY)
+    model = resolved.model
 
     rows = PredictionRepo(session).list_all_by_repository(
         repository.id,
@@ -73,6 +79,8 @@ def export_risk_list(
         content=_render(list(COLUMNS), records),
         filename=_filename(repository),
         row_count=len(records),
+        model_run_id=model.id,
+        model_scope=resolved.scope,
     )
 
 

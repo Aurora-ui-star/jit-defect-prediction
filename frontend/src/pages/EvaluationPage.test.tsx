@@ -1,103 +1,172 @@
 // @vitest-environment jsdom
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { fetchModels } from "../api/models";
-import {
-  fetchRepositories,
-  fetchRepository,
-  updateThreshold,
-} from "../api/repositories";
 import { renderWithState } from "../test/consoleTestUtils";
+
 import { EvaluationPage } from "./EvaluationPage";
 
-vi.mock("../api/models", () => ({
-  fetchModels: vi.fn(),
-  modelLabel: (type: string) => type,
-}));
-
-vi.mock("../api/repositories", () => ({
-  fetchRepositories: vi.fn(),
-  fetchRepository: vi.fn(),
-  updateThreshold: vi.fn(),
-}));
-
-const REPOSITORY = {
-  id: 1,
-  url: "https://github.com/octocat/Spoon-Knife",
-  default_branch: "main",
-  max_commits: 2000,
-  status: "DONE" as const,
-  created_at: "2026-10-18T10:00:00+08:00",
-  last_analyzed_at: null,
-};
-
-const MODEL = {
-  id: 7,
-  name: "logistic-1-1",
-  model_type: "logistic",
-  feature_set: "kamei14",
-  trained_at: null,
-  auc: 0.81,
-  f1: 0.62,
-  precision: 0.58,
-  recall: null,
-  threshold: null,
-  mcc: 0.47,
-  recall_at_20pct_loc: 0.35,
-  popt: 0.22,
-  is_active: true,
-  repository_id: 1,
-};
-
-/** 每个用例都要重设 mock：`mockResolvedValue` 会跨用例残留。 */
-function arrange(models = [MODEL]) {
-  vi.mocked(fetchRepositories).mockResolvedValue({
-    total: 1,
-    page: 1,
-    size: 100,
-    items: [REPOSITORY],
-  } as never);
-  vi.mocked(fetchRepository).mockResolvedValue({
-    ...REPOSITORY,
-    threshold_high: 0.7,
-    threshold_medium: 0.3,
-  } as never);
-  vi.mocked(fetchModels).mockResolvedValue({ total: models.length, items: models } as never);
-  vi.mocked(updateThreshold).mockResolvedValue({ regraded: 3 } as never);
-}
-
-beforeEach(() => {
-  vi.clearAllMocks();
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
 });
 
-afterEach(cleanup);
+const REPOSITORY = {
+  id: 7,
+  url: "https://github.com/eclipse-jgit/jgit.git",
+  default_branch: "master",
+  max_commits: 600,
+  status: "DONE",
+  commits: 600,
+  high_risk_commits: 223,
+  created_at: "2026-10-29T08:19:16+00:00",
+  last_analyzed_at: "2026-10-29T08:19:54+00:00",
+  stage: null,
+  progress_done: 600,
+  progress_total: 600,
+  progress_percent: 100,
+  progress_updated_at: null,
+  defect_threshold: 0.5,
+  threshold: 0.5,
+};
 
-describe("评估页（C8 指标随阈值重算）", () => {
-  it("展示按阈值计算的 Recall 列，空值显示为破折号", async () => {
-    arrange();
-    renderWithState(<EvaluationPage />, { view: "evaluation", repo: 1 });
+const REPOSITORIES = {
+  code: 0,
+  message: "ok",
+  traceId: "t",
+  data: { total: 1, page: 1, size: 100, items: [REPOSITORY] },
+};
 
-    // 列头与 Recall@20%LOC 区分开（antd 会额外渲染一份测量行，故用 AllBy）
-    expect((await screen.findAllByText("Recall（阈值）")).length).toBeGreaterThan(0);
-    // 历史记录 recall 为 null → 破折号，不显示 NaN
-    await waitFor(() => expect(screen.getAllByText("—").length).toBeGreaterThan(0));
-    expect(screen.queryByText("NaN")).toBeNull();
+const REPO_MODEL = {
+  id: 11,
+  name: "logistic-7-11",
+  model_type: "logistic",
+  feature_set: "kamei14",
+  trained_at: "2026-11-01T08:00:00",
+  auc: 0.88,
+  f1: 0.61,
+  precision: 0.57,
+  recall: 0.66,
+  mcc: 0.5,
+  recall_at_20pct_loc: 0.44,
+  popt: 0.33,
+  threshold: 0.5,
+  is_active: true,
+  repository_id: 7,
+};
+
+const GLOBAL_MODEL = {
+  ...REPO_MODEL,
+  id: 3,
+  name: "logistic-global-3",
+  auc: 0.79,
+  f1: 0.52,
+  precision: 0.5,
+  recall: 0.55,
+  mcc: 0.4,
+  threshold: 0.5,
+  is_active: true,
+  repository_id: null,
+};
+
+function stubApi() {
+  const calls: string[] = [];
+  vi.stubGlobal("fetch", (url: string) => {
+    const path = String(url);
+    calls.push(path);
+    let payload: unknown = { code: 0, message: "ok", traceId: "t", data: null };
+    if (path.includes("/threshold")) {
+      payload = {
+        code: 0,
+        message: "ok",
+        traceId: "t",
+        data: { repository_id: 7, threshold: 0.7, regraded: 12 },
+      };
+    } else if (path.includes("/models")) {
+      payload = {
+        code: 0,
+        message: "ok",
+        traceId: "t",
+        data: { total: 2, items: [REPO_MODEL, GLOBAL_MODEL] },
+      };
+    } else if (path.includes("/repositories/7")) {
+      payload = { code: 0, message: "ok", traceId: "t", data: REPOSITORY };
+    } else if (path.includes("/repositories?")) {
+      payload = REPOSITORIES;
+    }
+    return Promise.resolve({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      json: () => Promise.resolve(payload),
+      text: () => Promise.resolve(""),
+    } as unknown as Response);
+  });
+  return { calls };
+}
+
+describe("评估页 —— 指标勾选与模型来源", () => {
+  it("同时列出本仓库模型与全局模型，并标明来源", async () => {
+    stubApi();
+    renderWithState(<EvaluationPage />, { repo: 7 });
+
+    expect(await screen.findByText("logistic-7-11")).toBeTruthy();
+    expect(screen.getByText("logistic-global-3")).toBeTruthy();
+    expect(screen.getByText("本仓库模型")).toBeTruthy();
+    expect(screen.getByText("全局模型")).toBeTruthy();
   });
 
-  it("保存阈值后重新拉取模型，指标按新阈值刷新", async () => {
-    arrange();
-    renderWithState(<EvaluationPage />, { view: "evaluation", repo: 1 });
+  it("按勾选的指标请求并只渲染对应列", async () => {
+    const { calls } = stubApi();
+    renderWithState(<EvaluationPage />, { repo: 7 });
 
-    await waitFor(() => expect(fetchModels).toHaveBeenCalledTimes(1));
-    await screen.findByText("logistic-1-1");
+    await screen.findByText("logistic-7-11");
+    expect(
+      calls.some((path) => path.includes("metrics=auc,f1,precision,mcc")),
+    ).toBe(true);
 
-    const save = screen.getByRole("button", { name: "保存阈值" });
-    await userEvent.click(save);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Precision" }));
 
-    await waitFor(() => expect(updateThreshold).toHaveBeenCalledTimes(1));
-    // 指标是读时重算的：不重新拉取就看不到变化
-    await waitFor(() => expect(fetchModels).toHaveBeenCalledTimes(2));
+    await waitFor(() => {
+      const lastModels = [...calls].reverse().find((path) => path.includes("/models"));
+      expect(lastModels).toBeTruthy();
+      expect(lastModels).not.toContain("precision");
+    });
+    expect(screen.queryByRole("columnheader", { name: "Precision" })).toBeNull();
+    // Recall 由后端按阈值实时重算，始终作为固定列展示
+    expect(screen.getByRole("columnheader", { name: "Recall（阈值）" })).toBeTruthy();
+  });
+
+  it("展示评估阈值列，每个模型都带自己的判定阈值", async () => {
+    stubApi();
+    renderWithState(<EvaluationPage />, { repo: 7 });
+
+    await screen.findByText("logistic-7-11");
+    expect(screen.getByRole("columnheader", { name: "评估阈值" })).toBeTruthy();
+    // 两个模型行各有一个 0.50
+    expect(screen.getAllByText("0.50").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("保存阈值后提示重算预测与模型指标，并重新拉取指标", async () => {
+    const { calls } = stubApi();
+    renderWithState(<EvaluationPage />, { repo: 7 });
+
+    await screen.findByText("logistic-7-11");
+    const before = calls.filter((path) => path.includes("/models")).length;
+
+    const input = screen.getByRole("spinbutton", { name: "缺陷阈值" });
+    await userEvent.clear(input);
+    await userEvent.type(input, "0.7");
+    fireEvent.click(screen.getByRole("button", { name: "保存阈值" }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/已保存阈值 0\.70，重算 12 条既有预测的结论，模型指标已按新阈值更新/),
+      ).toBeTruthy();
+    });
+    await waitFor(() => {
+      expect(calls.filter((path) => path.includes("/models")).length).toBeGreaterThan(before);
+    });
   });
 });

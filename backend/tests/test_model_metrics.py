@@ -20,7 +20,7 @@ SCORES = [0.9, 0.6, 0.55, 0.2, 0.1]
 
 
 def _repository(session: Session, *, high: float | None) -> Repository:
-    repository = Repository(url=f"https://example.test/threshold-{high}", threshold_high=high)
+    repository = Repository(url=f"https://example.test/threshold-{high}", defect_threshold=high)
     session.add(repository)
     session.commit()
     return repository
@@ -83,7 +83,7 @@ def test_threshold_change_is_visible_without_retraining(session: Session) -> Non
     run = _run(session, repository, test_scores={"labels": LABELS, "scores": SCORES})
     before = metrics_for_run(session, run)
 
-    repository.threshold_high = 0.5
+    repository.defect_threshold = 0.5
     session.commit()
 
     after = metrics_for_run(session, session.get(ModelRun, run.id))
@@ -93,11 +93,11 @@ def test_threshold_change_is_visible_without_retraining(session: Session) -> Non
 
 
 def test_global_model_uses_default_threshold(session: Session) -> None:
-    """全局模型（repository_id 为空）使用全局默认阈值。"""
+    """全局模型（repository_id 为空）使用全局默认阈值 0.5。"""
     run = _run(session, None, test_scores={"labels": LABELS, "scores": SCORES})
 
-    assert threshold_for_run(session, run) == pytest.approx(0.7)
-    assert metrics_for_run(session, run)["threshold"] == pytest.approx(0.7)
+    assert threshold_for_run(session, run) == pytest.approx(0.5)
+    assert metrics_for_run(session, run)["threshold"] == pytest.approx(0.5)
 
 
 def test_legacy_run_without_scores_falls_back_to_stored_values(session: Session) -> None:

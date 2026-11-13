@@ -1,8 +1,10 @@
-import { Alert, Button, Card, Checkbox, InputNumber, Select, Switch, Table, Tag } from "antd";
+import { Alert, Button, Card, Checkbox, InputNumber, Radio, Select, Switch, Table, Tag } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { asApiError } from "../api/client";
+import { fetchDatasets } from "../api/datasets";
+import type { DatasetSummary } from "../api/datasets";
 import type { FeatureSet } from "../api/samples";
 import {
   activateModel,
@@ -34,6 +36,9 @@ const MAX_POLL_FAILURES = 5;
 /** 允许的训练集比例区间，与后端校验一致。 */
 const TRAIN_RATIO_MIN = 0.5;
 const TRAIN_RATIO_MAX = 0.9;
+
+/** 样本标签来源：仓库自身 SZZ 标签，或某个已上传数据集（变更 wire-dataset-labels-into-training）。 */
+type LabelSource = "szz" | "dataset";
 
 const FEATURE_SET_OPTIONS: { value: FeatureSet; label: string }[] = [
   { value: "kamei14", label: "仅 Kamei 14 维" },
@@ -172,7 +177,36 @@ export function TrainingPage() {
   const [pollStopped, setPollStopped] = useState<string | null>(null);
   const [activating, setActivating] = useState<number | null>(null);
 
+  // 标签来源：默认走仓库 SZZ，切到数据集时必须选中一个具体数据集才允许提交
+  const [labelSource, setLabelSource] = useState<LabelSource>("szz");
+  const [datasetId, setDatasetId] = useState<number | null>(null);
+  const [datasets, setDatasets] = useState<DatasetSummary[]>([]);
+  const [datasetsLoading, setDatasetsLoading] = useState(true);
+  const [datasetsError, setDatasetsError] = useState<string | null>(null);
+
   const failuresRef = useRef(0);
+
+  // 数据集清单：只在挂载时拉一次；切页面回来会重新挂载，足够跟上新上传的数据集
+  useEffect(() => {
+    let cancelled = false;
+    setDatasetsLoading(true);
+    fetchDatasets()
+      .then((data) => {
+        if (cancelled) return;
+        setDatasets(data.items);
+        setDatasetsError(null);
+      })
+      .catch((cause) => {
+        if (cancelled) return;
+        setDatasetsError(asApiError(cause).message);
+      })
+      .finally(() => {
+        if (!cancelled) setDatasetsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // 算法清单：拿到后用默认值预填参数，并默认全选（与后端「不传即全部」的行为一致）
   useEffect(() => {
@@ -208,7 +242,20 @@ export function TrainingPage() {
   }, [algorithms, selected, params]);
 
   const canSubmit =
-    repositoryId !== null && selected.length > 0 && !ratioInvalid && paramsInvalid.size === 0;
+    repositoryId !== null &&
+    selected.length > 0 &&
+    !ratioInvalid &&
+    paramsInvalid.size === 0 &&
+    (labelSource === "szz" || datasetId !== null);
+
+  /** 当前选中的数据集；数据集被删除后仍是 null，页面只显示 id。 */
+  const selectedDataset = useMemo(
+    () => datasets.find((dataset) => dataset.id === datasetId) ?? null,
+    [datasets, datasetId],
+  );
+
+  /** 批次里记录的数据集名：批次只回 dataset_id，名称在提交时缓存。 */
+  const [batchDatasetName, setBatchDatasetName] = useState<string | null>(null);
 
   const setParamValue = (modelKey: string, paramKey: string, value: number | string | boolean) => {
     setParams((current) => ({
@@ -272,18 +319,29 @@ export function TrainingPage() {
       const hyperparams = Object.fromEntries(
         selected.map((key) => [key, params[key] ?? {}]),
       );
+      // 只有「上传数据集」模式才带 dataset_id；缺省即后端按 SZZ 标签训练，
+      // 不能传 null 冒充——后端会把 None 当成 SZZ 模式。
+      const trainingDatasetId = labelSource === "dataset" ? datasetId : null;
+      setBatchDatasetName(trainingDatasetId !== null ? (selectedDataset?.name ?? null) : null);
       const started = await startTraining(repositoryId, {
         feature_set: featureSet,
         models: selected,
         train_ratio: trainRatio,
         hyperparams,
+        ...(trainingDatasetId !== null ? { dataset_id: trainingDatasetId } : {}),
       });
       setBatch({
         batch_id: started.batch_id,
         repository_id: repositoryId,
         status: started.status,
         message: null,
-        config: { feature_set: featureSet, models: selected, train_ratio: trainRatio, hyperparams },
+        config: {
+          feature_set: featureSet,
+          models: selected,
+          train_ratio: trainRatio,
+          hyperparams,
+          dataset_id: trainingDatasetId,
+        },
         split: null,
         models: [],
       });
@@ -458,6 +516,67 @@ export function TrainingPage() {
           </label>
         </div>
 
+        <div className="label-source-block">
+          <span className="ui-field-label">样本标签来源</span>
+          <Radio.Group
+            aria-label="样本标签来源"
+            value={labelSource}
+            onChange={(event) => setLabelSource(event.target.value as LabelSource)}
+            options={[
+              { value: "szz", label: "仓库 SZZ 标签（默认）" },
+              { value: "dataset", label: "上传数据集" },
+            ]}
+          />
+          {labelSource === "dataset" && (
+            <div className="label-source-detail">
+              {datasetsLoading ? (
+                <span className="muted">正在读取数据集…</span>
+              ) : datasetsError ? (
+                <Alert
+                  type="error"
+                  showIcon
+                  message={`读取数据集失败：${datasetsError}`}
+                  action={
+                    <Button size="small" onClick={() => goTo({ view: "datasets" })}>
+                      去数据集页
+                    </Button>
+                  }
+                />
+              ) : datasets.length === 0 ? (
+                <Alert
+                  type="info"
+                  showIcon
+                  message="还没有上传任何数据集，无法使用 CSV 标签训练。"
+                  action={
+                    <Button size="small" onClick={() => goTo({ view: "datasets" })}>
+                      前往数据集页上传 CSV
+                    </Button>
+                  }
+                />
+              ) : (
+                <>
+                  <Select
+                    data-testid="dataset-select"
+                    aria-label="选择数据集"
+                    style={{ width: "100%" }}
+                    placeholder="选择数据集"
+                    value={datasetId ?? undefined}
+                    onChange={(value) => setDatasetId(value)}
+                    options={datasets.map((dataset) => ({
+                      value: dataset.id,
+                      label: `${dataset.name}（${dataset.sample_count} 条样本）`,
+                    }))}
+                  />
+                  <span className="muted">
+                    上传 CSV 只提供标签，特征仍取本仓库已算好的特征；只有提交哈希能在本仓库特征中
+                    找到的样本会参与训练，其余样本会被跳过。
+                  </span>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+
         <div className="algo-groups">
           {[
             { title: "经典机器学习", items: classicAlgorithms },
@@ -524,7 +643,9 @@ export function TrainingPage() {
                   ? "有参数取值不合法，请先修正"
                   : ratioInvalid
                     ? "训练集比例超出允许区间"
-                    : `将训练 ${selected.length} 个模型`}
+                    : labelSource === "dataset" && datasetId === null
+                      ? "请选择用于标注训练样本的数据集"
+                      : `将训练 ${selected.length} 个模型`}
           </span>
         </div>
 
@@ -544,6 +665,18 @@ export function TrainingPage() {
               message={batch.message}
               style={{ marginBottom: 12 }}
             />
+          )}
+
+          {batch.config.dataset_id != null && (
+            <p className="label-source-summary" data-testid="batch-label-source">
+              标签来源：
+              {batchDatasetName ??
+                datasets.find((dataset) => dataset.id === batch.config.dataset_id)?.name ??
+                `数据集 #${batch.config.dataset_id}`}
+              {batch.config.uploaded_matched != null
+                ? `，与本仓库特征匹配 ${batch.config.uploaded_matched} 条`
+                : "，正在统计匹配条数…"}
+            </p>
           )}
 
           {pollStopped && pollStopped !== "finished" && (

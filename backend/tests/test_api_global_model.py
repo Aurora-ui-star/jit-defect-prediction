@@ -58,7 +58,18 @@ def _seed_repos(session: Session, *, repos: int = 2, per_repo: int = 80) -> list
 def test_train_global_model(client, session, tmp_path, monkeypatch) -> None:
     pytest.importorskip("sklearn", reason='需要机器学习依赖：pip install -e ".[ml]"')
     monkeypatch.setenv("JIT_MODELS_DIR", str(tmp_path))
-    _seed_repos(session)
+    repositories = _seed_repos(session)
+    # 先让 0 号仓库有一个生效模型：训练全局模型后它必须仍然生效，
+    # 否则该仓库的风险列表会在全局训练之后突然「无模型可用」
+    repo_model = ModelRun(
+        name="repo-zero",
+        model_type="logistic",
+        repository_id=repositories[0].id,
+        auc=0.61,
+        is_active=True,
+    )
+    session.add(repo_model)
+    session.commit()
 
     response = client.post("/api/v1/models/global", json={"models": ["logistic"]})
 
@@ -67,6 +78,9 @@ def test_train_global_model(client, session, tmp_path, monkeypatch) -> None:
     assert data["repository_id"] is None
     assert data["is_active"] is True
     assert data["auc"] is not None
+
+    session.expire_all()
+    assert session.get(ModelRun, repo_model.id).is_active is True
 
 
 def test_train_global_model_rejects_unknown_model(client, session) -> None:
@@ -155,3 +169,63 @@ def test_risk_list_marks_repo_scope(client, session: Session) -> None:
     data = client.get(f"/api/v1/repositories/{repository.id}/predictions").json()["data"]
 
     assert data["model_scope"] == "repo"
+
+
+def test_risk_list_marks_cross_scope(client, session: Session) -> None:
+    """A 仓库模型在 B 仓库产出的预测，必须能在 B 仓库的列表里看到（原 bug 的反例）。"""
+    source = RepositoryRepo(session).upsert("https://github.com/apache/source-repo")
+    target = RepositoryRepo(session).upsert("https://github.com/apache/target-repo")
+    session.commit()
+    commit = Commit(
+        repository_id=target.id,
+        commit_hash="c" * 40,
+        author="carol",
+        committed_at=datetime(2026, 1, 3),
+    )
+    model = ModelRun(
+        name="logistic-source",
+        model_type="logistic",
+        repository_id=source.id,
+        auc=0.77,
+        is_active=True,
+    )
+    session.add_all([commit, model])
+    session.flush()
+    session.add(
+        Prediction(
+            commit_id=commit.id,
+            model_run_id=model.id,
+            risk_probability=0.66,
+            risk_level="HIGH",
+        )
+    )
+    session.commit()
+
+    data = client.get(f"/api/v1/repositories/{target.id}/predictions").json()["data"]
+
+    assert data["total"] == 1
+    assert data["model_scope"] == "cross"
+    assert data["model_source_repository_id"] == source.id
+    assert data["model_run_id"] == model.id
+
+    # 提交详情、分布、导出取到同一个模型，否则详情页显示的概率会和列表对不上
+    detail = client.get(f"/api/v1/commits/{'c' * 40}").json()["data"]
+    assert detail["model_run_id"] == model.id
+    assert detail["risk_probability"] == 0.66
+
+    distribution = client.get(f"/api/v1/repositories/{target.id}/risk-distribution").json()["data"]
+    assert distribution["model_scope"] == "cross"
+
+    export = client.get(
+        f"/api/v1/repositories/{target.id}/predictions/export",
+    )
+    assert export.headers["X-Model-Scope"] == "cross"
+    assert export.headers["X-Model-Run-Id"] == str(model.id)
+
+    # 看板（趋势）也走同一口径
+    trend = client.get(
+        f"/api/v1/repositories/{target.id}/trend",
+        params={"granularity": "month"},
+    ).json()["data"]
+    assert trend["model_run_id"] == model.id
+    assert trend["model_scope"] == "cross"

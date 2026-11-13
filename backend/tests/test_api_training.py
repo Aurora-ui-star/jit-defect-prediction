@@ -69,7 +69,12 @@ def background_session(engine, monkeypatch):
     return factory
 
 
-def _wait_batch(client, batch_id: str, timeout: float = 60.0) -> dict:
+def _wait_batch(client, batch_id: str, timeout: float = 120.0) -> dict:
+    """等批次结束。
+
+    超时给到 120s：训练在后台线程里跑，而测试用的是共享的 SQLite 内存库，
+    整个套件跑下来时线程可能在同一个连接上排队，60s 偶尔不够（本机实测过）。
+    """
     deadline = time.monotonic() + timeout
     data: dict = {}
     while time.monotonic() < deadline:
@@ -103,12 +108,85 @@ def test_train_single_model_runs_in_background(
     assert model["key"] == "logistic"
     assert model["status"] == "DONE"
     assert model["metrics"]["auc"] is not None
+    # 分类指标按 0.5 判定阈值落库，并记录 Recall
+    assert model["metrics"]["recall"] is not None
+    assert model["metrics"]["threshold"] == pytest.approx(0.5)
+    # 归一化区间只用训练集拟合，随模型保存
+    normalization = batch["config"]["normalization"]
+    assert normalization["method"] == "min-max"
+    assert normalization["fit"] == "train_split"
+    assert set(normalization["features"]) == {
+        "NS",
+        "ND",
+        "NF",
+        "Entropy",
+        "LA",
+        "LD",
+        "LT",
+        "FIX",
+        "NDEV",
+        "AGE",
+        "SEXP",
+        "REXP",
+        "EXP",
+        "NUC",
+    }
     # 经典模型没有轮次概念
     assert model["history"] == []
     assert any(tmp_path.glob("*.pkl"))
     # 训练完成后自动登记唯一的生效模型
-    session.expire_all()
+    # 先回滚：训练线程与本用例共用同一条 SQLite 内存连接，不结束旧事务会读到旧快照
+    session.rollback()
     assert session.query(ModelRun).filter(ModelRun.is_active.is_(True)).count() == 1
+    stored = session.get(ModelRun, model["model_run_id"])
+    assert stored is not None
+    # 测试集打分留给阈值变更后重算指标（C8）
+    assert stored.test_scores is not None
+    assert len(stored.test_scores["labels"]) == 30
+    assert len(stored.test_scores["scores"]) == 30
+
+
+def _model_metrics(client, model_id: int) -> dict:
+    """通过接口读模型指标。
+
+    训练在后台线程里写库，而测试夹具里的 session 与后台线程共用同一个 SQLite
+    内存连接；直接 `session.get` 偶尔会读到旧快照。走接口让每次请求各用一份
+    新会话，读到的就是已提交的值。
+    """
+    items = client.get("/api/v1/models").json()["data"]["items"]
+    return next(item for item in items if item["id"] == model_id)
+
+
+def test_threshold_change_recomputes_trained_model_metrics(
+    client, session, tmp_path, monkeypatch, background_session
+) -> None:
+    """改阈值后，已训练模型的 F1/Recall 按测试集快照重算，而不是保留训练时的值。"""
+    pytest.importorskip("sklearn", reason='需要机器学习依赖：pip install -e ".[ml]"')
+    monkeypatch.setenv("JIT_MODELS_DIR", str(tmp_path))
+    repository = _seed_repository(session)
+
+    response = client.post(
+        f"/api/v1/repositories/{repository.id}/train",
+        json={"models": ["logistic"], "train_ratio": 0.8},
+    )
+    batch = _wait_batch(client, response.json()["data"]["batch_id"])
+    model_id = batch["models"][0]["model_run_id"]
+    before = _model_metrics(client, model_id)
+    assert before["threshold"] == pytest.approx(0.5)
+
+    data = client.put(
+        f"/api/v1/repositories/{repository.id}/threshold", json={"threshold": 0.9}
+    ).json()["data"]
+
+    # 本用例只训练、不产出预测，因此重分级条数为 0；阈值本身要写回仓库
+    assert data["regraded"] == 0
+    assert data["threshold"] == pytest.approx(0.9)
+    after = _model_metrics(client, model_id)
+    assert after["threshold"] == pytest.approx(0.9)
+    # 阈值抬高后召回不可能上升
+    assert after["recall"] <= before["recall"]
+    # AUC 与排序无关的部分不变
+    assert after["auc"] == pytest.approx(before["auc"])
 
 
 def test_deep_model_persists_epoch_history(
@@ -252,6 +330,42 @@ def test_train_with_unmatched_dataset(client, session) -> None:
 
     assert response.status_code == 422
     assert response.json()["code"] == "INSUFFICIENT_LABELED_SAMPLES"
+
+
+def test_train_with_matched_dataset_uses_uploaded_labels(
+    client, session, tmp_path, monkeypatch, background_session
+) -> None:
+    """上传数据集的标签要真的参与训练，并回报匹配条数。"""
+    pytest.importorskip("sklearn", reason='需要机器学习依赖：pip install -e ".[ml]"')
+    monkeypatch.setenv("JIT_MODELS_DIR", str(tmp_path))
+    repository = _seed_repository(session, labeled=False)
+    dataset = Dataset(dataset_key="upload-matched", name="Matched")
+    session.add(dataset)
+    session.flush()
+    # 全部 150 个提交都有特征，按较密的正例率打标签（与仓库自身 SZZ 标注无关）。
+    # 正例太稀会撞上「测试集正例 < 15」的门槛，那是另一个用例要覆盖的行为。
+    for index in range(SAMPLES):
+        session.add(
+            DatasetSample(
+                dataset_id=dataset.id,
+                commit_hash=f"{index:040x}",
+                is_defect_introducing=index % 2 == 0,
+            )
+        )
+    session.commit()
+
+    response = client.post(
+        f"/api/v1/repositories/{repository.id}/train",
+        json={"models": ["logistic"], "dataset_id": dataset.id},
+    )
+
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert data["config"]["dataset_id"] == dataset.id
+    assert data["config"]["uploaded_matched"] == SAMPLES
+
+    batch = _wait_batch(client, data["batch_id"])
+    assert batch["status"] == "DONE"
 
 
 def test_batch_not_found(client) -> None:

@@ -199,7 +199,7 @@ def test_models_metrics_param_invalid_returns_400(client) -> None:
 
 def test_models_recompute_metrics_with_repository_threshold(client, session: Session) -> None:
     """C8：仓库阈值从 0.7 调到 0.5 后，F1 / Precision / Recall 跟着变，AUC 不变。"""
-    repository = Repository(url="https://example.test/c8-threshold", threshold_high=0.7)
+    repository = Repository(url="https://example.test/c8-threshold", defect_threshold=0.7)
     session.add(repository)
     session.commit()
     _model(
@@ -217,7 +217,7 @@ def test_models_recompute_metrics_with_repository_threshold(client, session: Ses
     assert strict["recall"] == 0.5
     assert strict["auc"] == 0.86
 
-    repository.threshold_high = 0.5
+    repository.defect_threshold = 0.5
     session.commit()
 
     loose = client.get("/api/v1/models").json()["data"]["items"][0]

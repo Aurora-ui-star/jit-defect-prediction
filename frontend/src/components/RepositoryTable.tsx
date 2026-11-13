@@ -71,8 +71,8 @@ function StatusCell({ repo, now }: { repo: Repository; now: number }) {
 /**
  * 仓库列表（Figma 画框 1）。
  *
- * 列：ID / 仓库（名称+路径双行）/ 默认分支 / 已采集提交 / 高风险提交 /
- * 最近同步 / 分析状态 / 操作。高风险数与最近同步时间由 API-02 提供。
+ * 列：ID / 仓库（名称+路径双行）/ 默认分支 / 已采集提交 / 有缺陷提交 /
+ * 最近同步 / 分析状态 / 操作。有缺陷数与最近同步时间由 API-02 提供。
  */
 export function RepositoryTable({
   items,
@@ -117,7 +117,7 @@ export function RepositoryTable({
       title: "已采集提交",
       dataIndex: "commits",
       // 5 个字（约 63px）+ 左右内边距 28px + 与相邻 5 字表头的留白。
-      // 124 时两列表头只隔 28px，读起来像一整串「已采集提交 高风险提交」
+      // 124 时两列表头只隔 28px，读起来像一整串「已采集提交 有缺陷提交」
       width: 92,
       align: "center",
       // 不设 align（统一左对齐）：数值右对齐虽是通用规范，但本表数值仅 0–600，
@@ -127,7 +127,7 @@ export function RepositoryTable({
       render: (commits: number) => commits,
     },
     {
-      title: "高风险提交",
+      title: "有缺陷提交",
       dataIndex: "high_risk_commits",
       width: 92,
       align: "center",

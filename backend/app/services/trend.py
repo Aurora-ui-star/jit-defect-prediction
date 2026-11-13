@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from typing import TYPE_CHECKING
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -18,7 +19,9 @@ from sqlalchemy.orm import Session
 from app.models.commit import Commit
 from app.models.prediction import Prediction, RiskLevel
 from app.models.repository import Repository
-from app.repositories import ModelRunRepo
+
+if TYPE_CHECKING:
+    from app.services.prediction import ResolvedModel
 
 GRANULARITY_MONTH = "month"
 GRANULARITY_WEEK = "week"
@@ -54,6 +57,10 @@ class TrendSummary:
     total_commits: int = 0
     defect_commits: int = 0
     high_risk_commits: int = 0
+    #: 产出「有缺陷」判定的模型；无模型时为 None
+    model_run_id: int | None = None
+    #: `repo` / `cross` / `global`，与风险列表同源
+    model_scope: str | None = None
 
     @property
     def defect_rate(self) -> float:
@@ -96,25 +103,29 @@ def shift_period(start: date, steps: int, granularity: str) -> date:
     return date(year, month + 1, 1)
 
 
-def _high_risk_commit_ids(session: Session, repository_id: int) -> set[int]:
-    """返回当前生效模型判为高风险的提交 ID。
+def _high_risk_commit_ids(
+    session: Session, repository_id: int
+) -> tuple[set[int], ResolvedModel | None]:
+    """返回 ``(审查模型判为有缺陷的提交 ID, 审查模型解析结果)``。
 
-    与 API-03 保持同一口径。若把历史模型的预测也计入，同一提交会在趋势
-    与风险列表里得到互相矛盾的结论。
+    与 API-03 共用 :func:`app.services.prediction.resolve_review_model`。若把历史
+    模型的预测也计入，同一提交会在趋势与风险列表里得到互相矛盾的结论。
     """
-    active = ModelRunRepo(session).get_active()
-    if active is None:
-        return set()
+    from app.services.prediction import resolve_review_model
+
+    resolved = resolve_review_model(session, repository_id)
+    if resolved is None:
+        return set(), None
     stmt = (
         select(Prediction.commit_id)
         .join(Commit, Prediction.commit_id == Commit.id)
         .where(
             Commit.repository_id == repository_id,
-            Prediction.model_run_id == active.id,
+            Prediction.model_run_id == resolved.model.id,
             Prediction.risk_level == RiskLevel.HIGH.value,
         )
     )
-    return set(session.scalars(stmt))
+    return set(session.scalars(stmt)), resolved
 
 
 def build_trend(
@@ -146,7 +157,7 @@ def build_trend(
     if not rows:
         return TrendSummary(points=[])
 
-    high_risk_ids = _high_risk_commit_ids(session, repository.id)
+    high_risk_ids, resolved = _high_risk_commit_ids(session, repository.id)
 
     buckets: dict[str, TrendPoint] = {}
     latest_start: date | None = None
@@ -180,4 +191,6 @@ def build_trend(
         total_commits=sum(point.commits for point in points),
         defect_commits=sum(point.defect_commits for point in points),
         high_risk_commits=sum(point.high_risk_commits for point in points),
+        model_run_id=resolved.model.id if resolved is not None else None,
+        model_scope=getattr(resolved, "scope", None),
     )

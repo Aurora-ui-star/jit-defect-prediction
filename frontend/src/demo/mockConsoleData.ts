@@ -150,8 +150,9 @@ const BASE_DEMO_MODELS: ModelRun[] = Object.entries(MODEL_METRICS).map(
       : "kamei14",
     trained_at: `2026-11-06T0${8 + Math.floor(index / 4)}:25:00`,
     ...metrics,
-    // C8：演示数据按默认高风险阈值 0.7 给出 F1/Precision/Recall
-    threshold: 0.7,
+    // 演示数据也带 Recall 与评估阈值，和真实模型字段保持一致
+    recall: Number((metrics.f1 * 1.05).toFixed(3)),
+    threshold: 0.5,
     is_active: modelType === "xgboost",
   }),
 );
@@ -167,7 +168,8 @@ const COUNTERPART_DEMO_MODELS: ModelRun[] = Object.entries(
     feature_set: baseUsesSemantic ? "kamei14" : "kamei14+semantic",
     trained_at: `2026-11-07T0${8 + Math.floor(index / 4)}:25:00`,
     ...shiftMetrics(metrics, baseUsesSemantic ? -1 : 1, index),
-    threshold: 0.7,
+    recall: Number((metrics.f1 * 0.95).toFixed(3)),
+    threshold: 0.5,
     is_active: false,
   };
 });
@@ -262,7 +264,7 @@ export const DEMO_PREDICTIONS: DemoPrediction[] = [
     author: "Contributor",
     probability: 0.54,
     label: true,
-    risk_level: "MEDIUM",
+    risk_level: "HIGH",
     model_source: "XGBoost · requests 本仓库模型",
   },
   {

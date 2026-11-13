@@ -19,9 +19,9 @@ from app.models.prediction import RiskLevel
 from app.models.repository import Repository, TaskStatus
 from app.repositories import PredictionRepo
 from app.services.model_management import delete_repository
-from app.services.prediction import model_for_repository
+from app.services.prediction import resolve_review_model
 from app.services.repository import commit_count, list_repositories, register_repository
-from app.services.thresholds import regrade_repository_predictions, thresholds_for
+from app.services.thresholds import regrade_repository_predictions, threshold_for
 
 router = APIRouter(tags=["repositories"])
 
@@ -55,7 +55,7 @@ def _repository_payload(repo: Repository, *, commits: int = 0, high_risk_commits
     - `progress_percent` 在总量未知时为 null，前端应显示不确定进度条
     - `progress_updated_at` 是心跳，前端可用「多久没更新」判断是否卡住
     """
-    threshold_high, threshold_medium = thresholds_for(repo)
+    threshold = threshold_for(repo)
     task_status = repo.status
     total = repo.progress_total
     percent = None
@@ -70,8 +70,7 @@ def _repository_payload(repo: Repository, *, commits: int = 0, high_risk_commits
         "url": repo.url,
         "default_branch": repo.default_branch,
         "max_commits": repo.max_commits,
-        "threshold_high": threshold_high,
-        "threshold_medium": threshold_medium,
+        "threshold": threshold,
         "status": task_status,
         "commits": commits,
         "high_risk_commits": high_risk_commits,
@@ -136,7 +135,13 @@ def list_repository(
                     repo,
                     commits=commit_count(db, repo.id),
                     high_risk_commits=predictions.count_by_risk_level(
-                        repo.id, RiskLevel.HIGH.value
+                        repo.id,
+                        RiskLevel.HIGH.value,
+                        model_run_id=(
+                            resolved.model.id
+                            if (resolved := resolve_review_model(db, repo.id)) is not None
+                            else None
+                        ),
                     ),
                 )
                 for repo in items
@@ -160,18 +165,16 @@ def get_repository(
         raise ApiError(ErrorCode.REPOSITORY_NOT_FOUND, f"仓库 {repository_id} 不存在")
 
     predictions = PredictionRepo(db)
+    resolved = resolve_review_model(db, repository.id)
     return success(
         _repository_payload(
             repository,
             commits=commit_count(db, repository.id),
+            # 与风险列表同一模型：否则仓库卡片上的「有缺陷数」与列表总数对不上
             high_risk_commits=predictions.count_by_risk_level(
                 repository.id,
                 RiskLevel.HIGH.value,
-                model_run_id=(
-                    model_for_repository(db, repository.id).id
-                    if model_for_repository(db, repository.id)
-                    else None
-                ),
+                model_run_id=resolved.model.id if resolved is not None else None,
             ),
         )
     )
@@ -188,34 +191,33 @@ def remove_repository(
 
 
 class ThresholdRequest(BaseModel):
-    """仓库级风险阈值：medium < high，取值 (0, 1)。"""
+    """仓库级缺陷阈值：取值 (0, 1)，概率大于等于该值判为有缺陷。"""
 
-    high: float = Field(gt=0, lt=1)
-    medium: float = Field(gt=0, lt=1)
+    threshold: float
 
 
-@router.put("/repositories/{repository_id}/threshold", summary="配置风险阈值")
+@router.put("/repositories/{repository_id}/threshold", summary="配置缺陷阈值")
 def update_threshold(
     payload: ThresholdRequest,
     db: DbSession,
     repository_id: Annotated[int, Path(ge=1, description="仓库标识")],
 ) -> dict:
-    """配置该仓库的 HIGH/MEDIUM 阈值，并重算存量预测的风险等级。"""
+    """配置该仓库的缺陷阈值，并重算存量预测的风险等级（二分类）。"""
     repository = db.get(Repository, repository_id)
     if repository is None:
         raise ApiError(ErrorCode.REPOSITORY_NOT_FOUND, f"仓库 {repository_id} 不存在")
-    if payload.medium >= payload.high:
-        raise ApiError(ErrorCode.THRESHOLD_INVALID, "medium 必须小于 high")
+    # 范围校验放在业务层：Pydantic 的 gt/lt 会返回 422，前端需要统一的 THRESHOLD_INVALID
+    if not 0 < payload.threshold < 1:
+        raise ApiError(ErrorCode.THRESHOLD_INVALID, "阈值需满足 0 < threshold < 1")
 
-    repository.threshold_high = payload.high
-    repository.threshold_medium = payload.medium
+    repository.defect_threshold = payload.threshold
     db.commit()
-    regraded = regrade_repository_predictions(db, repository, payload.high, payload.medium)
+    regraded = regrade_repository_predictions(db, repository, payload.threshold)
+    # 模型指标不落库：`GET /models` 会按仓库当前阈值读时重算（C8）
     return success(
         {
             "repository_id": repository.id,
-            "threshold_high": payload.high,
-            "threshold_medium": payload.medium,
+            "threshold": payload.threshold,
             "regraded": regraded,
         }
     )

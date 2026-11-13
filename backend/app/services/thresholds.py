@@ -1,4 +1,4 @@
-"""A3 风险阈值：仓库级阈值读取与存量预测重分级。"""
+"""缺陷阈值：仓库级阈值读取与存量预测重分级（二分类）。"""
 
 from __future__ import annotations
 
@@ -11,24 +11,15 @@ from app.models.prediction import Prediction, classify_risk
 from app.models.repository import Repository
 
 
-def thresholds_for(repository: Repository) -> tuple[float, float]:
-    """返回仓库生效的 (high, medium)：未配置时回落到全局设置。"""
-    settings = get_settings()
-    high = (
-        repository.threshold_high
-        if repository.threshold_high is not None
-        else settings.risk_threshold_high
-    )
-    medium = (
-        repository.threshold_medium
-        if repository.threshold_medium is not None
-        else settings.risk_threshold_medium
-    )
-    return float(high), float(medium)
+def threshold_for(repository: Repository) -> float:
+    """返回仓库生效的缺陷阈值：未配置时回落到全局默认 0.5。"""
+    if repository.defect_threshold is not None:
+        return float(repository.defect_threshold)
+    return float(get_settings().defect_threshold)
 
 
 def regrade_repository_predictions(
-    session: Session, repository: Repository, high: float, medium: float
+    session: Session, repository: Repository, threshold: float
 ) -> int:
     """按新阈值重算该仓库全部存量预测的风险等级，返回更新条数。"""
     stmt = (
@@ -38,8 +29,6 @@ def regrade_repository_predictions(
     )
     predictions = list(session.scalars(stmt))
     for prediction in predictions:
-        prediction.risk_level = classify_risk(
-            prediction.risk_probability, high=high, medium=medium
-        ).value
+        prediction.risk_level = classify_risk(prediction.risk_probability, threshold).value
     session.commit()
     return len(predictions)

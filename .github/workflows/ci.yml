@@ -144,7 +144,12 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: 准备环境变量
-        run: cp .env.example .env
+        run: |
+          cp .env.example .env
+          # .env.example 里的 JIT_SECRET_KEY 故意留空（生产必须显式设置），
+          # 而 compose 用 `${JIT_SECRET_KEY:?...}` 做了必填校验；CI 这里填一个一次性密钥。
+          sed -i "s|^JIT_SECRET_KEY=.*|JIT_SECRET_KEY=$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')|" .env
+          grep -q '^JIT_SECRET_KEY=.\{20,\}' .env
 
       - name: 校验 compose 配置
         run: docker compose config -q

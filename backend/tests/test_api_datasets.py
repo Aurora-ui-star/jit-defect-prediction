@@ -77,3 +77,49 @@ def test_import_dataset_endpoint_quality_failure(client, tmp_path: Path) -> None
     assert response.status_code == 422
     assert response.json()["code"] == "DATASET_QUALITY_CHECK_FAILED"
     clear_registry()
+
+
+def test_list_datasets_empty(client) -> None:
+    """空库返回空列表而不是错误：训练页据此区分「还没上传」与「接口坏了」。"""
+    response = client.get("/api/v1/datasets")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["code"] == 0
+    assert body["data"] == {"total": 0, "items": []}
+
+
+def test_list_datasets_returns_uploaded_metadata(client) -> None:
+    csv_body = "commit_hash,is_defect_introducing\n" + "".join(
+        f"{index:040x},1\n" for index in range(1, 4)
+    )
+    client.post(
+        "/api/v1/datasets/upload?name=my-labels",
+        content=csv_body,
+        headers={"Content-Type": "text/csv"},
+    )
+
+    response = client.get("/api/v1/datasets")
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["total"] == 1
+    item = data["items"][0]
+    assert item["name"] == "my-labels"
+    assert item["sample_count"] == 3
+    assert item["id"] >= 1
+    assert item["imported_at"]
+
+
+def test_list_datasets_orders_newest_first(client) -> None:
+    for index, name in enumerate(("first", "second"), start=1):
+        csv_body = f"commit_hash,is_defect_introducing\n{index:040x},1\n"
+        client.post(
+            f"/api/v1/datasets/upload?name={name}",
+            content=csv_body,
+            headers={"Content-Type": "text/csv"},
+        )
+
+    items = client.get("/api/v1/datasets").json()["data"]["items"]
+
+    assert [item["name"] for item in items] == ["second", "first"]

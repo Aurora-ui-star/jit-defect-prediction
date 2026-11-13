@@ -113,13 +113,7 @@ def _write_predictions(session: Session, repository_id: int, model: ModelRun) ->
     total = len(commits)
     for index, commit in enumerate(commits):
         probability = round(0.9 - index * (0.8 / max(total, 1)), 6)
-        level = (
-            RiskLevel.HIGH.value
-            if probability >= 0.7
-            else RiskLevel.MEDIUM.value
-            if probability >= 0.3
-            else RiskLevel.LOW.value
-        )
+        level = RiskLevel.HIGH.value if probability >= 0.5 else RiskLevel.LOW.value
         session.add(
             Prediction(
                 commit_id=commit.id,

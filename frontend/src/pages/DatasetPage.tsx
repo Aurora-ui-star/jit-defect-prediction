@@ -59,7 +59,12 @@ const CLEANING_STEPS: { value: CleaningStep; label: string; hint: string }[] = [
   {
     value: "resolve_inconsistent",
     label: "处理不一致标注",
-    hint: "同一提交存在冲突标注时保留最新一条，并记录冲突次数",
+    hint: "同一提交被 SZZ 与上传数据集给出相反标注时，排除该样本",
+  },
+  {
+    value: "normalize",
+    label: "归一化处理",
+    hint: "按当前样本拟合 min-max 区间，记录每一维归一化前后的均值与标准差",
   },
 ];
 
@@ -179,6 +184,7 @@ export function DatasetPage() {
   const [labeledOnly, setLabeledOnly] = useState(false);
 
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(PAGE_SIZE);
   const [samples, setSamples] = useState<SamplePage | null>(null);
   const [stats, setStats] = useState<SampleStats | null>(null);
   const [labelStats, setLabelStats] = useState<LabelStats | null>(null);
@@ -213,7 +219,7 @@ export function DatasetPage() {
         const [pageData, statsData] = await Promise.all([
           fetchSamples(repositoryId, {
             page: targetPage,
-            size: PAGE_SIZE,
+            size: pageSize,
             featureSet,
             labeledOnly,
           }),
@@ -229,7 +235,7 @@ export function DatasetPage() {
         setLoading(false);
       }
     },
-    [repositoryId, featureSet, labeledOnly],
+    [repositoryId, featureSet, labeledOnly, pageSize],
   );
 
   // 未选仓库前不发起样本查询（规格：选定后才查询）
@@ -520,13 +526,16 @@ export function DatasetPage() {
                 },
               }}
             />
-            {samples && samples.total > PAGE_SIZE && (
+            {samples && samples.total > pageSize && (
               <TablePagination
                 page={page}
-                size={PAGE_SIZE}
+                size={pageSize}
                 total={samples.total}
                 onChangePage={setPage}
-                onChangeSize={() => setPage(1)}
+                onChangeSize={(next) => {
+                  setPageSize(next);
+                  setPage(1);
+                }}
               />
             )}
           </>
@@ -590,6 +599,11 @@ export function DatasetPage() {
               <span>
                 清洗后 {cleaning.after.total} 条（已标注 {cleaning.after.labeled}）
               </span>
+              {typeof cleaning.after.inconsistent === "number" && (
+                <span className="cleaning-conflicts">
+                  冲突标注 {cleaning.before.inconsistent ?? 0} → {cleaning.after.inconsistent}
+                </span>
+              )}
             </div>
             <div className="cleaning-applied" aria-label="本次已执行清洗步骤">
               {cleaning.steps.map((step) => (
@@ -598,6 +612,44 @@ export function DatasetPage() {
                 </Tag>
               ))}
             </div>
+            {cleaning.normalization && (
+              <div className="cleaning-normalization" aria-label="归一化前后统计">
+                <div className="cleaning-normalization-head">
+                  <span>
+                    归一化（min-max，按 {cleaning.normalization.samples} 条未排除样本拟合）
+                  </span>
+                  <span className="muted">
+                    这是诊断口径，只说明这一步做了什么；训练时区间只用训练集拟合
+                  </span>
+                </div>
+                <table className="cleaning-normalization-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">特征</th>
+                      <th scope="col">区间</th>
+                      <th scope="col">均值（前 → 后）</th>
+                      <th scope="col">标准差（前 → 后）</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {Object.entries(cleaning.normalization.features).map(([name, item]) => (
+                      <tr key={name}>
+                        <td>{name}</td>
+                        <td>
+                          [{item.min.toFixed(2)}, {item.max.toFixed(2)}]
+                        </td>
+                        <td>
+                          {item.mean_before.toFixed(3)} → {item.mean_after.toFixed(3)}
+                        </td>
+                        <td>
+                          {item.std_before.toFixed(3)} → {item.std_after.toFixed(3)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </>
         )}
 

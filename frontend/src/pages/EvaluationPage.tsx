@@ -1,10 +1,15 @@
-import { Alert, Button, InputNumber, Select, Space, Table } from "antd";
+import { Alert, Button, Checkbox, InputNumber, Select, Space, Table, Tag } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useEffect, useMemo, useState } from "react";
 
 import { asApiError } from "../api/client";
-import { fetchModels, modelLabel } from "../api/models";
-import type { ModelRun } from "../api/models";
+import {
+  ALL_METRIC_KEYS,
+  describeModelScope,
+  fetchModels,
+  modelLabel,
+} from "../api/models";
+import type { MetricKey, ModelRun } from "../api/models";
 import {
   fetchRepositories,
   fetchRepository,
@@ -15,14 +20,17 @@ import { PageFrame } from "../components/console/PageFrame";
 import { SectionCard } from "../components/console/SectionCard";
 import { DataState } from "../components/console/DataState";
 import { setConsoleState, useConsoleState } from "../state/consoleState";
+import { DEFECT_THRESHOLD } from "../utils/risk";
 import { DemoEvaluationPage } from "./DemoEvaluationPage";
 
-const METRICS: { key: keyof ModelRun; label: string }[] = [
+/** 指标列定义；`key` 必须与后端 `METRIC_KEYS` 一致，否则 `?metrics=` 会被拒。
+ *
+ * Recall 不在可勾选之列：它由后端按仓库当前阈值读时重算（C8），作为固定列展示。
+ */
+const METRICS: { key: MetricKey; label: string }[] = [
   { key: "auc", label: "AUC" },
   { key: "f1", label: "F1" },
   { key: "precision", label: "Precision" },
-  // 与 Recall@20%LOC 区分：这一列按高风险阈值判定正类（C8）
-  { key: "recall", label: "Recall（阈值）" },
   { key: "mcc", label: "MCC" },
   { key: "recall_at_20pct_loc", label: "Recall@20%LOC" },
   { key: "popt", label: "Popt" },
@@ -36,7 +44,14 @@ function metric(value: number | null | undefined): string {
   return value === null || value === undefined ? "—" : value.toFixed(3);
 }
 
-/** 评估页（九宫格 ⑥）：设置风险阈值，并按仓库查看模型评估指标。 */
+/** 模型来源：无归属仓库是全局模型，其余都是本仓库训练出来的。 */
+function scopeOf(model: ModelRun): "repo" | "global" {
+  return model.repository_id === null || model.repository_id === undefined
+    ? "global"
+    : "repo";
+}
+
+/** 评估页（九宫格 ⑥）：设置缺陷阈值，按勾选的指标查看模型评估结果。 */
 export function EvaluationPage() {
   const { demo } = useConsoleState();
   if (demo) return <DemoEvaluationPage />;
@@ -47,8 +62,8 @@ function EvaluationPageInner() {
   const { repo } = useConsoleState();
   const [repositories, setRepositories] = useState<Repository[]>([]);
   const [models, setModels] = useState<ModelRun[]>([]);
-  const [high, setHigh] = useState(0.7);
-  const [medium, setMedium] = useState(0.3);
+  const [visibleMetrics, setVisibleMetrics] = useState<MetricKey[]>([...ALL_METRIC_KEYS]);
+  const [threshold, setThreshold] = useState<number>(DEFECT_THRESHOLD);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -59,11 +74,15 @@ function EvaluationPageInner() {
       .catch((cause) => setError(asApiError(cause).message));
   }, []);
 
-  /** 拉取本仓库模型；F1 / Precision / Recall 由后端按当前阈值实时重算（C8）。 */
-  const loadModels = (repositoryId: number) =>
-    fetchModels()
+  /** 拉取本仓库模型与全局兜底模型；F1 / Precision / Recall 由后端按当前阈值实时重算（C8）。 */
+  const loadModels = (repositoryId: number, keys: MetricKey[] = visibleMetrics) =>
+    fetchModels(keys)
       .then((data) =>
-        setModels(data.items.filter((item) => item.repository_id === repositoryId)),
+        setModels(
+          data.items.filter(
+            (item) => item.repository_id === repositoryId || item.repository_id == null,
+          ),
+        ),
       )
       .catch((cause) => setError(asApiError(cause).message));
 
@@ -74,12 +93,17 @@ function EvaluationPageInner() {
     }
     fetchRepository(repo)
       .then((repository) => {
-        setHigh(repository.threshold_high ?? 0.7);
-        setMedium(repository.threshold_medium ?? 0.3);
+        setThreshold(repository.threshold ?? DEFECT_THRESHOLD);
       })
       .catch((cause) => setError(asApiError(cause).message));
-    void loadModels(repo);
   }, [repo]);
+
+  // 勾选的指标变化时只拉需要的列；模型清单同时包含本仓库模型与全局兜底模型
+  useEffect(() => {
+    if (repo === null) return;
+    void loadModels(repo, visibleMetrics);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [repo, visibleMetrics]);
 
   const columns = useMemo<ColumnsType<ModelRun>>(
     () => [
@@ -90,30 +114,57 @@ function EvaluationPageInner() {
         width: 140,
         render: (type: string) => modelLabel(type),
       },
-      ...METRICS.map((metricItem) => ({
-        title: metricItem.label,
-        key: metricItem.key as string,
+      {
+        title: "来源",
+        key: "scope",
+        width: 130,
+        render: (_: unknown, row: ModelRun) => (
+          <Tag color={scopeOf(row) === "global" ? "blue" : undefined}>
+            {describeModelScope(scopeOf(row), row.repository_id)}
+          </Tag>
+        ),
+      },
+      ...METRICS.filter((item) => visibleMetrics.includes(item.key)).map((item) => ({
+        title: item.label,
+        key: item.key,
         width: 110,
-        render: (_: unknown, row: ModelRun) =>
-          metric(row[metricItem.key] as number | null),
+        render: (_: unknown, row: ModelRun) => metric(row[item.key] as number | null),
       })),
+      {
+        // 与 Recall@20%LOC 区分：这一列按缺陷阈值判定正类（C8），随阈值变化
+        title: "Recall（阈值）",
+        key: "recall",
+        width: 120,
+        render: (_: unknown, row: ModelRun) => metric(row.recall),
+      },
+      {
+        title: "评估阈值",
+        key: "threshold",
+        width: 100,
+        render: (_: unknown, row: ModelRun) =>
+          row.threshold === null || row.threshold === undefined
+            ? "—"
+            : row.threshold.toFixed(2),
+      },
     ],
-    [],
+    [visibleMetrics],
   );
 
   const handleSave = async () => {
     if (repo === null) return;
-    if (medium >= high) {
-      setError("中风险阈值必须小于高风险阈值");
+    if (!(threshold > 0 && threshold < 1)) {
+      setError("阈值需满足 0 < 阈值 < 1");
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      const result = await updateThreshold(repo, { high, medium });
+      const result = await updateThreshold(repo, { threshold });
+      setNote(
+        `已保存阈值 ${threshold.toFixed(2)}，重算 ${result.regraded} 条既有预测的结论，模型指标已按新阈值更新`,
+      );
       // 指标是后端按新阈值实时重算的，这里必须重新拉一次才能看到变化
-      await loadModels(repo);
-      setNote(`已保存阈值，重算 ${result.regraded} 条既有预测的等级，模型指标已按新阈值更新`);
+      await loadModels(repo, visibleMetrics);
     } catch (cause) {
       setError(asApiError(cause).message);
     } finally {
@@ -125,9 +176,9 @@ function EvaluationPageInner() {
     <PageFrame
       eyebrow="模型与评估"
       title="模型评估"
-      description="按仓库设置风险阈值并查看模型指标；改阈值后既有预测等级会立即重算。"
+      description="按仓库设置缺陷阈值并查看模型指标；改阈值后既有预测结论与分类指标会立即重算。"
     >
-      <SectionCard title="风险阈值" description="⑥ 预测性能评估">
+      <SectionCard title="缺陷阈值" description="⑥ 预测性能评估">
         <Space wrap size="middle" style={{ marginBottom: 12 }}>
           <span className="muted">仓库</span>
           <Select
@@ -140,21 +191,15 @@ function EvaluationPageInner() {
               label: repoLabel(item),
             }))}
           />
-          <span className="muted">高风险阈值</span>
+          <span className="muted">缺陷阈值</span>
           <InputNumber
+            aria-label="缺陷阈值"
             min={0.01}
             max={0.99}
-            step={0.05}
-            value={high}
-            onChange={(v) => setHigh(Number(v ?? 0.7))}
-          />
-          <span className="muted">中风险阈值</span>
-          <InputNumber
-            min={0.01}
-            max={0.99}
-            step={0.05}
-            value={medium}
-            onChange={(v) => setMedium(Number(v ?? 0.3))}
+            step={0.01}
+            precision={2}
+            value={threshold}
+            onChange={(v) => setThreshold(Number(v ?? DEFECT_THRESHOLD))}
           />
           <Button
             type="primary"
@@ -166,29 +211,20 @@ function EvaluationPageInner() {
           </Button>
         </Space>
         {error && (
-          <Alert
-            type="error"
-            showIcon
-            message={error}
-            style={{ marginBottom: 12 }}
-          />
+          <Alert type="error" showIcon message={error} style={{ marginBottom: 12 }} />
         )}
         {note && (
-          <Alert
-            type="success"
-            showIcon
-            message={note}
-            style={{ marginBottom: 12 }}
-          />
+          <Alert type="success" showIcon message={note} style={{ marginBottom: 12 }} />
         )}
         <p className="muted">
-          F1 / Precision / Recall 按高风险阈值实时重算，改阈值后自动刷新；
-          本变更之前训练的模型没有留存测试集打分，显示训练时的 0.5 口径值。
-          AUC 与 Recall@20%LOC 与阈值无关。
+          缺陷概率 ≥ 阈值判为「有缺陷」，否则「无缺陷」；未单独设置的仓库沿用全局 0.50。
+          F1 / Precision / Recall / MCC 由后端按这组模型的评估阈值实时重算，改阈值后自动刷新；
+          AUC 只依赖概率排序，不随阈值变化；本变更之前训练的模型没有留存测试集打分，
+          显示训练时的 0.50 口径值。
         </p>
       </SectionCard>
 
-      <SectionCard title="本仓库模型指标" description="按 AUC 降序">
+      <SectionCard title="模型指标" description="本仓库模型与全局模型，按 AUC 降序">
         {repo === null ? (
           <DataState
             kind="empty"
@@ -196,14 +232,28 @@ function EvaluationPageInner() {
             message="选择仓库后展示该仓库已训练模型的评估指标。"
           />
         ) : (
-          <Table<ModelRun>
-            rowKey="id"
-            size="small"
-            dataSource={models}
-            columns={columns}
-            pagination={false}
-            scroll={{ x: 1000 }}
-          />
+          <>
+            <div className="metric-picker" aria-label="选择展示的指标">
+              <span className="filter-label">展示指标</span>
+              <Checkbox.Group
+                value={visibleMetrics}
+                onChange={(values) => setVisibleMetrics(values as MetricKey[])}
+                options={METRICS.map((item) => ({
+                  value: item.key,
+                  label: item.label,
+                }))}
+              />
+            </div>
+            <Table<ModelRun>
+              rowKey="id"
+              size="small"
+              dataSource={models}
+              columns={columns}
+              pagination={false}
+              scroll={{ x: 1100 }}
+              locale={{ emptyText: "该仓库还没有训练过模型" }}
+            />
+          </>
         )}
       </SectionCard>
     </PageFrame>

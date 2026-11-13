@@ -103,8 +103,9 @@ describe("CommitDetailPage 修复建议与行级定位", () => {
     await waitFor(() => expect(screen.getAllByText("core/a.py").length).toBe(2));
     expect(screen.getByText("12")).toBeTruthy();
     expect(screen.getByText("0.87")).toBeTruthy();
-    // 页面顶部的风险等级标签之外，行级定位里也要出现「高风险」
-    expect(screen.getAllByText("高风险").length).toBeGreaterThan(1);
+    // 页面顶部的缺陷结论之外，行级定位用的是可疑度标签（高可疑），两者不混用
+    expect(screen.getAllByText("有缺陷").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("高可疑").length).toBeGreaterThan(0);
   });
 
   it("缺少归因数据时不给行级评分，只展示原因", async () => {

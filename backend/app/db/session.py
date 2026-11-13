@@ -28,6 +28,11 @@ def build_engine(settings: Settings | None = None) -> Engine:
         else:
             # 文件型 SQLite：确保库文件所在目录存在，否则连接时报 unable to open database file
             _ensure_sqlite_parent_dir(url)
+    elif url.startswith("mysql"):
+        # MySQL 默认 sort_buffer_size 仅 256 KB，而 commit 表带 file_diffs 等宽 JSON 列，
+        # 按提交时间排序几百行就会报 1038「Out of sort memory」。这里把会话级缓冲抬到
+        # 16 MB（默认值不动，只影响本应用连接），避免分析大仓库时整条管线失败。
+        kwargs["connect_args"] = {"init_command": "SET SESSION sort_buffer_size = 16777216"}
     return create_engine(url, **kwargs)
 
 

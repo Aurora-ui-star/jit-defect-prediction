@@ -218,7 +218,7 @@ export function RepositoryListPage() {
             </span>
           </div>
           <div className="overview-card overview-card--danger ui-kpi is-danger">
-            <span className="overview-label ui-kpi-label">高风险提交</span>
+            <span className="overview-label ui-kpi-label">有缺陷提交</span>
             <strong className="ui-kpi-value">{totalHighRisk}</strong>
             <span className="overview-note ui-kpi-hint">建议优先安排评审</span>
           </div>

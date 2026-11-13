@@ -87,7 +87,8 @@ const VIEWS: readonly ConsoleView[] = [
   "debug",
 ];
 
-const LEVELS: readonly RiskLevel[] = ["HIGH", "MEDIUM", "LOW"];
+/** 提交级筛选只有「有缺陷 / 无缺陷」两种；旧链接里的 MEDIUM 视为不筛选。 */
+const LEVELS: readonly RiskLevel[] = ["HIGH", "LOW"];
 
 /** 页码上限：防止 URL 被手改成 1e9 之类的值把后端打穿。 */
 const MAX_PAGE = 10000;

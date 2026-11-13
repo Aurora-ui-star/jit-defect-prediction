@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { asApiError } from "../api/client";
 import { ERROR_CODES } from "../api/errors";
-import { fetchModels, findModelById, modelLabel } from "../api/models";
+import { describeModelScope, fetchModels, findModelById, modelLabel } from "../api/models";
 import type { ModelRun } from "../api/models";
 import { exportRiskList, fetchRiskPredictions } from "../api/predictions";
 import type {
@@ -25,7 +25,7 @@ import { StateHint } from "../components/StateHint";
 import { sanitizeFilename, saveBlob } from "../utils/download";
 import { usePersistedSetting } from "../hooks/usePersistedSetting";
 import { formatAuthor, formatDateTime } from "../utils/format";
-import { parseRiskLevel } from "../utils/risk";
+import { DEFECT_THRESHOLD, parseRiskLevel } from "../utils/risk";
 import type { RiskLevel } from "../utils/risk";
 import {
   DEFAULT_RISK_SORT,
@@ -236,8 +236,9 @@ export function RiskListPage() {
     : "none";
   const pageItems = data?.items ?? [];
   const highOnPage = pageItems.filter((item) => item.risk_level === "HIGH").length;
-  const mediumOnPage = pageItems.filter((item) => item.risk_level === "MEDIUM").length;
   const lowOnPage = pageItems.filter((item) => item.risk_level === "LOW").length;
+  // 阈值以仓库配置为准，未配置时沿用全局 0.5；文案跟着它走，避免和后端判定对不上
+  const defectThreshold = currentRepository?.threshold ?? DEFECT_THRESHOLD;
   const averageProbability =
     pageItems.length === 0
       ? null
@@ -331,13 +332,17 @@ export function RiskListPage() {
             <span className="model-badge-dot" aria-hidden="true" />
             {activeModel ? (
               <>
-                当前生效模型 {modelLabel(activeModel.model_type)}
+                {describeModelScope(data.model_scope, data.model_source_repository_id)} ·{" "}
+                {modelLabel(activeModel.model_type)}
                 <span className="model-badge-meta">
                   #{activeModel.id} · {activeModel.feature_set}
                 </span>
               </>
             ) : (
-              <>当前生效版本 #{data.model_run_id}</>
+              <>
+                {describeModelScope(data.model_scope, data.model_source_repository_id)} ·
+                当前生效版本 #{data.model_run_id}
+              </>
             )}
           </span>
         ) : undefined
@@ -353,7 +358,7 @@ export function RiskListPage() {
             </span>
           </article>
           <article className="risk-overview-card is-high">
-            <span className="risk-overview-label">当前页高风险</span>
+            <span className="risk-overview-label">当前页有缺陷</span>
             <strong>{data ? highOnPage : "—"}</strong>
             <span className="risk-overview-hint">
               {pageItems.length > 0
@@ -415,7 +420,7 @@ export function RiskListPage() {
           </div>
 
           <div className="filter-block">
-            <span className="filter-label">风险等级</span>
+            <span className="filter-label">缺陷结论</span>
             <Select
               value={level ?? ""}
               onChange={(value) => changeLevel(parseRiskLevel(value))}
@@ -439,7 +444,7 @@ export function RiskListPage() {
           </Button>
 
           <p className="form-hint risk-filter-hint">
-            阈值固定为：高风险 ≥70%，中风险 30%–70%，低风险 &lt;30%。
+            判定口径：缺陷概率 ≥ {(defectThreshold * 100).toFixed(0)} 判为「有缺陷」，低于该值判为「无缺陷」。
           </p>
         </FilterBar>
       </SectionCard>
@@ -565,26 +570,20 @@ export function RiskListPage() {
         <div className="risk-insight-grid">
           <SectionCard
             className="risk-insight-card"
-            title="本页风险构成"
-            description="颜色只表示风险等级；长度对应当前页的提交数量。"
+            title="本页缺陷构成"
+            description="颜色只表示结论；长度对应当前页的提交数量。"
             extra={<span className="panel-kicker">PAGE MIX</span>}
           >
             <div className="risk-composition">
               <div
                 className="risk-composition-track"
                 role="img"
-                aria-label={`本页风险构成：高风险 ${highOnPage} 条，中风险 ${mediumOnPage} 条，低风险 ${lowOnPage} 条`}
+                aria-label={`本页缺陷构成：有缺陷 ${highOnPage} 条，无缺陷 ${lowOnPage} 条`}
               >
                 {highOnPage > 0 && (
                   <span
                     className="is-high"
                     style={{ width: `${(highOnPage / pageItems.length) * 100}%` }}
-                  />
-                )}
-                {mediumOnPage > 0 && (
-                  <span
-                    className="is-medium"
-                    style={{ width: `${(mediumOnPage / pageItems.length) * 100}%` }}
                   />
                 )}
                 {lowOnPage > 0 && (
@@ -595,9 +594,8 @@ export function RiskListPage() {
                 )}
               </div>
               <div className="risk-composition-legend">
-                <span><i className="is-high" />高风险 {highOnPage}</span>
-                <span><i className="is-medium" />中风险 {mediumOnPage}</span>
-                <span><i className="is-low" />低风险 {lowOnPage}</span>
+                <span><i className="is-high" />有缺陷 {highOnPage}</span>
+                <span><i className="is-low" />无缺陷 {lowOnPage}</span>
               </div>
             </div>
           </SectionCard>

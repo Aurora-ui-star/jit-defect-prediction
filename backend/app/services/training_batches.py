@@ -32,8 +32,14 @@ from app.models.training_epoch import TrainingEpoch
 from app.offline.artifact import save_model
 from app.offline.features import ALL_FEATURES, FEATURE_TO_COLUMN
 from app.offline.hyperparams import InvalidHyperparameterError, resolve
-from app.offline.metrics import effort_unaware_metrics, popt, recall_at_effort
+from app.offline.metrics import (
+    DEFAULT_THRESHOLD,
+    effort_unaware_metrics,
+    popt,
+    recall_at_effort,
+)
 from app.offline.models import ModelRegistry
+from app.offline.normalization import bounds_to_config, fit_bounds, scale_rows
 from app.offline.pipeline import MIN_TEST_POSITIVES, history_windows
 from app.offline.samples import (
     InsufficientSamplesError,
@@ -43,6 +49,7 @@ from app.offline.samples import (
 from app.offline.training import TrainingData, train_all, training_data_from_samples
 from app.repositories import FeatureVectorRepo
 from app.services.model_management import models_dir
+from app.services.model_metrics import metrics_for_run
 from app.services.model_runs import register_best_model
 
 VALID_FEATURE_SETS = {item.value for item in FeatureSet}
@@ -174,8 +181,19 @@ def _feature_names(samples: list[Sample]) -> list[str]:
     return [*ALL_FEATURES, *semantic]
 
 
+def public_config(config: dict | None) -> dict:
+    """批次详情用的配置副本。
+
+    训练配置在准备阶段会被就地补上 ``split``、``uploaded_matched``、``normalization``
+    等派生字段；接口返回浅拷贝，避免调用方后续修改污染批次记录里的 JSON。
+    """
+    if not config:
+        return {}
+    return dict(config)
+
+
 def _batch_payload(session: Session, runs: list[ModelRun]) -> dict:
-    config = (runs[0].config or {}) if runs else {}
+    config = public_config(runs[0].config) if runs else {}
     statuses = [run.status for run in runs]
     if "FAILED" in statuses:
         status = "FAILED"
@@ -190,6 +208,8 @@ def _batch_payload(session: Session, runs: list[ModelRun]) -> dict:
             {"epoch": epoch.epoch, "loss": epoch.loss, "val_auc": epoch.val_auc}
             for epoch in sorted(run.epochs, key=lambda item: item.epoch)
         ]
+        # 训练时按 0.5 口径算的存值仅供参考，Recall 与判定阈值按当前仓库阈值读时重算（C8）
+        recomputed = metrics_for_run(session, run)
         models.append(
             {
                 "model_run_id": run.id,
@@ -199,11 +219,13 @@ def _batch_payload(session: Session, runs: list[ModelRun]) -> dict:
                 "error": run.error,
                 "metrics": {
                     "auc": run.auc,
-                    "f1": run.f1,
-                    "precision": run.precision,
+                    "f1": recomputed["f1"],
+                    "precision": recomputed["precision"],
+                    "recall": recomputed["recall"],
                     "mcc": run.mcc,
                     "recall_at_20pct_loc": run.recall_at_20pct_loc,
                     "popt": run.popt,
+                    "threshold": recomputed["threshold"],
                 },
                 "history": history,
                 "is_active": run.is_active,
@@ -301,11 +323,34 @@ def _prepare(session: Session, repository: Repository, config: dict) -> _Trainin
     feature_names = _feature_names(train)
     windows = history_windows(samples)
     config["split"] = {"train_samples": len(train), "test_samples": len(test)}
+
+    data_train = training_data_from_samples(train, feature_names=feature_names)
+    data_test = training_data_from_samples(test, feature_names=feature_names)
+
+    # 归一化区间只用训练集拟合，再变换训练集与测试集：用全量样本拟合会让测试集的
+    # min/max 提前泄漏进训练过程，指标会偏乐观。区间随模型保存，推理阶段复用。
+    bounds = fit_bounds(feature_names, data_train.features)
+    data_train = TrainingData(
+        features=scale_rows(feature_names, data_train.features, bounds),
+        labels=data_train.labels,
+        commit_hashes=data_train.commit_hashes,
+    )
+    data_test = TrainingData(
+        features=scale_rows(feature_names, data_test.features, bounds),
+        labels=data_test.labels,
+        commit_hashes=data_test.commit_hashes,
+    )
+    config["normalization"] = {
+        "method": "min-max",
+        "fit": "train_split",
+        **bounds_to_config(bounds),
+    }
+
     return _TrainingPrep(
         config=config,
         feature_names=feature_names,
-        data_train=training_data_from_samples(train, feature_names=feature_names),
-        data_test=training_data_from_samples(test, feature_names=feature_names),
+        data_train=data_train,
+        data_test=data_test,
         history_train=[windows[sample.commit_hash] for sample in train],
         history_test=[windows[sample.commit_hash] for sample in test],
         effort=[
@@ -355,7 +400,11 @@ def _execute(
                 continue
 
             scores = model.predict_proba(prep.data_test.features, history=prep.history_test)
-            unaware = effort_unaware_metrics(prep.data_test.labels, scores)
+            # 判定阈值固定用 0.5 落指标：仓库阈值是「这条提交算不算有缺陷」的口径，
+            # 两者可以不同；评估页读的 F1 / Precision / Recall 由 model_metrics 按当前阈值重算。
+            unaware = effort_unaware_metrics(
+                prep.data_test.labels, scores, threshold=DEFAULT_THRESHOLD
+            )
             run.auc = unaware.auc
             run.f1 = unaware.f1
             run.precision = unaware.precision

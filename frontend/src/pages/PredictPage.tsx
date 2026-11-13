@@ -164,6 +164,7 @@ function PredictPageInner() {
         ) : result === null ? (
           <p className="muted">
             选择仓库与模型后点击「发起预测」；跨仓库预测会在结果中标注模型来源。
+            发起预测后，该仓库的风险列表会改为展示这个模型的结果。
           </p>
         ) : (
           <div>

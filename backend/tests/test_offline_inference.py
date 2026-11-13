@@ -156,7 +156,7 @@ def test_predictions_are_idempotent(session: Session) -> None:
 
 
 def test_risk_level_is_derived_from_probability(session: Session) -> None:
-    """风险等级由概率派生，边界值归入较高等级。"""
+    """缺陷结论由概率与阈值派生：≥0.5 有缺陷，<0.5 无缺陷。"""
     commits = _seed_commits(session, 4)
     model_run = _model_run(session)
 
@@ -165,7 +165,7 @@ def test_risk_level_is_derived_from_probability(session: Session) -> None:
         model_run,
         [
             (commit.id, probability)
-            for commit, probability in zip(commits, (0.92, 0.7, 0.3, 0.09), strict=True)
+            for commit, probability in zip(commits, (0.92, 0.5, 0.49, 0.09), strict=True)
         ],
     )
 
@@ -173,7 +173,7 @@ def test_risk_level_is_derived_from_probability(session: Session) -> None:
     assert levels == [
         RiskLevel.HIGH.value,
         RiskLevel.HIGH.value,
-        RiskLevel.MEDIUM.value,
+        RiskLevel.LOW.value,
         RiskLevel.LOW.value,
     ]
 

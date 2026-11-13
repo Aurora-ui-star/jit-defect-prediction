@@ -66,11 +66,10 @@ class Repository(Base):
     progress_total: Mapped[int | None] = mapped_column(Integer)
     progress_updated_at: Mapped[datetime | None] = mapped_column(DateTime)
 
-    # ---- 仓库级风险阈值（A3） ----
-    # 为空时沿用全局设置 JIT_RISK_THRESHOLD_HIGH / JIT_RISK_THRESHOLD_MEDIUM；
+    # ---- 仓库级缺陷阈值（二分类） ----
+    # 为空时沿用全局设置 JIT_DEFECT_THRESHOLD（默认 0.5）；
     # 修改后由接口重算该仓库存量预测的风险等级。
-    threshold_high: Mapped[float | None] = mapped_column(Float)
-    threshold_medium: Mapped[float | None] = mapped_column(Float)
+    defect_threshold: Mapped[float | None] = mapped_column(Float)
 
     commits: Mapped[list[Commit]] = relationship(
         back_populates="repository", cascade="all, delete-orphan"

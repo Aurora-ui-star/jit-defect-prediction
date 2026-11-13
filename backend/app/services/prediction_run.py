@@ -20,11 +20,12 @@ from app.models.repository import Repository
 from app.offline.artifact import load_model
 from app.offline.features import ALL_FEATURES, FEATURE_TO_COLUMN
 from app.offline.inference import persist_predictions
+from app.offline.normalization import scale_for_model
 from app.offline.pipeline import HISTORY_STEPS, history_windows, input_feature_names
 from app.offline.samples import Sample
 from app.repositories import FeatureVectorRepo
 from app.services.model_management import models_dir
-from app.services.thresholds import thresholds_for
+from app.services.thresholds import threshold_for
 
 
 def _sample_for_history(commit) -> Sample:
@@ -96,15 +97,17 @@ def run_prediction(session: Session, *, model_run_id: int, repository_id: int) -
     if not commit_ids:
         raise ApiError(ErrorCode.PREDICTION_NOT_READY, "目标仓库没有可预测的提交")
 
+    # 训练时做过 min-max 缩放，推理复用模型自带的区间；旧模型无区间则原样喂入
+    features = scale_for_model(names, features, model)
+
     model_object = load_model(artifact)
     probabilities = model_object.predict_proba(features, history=history)
-    high, medium = thresholds_for(repository)
+    threshold = threshold_for(repository)
     batch = persist_predictions(
         session,
         model,
         list(zip(commit_ids, probabilities, strict=True)),
-        high=high,
-        medium=medium,
+        threshold=threshold,
     )
 
     scope = (

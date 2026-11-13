@@ -18,6 +18,7 @@ import { useConsoleState, writeConsoleState } from "../state/consoleState";
 
 /** 只取一次，避免切页面时重复请求；参数不随页面变化。 */
 const PAGE = 1;
+/** 后端 `page_size_max` 上限为 100，超过会被静默截断。 */
 const SIZE = 100;
 
 interface RepositoriesStore {
@@ -52,6 +53,28 @@ function getSnapshot(): RepositoriesStore {
 }
 
 /**
+ * 拉全量仓库列表。
+ *
+ * 后端单页上限是 `page_size_max`（默认 100），此前只取第 1 页，仓库超过 100 个时
+ * 后面的会被静默丢弃，表现为「列表里看不到自己刚建的仓库」。这里按 total 翻页取完，
+ * 并按 id 去重——翻页期间新建仓库会让后续页整体后移，可能出现重复项。
+ */
+async function fetchAllRepositories(): Promise<Repository[]> {
+  const first = await fetchRepositories(PAGE, SIZE);
+  const items = new Map<number, Repository>();
+  for (const item of first.items) items.set(item.id, item);
+
+  let page = PAGE + 1;
+  while (items.size < first.total) {
+    const next = await fetchRepositories(page, SIZE);
+    if (next.items.length === 0) break;
+    for (const item of next.items) items.set(item.id, item);
+    page += 1;
+  }
+  return [...items.values()];
+}
+
+/**
  * 拉取仓库列表（幂等：并发调用共享同一个请求）。
  *
  * 失败时不抛错，只把错误写进 store——仓库列表挂了不该让整页白屏，
@@ -62,9 +85,9 @@ export function loadRepositories(force = false): Promise<void> {
   if (store.loaded && !force) return Promise.resolve();
 
   update({ loading: true, error: null });
-  inflight = fetchRepositories(PAGE, SIZE)
-    .then((page) => {
-      update({ items: page.items, loading: false, loaded: true, error: null });
+  inflight = fetchAllRepositories()
+    .then((items) => {
+      update({ items, loading: false, loaded: true, error: null });
     })
     .catch((cause: unknown) => {
       update({ loading: false, loaded: true, error: asApiError(cause).message });

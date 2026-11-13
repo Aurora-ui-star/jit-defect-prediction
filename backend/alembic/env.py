@@ -7,15 +7,9 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+import app.models  # noqa: F401 - 导入以注册全部表元数据
 from app.core.config import get_settings
 from app.db.base import Base
-from app.models import (  # noqa: F401 - 导入以注册全部表
-    Commit,
-    FeatureVector,
-    ModelRun,
-    Prediction,
-    Repository,
-)
 
 config = context.config
 

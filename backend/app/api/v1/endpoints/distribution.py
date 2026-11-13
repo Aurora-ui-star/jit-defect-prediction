@@ -48,6 +48,7 @@ def get_risk_distribution(
         {
             "repository_id": repository.id,
             "model_run_id": distribution.model_run_id,
+            "model_scope": distribution.model_scope,
             "modules": [
                 {
                     "module": item.module,

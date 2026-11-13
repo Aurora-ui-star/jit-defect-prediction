@@ -117,7 +117,8 @@ def test_high_risk_counts_only_the_active_model(client, session: Session) -> Non
     assert data["summary"]["high_risk_commits"] == 1
 
 
-def test_high_risk_is_zero_without_an_active_model(client, session: Session) -> None:
+def test_trend_follows_latest_prediction_model(client, session: Session) -> None:
+    """模型即使未生效，只要是该仓库最近一次预测，趋势也统计它的结果。"""
     repository = _seed_repository(session)
     commit = _add_commit(session, repository, datetime(2026, 1, 5, 9, 0))
     retired = _add_model(session, "retired", active=False)
@@ -125,7 +126,8 @@ def test_high_risk_is_zero_without_an_active_model(client, session: Session) -> 
 
     data = _trend(client, repository.id, "?months=1")
 
-    assert data["summary"]["high_risk_commits"] == 0
+    assert data["summary"]["high_risk_commits"] == 1
+    assert data["model_run_id"] == retired.id
 
 
 def test_weeks_out_of_range_is_rejected(client, session: Session) -> None:

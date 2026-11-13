@@ -29,6 +29,8 @@ services:
     environment:
       JIT_DATABASE_URL: mysql+pymysql://${MYSQL_USER}:${MYSQL_PASSWORD}@mysql:3306/${MYSQL_DATABASE}?charset=utf8mb4
       JIT_DATASETS_DIR: /datasets
+      # 必填：缺失或为空时 compose 直接报错，避免带着内置开发密钥上线
+      JIT_SECRET_KEY: ${JIT_SECRET_KEY:?请在 .env 中设置 JIT_SECRET_KEY（python -c "import secrets; print(secrets.token_urlsafe(48))"）}
     depends_on:
       mysql:
         condition: service_healthy
@@ -47,6 +49,7 @@ services:
     environment:
       JIT_DATABASE_URL: mysql+pymysql://${MYSQL_USER}:${MYSQL_PASSWORD}@mysql:3306/${MYSQL_DATABASE}?charset=utf8mb4
       JIT_DATASETS_DIR: /datasets
+      JIT_SECRET_KEY: ${JIT_SECRET_KEY:?请在 .env 中设置 JIT_SECRET_KEY}
     command: ["sh", "-c", "alembic upgrade head && python -m app.offline.worker"]
     depends_on:
       mysql:
