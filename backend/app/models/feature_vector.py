@@ -69,6 +69,31 @@ FEATURE_LABELS: dict[str, str] = {
     "f14_nuc": "NUC 修改文件的唯一变更次数",
 }
 
+#: 完整标签 -> 列名；历史缓存和外部调用可能直接传完整标签。
+FEATURE_LABEL_TO_COLUMN: dict[str, str] = {
+    label: column for column, label in FEATURE_LABELS.items()
+}
+
+#: 归因模块可能使用短名（``LA`` / ``NF``）作为特征名；这里统一反查到列名。
+FEATURE_SHORT_TO_COLUMN: dict[str, str] = {
+    label.split(" ", 1)[0]: column for column, label in FEATURE_LABELS.items()
+}
+
+
+def resolve_feature_column(name: str) -> str | None:
+    """把列名、完整标签或短名解析为 ``feature_vector`` 列名。"""
+    if name in FEATURE_LABELS:
+        return name
+    if name in FEATURE_LABEL_TO_COLUMN:
+        return FEATURE_LABEL_TO_COLUMN[name]
+    return FEATURE_SHORT_TO_COLUMN.get(name)
+
+
+def feature_label(name: str) -> str:
+    """把列名或短名统一成展示标签；无法识别时原样返回。"""
+    column = resolve_feature_column(name)
+    return FEATURE_LABELS.get(column, name) if column else name
+
 
 class FeatureVector(Base):
     """与提交一对一的 14 维特征向量。"""

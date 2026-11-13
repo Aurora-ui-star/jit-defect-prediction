@@ -24,8 +24,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.core.config import Settings, get_settings
-from app.models.feature_vector import FEATURE_LABELS
-from app.services.localization import LABEL_TO_NAME
+from app.models.feature_vector import FEATURE_LABELS, resolve_feature_column
 
 logger = logging.getLogger(__name__)
 
@@ -94,7 +93,7 @@ def _positive_factors(top_factors: Any) -> list[tuple[str, float]]:
         if not isinstance(item, Mapping):
             continue
         label = str(item.get("feature", ""))
-        name = LABEL_TO_NAME.get(label)
+        name = resolve_feature_column(label)
         contribution = float(item.get("contribution") or 0.0)
         if name is None or contribution <= 0:
             continue
