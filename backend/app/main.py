@@ -11,23 +11,13 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse
 
+import app.models  # noqa: F401 - 导入包以注册全部表元数据
 from app import __version__
 from app.api.v1.router import api_router
-from app.core.config import get_settings
+from app.core.config import DEFAULT_SECRET_KEY, get_settings
 from app.core.errors import ApiError, ErrorCode, failure
 from app.db.base import Base
 from app.db.session import SessionLocal, engine
-from app.models import (  # noqa: F401 - 导入以注册全部表元数据
-    CleaningRun,
-    Commit,
-    FeatureVector,
-    ModelRun,
-    Prediction,
-    Repository,
-    TrainingEpoch,
-    User,
-    UserSetting,
-)
 from app.offline.builtin_datasets import register_builtin_datasets
 from app.services.model_management import cleanup_orphan_artifacts
 
@@ -67,6 +57,15 @@ SWAGGER_UI_PARAMETERS = {
 }
 
 
+def _needs_batch_recovery() -> bool:
+    """是否需要复位上次进程遗留的训练批次。
+
+    内存 SQLite 每个进程都是新的空库，不存在「上次留下的 RUNNING」；
+    文件型 SQLite（本地 API + 离线 worker 联调的标准配置）与 MySQL 一样会残留。
+    """
+    return not (engine.dialect.name == "sqlite" and engine.url.database in (None, "", ":memory:"))
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     """本地 SQLite 内存库直接建表；MySQL 由 Alembic 迁移负责。"""
@@ -75,6 +74,11 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         logger.info("SQLite 本地库已建表（%d 张）", len(Base.metadata.tables))
 
     settings = get_settings()
+    if settings.secret_key == DEFAULT_SECRET_KEY and not os.environ.get("PYTEST_CURRENT_TEST"):
+        # 默认密钥写在仓库里，等于公开——任何人拿到源码就能伪造登录 token
+        logger.warning(
+            "JIT_SECRET_KEY 未设置，正在使用内置开发密钥；部署到任何共享环境前必须通过环境变量覆盖"
+        )
     # B8：启动时清理孤儿产物；pytest 下跳过，避免删掉本机真实模型
     if settings.cleanup_orphans_on_start and not os.environ.get("PYTEST_CURRENT_TEST"):
         try:
@@ -85,7 +89,9 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         except Exception:  # noqa: BLE001 - 清理失败不应阻止服务启动
             logger.warning("启动时清理孤儿模型产物失败", exc_info=True)
 
-    if engine.dialect.name != "sqlite" and not os.environ.get("PYTEST_CURRENT_TEST"):
+    # 只有「进程内共享」的内存 SQLite 看不到上次进程留下的批次；
+    # 文件型 SQLite（本地 API + worker 联调的标准配置）重启后同样会残留 RUNNING，需要复位。
+    if _needs_batch_recovery() and not os.environ.get("PYTEST_CURRENT_TEST"):
         # 后台训练线程随进程消失，把残留批次标记为失败，避免页面一直轮询 RUNNING
         from app.services.training_batches import recover_interrupted_batches
 

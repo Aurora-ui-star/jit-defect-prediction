@@ -61,7 +61,10 @@ class ModelRun(Base):
     auc: Mapped[float | None] = mapped_column(Float)
     f1: Mapped[float | None] = mapped_column(Float)
     precision: Mapped[float | None] = mapped_column(Float)
+    recall: Mapped[float | None] = mapped_column(Float)
     mcc: Mapped[float | None] = mapped_column(Float)
+    #: 上表 f1 / precision / recall / mcc 的判定阈值；阈值变更后按新值重算并回写
+    threshold: Mapped[float | None] = mapped_column(Float)
 
     # effort-aware 指标
     recall_at_20pct_loc: Mapped[float | None] = mapped_column(Float)

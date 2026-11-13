@@ -8,6 +8,8 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, inspect
 
+import app.models  # noqa: F401 - 导入包以注册全部表元数据
+from app.db.base import Base
 from app.models.feature_vector import FEATURE_NAMES
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -80,6 +82,27 @@ def test_migration_creates_expected_schema(tmp_path: Path) -> None:
         assert "feature_set" in model_run_columns
     finally:
         engine.dispose()
+
+
+def test_migration_covers_every_orm_table(tmp_path: Path) -> None:
+    """迁移建出的表必须与 ORM 元数据一一对应。
+
+    `backend/alembic/env.py` 曾只导入 5 个模型，autogenerate 对其余表完全失明，
+    「加了模型忘了写迁移」不会被任何测试发现——这里用集合相等把两边钉死。
+    """
+    url = f"sqlite+pysqlite:///{(tmp_path / 'mig_all.db').as_posix()}"
+    _migrate(url)
+
+    engine = create_engine(url)
+    try:
+        migrated = set(inspect(engine).get_table_names()) - {"alembic_version"}
+    finally:
+        engine.dispose()
+
+    orm_tables = set(Base.metadata.tables)
+    assert migrated == orm_tables, (
+        f"迁移缺少表：{sorted(orm_tables - migrated)}；迁移多出表：{sorted(migrated - orm_tables)}"
+    )
 
 
 def test_migration_downgrade_removes_tables(tmp_path: Path) -> None:

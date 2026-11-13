@@ -32,8 +32,14 @@ from app.models.training_epoch import TrainingEpoch
 from app.offline.artifact import save_model
 from app.offline.features import ALL_FEATURES, FEATURE_TO_COLUMN
 from app.offline.hyperparams import InvalidHyperparameterError, resolve
-from app.offline.metrics import effort_unaware_metrics, popt, recall_at_effort
+from app.offline.metrics import (
+    DEFAULT_THRESHOLD,
+    effort_unaware_metrics,
+    popt,
+    recall_at_effort,
+)
 from app.offline.models import ModelRegistry
+from app.offline.normalization import bounds_to_config, fit_bounds, scale_rows
 from app.offline.pipeline import MIN_TEST_POSITIVES, history_windows
 from app.offline.samples import (
     InsufficientSamplesError,
@@ -174,8 +180,19 @@ def _feature_names(samples: list[Sample]) -> list[str]:
     return [*ALL_FEATURES, *semantic]
 
 
+def public_config(config: dict | None) -> dict:
+    """批次详情用的配置副本：剔除测试集快照。
+
+    快照（``evaluation_sample``）是重算指标用的中间数据，体积随样本数增长，
+    不属于用户可读的训练配置，也不应该出现在接口响应里。
+    """
+    if not config:
+        return {}
+    return {key: value for key, value in config.items() if key != "evaluation_sample"}
+
+
 def _batch_payload(session: Session, runs: list[ModelRun]) -> dict:
-    config = (runs[0].config or {}) if runs else {}
+    config = public_config(runs[0].config) if runs else {}
     statuses = [run.status for run in runs]
     if "FAILED" in statuses:
         status = "FAILED"
@@ -201,9 +218,11 @@ def _batch_payload(session: Session, runs: list[ModelRun]) -> dict:
                     "auc": run.auc,
                     "f1": run.f1,
                     "precision": run.precision,
+                    "recall": run.recall,
                     "mcc": run.mcc,
                     "recall_at_20pct_loc": run.recall_at_20pct_loc,
                     "popt": run.popt,
+                    "threshold": run.threshold,
                 },
                 "history": history,
                 "is_active": run.is_active,
@@ -301,11 +320,34 @@ def _prepare(session: Session, repository: Repository, config: dict) -> _Trainin
     feature_names = _feature_names(train)
     windows = history_windows(samples)
     config["split"] = {"train_samples": len(train), "test_samples": len(test)}
+
+    data_train = training_data_from_samples(train, feature_names=feature_names)
+    data_test = training_data_from_samples(test, feature_names=feature_names)
+
+    # 归一化区间只用训练集拟合，再变换训练集与测试集：用全量样本拟合会让测试集的
+    # min/max 提前泄漏进训练过程，指标会偏乐观。区间随模型保存，推理阶段复用。
+    bounds = fit_bounds(feature_names, data_train.features)
+    data_train = TrainingData(
+        features=scale_rows(feature_names, data_train.features, bounds),
+        labels=data_train.labels,
+        commit_hashes=data_train.commit_hashes,
+    )
+    data_test = TrainingData(
+        features=scale_rows(feature_names, data_test.features, bounds),
+        labels=data_test.labels,
+        commit_hashes=data_test.commit_hashes,
+    )
+    config["normalization"] = {
+        "method": "min-max",
+        "fit": "train_split",
+        **bounds_to_config(bounds),
+    }
+
     return _TrainingPrep(
         config=config,
         feature_names=feature_names,
-        data_train=training_data_from_samples(train, feature_names=feature_names),
-        data_test=training_data_from_samples(test, feature_names=feature_names),
+        data_train=data_train,
+        data_test=data_test,
         history_train=[windows[sample.commit_hash] for sample in train],
         history_test=[windows[sample.commit_hash] for sample in test],
         effort=[
@@ -355,13 +397,30 @@ def _execute(
                 continue
 
             scores = model.predict_proba(prep.data_test.features, history=prep.history_test)
-            unaware = effort_unaware_metrics(prep.data_test.labels, scores)
+            # 判定阈值固定用 0.5 落指标：仓库阈值是「这条提交算不算有缺陷」的口径，
+            # 两者可以不同；用户改阈值时由 metric_recompute 按新值重算这四项。
+            unaware = effort_unaware_metrics(
+                prep.data_test.labels, scores, threshold=DEFAULT_THRESHOLD
+            )
             run.auc = unaware.auc
             run.f1 = unaware.f1
             run.precision = unaware.precision
+            run.recall = unaware.recall
             run.mcc = unaware.mcc
+            run.threshold = DEFAULT_THRESHOLD
             run.recall_at_20pct_loc = recall_at_effort(prep.data_test.labels, scores, prep.effort)
             run.popt = popt(prep.data_test.labels, scores, prep.effort)
+            # 测试集快照：阈值变更后据此重算 F1 / Precision / Recall / MCC。
+            # 每个模型写独立 dict——config 在批次内是同一个对象，共享会互相覆盖。
+            run.config = {
+                **config,
+                "metrics_source": "test_split",
+                "evaluation_sample": {
+                    "threshold": DEFAULT_THRESHOLD,
+                    "labels": list(prep.data_test.labels),
+                    "scores": [round(float(score), 6) for score in scores],
+                },
+            }
             run.trained_at = datetime.now(UTC).replace(tzinfo=None)
             run.status = "DONE"
             run.error = None

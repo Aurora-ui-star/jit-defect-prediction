@@ -68,11 +68,7 @@ def _seed(
                 commit_id=commit.id,
                 model_run_id=model.id,
                 risk_probability=probability,
-                risk_level=RiskLevel.HIGH.value
-                if probability >= 0.7
-                else RiskLevel.MEDIUM.value
-                if probability >= 0.3
-                else RiskLevel.LOW.value,
+                risk_level=RiskLevel.HIGH.value if probability >= 0.5 else RiskLevel.LOW.value,
                 top_factors=[
                     {
                         "feature": "NF 修改文件数",
@@ -156,13 +152,16 @@ def test_list_page_beyond_total_is_empty(client, session: Session) -> None:
     assert data["total"] == 3
 
 
-def test_list_not_ready_without_active_model(client, session: Session) -> None:
-    repository, _ = _seed(session, active=False)
+def test_list_shows_latest_prediction_even_if_model_inactive(client, session: Session) -> None:
+    """最近一次预测所用的模型即使未生效，列表也照常展示它（跟随用户选择）。"""
+    repository, model = _seed(session, active=False)
 
     response = _list(client, repository.id)
 
-    assert response.status_code == 409
-    assert response.json()["code"] == "PREDICTION_NOT_READY"
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["model_run_id"] == model.id
+    assert data["total"] == 3
 
 
 def test_list_not_ready_without_predictions(client, session: Session) -> None:

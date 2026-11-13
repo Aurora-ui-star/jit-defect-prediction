@@ -46,12 +46,11 @@ export const EMPTY_MESSAGES: Record<Exclude<EmptyKind, "none">, string> = {
   "page-out-of-range": "当前页超出范围，请返回第一页查看。",
 };
 
-/** 风险等级筛选项：null 表示不筛选。 */
+/** 缺陷结论筛选项：null 表示不筛选。只有「有缺陷 / 无缺陷」两项。 */
 export const RISK_LEVEL_OPTIONS: ReadonlyArray<{ value: RiskLevel | null; label: string }> = [
-  { value: null, label: "全部等级" },
-  { value: "HIGH", label: "高风险" },
-  { value: "MEDIUM", label: "中风险" },
-  { value: "LOW", label: "低风险" },
+  { value: null, label: "全部结论" },
+  { value: "HIGH", label: "有缺陷" },
+  { value: "LOW", label: "无缺陷" },
 ];
 
 /** 排序选项，默认按缺陷概率降序（见规格「按概率降序展示」）。 */

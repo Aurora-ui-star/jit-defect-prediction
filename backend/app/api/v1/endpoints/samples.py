@@ -144,6 +144,7 @@ def clean_samples(
             "steps": run.steps,
             "before": run.before,
             "after": run.after,
+            "normalization": run.normalization,
             "executed_at": run.executed_at.isoformat(),
         }
     )

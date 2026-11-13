@@ -188,12 +188,25 @@ def test_feature_vector_array_order_is_fixed(session: Session) -> None:
     ("probability", "expected"),
     [
         (0.92, RiskLevel.HIGH),
-        (0.70, RiskLevel.HIGH),  # 阈值边界归入较高等级
-        (0.69, RiskLevel.MEDIUM),
-        (0.30, RiskLevel.MEDIUM),  # 阈值边界归入较高等级
-        (0.29, RiskLevel.LOW),
+        (0.50, RiskLevel.HIGH),  # 阈值边界算有缺陷
+        (0.49, RiskLevel.LOW),
         (0.00, RiskLevel.LOW),
     ],
 )
 def test_classify_risk_boundaries(probability: float, expected: RiskLevel) -> None:
     assert classify_risk(probability) is expected
+
+
+@pytest.mark.parametrize(
+    ("probability", "threshold", "expected"),
+    [
+        (0.55, 0.5, RiskLevel.HIGH),
+        (0.55, 0.6, RiskLevel.LOW),
+        (0.72, 0.7, RiskLevel.HIGH),
+        (0.69, 0.6, RiskLevel.HIGH),
+    ],
+)
+def test_classify_risk_honours_custom_threshold(
+    probability: float, threshold: float, expected: RiskLevel
+) -> None:
+    assert classify_risk(probability, threshold) is expected

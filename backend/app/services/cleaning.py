@@ -5,8 +5,11 @@
 - 清洗采用**标记而非删除**：`is_duplicate` 标记重复、`is_excluded` 表示不参与训练 / 预测；
 - `dedupe`：14 维特征完全相同的样本，保留最早的一条，其余标记为重复并排除；
 - `drop_missing`：任一维特征缺失（NULL）的样本排除；
-- `resolve_inconsistent`：同一仓库内提交哈希唯一，当前没有冲突标注来源，记录步骤但不改动数据；
-- 每次清洗写一条 `cleaning_run`，保存所选步骤与前后计数；
+- `resolve_inconsistent`：同一提交被 SZZ 与上传数据集给出相反标注时，把该提交的样本排除；
+- `normalize`：按当前未排除样本拟合 min-max 区间，记录归一化前后的均值与标准差
+  （诊断口径，只用于展示；训练时的区间由训练集单独拟合，见
+  `app.offline.normalization`）；
+- 每次清洗写一条 `cleaning_run`，保存所选步骤、前后计数与归一化统计；
 - 特征分布：`before` 用等频分位点生成桶边界，`after` 复用同一组边界。
 """
 
@@ -19,11 +22,19 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError, ErrorCode
 from app.models.cleaning_run import CleaningRun
+from app.models.commit import Commit
+from app.models.dataset_sample import DatasetSample
 from app.models.feature_vector import FEATURE_NAMES, FeatureSet, FeatureVector
 from app.models.repository import Repository
+from app.offline.normalization import describe, fit_bounds
 from app.repositories import FeatureVectorRepo
 
-CLEANING_STEPS: tuple[str, ...] = ("dedupe", "drop_missing", "resolve_inconsistent")
+CLEANING_STEPS: tuple[str, ...] = (
+    "dedupe",
+    "drop_missing",
+    "resolve_inconsistent",
+    "normalize",
+)
 DEFAULT_FEATURE_SET = FeatureSet.KAMEI14.value
 
 
@@ -33,6 +44,33 @@ def _feature_key(vector: FeatureVector) -> tuple:
 
 def _has_missing(vector: FeatureVector) -> bool:
     return any(getattr(vector, name) is None for name in FEATURE_NAMES)
+
+
+def label_conflicts(session: Session, repository: Repository) -> dict[str, list[bool]]:
+    """找出同一提交被给出相反标注的情况：提交哈希 → 出现过的标签集合。
+
+    冲突来源有两处：SZZ 给出的 `commit.is_defect_introducing`，以及上传数据集里的
+    `dataset_sample.is_defect_introducing`。同一哈希出现两种取值即视为冲突。
+    """
+    labels: dict[str, set[bool]] = {}
+    commits = session.scalars(select(Commit).where(Commit.repository_id == repository.id))
+    for commit in commits:
+        if commit.is_defect_introducing is not None:
+            labels.setdefault(commit.commit_hash, set()).add(bool(commit.is_defect_introducing))
+
+    if not labels:
+        return {}
+
+    samples = session.scalars(
+        select(DatasetSample).where(DatasetSample.commit_hash.in_(tuple(labels)))
+    )
+    for sample in samples:
+        if sample.is_defect_introducing is not None:
+            labels[sample.commit_hash].add(bool(sample.is_defect_introducing))
+
+    return {
+        commit_hash: sorted(values) for commit_hash, values in labels.items() if len(values) > 1
+    }
 
 
 def latest_cleaning(session: Session, repository_id: int) -> CleaningRun | None:
@@ -66,6 +104,7 @@ def compute_stats(
             defects += 1 if commit.is_defect_introducing else 0
 
     duplicates = sum(count - 1 for count in groups.values() if count > 1)
+    conflicts = label_conflicts(session, repository)
     last = latest_cleaning(session, repository.id)
     return {
         "total": len(rows),
@@ -74,7 +113,7 @@ def compute_stats(
         "positive_rate": None if labeled == 0 else defects / labeled,
         "duplicates": duplicates,
         "missing": missing,
-        "inconsistent": 0,
+        "inconsistent": len(conflicts),
         "last_cleaning_at": last.executed_at.isoformat() if last else None,
     }
 
@@ -117,16 +156,39 @@ def run_cleaning(session: Session, repository: Repository, steps: list[str]) -> 
             if _has_missing(vector):
                 vector.is_excluded = True
 
-    # resolve_inconsistent：同一仓库内 (repository_id, commit_hash) 唯一，
-    # 当前没有「同一提交被多次标注」的来源，因此只记录该步骤，不改动数据。
+    conflicts = label_conflicts(session, repository)
+    if "resolve_inconsistent" in steps:
+        for vector, commit in rows:
+            if commit.commit_hash in conflicts:
+                vector.is_excluded = True
+
     session.flush()
+
+    normalization: dict | None = None
+    if "normalize" in steps:
+        # 诊断口径：按「当前未排除且特征完整」的样本拟合，仅用于展示这一步做了什么；
+        # 训练时的区间必须只由训练集拟合，见 app.offline.normalization。
+        included = [
+            vector for vector, _ in rows if not vector.is_excluded and not _has_missing(vector)
+        ]
+        names = list(FEATURE_NAMES)
+        matrix = [[float(getattr(vector, name)) for name in FEATURE_NAMES] for vector in included]
+        bounds = fit_bounds(names, matrix)
+        normalization = {
+            "method": "min-max",
+            "scope": "all_included",
+            "samples": len(matrix),
+            "features": describe(names, matrix, bounds),
+        }
+        session.flush()
 
     after = compute_stats(session, repository, feature_set=DEFAULT_FEATURE_SET)
     run = CleaningRun(
         repository_id=repository.id,
         steps=list(steps),
-        before={key: before[key] for key in ("total", "labeled", "defects")},
-        after={key: after[key] for key in ("total", "labeled", "defects")},
+        before={key: before[key] for key in ("total", "labeled", "defects", "inconsistent")},
+        after={key: after[key] for key in ("total", "labeled", "defects", "inconsistent")},
+        normalization=normalization,
     )
     session.add(run)
     session.commit()

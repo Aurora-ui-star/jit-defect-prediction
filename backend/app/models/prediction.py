@@ -26,19 +26,23 @@ if TYPE_CHECKING:
 
 
 class RiskLevel(StrEnum):
-    """风险等级：高 / 中 / 低。"""
+    """风险等级。
+
+    提交级判定只有 HIGH / LOW 两档（≥ 阈值即有缺陷）。
+    ``MEDIUM`` 不再出现在提交级预测里，仅保留给行级可疑度
+    （见 :mod:`app.services.localization` 的 ``MEDIUM_THRESHOLD``），
+    避免改动既有的行级分级逻辑。
+    """
 
     HIGH = "HIGH"
     MEDIUM = "MEDIUM"
     LOW = "LOW"
 
 
-def classify_risk(probability: float, high: float = 0.7, medium: float = 0.3) -> RiskLevel:
-    """按缺陷概率映射风险等级；边界值归入较高等级。"""
-    if probability >= high:
+def classify_risk(probability: float, threshold: float = 0.5) -> RiskLevel:
+    """按缺陷概率判定「有缺陷 / 无缺陷」；边界值归入有缺陷。"""
+    if probability >= threshold:
         return RiskLevel.HIGH
-    if probability >= medium:
-        return RiskLevel.MEDIUM
     return RiskLevel.LOW
 
 

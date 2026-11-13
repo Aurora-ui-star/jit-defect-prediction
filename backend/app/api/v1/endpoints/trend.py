@@ -70,6 +70,8 @@ def get_trend(
             "granularity": granularity,
             "window": window,
             "months": window,
+            "model_run_id": summary.model_run_id,
+            "model_scope": summary.model_scope,
             "points": [
                 {
                     "period": point.period,

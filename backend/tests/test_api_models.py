@@ -22,7 +22,9 @@ def _model(
     auc: float | None = None,
     f1: float | None = None,
     precision: float | None = None,
+    recall: float | None = None,
     mcc: float | None = None,
+    threshold: float | None = None,
     recall_at_20pct_loc: float | None = None,
     popt: float | None = None,
     active: bool = False,
@@ -38,7 +40,9 @@ def _model(
         auc=auc,
         f1=f1,
         precision=precision,
+        recall=recall,
         mcc=mcc,
+        threshold=threshold,
         recall_at_20pct_loc=recall_at_20pct_loc,
         popt=popt,
         is_active=active,
@@ -189,3 +193,42 @@ def test_models_metrics_param_invalid_returns_400(client) -> None:
 
     assert response.status_code == 400
     assert response.json()["code"] == "INVALID_METRIC"
+
+
+def test_models_return_recall_and_evaluation_threshold(client, session: Session) -> None:
+    """Recall 与评估阈值随模型返回：前端要能看出分类指标是按哪个阈值算的。"""
+    _model(
+        session,
+        name="with-recall",
+        auc=0.88,
+        f1=0.61,
+        precision=0.57,
+        recall=0.66,
+        mcc=0.5,
+        threshold=0.5,
+    )
+
+    item = client.get("/api/v1/models").json()["data"]["items"][0]
+
+    assert item["recall"] == 0.66
+    assert item["threshold"] == 0.5
+
+
+def test_models_return_null_recall_and_threshold_together(client, session: Session) -> None:
+    """旧模型没有这两列取值时返回 null，前端展示为「—」而不是 0。"""
+    _model(session, name="legacy", auc=0.7)
+
+    item = client.get("/api/v1/models").json()["data"]["items"][0]
+
+    assert item["recall"] is None
+    assert item["threshold"] is None
+
+
+def test_models_recall_can_be_requested_as_metric(client, session: Session) -> None:
+    """recall 是可勾选指标之一，能单独请求。"""
+    _model(session, name="recall-only", auc=0.7, recall=0.42)
+
+    item = client.get("/api/v1/models?metrics=recall").json()["data"]["items"][0]
+
+    assert item["recall"] == 0.42
+    assert "auc" not in item

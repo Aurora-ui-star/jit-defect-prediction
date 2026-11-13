@@ -21,7 +21,6 @@ from app.core.errors import ApiError, ErrorCode
 from app.models.commit import Commit
 from app.models.prediction import Prediction, RiskLevel
 from app.models.repository import Repository
-from app.repositories import ModelRunRepo
 
 
 @dataclass(frozen=True)
@@ -43,13 +42,18 @@ class ModuleDistribution:
 
     model_run_id: int
     modules: list[ModuleRisk]
+    #: `repo` / `cross` / `global`，与风险列表同源
+    model_scope: str = "repo"
 
 
 def build_module_distribution(session: Session, repository: Repository) -> ModuleDistribution:
-    """按模块聚合风险；无生效模型抛 PREDICTION_NOT_READY。"""
-    model = ModelRunRepo(session).get_active()
-    if model is None:
+    """按模块聚合风险；无可用模型抛 PREDICTION_NOT_READY。"""
+    from app.services.prediction import resolve_review_model
+
+    resolved = resolve_review_model(session, repository.id)
+    if resolved is None:
         raise ApiError(ErrorCode.PREDICTION_NOT_READY)
+    model = resolved.model
 
     stmt = (
         select(Commit.modules, Prediction.risk_level)
@@ -76,4 +80,5 @@ def build_module_distribution(session: Session, repository: Repository) -> Modul
             ModuleRisk(module=module, commits=commits, high_risk_commits=high)
             for module, (commits, high) in ordered
         ],
+        model_scope=resolved.scope,
     )

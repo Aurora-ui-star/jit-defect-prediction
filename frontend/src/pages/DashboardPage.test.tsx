@@ -156,11 +156,11 @@ describe("DashboardPage —— 指标卡", () => {
     expect(await screen.findByText(/数据不足两期，暂无环比/)).toBeTruthy();
   });
 
-  it("展示高风险提交数与占比", async () => {
+  it("展示有缺陷提交数与占比", async () => {
     stubFetch(trendPayload());
     renderWithState(<DashboardPage />, { view: "dashboard", repo: 1 });
 
-    expect(await screen.findByText("高风险提交")).toBeTruthy();
+    expect(await screen.findByText("有缺陷提交")).toBeTruthy();
     expect(screen.getByText(/占全部提交 16.7%/)).toBeTruthy();
   });
 });
@@ -305,6 +305,14 @@ describe("DashboardPage —— 按模块的风险分布（任务 8.7）", () => 
 
     const chart = await screen.findByTestId("module-chart");
     expect(chart.textContent).toBe("2");
+  });
+
+  it("模块分布标注模型来源，跨仓库时指出源仓库", async () => {
+    stubFetch(trendPayload(), { ...MODULES, model_scope: "cross" });
+    renderWithState(<DashboardPage />, { view: "dashboard", repo: 1 });
+
+    await screen.findByTestId("module-chart");
+    expect(screen.getByText(/跨仓库模型 #1/)).toBeTruthy();
   });
 
   it("模块为空时说明原因，而不是画一张空图", async () => {

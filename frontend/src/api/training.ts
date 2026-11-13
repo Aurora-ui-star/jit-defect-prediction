@@ -106,6 +106,10 @@ export interface TrainingConfig {
   models: string[];
   train_ratio: number;
   hyperparams: Record<string, Record<string, number | string | boolean>>;
+  /** 用上传数据集标注时的数据集标识；缺省表示用仓库 SZZ 标签 */
+  dataset_id?: number | null;
+  /** 上传数据集中能与本仓库特征匹配、实际参与训练的样本数 */
+  uploaded_matched?: number;
 }
 
 export interface TrainingBatch {
@@ -139,6 +143,8 @@ export interface TrainRequest {
   models?: string[];
   train_ratio?: number;
   hyperparams?: Record<string, Record<string, number | string | boolean>>;
+  /** 样本标签来源：上传数据集；缺省表示用 SZZ 标注（变更 wire-dataset-labels-into-training） */
+  dataset_id?: number;
 }
 
 /** 查询算法清单及其可调参数元数据（训练页表单完全由它驱动）。 */

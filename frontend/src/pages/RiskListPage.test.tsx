@@ -134,7 +134,7 @@ function riskPage(overrides: Record<string, unknown> = {}): unknown {
         author: "lisi",
         committed_at: "2026-09-17T09:00:00+08:00",
         risk_probability: 0.45,
-        risk_level: "MEDIUM",
+        risk_level: "LOW",
       },
     ],
     ...overrides,
@@ -174,6 +174,23 @@ describe("RiskListPage —— 列表展示", () => {
     expect(screen.getByRole("columnheader", { name: "模型" })).toBeTruthy();
   });
 
+  it("跨仓库模型要标注来源仓库，避免误以为是本仓库训练的", async () => {
+    stubFetch(riskPage({ model_scope: "cross", model_source_repository_id: 7 }));
+    renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
+
+    await screen.findByText("aaa111");
+    expect(screen.getByText(/跨仓库模型/)).toBeTruthy();
+    expect(screen.getByText(/源仓库 #7/)).toBeTruthy();
+  });
+
+  it("全局模型也要标出来源作用域", async () => {
+    stubFetch(riskPage({ model_scope: "global" }));
+    renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
+
+    await screen.findByText("aaa111");
+    expect(screen.getByText(/全局模型/)).toBeTruthy();
+  });
+
   it("模型清单取不到时退回显示 #id，不影响列表", async () => {
     stubFetch(riskPage(), { modelsFail: true });
     renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
@@ -204,19 +221,19 @@ describe("RiskListPage —— 列表展示", () => {
     expect(within(table).getByText("zhangsan")).toBeTruthy();
     expect(within(table).getByText("2026-09-18 10:24")).toBeTruthy();
     expect(within(table).getByText("92%")).toBeTruthy();
-    expect(within(table).getByText("高风险")).toBeTruthy();
-    expect(within(table).getByText("中风险")).toBeTruthy();
+    expect(within(table).getByText("有缺陷")).toBeTruthy();
+    expect(within(table).getByText("无缺陷")).toBeTruthy();
   });
 
-  it("展示审查概览、本页风险构成和优先审查建议", async () => {
+  it("展示审查概览、本页缺陷构成和优先审查建议", async () => {
     stubFetch(riskPage());
     renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
     await screen.findByText("aaa111");
 
     expect(screen.getByText("Effort-aware 审查效率")).toBeTruthy();
-    expect(screen.getByText("本页风险构成")).toBeTruthy();
+    expect(screen.getByText("本页缺陷构成")).toBeTruthy();
     expect(screen.getByText("优先审查建议")).toBeTruthy();
-    expect(screen.getByText("当前页高风险")).toBeTruthy();
+    expect(screen.getByText("当前页有缺陷")).toBeTruthy();
     expect(screen.getByText("占本页 50%")).toBeTruthy();
   });
 
@@ -228,7 +245,7 @@ describe("RiskListPage —— 列表展示", () => {
 });
 
 describe("RiskListPage —— 筛选与排序", () => {
-  it("选择高风险后只下发 risk_level=HIGH 并把页码重置为 1", async () => {
+  it("选择「有缺陷」后只下发 risk_level=HIGH 并把页码重置为 1", async () => {
     const calls = stubFetch(riskPage({ total: 40 }));
     renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
     await screen.findAllByRole("row");
@@ -241,7 +258,7 @@ describe("RiskListPage —— 筛选与排序", () => {
     // antd Select 的交互用 user-event 驱动（fireEvent 无法触发其内部状态更新）
     const user = userEvent.setup();
     await user.click(screen.getAllByRole("combobox")[2]);
-    const levelOptions = await screen.findAllByText("高风险");
+    const levelOptions = await screen.findAllByText("有缺陷");
     await user.click(levelOptions[levelOptions.length - 1]);
     await waitFor(() => expect(lastCall(calls)).toContain("risk_level=HIGH"), {
       timeout: 3000,
@@ -332,7 +349,7 @@ describe("RiskListPage —— 三种空状态（规格要求区分）", () => {
 
     const user = userEvent.setup();
     await user.click(screen.getAllByRole("combobox")[2]);
-    const levelOptions = await screen.findAllByText("低风险");
+    const levelOptions = await screen.findAllByText("无缺陷");
     await user.click(levelOptions[levelOptions.length - 1]);
     expect(await screen.findByText(/没有符合当前筛选条件/)).toBeTruthy();
   });

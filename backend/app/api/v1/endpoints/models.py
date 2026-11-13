@@ -35,6 +35,7 @@ METRIC_KEYS: tuple[str, ...] = (
     "auc",
     "f1",
     "precision",
+    "recall",
     "mcc",
     "recall_at_20pct_loc",
     "popt",
@@ -82,6 +83,8 @@ def _model_payload(model: ModelRun, metrics: set[str] | None = None) -> dict:
             payload[key] = getattr(model, key)
     payload["is_active"] = model.is_active
     payload["repository_id"] = model.repository_id
+    # 这组 F1 / Precision / Recall / MCC 对应的判定阈值；NULL 表示历史模型未记录
+    payload["threshold"] = model.threshold
     return payload
 
 

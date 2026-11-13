@@ -30,7 +30,7 @@ from app.offline.explain import (
 )
 from app.offline.features import FEATURE_TO_COLUMN
 from app.offline.pipeline import DEFAULT_MODELS_DIR, input_feature_names
-from app.repositories import CommitRepo, ModelRunRepo, PredictionRepo
+from app.repositories import CommitRepo, PredictionRepo
 from app.repositories.feature_vector import FeatureVectorRepo
 from app.services.fix_suggestions import DISCLAIMER as FIX_SUGGESTION_DISCLAIMER
 from app.services.fix_suggestions import build_fix_suggestions
@@ -42,7 +42,7 @@ from app.services.prediction import (
     RiskListItem,
     get_commit_detail,
     list_risk_predictions,
-    model_for_repository,
+    resolve_review_model,
 )
 from app.services.prediction_run import run_prediction
 from app.services.risk_export import export_risk_list
@@ -111,6 +111,7 @@ def list_predictions(
             "size": result.size,
             "model_run_id": result.model_run_id,
             "model_scope": result.model_scope,
+            "model_source_repository_id": result.model_source_repository_id,
             "items": [_list_item_payload(item) for item in result.items],
         }
     )
@@ -139,6 +140,8 @@ def export_predictions(
     headers = {
         "Content-Disposition": f'attachment; filename="{result.filename}"',
         "X-Risk-Count": str(result.row_count),
+        "X-Model-Run-Id": "" if result.model_run_id is None else str(result.model_run_id),
+        "X-Model-Scope": result.model_scope or "",
     }
     return StreamingResponse(
         payload,
@@ -170,6 +173,8 @@ def _detail_payload(detail: CommitDetail, factors: list[dict[str, Any]]) -> dict
 
     return {
         "commit_hash": commit.commit_hash,
+        # 详情与列表必须指向同一个审查模型，否则同一提交在两处显示的概率会不一致
+        "model_run_id": prediction.model_run_id,
         "risk_probability": prediction.risk_probability,
         "risk_level": prediction.risk_level,
         "features": detail.features,
@@ -333,9 +338,10 @@ def get_commit_localization(
     if commit is None:
         raise ApiError(ErrorCode.COMMIT_NOT_FOUND)
 
-    model = model_for_repository(db, commit.repository_id) or ModelRunRepo(db).get_active()
-    if model is None:
+    resolved = resolve_review_model(db, commit.repository_id)
+    if resolved is None:
         raise ApiError(ErrorCode.PREDICTION_NOT_READY)
+    model = resolved.model
     prediction = PredictionRepo(db).get_by_commit_model(commit.id, model.id)
     if prediction is None:
         raise ApiError(ErrorCode.PREDICTION_NOT_READY)

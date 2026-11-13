@@ -13,6 +13,9 @@ export interface RiskPredictionItem {
   risk_level: RiskLevel;
 }
 
+/** 产出预测的模型来源：本仓库模型 / 跨仓库模型 / 全局模型。 */
+export type ModelScope = "repo" | "cross" | "global";
+
 /** API-03 的分页响应数据。 */
 export interface RiskPredictionPage {
   /** 当前筛选条件下的总条数（非当前页条数） */
@@ -21,6 +24,10 @@ export interface RiskPredictionPage {
   size: number;
   /** 产出这批预测的模型，列表需展示当前生效模型标识 */
   model_run_id: number;
+  /** 该模型的来源；旧后端不返回时前端按 `repo` 处理 */
+  model_scope?: ModelScope;
+  /** 跨仓库/全局模型所属的源仓库；本仓库模型为 null */
+  model_source_repository_id?: number | null;
   items: RiskPredictionItem[];
 }
 
@@ -64,9 +71,8 @@ export interface Repository {
   progress_percent: number | null;
   /** 进度心跳时间；用「多久没更新」判断是否卡住 */
   progress_updated_at: string | null;
-  /** 风险分级阈值：后端默认 0.7/0.3，可按仓库覆盖 */
-  threshold_high?: number;
-  threshold_medium?: number;
+  /** 缺陷阈值：概率 ≥ 该值判为有缺陷；未配置时为 null，表示沿用全局 0.5 */
+  threshold?: number | null;
 }
 
 /** API-02 的分页响应数据。 */
@@ -202,6 +208,9 @@ export interface TrendResponse {
   months: number;
   points: TrendPoint[];
   summary: TrendSummary;
+  /** 趋势统计依据的模型（与风险列表同源） */
+  model_run_id?: number | null;
+  model_scope?: ModelScope;
 }
 
 /** 单个模块的风险规模（API-07 按模块风险分布的条目）。 */
@@ -221,6 +230,8 @@ export interface ModuleDistributionResponse {
   repository_id: number;
   /** 当前生效模型；无生效模型时接口已返回错误，故必有值 */
   model_run_id: number;
+  /** 该模型的来源作用域：本仓库 / 跨仓库 / 全局 */
+  model_scope?: ModelScope;
   /**
    * 按**提交数降序**返回，并列时按模块名字典序（后端保证顺序稳定）。
    * 无模块数据时为空数组，不是错误。

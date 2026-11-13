@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { asApiError } from "../api/client";
 import { fetchModuleDistribution } from "../api/distribution";
+import { describeModelScope } from "../api/models";
 import { ERROR_CODES } from "../api/errors";
 import {
   DEFAULT_TREND_MONTHS,
@@ -13,6 +14,7 @@ import {
   fetchTrend,
 } from "../api/trend";
 import type {
+  ModelScope,
   ModuleRiskItem,
   Repository,
   TrendGranularity,
@@ -109,6 +111,8 @@ export function DashboardPage() {
   // 模块分布与趋势是两条独立的统计：前者不随粒度/窗口变化，只随仓库变化，
   // 所以单独维护状态，避免粒度切换时把模块图也一起闪成骨架屏。
   const [modules, setModules] = useState<ModuleRiskItem[]>([]);
+  const [modulesScope, setModulesScope] = useState<ModelScope | null>(null);
+  const [modulesModelRunId, setModulesModelRunId] = useState<number | null>(null);
   const [modulesLoading, setModulesLoading] = useState(false);
   const [modulesError, setModulesError] = useState<LoadError | null>(null);
 
@@ -155,7 +159,12 @@ export function DashboardPage() {
       .then((result) => {
         // `?? []`：真实后端必返回数组，但滚动发布期间旧版本可能没有该字段，
         // 缺字段时按「无数据」展示，而不是让 `modules.length` 抛错白屏
-        if (!cancelled) setModules(result.modules ?? []);
+        if (!cancelled) {
+          setModules(result.modules ?? []);
+          // 滚动发布期间旧版本可能没有 model_scope，缺省按「本仓库模型」展示
+          setModulesScope(result.model_scope ?? "repo");
+          setModulesModelRunId(result.model_run_id ?? null);
+        }
       })
       .catch((caught: unknown) => {
         if (cancelled) return;
@@ -191,7 +200,7 @@ export function DashboardPage() {
     <PageFrame
         eyebrow="质量洞察"
         title="缺陷引入趋势"
-        description="从时间维度观察缺陷引入率、提交活跃度与高风险占比，判断代码质量是在改善还是退化。"
+        description="从时间维度观察缺陷引入率、提交活跃度与有缺陷占比，判断代码质量是在改善还是退化。"
         actions={
           <Button
             className="soft-button"
@@ -258,6 +267,16 @@ export function DashboardPage() {
             <span className="control-context-meta">
               {selectedRepository.commits.toLocaleString()} commits
             </span>
+          </div>
+        )}
+
+        {trend && (
+          <div className="control-context" title="趋势与模块分布使用的模型来源">
+            <span className="control-context-dot" aria-hidden="true" />
+            <span>{describeModelScope(trend.model_scope)}</span>
+            {trend.model_run_id ? (
+              <span className="control-context-meta">#{trend.model_run_id}</span>
+            ) : null}
           </div>
         )}
       </section>
@@ -329,7 +348,7 @@ export function DashboardPage() {
               loading={loading && !summary}
             />
             <MetricCard
-              label="高风险提交"
+              label="有缺陷提交"
               value={summary?.high_risk_commits ?? 0}
               suffix="次"
               note={
@@ -387,7 +406,14 @@ export function DashboardPage() {
           <Card
             className="panel-card chart-panel"
             title="按模块的风险分布"
-            extra={<span className="panel-kicker">条长=提交数 · 颜色=高风险占比</span>}
+            extra={
+              <span className="panel-kicker">
+                条长=提交数 · 颜色=有缺陷占比
+                {modulesModelRunId !== null
+                  ? ` · ${describeModelScope(modulesScope ?? "repo")} #${modulesModelRunId}`
+                  : ""}
+              </span>
+            }
           >
             {modulesLoading ? (
               <Skeleton active paragraph={{ rows: 6 }} />
@@ -418,7 +444,7 @@ export function DashboardPage() {
 
           <p className="form-hint dashboard-footnote">
             提交数与缺陷引入量按{periodLabel}聚合；缺陷引入依据 SZZ 标注结果，
-            尚未标注的提交不计入缺陷引入。高风险提交只统计当前生效模型的预测。
+            尚未标注的提交不计入缺陷引入。有缺陷提交只统计当前风险列表所用模型的预测。
           </p>
 
           <WorkflowNext
@@ -428,7 +454,7 @@ export function DashboardPage() {
             actions={
               <>
                 <Button type="primary" onClick={() => goTo({ view: "risks" })}>
-                  查看高风险提交
+                  查看有缺陷提交
                 </Button>
                 <Button className="soft-button" onClick={() => goTo({ view: "models" })}>
                   调整生效模型

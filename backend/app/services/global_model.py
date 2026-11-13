@@ -18,11 +18,12 @@ from app.core.errors import ApiError, ErrorCode
 from app.models.feature_vector import FeatureSet
 from app.models.model_run import ModelRun
 from app.offline.artifact import save_model
-from app.offline.metrics import effort_unaware_metrics, popt, recall_at_effort
+from app.offline.metrics import DEFAULT_THRESHOLD, effort_unaware_metrics, popt, recall_at_effort
 from app.offline.models import ModelRegistry
+from app.offline.normalization import bounds_to_config, fit_bounds, scale_rows
 from app.offline.pipeline import MIN_TEST_POSITIVES, history_windows
 from app.offline.samples import InsufficientSamplesError, split_by_time
-from app.offline.training import train_all, training_data_from_samples
+from app.offline.training import TrainingData, train_all, training_data_from_samples
 from app.repositories import FeatureVectorRepo
 from app.services.model_management import models_dir
 from app.services.training_batches import (
@@ -78,6 +79,19 @@ def train_global_model(session: Session, payload: dict) -> dict:
     feature_names = _feature_names(train)
     data_train = training_data_from_samples(train, feature_names=feature_names)
     data_test = training_data_from_samples(test, feature_names=feature_names)
+    # 与仓库内训练同口径：区间只用训练集拟合，再变换两侧，随模型保存
+    bounds = fit_bounds(feature_names, data_train.features)
+    data_train = TrainingData(
+        features=scale_rows(feature_names, data_train.features, bounds),
+        labels=data_train.labels,
+        commit_hashes=data_train.commit_hashes,
+    )
+    data_test = TrainingData(
+        features=scale_rows(feature_names, data_test.features, bounds),
+        labels=data_test.labels,
+        commit_hashes=data_test.commit_hashes,
+    )
+    normalization = {"method": "min-max", "fit": "train_split", **bounds_to_config(bounds)}
     windows = history_windows(samples)
     history_train = [windows[sample.commit_hash] for sample in train]
     history_test = [windows[sample.commit_hash] for sample in test]
@@ -127,13 +141,26 @@ def train_global_model(session: Session, payload: dict) -> dict:
             run.error = report.error_of(model_type) or "训练失败"
             continue
         scores = model.predict_proba(data_test.features, history=history_test)
-        metrics = effort_unaware_metrics(data_test.labels, scores)
+        metrics = effort_unaware_metrics(data_test.labels, scores, threshold=DEFAULT_THRESHOLD)
         run.auc = metrics.auc
         run.f1 = metrics.f1
         run.precision = metrics.precision
+        run.recall = metrics.recall
         run.mcc = metrics.mcc
+        run.threshold = DEFAULT_THRESHOLD
         run.recall_at_20pct_loc = recall_at_effort(data_test.labels, scores, effort)
         run.popt = popt(data_test.labels, scores, effort)
+        # 每个模型独立快照：同一批 run 共享 config 对象，共享快照会互相覆盖
+        run.config = {
+            **config,
+            "normalization": normalization,
+            "metrics_source": "test_split",
+            "evaluation_sample": {
+                "threshold": DEFAULT_THRESHOLD,
+                "labels": list(data_test.labels),
+                "scores": [round(float(score), 6) for score in scores],
+            },
+        }
         run.trained_at = datetime.now(UTC).replace(tzinfo=None)
         run.status = "DONE"
         session.flush()
@@ -141,8 +168,12 @@ def train_global_model(session: Session, payload: dict) -> dict:
         if best is None or (run.auc or 0.0) > (best.auc or 0.0):
             best = run
 
-    # 全系统只保留一个生效模型：全局训练完成后把最优全局模型设为生效
-    session.execute(update(ModelRun).values(is_active=False))
+    # 全局训练完成后把最优全局模型设为生效。
+    # 只重置**全局**模型的生效状态：仓库级 is_active 由「切换生效模型」接口维护，
+    # 之前全表重置会把仓库模型一并标记为未生效，导致看板与风险列表各挑一个模型。
+    session.execute(
+        update(ModelRun).where(ModelRun.repository_id.is_(None)).values(is_active=False)
+    )
     if best is not None:
         best.is_active = True
     session.commit()

@@ -53,11 +53,7 @@ def _seed(session: Session, probabilities: list[float], *, active: bool = True):
                 commit_id=commit.id,
                 model_run_id=model.id,
                 risk_probability=probability,
-                risk_level=RiskLevel.HIGH.value
-                if probability >= 0.7
-                else RiskLevel.MEDIUM.value
-                if probability >= 0.3
-                else RiskLevel.LOW.value,
+                risk_level=RiskLevel.HIGH.value if probability >= 0.5 else RiskLevel.LOW.value,
             )
         )
     session.commit()
@@ -91,7 +87,7 @@ def test_page_size_is_capped(session: Session) -> None:
 
 
 def test_filter_matches_only_requested_level(session: Session) -> None:
-    repository, _ = _seed(session, [0.9, 0.5, 0.1])
+    repository, _ = _seed(session, [0.9, 0.4, 0.1])
 
     result = list_risk_predictions(session, repository.id, risk_level="HIGH")
 
@@ -118,37 +114,43 @@ def test_not_ready_when_no_predictions_at_all(session: Session) -> None:
     assert exc.value.code is ErrorCode.PREDICTION_NOT_READY
 
 
-def test_not_ready_when_no_active_model(session: Session) -> None:
-    repository, _ = _seed(session, [0.5], active=False)
+def test_inactive_model_predictions_are_still_shown(session: Session) -> None:
+    """预测过的模型即使已不再生效，也仍是该仓库最近一次预测，列表照常展示。"""
+    repository, model = _seed(session, [0.5], active=False)
 
-    with pytest.raises(ApiError) as exc:
-        list_risk_predictions(session, repository.id)
+    result = list_risk_predictions(session, repository.id)
 
-    assert exc.value.code is ErrorCode.PREDICTION_NOT_READY
+    assert result.model_run_id == model.id
+    assert result.total == 1
 
 
-def test_list_only_uses_active_model_predictions(session: Session) -> None:
-    """存在多模型预测时，风险列表只返回当前生效模型的结果（任务 6.5）。"""
+def test_list_follows_the_latest_prediction_model(session: Session) -> None:
+    """存在多模型预测时，风险列表跟随「最近一次预测」所用的模型。"""
     repository, active = _seed(session, [0.9, 0.2])
+    # 本仓库生效模型更早跑过预测，之后用户又在预测页选了另一个模型重跑
+    for prediction in session.query(Prediction).filter(Prediction.model_run_id == active.id):
+        prediction.predicted_at = datetime(2026, 9, 10, 12, 0)
     inactive = ModelRun(name="rf", model_type="random_forest", is_active=False)
     session.add(inactive)
     session.flush()
+    newer = datetime(2026, 9, 11, 12, 0)
     for commit in CommitRepo(session).list_by_repository(repository.id):
         session.add(
             Prediction(
                 commit_id=commit.id,
                 model_run_id=inactive.id,
-                risk_probability=0.5,
-                risk_level=RiskLevel.MEDIUM.value,
+                risk_probability=0.6,
+                risk_level=RiskLevel.HIGH.value,
+                predicted_at=newer,
             )
         )
     session.commit()
 
     result = list_risk_predictions(session, repository.id)
 
-    assert result.model_run_id == active.id
+    assert result.model_run_id == inactive.id
     assert result.total == 2
-    assert {item.prediction.model_run_id for item in result.items} == {active.id}
+    assert {item.prediction.model_run_id for item in result.items} == {inactive.id}
 
 
 def test_page_beyond_total_is_empty(session: Session) -> None:

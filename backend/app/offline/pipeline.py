@@ -27,7 +27,13 @@ from app.offline.artifact import load_model, save_model
 from app.offline.features import ALL_FEATURES, FEATURE_TO_COLUMN, commit_features
 from app.offline.inference import predict_and_persist
 from app.offline.ingest import parse_and_persist
-from app.offline.metrics import effort_unaware_metrics, popt, recall_at_effort
+from app.offline.metrics import (
+    DEFAULT_THRESHOLD,
+    effort_unaware_metrics,
+    popt,
+    recall_at_effort,
+)
+from app.offline.normalization import bounds_to_config, fit_bounds, scale_for_model, scale_rows
 from app.offline.persist import save_features
 from app.offline.repo import GitRepo
 from app.offline.samples import (
@@ -39,10 +45,10 @@ from app.offline.samples import (
 )
 from app.offline.semantic import CodeEncoder, extract_semantic_vectors
 from app.offline.szz import classify_defect_type, defect_introducing_map
-from app.offline.training import train_all, training_data_from_samples
+from app.offline.training import TrainingData, train_all, training_data_from_samples
 from app.repositories.feature_vector import FeatureVectorRepo
 from app.services.model_runs import register_best_model
-from app.services.thresholds import thresholds_for
+from app.services.thresholds import threshold_for
 
 STAGE_PARSING = "PARSING"
 STAGE_LABELING = "LABELING"
@@ -354,6 +360,19 @@ def _training(context: PipelineContext) -> None:
     feature_names = context.config.feature_names(context.semantic_dim)
     data_train = training_data_from_samples(train, feature_names=feature_names)
     data_test = training_data_from_samples(test, feature_names=feature_names)
+    # 区间只用训练集拟合（与独立训练入口同口径），再变换两侧，避免测试集泄漏
+    bounds = fit_bounds(feature_names, data_train.features)
+    data_train = TrainingData(
+        features=scale_rows(feature_names, data_train.features, bounds),
+        labels=data_train.labels,
+        commit_hashes=data_train.commit_hashes,
+    )
+    data_test = TrainingData(
+        features=scale_rows(feature_names, data_test.features, bounds),
+        labels=data_test.labels,
+        commit_hashes=data_test.commit_hashes,
+    )
+    normalization = {"method": "min-max", "fit": "train_split", **bounds_to_config(bounds)}
     windows = history_windows(context.samples)
     history_train = [windows[sample.commit_hash] for sample in train]
     history_test = [windows[sample.commit_hash] for sample in test]
@@ -367,7 +386,7 @@ def _training(context: PipelineContext) -> None:
     unsaved: list[str] = []
     for index, (model_type, model) in enumerate(report.models.items(), start=1):
         scores = model.predict_proba(data_test.features, history=history_test)
-        unaware = effort_unaware_metrics(data_test.labels, scores)
+        unaware = effort_unaware_metrics(data_test.labels, scores, threshold=DEFAULT_THRESHOLD)
         run = ModelRun(
             name=f"{model_type}-{context.repository.id}-{index}",
             model_type=model_type,
@@ -377,9 +396,21 @@ def _training(context: PipelineContext) -> None:
             auc=unaware.auc,
             f1=unaware.f1,
             precision=unaware.precision,
+            recall=unaware.recall,
             mcc=unaware.mcc,
+            threshold=DEFAULT_THRESHOLD,
             popt=popt(data_test.labels, scores, effort),
             recall_at_20pct_loc=recall_at_effort(data_test.labels, scores, effort),
+            # 测试集快照供阈值变更后重算指标；区间供预测阶段复用同一量纲
+            config={
+                "normalization": normalization,
+                "metrics_source": "test_split",
+                "evaluation_sample": {
+                    "threshold": DEFAULT_THRESHOLD,
+                    "labels": list(data_test.labels),
+                    "scores": [round(float(score), 6) for score in scores],
+                },
+            },
         )
         context.session.add(run)
         context.session.commit()
@@ -461,12 +492,16 @@ def _predicting(context: PipelineContext) -> None:
         context.notes.append("没有可预测的提交")
         return
 
+    # 训练时特征被 min-max 缩放过，推理必须用同一个区间变换；旧模型没有记录区间，
+    # 原样返回（等价于当年未做归一化）。
+    features = scale_for_model(names, features, active)
+
     # 每次分析先清掉本仓库的旧预测：历史模型的预测不应该混进统计与列表
     ids = [commit.id for commit in context.commits()]
     if ids:
         context.session.execute(delete(Prediction).where(Prediction.commit_id.in_(ids)))
         context.session.commit()
-    high, medium = thresholds_for(context.repository)
+    threshold = threshold_for(context.repository)
     batch = predict_and_persist(
         context.session,
         model,
@@ -474,8 +509,7 @@ def _predicting(context: PipelineContext) -> None:
         features,
         commit_ids,
         history=history,
-        high=high,
-        medium=medium,
+        threshold=threshold,
     )
     context.notes.append(f"预测 {batch.predicted} 条提交（按仓库阈值分级）")
 

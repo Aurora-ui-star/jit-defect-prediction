@@ -94,11 +94,7 @@ def _seed_dataset(session: Session, size: int = DATASET_SIZE) -> tuple[Repositor
                 "commit_id": commit_id,
                 "model_run_id": model.id,
                 "risk_probability": probability,
-                "risk_level": RiskLevel.HIGH.value
-                if probability >= 0.7
-                else RiskLevel.MEDIUM.value
-                if probability >= 0.3
-                else RiskLevel.LOW.value,
+                "risk_level": RiskLevel.HIGH.value if probability >= 0.5 else RiskLevel.LOW.value,
             }
         )
     session.bulk_insert_mappings(Prediction, prediction_rows)

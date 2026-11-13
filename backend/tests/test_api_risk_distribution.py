@@ -139,14 +139,17 @@ def test_distribution_unknown_repository_returns_not_found(client) -> None:
     assert response.json()["code"] == "REPOSITORY_NOT_FOUND"
 
 
-def test_distribution_without_active_model_returns_not_ready(client, session: Session) -> None:
+def test_distribution_uses_latest_prediction_model(client, session: Session) -> None:
+    """模型即使未生效，只要是最近一次预测，分布统计也照常出结果。"""
     model = _model(session, active=False)
     repository = _add_repo(session, model, [(["core"], "HIGH")])
 
     response = client.get(f"/api/v1/repositories/{repository.id}/risk-distribution")
 
-    assert response.status_code == 409
-    assert response.json()["code"] == "PREDICTION_NOT_READY"
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["model_run_id"] == model.id
+    assert data["model_scope"] == "global"
 
 
 def test_distribution_does_not_treat_medium_as_high(client, session: Session) -> None:

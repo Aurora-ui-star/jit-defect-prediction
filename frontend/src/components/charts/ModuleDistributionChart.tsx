@@ -28,7 +28,7 @@ function chartHeight(count: number): number {
  * - **横向条形图**而非饼图：模块名长短不一（`core`、`(root)`、`chapter-12`），
  *   横轴放名字才读得清；饼图放 8 个以上模块就没法看了。
  * - **按提交数排序**（后端已排好，这里不重排）：先看哪个模块最活跃；
- *   高风险占比用颜色深浅表达，不占用长度轴。长度表示规模、颜色表示风险，
+ *   有缺陷占比用颜色深浅表达，不占用长度轴。长度表示规模、颜色表示结论，
  *   两个维度分开编码，比「长度同时表示两种含义」易懂。
  * - 数值标签放在条尾，标「N 条 / 占比」——只看颜色无法判断是 2 条里的 2 条
  *   还是 200 条里的 2 条。
@@ -56,13 +56,13 @@ export function ModuleDistributionChart({ modules }: ModuleDistributionChartProp
           return [
             `<b>${item.module}</b>`,
             `提交 ${item.commits} 条`,
-            `高风险 ${item.high_risk_commits} 条（${formatShare(item.high_risk_share)}）`,
+            `有缺陷 ${item.high_risk_commits} 条（${formatShare(item.high_risk_share)}）`,
           ].join("<br/>");
         },
       },
       aria: {
         enabled: true,
-        description: "各模块提交数与该模块高风险占比的横向条形图",
+        description: "各模块提交数与该模块有缺陷占比的横向条形图",
         decal: { show: false },
       },
       xAxis: {
@@ -93,7 +93,7 @@ export function ModuleDistributionChart({ modules }: ModuleDistributionChartProp
           barMaxWidth: 18,
           data: ordered.map((item) => ({
             value: item.commits,
-            // 颜色按该模块的高风险占比取，用风险色系而非品牌色：
+            // 颜色按该模块的有缺陷占比取，用风险色系而非品牌色：
             // 这一列的语义是「风险有多集中」，与趋势图的「量」不同
             itemStyle: { color: riskColor(item.high_risk_share) },
           })),

@@ -55,7 +55,7 @@ function detailEnvelope(overrides: Record<string, unknown> = {}): unknown {
 }
 
 describe("CommitDetailPage —— 正常展示", () => {
-  it("请求 API-04 并展示提交哈希、概率与等级", async () => {
+  it("请求 API-04 并展示提交哈希、概率与结论", async () => {
     const calls = stubFetch(detailEnvelope());
     renderWithState(<CommitDetailPage />, { view: "detail", commit: "a1b2c3d" });
 
@@ -63,7 +63,7 @@ describe("CommitDetailPage —— 正常展示", () => {
     expect(calls[0]).toBe("/api/v1/commits/a1b2c3d?method=shap");
     // 顶部「提交信息」与下方「风险结论」用同一精度（整数），不再一处 92.0% 一处 92%
     expect(screen.getAllByText(/^92%$/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText("高风险").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("有缺陷").length).toBeGreaterThan(0);
   });
 
   it("特征明细始终展示 14 行，后端只返回 3 项时其余补占位符", async () => {

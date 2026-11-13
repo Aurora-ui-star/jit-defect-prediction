@@ -53,7 +53,10 @@ def register_best_model(
     本批记录本身都已在库中留存，供横向对比与审计。
     """
     repo = ModelRunRepo(session)
-    active = repo.get_active()
+    # 只在同一作用域内比较：仓库模型与全局模型互不覆盖，否则一个仓库训练出
+    # 低 AUC 模型也会被别处的生效模型挡住（或反过来把别人顶掉）
+    scope_id = candidates[0].repository_id if candidates else None
+    active = repo.get_active_for_repository(scope_id)
     best = _best_by_auc(candidates)
 
     if best is None:

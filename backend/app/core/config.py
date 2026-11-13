@@ -4,6 +4,9 @@ from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+#: 内置开发密钥；启动时若仍在使用它，`lifespan` 会打一条告警。
+DEFAULT_SECRET_KEY = "dev-secret-change-me"
+
 
 class Settings(BaseSettings):
     """后端与离线分析共用的运行配置。"""
@@ -26,8 +29,10 @@ class Settings(BaseSettings):
     min_max_commits: int = 100
     max_max_commits: int = 10000
 
-    risk_threshold_high: float = 0.7
-    risk_threshold_medium: float = 0.3
+    #: 缺陷判定阈值：概率大于等于该值判为有缺陷（HIGH），否则无缺陷（LOW）。
+    #:
+    #: 老师验收口径为 0.5；仓库可通过 `PUT /repositories/{id}/threshold` 覆盖。
+    defect_threshold: float = 0.5
 
     page_size_default: int = 20
     page_size_max: int = 100
@@ -36,7 +41,7 @@ class Settings(BaseSettings):
 
     # ---- 登录（B1） ----
     #: token 的 HMAC 密钥；生产环境必须通过 `JIT_SECRET_KEY` 覆盖。
-    secret_key: str = "dev-secret-change-me"
+    secret_key: str = DEFAULT_SECRET_KEY
     #: 登录 token 有效期（小时）。
     token_ttl_hours: int = 24
 

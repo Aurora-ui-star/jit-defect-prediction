@@ -1,6 +1,6 @@
 /** API-07：导入公开缺陷数据集。契约见《产品设计文档》2.9。 */
 
-import { apiPost, apiUpload } from "./client";
+import { apiGet, apiPost, apiUpload } from "./client";
 import type { DatasetImportRequest, ImportedDataset } from "./types";
 
 /**
@@ -64,4 +64,31 @@ export function uploadDatasetCsv(
     file,
     file.type || "text/csv; charset=utf-8",
   );
+}
+
+/** 一条已登记数据集的列表摘要。 */
+export interface DatasetSummary {
+  id: number;
+  dataset_key: string;
+  name: string;
+  source_url: string | null;
+  label_scheme: string | null;
+  /** 已入库样本数 */
+  sample_count: number;
+  quality_note: string | null;
+  imported_at: string;
+}
+
+export interface DatasetList {
+  total: number;
+  items: DatasetSummary[];
+}
+
+/**
+ * 查询已登记数据集（`GET /datasets`）。
+ *
+ * 训练页用它列出可选的标签来源；后端按登记时间倒序返回，空库返回空列表。
+ */
+export function fetchDatasets(): Promise<DatasetList> {
+  return apiGet<DatasetList>("/datasets");
 }

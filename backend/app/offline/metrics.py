@@ -36,11 +36,16 @@ LOC_FRACTION = 0.2
 
 @dataclass(frozen=True)
 class EffortUnawareMetrics:
-    """一组 effort-unaware 评估指标。"""
+    """一组 effort-unaware 评估指标。
+
+    ``f1`` / ``precision`` / ``recall`` / ``mcc`` 都依赖判定阈值（默认 0.5），
+    ``auc`` 只依赖排序、与阈值无关；因此阈值变更后只需重算前四项。
+    """
 
     auc: float
     f1: float
     precision: float
+    recall: float
     mcc: float
 
 
@@ -117,9 +122,10 @@ def effort_unaware_metrics(
     *,
     threshold: float = DEFAULT_THRESHOLD,
 ) -> EffortUnawareMetrics:
-    """计算 effort-unaware 四项指标：AUC、F1、Precision、MCC。
+    """计算 effort-unaware 指标：AUC、F1、Precision、Recall、MCC。
 
-    F1 与 Precision 无正例预测或样本中无正例时取 0.0，不报错。
+    F1、Precision 与 Recall 在分母为 0（没有正例预测或样本中没有正例）时取 0.0，
+    不报错；MCC 同理。
     """
     _validate(y_true, y_score)
     tp, tn, fp, fn = confusion_counts(y_true, y_score, threshold)
@@ -132,6 +138,7 @@ def effort_unaware_metrics(
         auc=roc_auc(y_true, y_score),
         f1=f1,
         precision=precision,
+        recall=recall,
         mcc=matthews_correlation(tp, tn, fp, fn),
     )
 
