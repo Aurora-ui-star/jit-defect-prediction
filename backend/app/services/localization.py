@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.models.commit import Commit
-from app.models.feature_vector import FEATURE_LABELS
+from app.models.feature_vector import FEATURE_LABELS, resolve_feature_column
 from app.models.prediction import Prediction, RiskLevel
 
 #: 反查：中文标签 -> 特征字段名（``top_factors`` 存的是标签）。
@@ -68,7 +68,7 @@ def _positive_factors(top_factors: Any) -> list[tuple[str, float]]:
     for item in top_factors or []:
         if not isinstance(item, dict):
             continue
-        name = LABEL_TO_NAME.get(str(item.get("feature", "")))
+        name = resolve_feature_column(str(item.get("feature", "")))
         contribution = float(item.get("contribution") or 0.0)
         if name is None or contribution <= 0:
             continue

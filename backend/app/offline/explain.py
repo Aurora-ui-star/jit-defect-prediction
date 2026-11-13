@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
-from app.models.feature_vector import FEATURE_LABELS, FEATURE_NAMES
+from app.models.feature_vector import FEATURE_NAMES, feature_label, resolve_feature_column
 from app.offline.models import DefectModel, require
 
 
@@ -160,7 +160,7 @@ class RiskFactor:
     @property
     def label(self) -> str:
         """中文标签，如「NF 修改文件数」。"""
-        return FEATURE_LABELS.get(self.name, self.name)
+        return feature_label(self.name)
 
     def as_dict(self) -> dict[str, Any]:
         """转成 ``prediction.top_factors`` 的存储结构。"""
@@ -179,7 +179,8 @@ def _format_value(value: float) -> str:
 
 def describe_factor(factor: RiskFactor) -> str:
     """把单个风险因素模板化为中文说明。"""
-    phrase = FEATURE_PHRASES.get(factor.name, DEFAULT_PHRASE)
+    column = resolve_feature_column(factor.name) or factor.name
+    phrase = FEATURE_PHRASES.get(column, DEFAULT_PHRASE)
     return f"{factor.label} = {_format_value(factor.value)}，{phrase}，风险上升"
 
 

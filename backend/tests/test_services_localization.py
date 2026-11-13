@@ -72,6 +72,16 @@ def test_only_changed_lines_are_returned() -> None:
     }
 
 
+def test_short_attribution_labels_are_resolved() -> None:
+    """归因输出的短名（LA/NF）也必须能进入行级分摊。"""
+    prediction = _prediction([_factor("LA", 0.2), _factor("NF", 0.4)])
+
+    result = localize(_commit(CHANGED_LINES), prediction)
+
+    assert result.available is True
+    assert result.lines
+
+
 def test_scores_and_levels_are_consistent() -> None:
     commit = _commit(CHANGED_LINES)
     prediction = _prediction([_factor("LA 新增代码行数", 0.2)])

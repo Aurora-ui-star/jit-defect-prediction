@@ -25,6 +25,15 @@ def test_each_positive_factor_maps_to_a_suggestion() -> None:
     assert suggestions[0]["suggestion"] == FIX_DIRECTIONS["f3_nf"]
 
 
+def test_short_attribution_labels_map_to_suggestions() -> None:
+    """归因输出的短名（LA/NF）也必须能生成可追溯建议。"""
+    suggestions, note = build_fix_suggestions([_factor("NF", 0.4), _factor("LA", 0.2)])
+
+    assert note is None
+    assert len(suggestions) == 2
+    assert suggestions[0]["risk_factors"] == ["NF 修改文件数"]
+
+
 def test_negative_contribution_is_not_a_risk_factor() -> None:
     suggestions, note = build_fix_suggestions([_factor("NF 修改文件数", -0.2)])
 

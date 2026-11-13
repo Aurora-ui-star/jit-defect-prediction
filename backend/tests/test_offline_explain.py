@@ -133,6 +133,14 @@ def test_describe_factor_uses_default_phrase_for_unmapped_feature() -> None:
     assert "FIX" in description
 
 
+def test_risk_factor_accepts_short_feature_names() -> None:
+    """归因链路使用短名时，存储结构仍写完整展示标签。"""
+    result = RiskFactor("LA", 321.0, 0.82).as_dict()
+
+    assert result["feature"] == "LA 新增代码行数"
+    assert "LA 新增代码行数 = 321" in result["description"]
+
+
 # ------------------------------------------------------------- 真实 SHAP 的集成验证
 
 
