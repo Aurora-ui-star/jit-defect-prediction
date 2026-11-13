@@ -49,6 +49,7 @@ from app.offline.samples import (
 from app.offline.training import TrainingData, train_all, training_data_from_samples
 from app.repositories import FeatureVectorRepo
 from app.services.model_management import models_dir
+from app.services.model_metrics import metrics_for_run
 from app.services.model_runs import register_best_model
 
 VALID_FEATURE_SETS = {item.value for item in FeatureSet}
@@ -181,14 +182,14 @@ def _feature_names(samples: list[Sample]) -> list[str]:
 
 
 def public_config(config: dict | None) -> dict:
-    """批次详情用的配置副本：剔除测试集快照。
+    """批次详情用的配置副本。
 
-    快照（``evaluation_sample``）是重算指标用的中间数据，体积随样本数增长，
-    不属于用户可读的训练配置，也不应该出现在接口响应里。
+    训练配置在准备阶段会被就地补上 ``split``、``uploaded_matched``、``normalization``
+    等派生字段；接口返回浅拷贝，避免调用方后续修改污染批次记录里的 JSON。
     """
     if not config:
         return {}
-    return {key: value for key, value in config.items() if key != "evaluation_sample"}
+    return dict(config)
 
 
 def _batch_payload(session: Session, runs: list[ModelRun]) -> dict:
@@ -207,6 +208,8 @@ def _batch_payload(session: Session, runs: list[ModelRun]) -> dict:
             {"epoch": epoch.epoch, "loss": epoch.loss, "val_auc": epoch.val_auc}
             for epoch in sorted(run.epochs, key=lambda item: item.epoch)
         ]
+        # 训练时按 0.5 口径算的存值仅供参考，Recall 与判定阈值按当前仓库阈值读时重算（C8）
+        recomputed = metrics_for_run(session, run)
         models.append(
             {
                 "model_run_id": run.id,
@@ -216,13 +219,13 @@ def _batch_payload(session: Session, runs: list[ModelRun]) -> dict:
                 "error": run.error,
                 "metrics": {
                     "auc": run.auc,
-                    "f1": run.f1,
-                    "precision": run.precision,
-                    "recall": run.recall,
+                    "f1": recomputed["f1"],
+                    "precision": recomputed["precision"],
+                    "recall": recomputed["recall"],
                     "mcc": run.mcc,
                     "recall_at_20pct_loc": run.recall_at_20pct_loc,
                     "popt": run.popt,
-                    "threshold": run.threshold,
+                    "threshold": recomputed["threshold"],
                 },
                 "history": history,
                 "is_active": run.is_active,
@@ -398,28 +401,20 @@ def _execute(
 
             scores = model.predict_proba(prep.data_test.features, history=prep.history_test)
             # 判定阈值固定用 0.5 落指标：仓库阈值是「这条提交算不算有缺陷」的口径，
-            # 两者可以不同；用户改阈值时由 metric_recompute 按新值重算这四项。
+            # 两者可以不同；评估页读的 F1 / Precision / Recall 由 model_metrics 按当前阈值重算。
             unaware = effort_unaware_metrics(
                 prep.data_test.labels, scores, threshold=DEFAULT_THRESHOLD
             )
             run.auc = unaware.auc
             run.f1 = unaware.f1
             run.precision = unaware.precision
-            run.recall = unaware.recall
             run.mcc = unaware.mcc
-            run.threshold = DEFAULT_THRESHOLD
             run.recall_at_20pct_loc = recall_at_effort(prep.data_test.labels, scores, prep.effort)
             run.popt = popt(prep.data_test.labels, scores, prep.effort)
-            # 测试集快照：阈值变更后据此重算 F1 / Precision / Recall / MCC。
-            # 每个模型写独立 dict——config 在批次内是同一个对象，共享会互相覆盖。
-            run.config = {
-                **config,
-                "metrics_source": "test_split",
-                "evaluation_sample": {
-                    "threshold": DEFAULT_THRESHOLD,
-                    "labels": list(prep.data_test.labels),
-                    "scores": [round(float(score), 6) for score in scores],
-                },
+            # C8：留存测试集打分，评估页按仓库当前阈值重算 F1/Precision/Recall
+            run.test_scores = {
+                "labels": [int(label) for label in prep.data_test.labels],
+                "scores": [float(score) for score in scores],
             }
             run.trained_at = datetime.now(UTC).replace(tzinfo=None)
             run.status = "DONE"

@@ -73,6 +73,18 @@ class Settings(BaseSettings):
     #: 只对 http(s) 地址生效，避免把自定义协议也拼上去。
     git_mirror_prefix: str = ""
 
+    # ---- 修复建议大模型（C5，可选） ----
+    #: 是否用大模型生成修复建议；默认关闭，关闭时走确定性模板，不发起任何外部请求。
+    llm_enabled: bool = False
+    #: OpenAI 兼容端点，如 `https://api.deepseek.com/v1`；留空即视为未配置。
+    llm_base_url: str = ""
+    #: API Key，只从环境变量读取；不写日志、不进响应、不入库。
+    llm_api_key: str = ""
+    #: 模型名，如 `deepseek-chat`。
+    llm_model: str = ""
+    #: 单次调用超时（秒）；超时后回落到模板，不影响详情页。
+    llm_timeout_seconds: float = 8.0
+
 
 @lru_cache
 def get_settings() -> Settings:

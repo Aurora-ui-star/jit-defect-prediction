@@ -1,7 +1,7 @@
 """仓库级缺陷阈值合并为单值（二分类 0.5）。
 
-Revision ID: 0018_defect_threshold
-Revises: 0017_prediction_attributions
+Revision ID: 0019_defect_threshold
+Revises: 0018_model_run_test_scores
 Create Date: 2026-11-12
 
 背景：判定口径从「HIGH / MEDIUM / LOW 三档」改为「≥ 阈值即有缺陷」的二分类，
@@ -23,8 +23,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0018_defect_threshold"
-down_revision: str | None = "0017_prediction_attributions"
+revision: str = "0019_defect_threshold"
+down_revision: str | None = "0018_model_run_test_scores"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

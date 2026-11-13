@@ -18,7 +18,6 @@ from app.db.session import get_db
 from app.models.prediction import RiskLevel
 from app.models.repository import Repository, TaskStatus
 from app.repositories import PredictionRepo
-from app.services.metric_recompute import recompute_threshold_metrics
 from app.services.model_management import delete_repository
 from app.services.prediction import resolve_review_model
 from app.services.repository import commit_count, list_repositories, register_repository
@@ -214,13 +213,12 @@ def update_threshold(
     repository.defect_threshold = payload.threshold
     db.commit()
     regraded = regrade_repository_predictions(db, repository, payload.threshold)
-    metrics_recomputed = recompute_threshold_metrics(db, repository, payload.threshold)
+    # 模型指标不落库：`GET /models` 会按仓库当前阈值读时重算（C8）
     return success(
         {
             "repository_id": repository.id,
             "threshold": payload.threshold,
             "regraded": regraded,
-            "metrics_recomputed": metrics_recomputed,
         }
     )
 

@@ -23,12 +23,14 @@ import { setConsoleState, useConsoleState } from "../state/consoleState";
 import { DEFECT_THRESHOLD } from "../utils/risk";
 import { DemoEvaluationPage } from "./DemoEvaluationPage";
 
-/** 指标列定义；`key` 必须与后端 `METRIC_KEYS` 一致，否则 `?metrics=` 会被拒。 */
+/** 指标列定义；`key` 必须与后端 `METRIC_KEYS` 一致，否则 `?metrics=` 会被拒。
+ *
+ * Recall 不在可勾选之列：它由后端按仓库当前阈值读时重算（C8），作为固定列展示。
+ */
 const METRICS: { key: MetricKey; label: string }[] = [
   { key: "auc", label: "AUC" },
   { key: "f1", label: "F1" },
   { key: "precision", label: "Precision" },
-  { key: "recall", label: "Recall" },
   { key: "mcc", label: "MCC" },
   { key: "recall_at_20pct_loc", label: "Recall@20%LOC" },
   { key: "popt", label: "Popt" },
@@ -72,6 +74,18 @@ function EvaluationPageInner() {
       .catch((cause) => setError(asApiError(cause).message));
   }, []);
 
+  /** 拉取本仓库模型与全局兜底模型；F1 / Precision / Recall 由后端按当前阈值实时重算（C8）。 */
+  const loadModels = (repositoryId: number, keys: MetricKey[] = visibleMetrics) =>
+    fetchModels(keys)
+      .then((data) =>
+        setModels(
+          data.items.filter(
+            (item) => item.repository_id === repositoryId || item.repository_id == null,
+          ),
+        ),
+      )
+      .catch((cause) => setError(asApiError(cause).message));
+
   useEffect(() => {
     if (repo === null) {
       setModels([]);
@@ -87,20 +101,8 @@ function EvaluationPageInner() {
   // 勾选的指标变化时只拉需要的列；模型清单同时包含本仓库模型与全局兜底模型
   useEffect(() => {
     if (repo === null) return;
-    let cancelled = false;
-    fetchModels(visibleMetrics)
-      .then((data) => {
-        if (cancelled) return;
-        setModels(
-          data.items.filter(
-            (item) => item.repository_id === repo || item.repository_id == null,
-          ),
-        );
-      })
-      .catch((cause) => setError(asApiError(cause).message));
-    return () => {
-      cancelled = true;
-    };
+    void loadModels(repo, visibleMetrics);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repo, visibleMetrics]);
 
   const columns = useMemo<ColumnsType<ModelRun>>(
@@ -129,6 +131,13 @@ function EvaluationPageInner() {
         render: (_: unknown, row: ModelRun) => metric(row[item.key] as number | null),
       })),
       {
+        // 与 Recall@20%LOC 区分：这一列按缺陷阈值判定正类（C8），随阈值变化
+        title: "Recall（阈值）",
+        key: "recall",
+        width: 120,
+        render: (_: unknown, row: ModelRun) => metric(row.recall),
+      },
+      {
         title: "评估阈值",
         key: "threshold",
         width: 100,
@@ -151,20 +160,11 @@ function EvaluationPageInner() {
     setError(null);
     try {
       const result = await updateThreshold(repo, { threshold });
-      const detail =
-        result.metrics_recomputed > 0
-          ? `，${result.metrics_recomputed} 个模型的指标已按新阈值重算`
-          : "";
       setNote(
-        `已保存阈值 ${threshold.toFixed(2)}，重算 ${result.regraded} 条既有预测的结论${detail}`,
+        `已保存阈值 ${threshold.toFixed(2)}，重算 ${result.regraded} 条既有预测的结论，模型指标已按新阈值更新`,
       );
-      // 指标已落库变更，重新拉一次当前勾选的列
-      const data = await fetchModels(visibleMetrics);
-      setModels(
-        data.items.filter(
-          (item) => item.repository_id === repo || item.repository_id == null,
-        ),
-      );
+      // 指标是后端按新阈值实时重算的，这里必须重新拉一次才能看到变化
+      await loadModels(repo, visibleMetrics);
     } catch (cause) {
       setError(asApiError(cause).message);
     } finally {
@@ -218,8 +218,9 @@ function EvaluationPageInner() {
         )}
         <p className="muted">
           缺陷概率 ≥ 阈值判为「有缺陷」，否则「无缺陷」；未单独设置的仓库沿用全局 0.50。
-          F1 / Precision / Recall / MCC 按上面这组模型的评估阈值计算，改阈值后重算；
-          AUC 只依赖概率排序，不随阈值变化。
+          F1 / Precision / Recall / MCC 由后端按这组模型的评估阈值实时重算，改阈值后自动刷新；
+          AUC 只依赖概率排序，不随阈值变化；本变更之前训练的模型没有留存测试集打分，
+          显示训练时的 0.50 口径值。
         </p>
       </SectionCard>
 

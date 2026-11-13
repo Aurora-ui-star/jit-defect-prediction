@@ -13,6 +13,7 @@ const MODEL_METRICS: Record<
     auc: number;
     f1: number;
     precision: number;
+    recall: number;
     mcc: number;
     recall_at_20pct_loc: number;
     popt: number;
@@ -22,6 +23,7 @@ const MODEL_METRICS: Record<
     auc: 0.771,
     f1: 0.548,
     precision: 0.532,
+    recall: 0.565,
     mcc: 0.31,
     recall_at_20pct_loc: 0.34,
     popt: 0.52,
@@ -30,6 +32,7 @@ const MODEL_METRICS: Record<
     auc: 0.812,
     f1: 0.601,
     precision: 0.58,
+    recall: 0.624,
     mcc: 0.421,
     recall_at_20pct_loc: 0.4,
     popt: 0.62,
@@ -38,6 +41,7 @@ const MODEL_METRICS: Record<
     auc: 0.836,
     f1: 0.622,
     precision: 0.594,
+    recall: 0.653,
     mcc: 0.455,
     recall_at_20pct_loc: 0.43,
     popt: 0.66,
@@ -46,6 +50,7 @@ const MODEL_METRICS: Record<
     auc: 0.704,
     f1: 0.49,
     precision: 0.51,
+    recall: 0.472,
     mcc: 0.22,
     recall_at_20pct_loc: 0.29,
     popt: 0.43,
@@ -54,6 +59,7 @@ const MODEL_METRICS: Record<
     auc: 0.784,
     f1: 0.57,
     precision: 0.55,
+    recall: 0.592,
     mcc: 0.38,
     recall_at_20pct_loc: 0.36,
     popt: 0.58,
@@ -62,6 +68,7 @@ const MODEL_METRICS: Record<
     auc: 0.791,
     f1: 0.578,
     precision: 0.557,
+    recall: 0.601,
     mcc: 0.39,
     recall_at_20pct_loc: 0.37,
     popt: 0.59,
@@ -70,6 +77,7 @@ const MODEL_METRICS: Record<
     auc: 0.766,
     f1: 0.54,
     precision: 0.525,
+    recall: 0.556,
     mcc: 0.29,
     recall_at_20pct_loc: 0.33,
     popt: 0.49,
@@ -78,6 +86,7 @@ const MODEL_METRICS: Record<
     auc: 0.801,
     f1: 0.588,
     precision: 0.566,
+    recall: 0.612,
     mcc: 0.405,
     recall_at_20pct_loc: 0.39,
     popt: 0.61,
@@ -102,6 +111,7 @@ const SEMANTIC_LIFT: DemoModelMetrics = {
   auc: 0.018,
   f1: 0.014,
   precision: 0.009,
+  recall: 0.012,
   mcc: 0.016,
   recall_at_20pct_loc: 0.021,
   popt: 0.017,

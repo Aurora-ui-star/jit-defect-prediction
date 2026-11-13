@@ -70,7 +70,7 @@ const GLOBAL_MODEL = {
   repository_id: null,
 };
 
-function stubApi(options: { metricsRecomputed?: number } = {}) {
+function stubApi() {
   const calls: string[] = [];
   vi.stubGlobal("fetch", (url: string) => {
     const path = String(url);
@@ -81,12 +81,7 @@ function stubApi(options: { metricsRecomputed?: number } = {}) {
         code: 0,
         message: "ok",
         traceId: "t",
-        data: {
-          repository_id: 7,
-          threshold: 0.7,
-          regraded: 12,
-          metrics_recomputed: options.metricsRecomputed ?? 2,
-        },
+        data: { repository_id: 7, threshold: 0.7, regraded: 12 },
       };
     } else if (path.includes("/models")) {
       payload = {
@@ -127,9 +122,9 @@ describe("评估页 —— 指标勾选与模型来源", () => {
     renderWithState(<EvaluationPage />, { repo: 7 });
 
     await screen.findByText("logistic-7-11");
-    expect(calls.some((path) => path.includes("metrics=auc,f1,precision,recall,mcc"))).toBe(
-      true,
-    );
+    expect(
+      calls.some((path) => path.includes("metrics=auc,f1,precision,mcc")),
+    ).toBe(true);
 
     fireEvent.click(screen.getByRole("checkbox", { name: "Precision" }));
 
@@ -139,7 +134,8 @@ describe("评估页 —— 指标勾选与模型来源", () => {
       expect(lastModels).not.toContain("precision");
     });
     expect(screen.queryByRole("columnheader", { name: "Precision" })).toBeNull();
-    expect(screen.getByRole("columnheader", { name: "Recall" })).toBeTruthy();
+    // Recall 由后端按阈值实时重算，始终作为固定列展示
+    expect(screen.getByRole("columnheader", { name: "Recall（阈值）" })).toBeTruthy();
   });
 
   it("展示评估阈值列，每个模型都带自己的判定阈值", async () => {
@@ -153,7 +149,7 @@ describe("评估页 —— 指标勾选与模型来源", () => {
   });
 
   it("保存阈值后提示重算预测与模型指标，并重新拉取指标", async () => {
-    const { calls } = stubApi({ metricsRecomputed: 2 });
+    const { calls } = stubApi();
     renderWithState(<EvaluationPage />, { repo: 7 });
 
     await screen.findByText("logistic-7-11");
@@ -166,7 +162,7 @@ describe("评估页 —— 指标勾选与模型来源", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText(/已保存阈值 0\.70，重算 12 条既有预测的结论，2 个模型的指标已按新阈值重算/),
+        screen.getByText(/已保存阈值 0\.70，重算 12 条既有预测的结论，模型指标已按新阈值更新/),
       ).toBeTruthy();
     });
     await waitFor(() => {

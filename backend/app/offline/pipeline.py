@@ -396,21 +396,16 @@ def _training(context: PipelineContext) -> None:
             auc=unaware.auc,
             f1=unaware.f1,
             precision=unaware.precision,
-            recall=unaware.recall,
             mcc=unaware.mcc,
-            threshold=DEFAULT_THRESHOLD,
             popt=popt(data_test.labels, scores, effort),
             recall_at_20pct_loc=recall_at_effort(data_test.labels, scores, effort),
-            # 测试集快照供阈值变更后重算指标；区间供预测阶段复用同一量纲
-            config={
-                "normalization": normalization,
-                "metrics_source": "test_split",
-                "evaluation_sample": {
-                    "threshold": DEFAULT_THRESHOLD,
-                    "labels": list(data_test.labels),
-                    "scores": [round(float(score), 6) for score in scores],
-                },
+            # C8：留存测试集打分，评估页按仓库当前阈值重算 F1/Precision/Recall
+            test_scores={
+                "labels": [int(label) for label in data_test.labels],
+                "scores": [float(score) for score in scores],
             },
+            # 归一化区间供预测阶段复用同一量纲
+            config={"normalization": normalization},
         )
         context.session.add(run)
         context.session.commit()

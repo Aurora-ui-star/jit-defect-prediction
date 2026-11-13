@@ -145,22 +145,16 @@ def train_global_model(session: Session, payload: dict) -> dict:
         run.auc = metrics.auc
         run.f1 = metrics.f1
         run.precision = metrics.precision
-        run.recall = metrics.recall
         run.mcc = metrics.mcc
-        run.threshold = DEFAULT_THRESHOLD
         run.recall_at_20pct_loc = recall_at_effort(data_test.labels, scores, effort)
         run.popt = popt(data_test.labels, scores, effort)
-        # 每个模型独立快照：同一批 run 共享 config 对象，共享快照会互相覆盖
-        run.config = {
-            **config,
-            "normalization": normalization,
-            "metrics_source": "test_split",
-            "evaluation_sample": {
-                "threshold": DEFAULT_THRESHOLD,
-                "labels": list(data_test.labels),
-                "scores": [round(float(score), 6) for score in scores],
-            },
+        # C8：留存测试集打分，评估页按全局默认阈值重算 F1/Precision/Recall
+        run.test_scores = {
+            "labels": [int(label) for label in data_test.labels],
+            "scores": [float(score) for score in scores],
         }
+        # 每个模型独立 config：同一批 run 共享对象，归一化区间按模型各存一份
+        run.config = {**config, "normalization": normalization}
         run.trained_at = datetime.now(UTC).replace(tzinfo=None)
         run.status = "DONE"
         session.flush()

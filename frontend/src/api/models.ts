@@ -17,6 +17,7 @@ export interface ModelRun {
   feature_set: string;
   trained_at: string | null;
   auc: number | null;
+  /** F1 / Precision / Recall 由后端按仓库当前风险阈值重算（C8） */
   f1: number | null;
   precision: number | null;
   /** 召回率；与 f1 / precision / mcc 一样随判定阈值变化 */
@@ -115,7 +116,6 @@ export type MetricKey =
   | "auc"
   | "f1"
   | "precision"
-  | "recall"
   | "mcc"
   | "recall_at_20pct_loc"
   | "popt";
@@ -125,7 +125,6 @@ export const ALL_METRIC_KEYS: readonly MetricKey[] = [
   "auc",
   "f1",
   "precision",
-  "recall",
   "mcc",
   "recall_at_20pct_loc",
   "popt",

@@ -61,10 +61,7 @@ class ModelRun(Base):
     auc: Mapped[float | None] = mapped_column(Float)
     f1: Mapped[float | None] = mapped_column(Float)
     precision: Mapped[float | None] = mapped_column(Float)
-    recall: Mapped[float | None] = mapped_column(Float)
     mcc: Mapped[float | None] = mapped_column(Float)
-    #: 上表 f1 / precision / recall / mcc 的判定阈值；阈值变更后按新值重算并回写
-    threshold: Mapped[float | None] = mapped_column(Float)
 
     # effort-aware 指标
     recall_at_20pct_loc: Mapped[float | None] = mapped_column(Float)
@@ -82,6 +79,9 @@ class ModelRun(Base):
     # config 存本次训练配置（feature_set / models / train_ratio / 超参 / 切分）。
     batch_id: Mapped[str | None] = mapped_column(String(36), index=True)
     config: Mapped[dict | None] = mapped_column(JSON)
+    #: 测试集打分：``{"labels": [...], "scores": [...]}``，供按风险阈值重算 F1/Precision/Recall（C8）。
+    #: 本列之前训练的模型为 NULL，读取时回落 ``f1`` / ``precision`` 存值。
+    test_scores: Mapped[dict | None] = mapped_column(JSON)
     #: PENDING / RUNNING / DONE / FAILED
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="DONE")
     error: Mapped[str | None] = mapped_column(Text)

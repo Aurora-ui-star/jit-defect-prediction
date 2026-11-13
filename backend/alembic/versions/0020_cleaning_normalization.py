@@ -1,7 +1,7 @@
 """清洗记录增加归一化统计列（预处理四步全部落地）。
 
-Revision ID: 0019_cleaning_normalization
-Revises: 0018_defect_threshold
+Revision ID: 0020_cleaning_normalization
+Revises: 0019_defect_threshold
 Create Date: 2026-11-12
 
 `normalize` 成为可勾选的清洗步骤后，`cleaning_run` 需要保存这一步的拟合区间与
@@ -18,8 +18,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0019_cleaning_normalization"
-down_revision: str | None = "0018_defect_threshold"
+revision: str = "0020_cleaning_normalization"
+down_revision: str | None = "0019_defect_threshold"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

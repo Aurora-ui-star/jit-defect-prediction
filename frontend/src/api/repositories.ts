@@ -48,8 +48,6 @@ export function updateThreshold(
   repository_id: number;
   threshold: number;
   regraded: number;
-  /** 按新阈值重算了指标的分类模型数 */
-  metrics_recomputed: number;
 }> {
   return apiPut(`/repositories/${repositoryId}/threshold`, payload);
 }

@@ -140,10 +140,10 @@ def test_train_single_model_runs_in_background(
     assert session.query(ModelRun).filter(ModelRun.is_active.is_(True)).count() == 1
     stored = session.get(ModelRun, model["model_run_id"])
     assert stored is not None
-    assert stored.recall is not None
-    # 测试集快照留给阈值变更后重算指标
-    assert stored.config["metrics_source"] == "test_split"
-    assert len(stored.config["evaluation_sample"]["scores"]) == 30
+    # 测试集打分留给阈值变更后重算指标（C8）
+    assert stored.test_scores is not None
+    assert len(stored.test_scores["labels"]) == 30
+    assert len(stored.test_scores["scores"]) == 30
 
 
 def _model_metrics(client, model_id: int) -> dict:
@@ -178,7 +178,9 @@ def test_threshold_change_recomputes_trained_model_metrics(
         f"/api/v1/repositories/{repository.id}/threshold", json={"threshold": 0.9}
     ).json()["data"]
 
-    assert data["metrics_recomputed"] == 1
+    # 本用例只训练、不产出预测，因此重分级条数为 0；阈值本身要写回仓库
+    assert data["regraded"] == 0
+    assert data["threshold"] == pytest.approx(0.9)
     after = _model_metrics(client, model_id)
     assert after["threshold"] == pytest.approx(0.9)
     # 阈值抬高后召回不可能上升

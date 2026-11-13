@@ -33,7 +33,7 @@ from app.offline.pipeline import DEFAULT_MODELS_DIR, input_feature_names
 from app.repositories import CommitRepo, PredictionRepo
 from app.repositories.feature_vector import FeatureVectorRepo
 from app.services.fix_suggestions import DISCLAIMER as FIX_SUGGESTION_DISCLAIMER
-from app.services.fix_suggestions import build_fix_suggestions
+from app.services.fix_suggestions import generate_fix_suggestions
 from app.services.localization import NOTE as LOCALIZATION_NOTE
 from app.services.localization import localize
 from app.services.prediction import (
@@ -167,9 +167,12 @@ def _detail_payload(detail: CommitDetail, factors: list[dict[str, Any]]) -> dict
     # 修复建议只针对已判为高风险的提交（规格「查看高风险提交的修复建议」）。
     # 依据的是本次请求所选 XAI 方法的归因结果，避免图形与建议来自两套口径。
     if prediction.risk_level == RiskLevel.HIGH.value:
-        suggestions, suggestion_note = build_fix_suggestions(factors)
+        outcome = generate_fix_suggestions(factors, commit=commit, features=detail.features)
+        suggestions, suggestion_note = outcome.suggestions, outcome.note
+        disclaimer = outcome.disclaimer
     else:
         suggestions, suggestion_note = [], "该提交未被判为高风险，不生成修复建议"
+        disclaimer = FIX_SUGGESTION_DISCLAIMER
 
     return {
         "commit_hash": commit.commit_hash,
@@ -181,7 +184,7 @@ def _detail_payload(detail: CommitDetail, factors: list[dict[str, Any]]) -> dict
         "top_factors": factors,
         "fix_suggestions": suggestions,
         "fix_suggestion_note": suggestion_note,
-        "fix_suggestion_disclaimer": FIX_SUGGESTION_DISCLAIMER,
+        "fix_suggestion_disclaimer": disclaimer,
     }
 
 

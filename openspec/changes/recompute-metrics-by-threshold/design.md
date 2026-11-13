@@ -1,49 +1,63 @@
 ## Context
 
-阈值改为二分类 0.5（可仓库覆盖）后，`PUT /repositories/{id}/threshold` 只做了两件事：写阈值、按新阈值重分级 `Prediction.risk_level`。而 `model_run.f1 / precision / mcc` 是训练时按 0.5 算完就固定的，`recall` 甚至没有列。于是评估页展示的指标与风险列表的结论会随阈值越走越远——用户改完阈值看到「有缺陷 2 条」，评估页仍写着「F1 0.61（按 0.5 算）」。
+A3 已把风险阈值落到 `repository.threshold_high / threshold_medium`（未配置时回落到全局 `settings.risk_threshold_high`），并能在保存时重分级存量预测。但评估指标是训练时用 `effort_unaware_metrics(labels, scores)` 的默认 0.5 阈值一次性算好写库的，改阈值对它们没有影响。
 
-评估页另有两处缺口：指标列固定 6 个，勾选能力只存在于模型管理页；模型列表 `filter(item => item.repository_id === repo)` 把全局模型滤掉，靠全局模型兜底的仓库在评估页看到空表。
+要让指标随阈值变化，必须能重新计算——而重新计算的前提是**测试集的标签与打分**。它们目前在训练结束时就被丢弃了。
 
-## Goals
+## Goals / Non-Goals
 
-1. 阈值变化后，依赖阈值的指标同步变化，并记录所用阈值。
-2. 指标与列表同口径，且重算口径可解释（不是拿全量预测冒充测试集）。
-3. 评估页支持指标勾选与全局模型参与对比。
+**Goals**
 
-## Non-Goals
+- 阈值变化后，评估页的 F1 / Precision / Recall 立刻反映新阈值，不需要重训。
+- Recall 作为按阈值计算的指标对外暴露（现有接口只有 Recall@20%LOC，二者含义不同）。
+- 历史模型记录不被破坏：没有测试集打分的旧记录仍能展示原有指标。
 
-- 不重新训练、不重新推理：重算只改指标列。
-- 不改 AUC / Recall@20%LOC / Popt 的口径（与阈值无关）。
-- 不做多阈值曲线（阈值-F1 曲线）可视化，属后续增强。
+**Non-Goals**
+
+- 不重算 AUC（与阈值无关）与 Popt / Recall@20%LOC（effort-aware，取决于工作量排序而非阈值）。
+- 不把 `model_run.f1` 等列改写成新阈值下的值——那会破坏「训练那一刻」的审计口径。
+- 不在阈值保存时批量重算并持久化指标：读时计算即可，避免两份真相。
 
 ## Decisions
 
-### 决策 1：重算用训练时的测试集快照，而不是全仓库预测
+### D1：测试集打分存 `model_run.test_scores`（JSON），不新建表
 
-若用「该仓库全部已标注预测」重算，F1/Precision 会包含训练集样本，数值被系统性抬高，且与训练时的 AUC（测试集口径）不同源，答辩时无法自圆其说。
+存 `{"labels": [...], "scores": [...]}` 两个等长数组即可：
 
-因此训练结束时把测试集的 `labels` 与 `scores` 截断到 6 位小数后写入 `model_run.config["evaluation_sample"]`，重算时优先使用这份快照——同一批样本、只换阈值，指标变化完全由阈值解释。
+- 每批训练产出的 8 个模型共用同一测试集，但每个模型打分不同，所以按模型记录各存一份；
+- 测试集约占全量 20%，千级样本时单条约几十 KB，远低于 MySQL JSON 上限；
+- 新建 `evaluation_sample` 表要写「模型 × 样本」两倍行数，查询与迁移都更重，收益仅是规范化。
 
-旧模型没有该键（本 change 之前训练的模型）时回退到「按已落库预测 + 提交标签重算」，并在 `config["metrics_source"] = "predictions"` 标注口径；新模型写 `"test_split"`。两条路径都在页面文案里说明。
+备选方案「只存混淆矩阵」被否决：混淆矩阵只对应一个阈值，无法在阈值变化后重算。
 
-每模型 8 个模型 × 数千样本的 JSON 体积在几十 KB 量级，`model_run.config` 是 JSON 列，可接受；接口返回训练批次详情时由 `public_config()` 剔除该键，避免把大数组塞进 UI。
+### D2：预测为正类的阈值取 `threshold_high`
 
-### 决策 2：`recall` 进 `effort_unaware_metrics` 的返回值，并新增列
+风险分级里 `threshold_high` 是「高风险」的下界，也就是「模型认为会出缺陷」的判定线；`threshold_medium` 只是分级中间线，不适合作为二分类判定。因此：
 
-`backend/app/offline/metrics.py` 内部早就算了 `recall = tp / (tp + fn)`，只是没放进 `EffortUnawareMetrics`。补字段后，训练与重算共用同一口径，不需要各写一遍。
+- 仓库模型：`thresholds_for(repository)[0]`；
+- 全局模型（`repository_id IS NULL`）：`settings.risk_threshold_high`。
 
-新增 `model_run.recall` 与 `model_run.threshold` 两列：前者让四个 threshold-dependent 指标成套；后者让「这个 F1 是 0.5 还是 0.8 算的」可查。
+### D3：旧记录回落存值，并用 `threshold = null` 明示
 
-### 决策 3：重算范围 = 该仓库产出过预测的模型
+`test_scores` 为空时（本变更之前训练的模型）：
 
-`ModelRun.repository_id == 仓库` 或「该仓库有该模型的预测记录」都算。全局模型（`repository_id IS NULL`）若在多个仓库产出过预测，则每个仓库改阈值时只重算「该仓库的测试集快照」——但快照是全局模型自己的测试集，与当前仓库无关。为避免混口径，全局模型的重算只在其 `evaluation_sample` 存在时按快照重算一次，与哪个仓库触发无关（结果幂等）。
+- `f1` / `precision` 返回 `model_run` 里存的值（0.5 口径），`recall` 返回 `null`（历史列里没有存 recall）；
+- `threshold` 返回 `null`，前端据此标注「按训练时 0.5 阈值」。
 
-### 决策 4：阈值写入放在重算之前
+这样既不会让历史卡片变空，也不会把旧值伪装成「按当前阈值算出」。
 
-先 `regrade_repository_predictions` 再重算：即使重算失败，列表结论与阈值已一致；重算失败只影响评估页，错误向上抛，不让接口假装成功。
+### D4：`recall` 加在 `EffortUnawareMetrics` 里
 
-## Risks
+混淆矩阵（`confusion_counts`）已经产出 tp/tn/fp/fn，补 `recall = tp / (tp + fn)` 只是多一个字段；所有构造点都在 `effort_unaware_metrics` 内部，改造成本为零。
 
-- `config["evaluation_sample"]` 增加训练落库体积；已用 6 位小数与只在 `_execute` 成功路径写入来控制。
-- 旧模型回退口径与训练口径不同，页面必须显式标注 `metrics_source`，否则会被当成同一口径比较。
-- 迁移只加两个可空列，SQLite / MySQL 均可；旧行 `threshold` 为 NULL，页面显示「—」。
+## Risks / Trade-offs
+
+- **存储增长**：每批 8 条记录各带一份测试集打分。缓解：只存 test 子集；失败模型不写。
+- **读取变慢**：`GET /models` 每条记录多一次 JSON 解析与一次仓库查询。缓解：模型记录数量级在百条以内；仓库阈值先按 id 缓存到字典，避免重复查询。
+- **口径混淆**：训练接口返回与评估页可能不同（前者 0.5、后者按阈值）。缓解：接口返回 `threshold` 字段，前端在列头与提示里写明「按阈值 X 重算」。
+
+## Migration Plan
+
+1. `alembic upgrade head` 新增可空列，历史记录保持 `NULL`；
+2. 重新训练一次后，新记录才有 `test_scores`；
+3. 回滚：`downgrade` 删除该列，指标回落到 `model_run` 存值。
