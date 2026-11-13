@@ -337,4 +337,28 @@ describe("RepositoryListPage —— 接入表单", () => {
 
     expect(await screen.findByText("仓库无法访问")).toBeTruthy();
   });
+
+  it("仓库页展示按年正例率折线", async () => {
+    vi.stubGlobal("fetch", (url: string) => {
+      const target = String(url);
+      const payload = target.includes("/label-stats")
+        ? envelope({
+            granularity: "year",
+            buckets: [
+              { period: "2024", total: 10, labeled: 8, defects: 2, positive_rate: 0.25 },
+              { period: "2025", total: 12, labeled: 10, defects: 3, positive_rate: 0.3 },
+            ],
+          })
+        : page([repo(1, "DONE")]);
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve(payload),
+      } as unknown as Response);
+    });
+
+    renderWithState(<RepositoryListPage />);
+
+    expect(await screen.findByLabelText("2024 正例率 25.0%")).toBeTruthy();
+  });
 });

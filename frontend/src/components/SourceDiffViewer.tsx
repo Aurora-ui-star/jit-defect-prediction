@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from "react";
 
 import { fetchCommitDiff } from "../api/commits";
 import type { CommitDiffLine, LocalizationResponse } from "../api/types";
+import { DEMO_COMMIT_DIFF } from "../demo/mockConsoleData";
 import { useAsyncResource } from "../hooks/useAsyncResource";
 import { DataState } from "./console/DataState";
 
@@ -10,6 +11,7 @@ interface SourceDiffViewerProps {
   commitHash: string;
   repositoryId?: number;
   localization: LocalizationResponse | null;
+  demo?: boolean;
 }
 
 function suspiciousLevels(
@@ -40,6 +42,7 @@ export function SourceDiffViewer({
   commitHash,
   repositoryId,
   localization,
+  demo = false,
 }: SourceDiffViewerProps) {
   const files = useMemo(
     () => [...new Set((localization?.lines ?? []).map((line) => line.file))],
@@ -51,8 +54,9 @@ export function SourceDiffViewer({
 
   const loadDiff = useCallback(() => {
     if (!currentFile) return Promise.reject(new Error("未选择文件"));
+    if (demo) return Promise.resolve(DEMO_COMMIT_DIFF);
     return fetchCommitDiff(commitHash, currentFile, repositoryId);
-  }, [commitHash, currentFile, repositoryId]);
+  }, [commitHash, currentFile, demo, repositoryId]);
 
   const resource = useAsyncResource(loadDiff, [currentFile], {
     enabled: currentFile !== null,

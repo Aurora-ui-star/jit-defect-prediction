@@ -169,4 +169,12 @@ describe("评估页 —— 指标勾选与模型来源", () => {
       expect(calls.filter((path) => path.includes("/models")).length).toBeGreaterThan(before);
     });
   });
+
+  it("提供缺陷阈值滑块", async () => {
+    stubApi();
+    renderWithState(<EvaluationPage />, { repo: 7 });
+
+    await screen.findByText("logistic-7-11");
+    expect(screen.getByRole("slider", { name: "缺陷阈值滑块" })).toBeTruthy();
+  });
 });

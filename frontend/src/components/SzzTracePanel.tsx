@@ -1,6 +1,7 @@
 import { Alert } from "antd";
 
 import { fetchSzzTrace } from "../api/samples";
+import { DEMO_SZZ_TRACE } from "../demo/mockConsoleData";
 import { DataState } from "./console/DataState";
 import { useAsyncResource } from "../hooks/useAsyncResource";
 import { formatAuthor, formatDateTime } from "../utils/format";
@@ -8,13 +9,14 @@ import { formatAuthor, formatDateTime } from "../utils/format";
 interface SzzTracePanelProps {
   commitHash: string;
   repositoryId?: number;
+  demo?: boolean;
 }
 
 /** 提交详情中的 SZZ 标注来源：修复提交 → 引入提交的链路。 */
-export function SzzTracePanel({ commitHash, repositoryId }: SzzTracePanelProps) {
+export function SzzTracePanel({ commitHash, repositoryId, demo = false }: SzzTracePanelProps) {
   const resource = useAsyncResource(
-    () => fetchSzzTrace(commitHash, repositoryId),
-    [commitHash, repositoryId],
+    () => (demo ? Promise.resolve(DEMO_SZZ_TRACE) : fetchSzzTrace(commitHash, repositoryId)),
+    [commitHash, repositoryId, demo],
   );
 
   if (resource.loading) {

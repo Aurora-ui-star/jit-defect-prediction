@@ -141,6 +141,8 @@ export interface LocalizationLine {
   /** 归一化到 0~1 的可疑度 */
   score: number;
   level: RiskLevel;
+  /** 该行被列为可疑行的可读理由；后端未提供时为 null */
+  reason?: string | null;
 }
 
 /** API-09 的响应数据。 */

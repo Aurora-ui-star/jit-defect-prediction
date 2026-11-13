@@ -1,4 +1,4 @@
-import { Alert, Button, Checkbox, InputNumber, Select, Space, Table, Tag } from "antd";
+import { Alert, Button, Checkbox, InputNumber, Select, Slider, Space, Table, Tag } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useEffect, useMemo, useState } from "react";
 
@@ -192,6 +192,15 @@ function EvaluationPageInner() {
             }))}
           />
           <span className="muted">缺陷阈值</span>
+          <Slider
+            ariaLabelForHandle="缺陷阈值滑块"
+            min={0.1}
+            max={0.9}
+            step={0.01}
+            value={threshold}
+            onChange={setThreshold}
+            style={{ width: 180 }}
+          />
           <InputNumber
             aria-label="缺陷阈值"
             min={0.01}
