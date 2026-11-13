@@ -171,6 +171,7 @@ describe("RiskListPage —— 列表展示", () => {
     // model_run_id=3 对应 random_forest，应翻成中文名并带特征集
     expect((await screen.findAllByText(/随机森林/)).length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText(/kamei14/)).toBeTruthy();
+    expect(screen.getAllByText(/本仓库模型/).length).toBeGreaterThanOrEqual(2);
     expect(screen.getByRole("columnheader", { name: "模型" })).toBeTruthy();
   });
 
@@ -179,8 +180,8 @@ describe("RiskListPage —— 列表展示", () => {
     renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
 
     await screen.findByText("aaa111");
-    expect(screen.getByText(/跨仓库模型/)).toBeTruthy();
-    expect(screen.getByText(/源仓库 #7/)).toBeTruthy();
+    expect(screen.getAllByText(/跨仓库模型/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/源仓库 #7/).length).toBeGreaterThanOrEqual(1);
   });
 
   it("全局模型也要标出来源作用域", async () => {
@@ -188,7 +189,7 @@ describe("RiskListPage —— 列表展示", () => {
     renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
 
     await screen.findByText("aaa111");
-    expect(screen.getByText(/全局模型/)).toBeTruthy();
+    expect(screen.getAllByText(/全局模型/).length).toBeGreaterThanOrEqual(1);
   });
 
   it("模型清单取不到时退回显示 #id，不影响列表", async () => {

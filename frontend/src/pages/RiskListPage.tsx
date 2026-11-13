@@ -229,6 +229,9 @@ export function RiskListPage() {
 
   // 把列表返回的 model_run_id 翻成具体模型；查不到时为 null，顶部退回 #id
   const activeModel = findModelById(models, data?.model_run_id ?? null);
+  const modelScope = data
+    ? describeModelScope(data.model_scope, data.model_source_repository_id)
+    : null;
 
   const notReady = error?.code === ERROR_CODES.PREDICTION_NOT_READY;
   const emptyKind = data
@@ -290,7 +293,7 @@ export function RiskListPage() {
         activeModel ? (
           <span className="risk-model-cell">
             <strong>{modelLabel(activeModel.model_type)}</strong>
-            <span className="muted">#{activeModel.id}</span>
+            <span className="muted">#{activeModel.id} · {modelScope}</span>
           </span>
         ) : data ? (
           <span className="muted">版本 #{data.model_run_id}</span>

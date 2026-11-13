@@ -1,5 +1,6 @@
 import type { ModelRun } from "../api/models";
-import type { FeatureSet } from "../api/samples";
+import type { FeatureSet, SzzTrace } from "../api/samples";
+import type { CommitDetail, CommitDiff, LocalizationResponse } from "../api/types";
 import type {
   EpochPoint,
   TrainingBatch,
@@ -276,6 +277,171 @@ export const DEMO_PREDICTIONS: DemoPrediction[] = [
     model_source: "XGBoost · requests 本仓库模型",
   },
 ];
+
+const DEMO_COMMIT_FACTORS = [
+  {
+    feature: "LA 新增代码行数",
+    value: 321,
+    contribution: 0.0917,
+    description: "LA 新增代码行数 = 321，新增代码行数偏多，风险上升",
+  },
+  {
+    feature: "LD 删除代码行数",
+    value: 46,
+    contribution: 0.0573,
+    description: "LD 删除代码行数 = 46，删除代码行数偏多，风险上升",
+  },
+  {
+    feature: "LT 变更前文件行数",
+    value: 1200,
+    contribution: 0.0517,
+    description: "LT 变更前文件行数 = 1200，被修改文件规模较大，风险上升",
+  },
+  {
+    feature: "REXP 近期经验",
+    value: 2,
+    contribution: 0.0257,
+    description: "REXP 近期经验 = 2，作者近期相关改动较少，风险上升",
+  },
+  {
+    feature: "NF 修改文件数",
+    value: 5,
+    contribution: 0.0229,
+    description: "NF 修改文件数 = 5，修改文件数偏多，风险上升",
+  },
+];
+
+/** 演示模式下的提交详情：不依赖后端即可展示完整归因、建议与源码定位。 */
+export const DEMO_COMMIT_DETAIL: CommitDetail = {
+  commit_hash: "abc1234def",
+  author: "Reviewer",
+  committed_at: "2026-11-01T10:24:00+08:00",
+  lines_added: 321,
+  lines_deleted: 46,
+  files_changed: 5,
+  risk_probability: 0.91,
+  risk_level: "HIGH",
+  features: {
+    f1_ns: 3,
+    f2_nd: 4,
+    f3_nf: 5,
+    f4_entropy: 0.77,
+    f5_la: 321,
+    f6_ld: 46,
+    f7_lt: 1200,
+    f8_fix: 0,
+    f9_ndev: 3,
+    f10_age: 8.5,
+    f11_sexp: 4,
+    f12_rexp: 2,
+    f13_exp: 10,
+    f14_nuc: 3,
+  },
+  top_factors: DEMO_COMMIT_FACTORS,
+  fix_suggestions: [
+    {
+      suggestion: "把 321 行新增代码拆成按模块分批的提交，缩小单次评审范围",
+      risk_factors: ["LA 新增代码行数", "NF 修改文件数"],
+    },
+    {
+      suggestion: "删除代码集中在会话池重构，补充迁移说明与回归测试",
+      risk_factors: ["LD 删除代码行数", "LT 变更前文件行数"],
+    },
+    {
+      suggestion: "该文件历史变更频繁，优先核对近期相关改动是否冲突",
+      risk_factors: ["REXP 近期经验"],
+    },
+  ],
+  fix_suggestion_disclaimer:
+    "以下为方向性提示，用于确定评审重点，不代表可直接应用的代码补丁。",
+};
+
+const DEMO_DIFF_FILE = "src/requests/sessions.py";
+
+export const DEMO_LOCALIZATION: LocalizationResponse = {
+  commit_hash: "abc1234def",
+  available: true,
+  note: "可疑度由风险归因分摊得到，仅作评审优先级提示，不代表该行存在缺陷。",
+  reason: null,
+  lines: [
+    {
+      file: DEMO_DIFF_FILE,
+      line: 412,
+      score: 0.93,
+      level: "HIGH",
+      reason: "该行位于高风险提交的核心改动区，受 LA 新增代码行数影响最大。",
+    },
+    {
+      file: DEMO_DIFF_FILE,
+      line: 418,
+      score: 0.81,
+      level: "HIGH",
+      reason: "该行与变更熵相关，改动分布较分散，建议优先复核。",
+    },
+    {
+      file: DEMO_DIFF_FILE,
+      line: 425,
+      score: 0.64,
+      level: "MEDIUM",
+      reason: "该行属于伴随改动，建议结合上下文一起检查。",
+    },
+    {
+      file: DEMO_DIFF_FILE,
+      line: 431,
+      score: 0.41,
+      level: "MEDIUM",
+      reason: "该行涉及删除后的替代逻辑，注意异常路径是否完整。",
+    },
+    {
+      file: DEMO_DIFF_FILE,
+      line: 436,
+      score: 0.22,
+      level: "LOW",
+      reason: "该行改动较小，作为低优先级提示保留。",
+    },
+  ],
+};
+
+export const DEMO_COMMIT_DIFF: CommitDiff = {
+  commit_hash: "abc1234def",
+  file: DEMO_DIFF_FILE,
+  available: true,
+  reason: null,
+  lines: [
+    { line: 408, type: "context", content: "    def request(self, method, url):", in_change: false },
+    { line: 409, type: "context", content: "        session = self._get_session()", in_change: false },
+    { line: 410, type: "add", content: "        session = self._refresh_session(session)", in_change: true },
+    { line: 411, type: "add", content: "        session.headers.update(self.headers)", in_change: true },
+    { line: 412, type: "add", content: "        response = session.request(method, url, **kwargs)", in_change: true },
+    { line: 413, type: "add", content: "        self._record_request(response)", in_change: true },
+    { line: 414, type: "context", content: "        return response", in_change: false },
+    { line: 418, type: "add", content: "    def _refresh_session(self, session):", in_change: true },
+    { line: 419, type: "add", content: "        if session.is_expired():", in_change: true },
+    { line: 420, type: "add", content: "            return self._build_session()", in_change: true },
+    { line: 421, type: "add", content: "        return session", in_change: true },
+    { line: 425, type: "del", content: "        self._session = self._build_session()", in_change: true },
+    { line: 426, type: "add", content: "        self._session = self._build_session(force=True)", in_change: true },
+    { line: 431, type: "add", content: "        except TimeoutError:", in_change: true },
+    { line: 432, type: "add", content: "            self._session.close()", in_change: true },
+    { line: 433, type: "add", content: "            raise", in_change: true },
+    { line: 436, type: "context", content: "", in_change: false },
+  ],
+};
+
+export const DEMO_SZZ_TRACE: SzzTrace = {
+  commit_hash: "abc1234def",
+  labeled: true,
+  is_defect_introducing: true,
+  defect_type: "并发",
+  fix_commits: [
+    {
+      commit_hash: "fix9876cba",
+      committed_at: "2026-11-03T10:00:00+08:00",
+      author: "Maintainer",
+      changed_lines: 12,
+    },
+  ],
+};
 
 const EVALUATION_SAMPLES = [
   { score: 0.93, label: 1 },

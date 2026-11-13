@@ -1,4 +1,4 @@
-import { App as AntApp, Button } from "antd";
+import { App as AntApp, Button, Select } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { asApiError } from "../api/client";
@@ -16,6 +16,9 @@ import { goTo } from "../state/consoleState";
 import { RepositoryForm } from "../components/RepositoryForm";
 import { RepositoryTable } from "../components/RepositoryTable";
 import { StateHint } from "../components/StateHint";
+import { LabelRateChart } from "../components/charts/LabelRateChart";
+import { fetchLabelStats } from "../api/samples";
+import type { LabelStats } from "../api/samples";
 import {
   POLL_INTERVAL_MS,
   hasPendingRepositories,
@@ -57,6 +60,9 @@ export function RepositoryListPage() {
   const [submitting, setSubmitting] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<RepositoryFormErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [trendRepositoryId, setTrendRepositoryId] = useState<number | null>(null);
+  const [labelStats, setLabelStats] = useState<LabelStats | null>(null);
+  const [labelStatsError, setLabelStatsError] = useState<string | null>(null);
 
   /** 记住组件是否已卸载，避免轮询在卸载后回写状态。 */
   const aliveRef = useRef(true);
@@ -87,6 +93,42 @@ export function RepositoryListPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const readyRepositories = items.filter((repo) => repo.status === "DONE");
+
+  useEffect(() => {
+    const ready = items.filter((repo) => repo.status === "DONE");
+    if (ready.length === 0) {
+      setTrendRepositoryId(null);
+      setLabelStats(null);
+      setLabelStatsError(null);
+      return;
+    }
+    setTrendRepositoryId((current) =>
+      current !== null && ready.some((repo) => repo.id === current)
+        ? current
+        : ready[0].id,
+    );
+  }, [items]);
+
+  useEffect(() => {
+    if (trendRepositoryId === null) return;
+    let cancelled = false;
+    setLabelStatsError(null);
+    fetchLabelStats(trendRepositoryId, "year")
+      .then((data) => {
+        if (!cancelled) setLabelStats(data);
+      })
+      .catch((cause) => {
+        if (!cancelled) {
+          setLabelStats(null);
+          setLabelStatsError(asApiError(cause).message);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [trendRepositoryId]);
 
   // 进度轮询：有未完成仓库时定时刷新，全部进入终态后自动停止。
   // 依赖 items 本身，状态变化会重建定时器；用 silent 拉取避免轮询期间闪烁加载态。
@@ -282,6 +324,33 @@ export function RepositoryListPage() {
           />
         )}
       </SectionCard>
+
+      {readyRepositories.length > 0 && (
+        <SectionCard
+          title="按年正例率"
+          description="观察缺陷引入密度随年份的变化，异常年份可回到数据集页继续核对样本。"
+          extra={
+            <Select
+              aria-label="选择趋势仓库"
+              style={{ minWidth: 220 }}
+              value={trendRepositoryId ?? undefined}
+              onChange={(value) => setTrendRepositoryId(value)}
+              options={readyRepositories.map((repo) => ({
+                value: repo.id,
+                label: repo.url.replace(/^https?:\/\/github\.com\//, ""),
+              }))}
+            />
+          }
+        >
+          {labelStatsError ? (
+            <StateHint kind="error" message={`按年正例率加载失败：${labelStatsError}`} />
+          ) : labelStats && Array.isArray(labelStats.buckets) && labelStats.buckets.length > 0 ? (
+            <LabelRateChart buckets={labelStats.buckets} />
+          ) : (
+            <StateHint kind="empty" message="该仓库暂无按年的标签统计。" />
+          )}
+        </SectionCard>
+      )}
 
       {firstReadyRepository && (
         <WorkflowNext
