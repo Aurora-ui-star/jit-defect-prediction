@@ -9,6 +9,7 @@ import { TrainingPage } from "./TrainingPage";
 
 afterEach(() => {
   cleanup();
+  window.localStorage.clear();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -393,6 +394,21 @@ describe("训练页", () => {
     );
     expect(screen.getAllByText("专家 + 语义").length).toBeGreaterThan(0);
     expect(screen.getByText(/对比训练不会改变仓库默认模型/)).toBeTruthy();
+  });
+
+  it("切走再回来后按仓库恢复最近一次对比结果", async () => {
+    window.localStorage.setItem("jit-token", "test-token");
+    window.localStorage.setItem(
+      "jit-setting:training.last_comparisons",
+      JSON.stringify({ "7": "cmp-1" }),
+    );
+    const calls = stubApi();
+    renderWithState(<TrainingPage />, { view: "training", repo: 7 });
+
+    expect(await screen.findByText("同切分 · 同模型", {}, { timeout: 8000 })).toBeTruthy();
+    expect(
+      calls.some((call) => call.path.includes("/training-comparisons/cmp-1")),
+    ).toBe(true);
   });
 
   it("逐轮曲线与「无轮次」提示分别对应两类算法", async () => {

@@ -181,6 +181,12 @@ export function TrainingPage() {
   );
 
   const [batch, setBatch] = useState<TrainingBatch | null>(null);
+  // 对比训练按仓库保存最近一次 comparison_id；页面卸载后回来要能恢复结果，
+  // 否则用户会误以为训练记录被清掉了。
+  const [lastComparisons, setLastComparisons] = usePersistedSetting<Record<string, string>>(
+    "training.last_comparisons",
+    {},
+  );
   const [comparison, setComparison] = useState<ComparisonStatus | null>(null);
   const [comparisonId, setComparisonId] = useState<string | null>(null);
   const [comparisonStarting, setComparisonStarting] = useState(false);
@@ -310,6 +316,19 @@ export function TrainingPage() {
     return () => window.clearInterval(timer);
   }, [batch, pollStopped, poll]);
 
+  // 切换仓库或重新进入页面时，优先恢复该仓库最近一次对比批次。
+  // 只依赖 repositoryId：对比完成后 comparisonId 会清空，不能因此再次触发恢复；
+  // localStorage 中保存的是批次 ID，返回页面时由下面的轮询 effect 重新拉取结果。
+  useEffect(() => {
+    setComparison(null);
+    setComparisonError(null);
+    setComparisonId(
+      repositoryId === null ? null : (lastComparisons[String(repositoryId)] ?? null),
+    );
+    // lastComparisons 只在开始新对比时变化；把它放进依赖会让完成的对比被反复重拉。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [repositoryId]);
+
   // 对比训练是两条批次，单独轮询；两侧都到终态后停止。
   useEffect(() => {
     if (!comparisonId) return;
@@ -430,6 +449,10 @@ export function TrainingPage() {
         train_ratio: trainRatio,
         hyperparams,
       });
+      setLastComparisons((current) => ({
+        ...current,
+        [String(repositoryId)]: started.comparison_id,
+      }));
       setComparisonId(started.comparison_id);
     } catch (cause) {
       setComparisonError(asApiError(cause).message);
