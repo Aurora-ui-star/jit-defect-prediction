@@ -51,6 +51,8 @@ export type AnalysisStage = "CLONE" | "PARSE";
 /** 仓库实体，字段与 `repository` 表一致。 */
 export interface Repository {
   id: number;
+  /** 用户可见的独立序号；与数据库主键解耦。 */
+  sequence_no?: number | null;
   url: string;
   default_branch: string | null;
   max_commits: number;

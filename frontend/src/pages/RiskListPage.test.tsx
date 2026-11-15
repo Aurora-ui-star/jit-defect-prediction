@@ -78,12 +78,13 @@ function stubFetch(
         json: () =>
           Promise.resolve(
             okEnvelope({
-              total: 1,
+              total: 2,
               page: 1,
               size: 20,
               items: [
                 {
                   id: 5,
+                  sequence_no: 1,
                   url: "https://github.com/acme/payment-service",
                   default_branch: "main",
                   max_commits: 2000,
@@ -92,6 +93,18 @@ function stubFetch(
                   high_risk_commits: 12,
                   created_at: "2026-10-01T10:00:00+08:00",
                   last_analyzed_at: "2026-10-01T12:00:00+08:00",
+                },
+                {
+                  id: 7,
+                  sequence_no: 2,
+                  url: "https://github.com/eclipse-jgit/jgit.git",
+                  default_branch: "master",
+                  max_commits: 600,
+                  status: "DONE",
+                  commits: 600,
+                  high_risk_commits: 20,
+                  created_at: "2026-10-01T09:00:00+08:00",
+                  last_analyzed_at: "2026-10-01T10:00:00+08:00",
                 },
               ],
             }),
@@ -181,7 +194,9 @@ describe("RiskListPage —— 列表展示", () => {
 
     await screen.findByText("aaa111");
     expect(screen.getAllByText(/跨仓库模型/).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText(/源仓库 #7/).length).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.getAllByText(/跨仓库模型（#2 eclipse-jgit\/jgit）/).length,
+    ).toBeGreaterThanOrEqual(1);
   });
 
   it("全局模型也要标出来源作用域", async () => {
@@ -437,7 +452,7 @@ describe("RiskListPage —— 仓库自选（修复导航被拒）", () => {
 
     const user = userEvent.setup();
     await user.click(screen.getAllByRole("combobox")[0]);
-    const options = await screen.findAllByText("acme/payment-service");
+    const options = await screen.findAllByText(/acme\/payment-service/);
     await user.click(options[options.length - 1]);
 
     await waitFor(() =>

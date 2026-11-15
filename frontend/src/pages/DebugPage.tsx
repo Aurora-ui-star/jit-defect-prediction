@@ -4,6 +4,13 @@ import { useEffect, useState } from "react";
 import { apiGet, asApiError } from "../api/client";
 import { PageFrame } from "../components/console/PageFrame";
 import { useConsoleState } from "../state/consoleState";
+import { modelOrderIndex } from "../utils/modelOrder";
+import {
+  MODEL_METRIC_COLUMNS,
+  featureSetLabel,
+  metricText,
+} from "../utils/modelTable";
+import { formatRepositoryLabel } from "../utils/repositoryLabel";
 
 /**
  * 临时调试页（变更 `add-debug-console`，skip_specs）。
@@ -14,6 +21,7 @@ import { useConsoleState } from "../state/consoleState";
 
 interface RepoOption {
   id: number;
+  sequence_no?: number | null;
   url: string;
   status: string;
 }
@@ -106,57 +114,28 @@ export function DebugPage() {
     {
       title: "模型",
       dataIndex: "name",
+      sorter: (left: ModelRow, right: ModelRow) =>
+        modelOrderIndex(left.model_type) - modelOrderIndex(right.model_type),
       render: (_: unknown, row: ModelRow) => (
         <span>
           {row.name} <Tag>{row.model_type}</Tag>{" "}
-          <Tag color="blue">{row.feature_set}</Tag>
+          <Tag color={row.feature_set === "kamei14" ? "default" : "blue"}>
+            {featureSetLabel(row.feature_set)}
+          </Tag>
           {row.is_active && <Tag color="green">全局生效</Tag>}
           {row.is_current && <Tag color="gold">当前使用</Tag>}
         </span>
       ),
     },
-    {
-      title: "AUC",
-      dataIndex: "auc",
+    ...MODEL_METRIC_COLUMNS.map((column) => ({
+      title: column.label,
+      dataIndex: column.key,
       align: "right" as const,
       className: "num-cell",
-      render: (_: unknown, row: ModelRow) => fmt(row.auc),
-    },
-    {
-      title: "F1",
-      dataIndex: "f1",
-      align: "right" as const,
-      className: "num-cell",
-      render: (_: unknown, row: ModelRow) => fmt(row.f1),
-    },
-    {
-      title: "Precision",
-      dataIndex: "precision",
-      align: "right" as const,
-      className: "num-cell",
-      render: (_: unknown, row: ModelRow) => fmt(row.precision),
-    },
-    {
-      title: "MCC",
-      dataIndex: "mcc",
-      align: "right" as const,
-      className: "num-cell",
-      render: (_: unknown, row: ModelRow) => fmt(row.mcc),
-    },
-    {
-      title: "Popt",
-      dataIndex: "popt",
-      align: "right" as const,
-      className: "num-cell",
-      render: (_: unknown, row: ModelRow) => fmt(row.popt),
-    },
-    {
-      title: "Recall@20%LOC",
-      dataIndex: "recall_at_20pct_loc",
-      align: "right" as const,
-      className: "num-cell",
-      render: (_: unknown, row: ModelRow) => fmt(row.recall_at_20pct_loc),
-    },
+      sorter: (left: ModelRow, right: ModelRow) =>
+        (left[column.key] ?? -1) - (right[column.key] ?? -1),
+      render: (_: unknown, row: ModelRow) => metricText(row[column.key]),
+    })),
   ];
 
   const ablation = data?.ablation;
@@ -178,7 +157,7 @@ export function DebugPage() {
             onChange={(value) => setRepoId(value)}
             options={repos.map((repo) => ({
               value: repo.id,
-              label: `#${repo.id} ${repo.url}（${repo.status}）`,
+              label: `${formatRepositoryLabel(repo)}（${repo.status}）`,
             }))}
           />
         </Col>

@@ -43,6 +43,12 @@ import { useRepositories } from "../state/repositories";
 import { StateHint } from "../components/StateHint";
 import { usePersistedSetting } from "../hooks/usePersistedSetting";
 import { buildDemoTrainingBatch } from "../demo/mockConsoleData";
+import { modelOrderIndex } from "../utils/modelOrder";
+import {
+  MODEL_METRIC_COLUMNS,
+  metricText,
+} from "../utils/modelTable";
+import { formatRepositoryLabel } from "../utils/repositoryLabel";
 
 /** 轮询间隔：训练在 worker 里跑，2 秒足够跟上状态又不至于打爆接口。 */
 const POLL_INTERVAL_MS = 2000;
@@ -59,21 +65,6 @@ type LabelSource = "szz" | "dataset";
 const FEATURE_SET_OPTIONS: { value: FeatureSet; label: string }[] = [
   { value: "kamei14", label: "仅 Kamei 14 维" },
   { value: "kamei14+semantic", label: "14 维 + 代码语义" },
-];
-
-/**
- * 指标列定义：键名与后端 metrics 字段一致。
- *
- * 用 `keyof ModelMetrics` 而不是 `keyof TrainingModelState["metrics"]`——
- * 后者的类型是 `ModelMetrics | null`，`keyof` 会塌缩成 `never`，赋值全部报错。
- */
-const METRIC_COLUMNS: { key: keyof ModelMetrics; label: string }[] = [
-  { key: "auc", label: "AUC" },
-  { key: "f1", label: "F1" },
-  { key: "precision", label: "Precision" },
-  { key: "mcc", label: "MCC" },
-  { key: "recall_at_20pct_loc", label: "Recall@20%LOC" },
-  { key: "popt", label: "Popt" },
 ];
 
 type ComparisonMetricKey = keyof Pick<ModelMetrics, "auc" | "f1" | "precision" | "mcc" | "recall_at_20pct_loc" | "popt">;
@@ -96,10 +87,6 @@ type ComparisonPair = {
 };
 
 /** 指标格式化：null 显示「—」，不能当 0 显示。 */
-function formatMetric(value: number | null | undefined): string {
-  return value === null || value === undefined ? "—" : value.toFixed(3);
-}
-
 function metricDelta(
   expert: TrainingModelState | null,
   semantic: TrainingModelState | null,
@@ -574,7 +561,13 @@ export function TrainingPage() {
 
   const columns = useMemo<ColumnsType<TrainingModelState>>(
     () => [
-      { title: "模型", dataIndex: "name", render: (name: string) => <strong>{name}</strong> },
+      {
+        title: "模型",
+        dataIndex: "name",
+        sorter: (left: TrainingModelState, right: TrainingModelState) =>
+          modelOrderIndex(left.key) - modelOrderIndex(right.key),
+        render: (name: string) => <strong>{name}</strong>,
+      },
       {
         title: "状态",
         dataIndex: "status",
@@ -589,14 +582,14 @@ export function TrainingPage() {
             statusTag(status)
           ),
       },
-      ...METRIC_COLUMNS.map((metric) => ({
+      ...MODEL_METRIC_COLUMNS.map((metric) => ({
         title: metric.label,
         key: metric.key,
         width: 110,
         align: "right" as const,
         className: "num-cell",
         render: (_: unknown, row: TrainingModelState) =>
-          formatMetric(row.metrics?.[metric.key]),
+          metricText(row.metrics?.[metric.key]),
       })),
       {
         title: "生效",
@@ -635,7 +628,9 @@ export function TrainingPage() {
       ...(expertBatch?.models.map((model) => model.key) ?? []),
       ...(semanticBatch?.models.map((model) => model.key) ?? []),
     ]);
-    return [...keys].map((key) => {
+    return [...keys]
+      .sort((left, right) => modelOrderIndex(left) - modelOrderIndex(right))
+      .map((key) => {
       const expert = expertBatch?.models.find((model) => model.key === key) ?? null;
       const semantic = semanticBatch?.models.find((model) => model.key === key) ?? null;
       const statuses = [expert?.status, semantic?.status].filter(
@@ -648,8 +643,8 @@ export function TrainingPage() {
           : statuses.includes("RUNNING")
             ? "RUNNING"
             : "PENDING";
-      return { key, label: modelLabel(key), expert, semantic, status };
-    });
+        return { key, label: modelLabel(key), expert, semantic, status };
+      });
   }, [comparison]);
 
   const comparisonSummary = useMemo(() => {
@@ -703,7 +698,7 @@ export function TrainingPage() {
         align: "right" as const,
         className: "num-cell",
         render: (_: unknown, row) =>
-          formatMetric(row.expert?.metrics?.[comparisonMetric]),
+          metricText(row.expert?.metrics?.[comparisonMetric]),
       },
       {
         title: "专家 + 语义",
@@ -712,7 +707,7 @@ export function TrainingPage() {
         align: "right" as const,
         className: "num-cell",
         render: (_: unknown, row) =>
-          formatMetric(row.semantic?.metrics?.[comparisonMetric]),
+          metricText(row.semantic?.metrics?.[comparisonMetric]),
       },
       {
         title: "变化",
@@ -739,6 +734,15 @@ export function TrainingPage() {
 
   const classicAlgorithms = algorithms.filter((item) => item.category === "classic");
   const deepAlgorithms = algorithms.filter((item) => item.category === "deep");
+  const orderedBatchModels = useMemo(
+    () =>
+      [...(batch?.models ?? [])].sort(
+        (left, right) =>
+          modelOrderIndex(left.key) - modelOrderIndex(right.key) ||
+          left.name.localeCompare(right.name),
+      ),
+    [batch],
+  );
   const hasCompletedModel =
     batch?.models.some(
       (model) => model.status === "DONE" && model.model_run_id !== null,
@@ -788,7 +792,7 @@ export function TrainingPage() {
               }}
               options={repositories.map((repo) => ({
                 value: repo.id,
-                label: `#${repo.id} ${repo.url.split("/").slice(-2).join("/")}`,
+                label: formatRepositoryLabel(repo),
               }))}
             />
           </label>
@@ -1014,7 +1018,7 @@ export function TrainingPage() {
             <Table<TrainingModelState>
               rowKey="key"
               size="small"
-              dataSource={batch.models}
+              dataSource={orderedBatchModels}
               columns={columns}
               pagination={false}
               expandable={{
@@ -1077,17 +1081,17 @@ export function TrainingPage() {
                 </div>
                 <div className="comparison-stat">
                   <span>平均仅专家</span>
-                  <strong>{formatMetric(comparisonSummary.averageExpert)}</strong>
+                  <strong>{metricText(comparisonSummary.averageExpert)}</strong>
                 </div>
                 <div className="comparison-stat">
                   <span>平均专家 + 语义</span>
-                  <strong>{formatMetric(comparisonSummary.averageSemantic)}</strong>
+                  <strong>{metricText(comparisonSummary.averageSemantic)}</strong>
                 </div>
                 <div className="comparison-stat">
                   <span>最佳语义模型</span>
                   <strong>
                     {comparisonSummary.best
-                      ? `${comparisonSummary.best.pair.label} · ${formatMetric(comparisonSummary.best.value)}`
+                      ? `${comparisonSummary.best.pair.label} · ${metricText(comparisonSummary.best.value)}`
                       : "—"}
                   </strong>
                 </div>

@@ -28,6 +28,7 @@ import type { ConsoleView } from "./state/consoleState";
 import { useConsolePreferences } from "./state/preferences";
 import { useRepositories } from "./state/repositories";
 import { createAntdTheme } from "./theme/antdTheme";
+import { formatRepositoryLabel } from "./utils/repositoryLabel";
 
 // 业务页面全部按需加载；首屏只包含登录页、工作台外壳和当前页面。
 const RepositoryListPage = lazy(() =>
@@ -124,10 +125,7 @@ export default function App() {
   });
   const repositoryOptions = repositoryStore.items.map((repository) => ({
     value: repository.id,
-    label: `#${repository.id} ${repository.url.replace(
-      /^https?:\/\/github\.com\//,
-      "",
-    )}`,
+    label: formatRepositoryLabel(repository),
   }));
 
   useEffect(() => {
@@ -228,7 +226,12 @@ export default function App() {
         ) : (
           <AppLayout
             active={state.view}
-            context={state.repo !== null ? `仓库 #${state.repo}` : null}
+            context={
+              state.repo !== null
+                ? (repositoryOptions.find((item) => item.value === state.repo)?.label ??
+                  "已选仓库")
+                : null
+            }
             repositories={repositoryOptions}
             repositoryId={state.repo}
             allowAllRepositories={state.view === "models" || state.view === "repositories"}

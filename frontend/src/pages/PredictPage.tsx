@@ -11,11 +11,11 @@ import { PageFrame } from "../components/console/PageFrame";
 import { SectionCard } from "../components/console/SectionCard";
 import { DataState } from "../components/console/DataState";
 import { goTo, setConsoleState, useConsoleState } from "../state/consoleState";
+import {
+  formatRepositoryLabel,
+  formatRepositoryLabelById,
+} from "../utils/repositoryLabel";
 import { DemoPredictPage } from "./DemoPredictPage";
-
-function repoLabel(repo: Repository): string {
-  return repo.url.replace(/^https?:\/\/github\.com\//, "");
-}
 
 /** 预测页（九宫格 ⑤）：选模型 + 选待预测仓库，发起预测并展示风险分布。 */
 function scopeLabel(result: PredictionRunResult): string {
@@ -24,8 +24,11 @@ function scopeLabel(result: PredictionRunResult): string {
   return "本仓库模型";
 }
 
-function modelSourceLabel(model: { repository_id?: number | null }): string {
-  return model.repository_id == null ? "全局兜底" : `仓库 #${model.repository_id}`;
+function modelSourceLabel(
+  model: { repository_id?: number | null },
+  repositories: Repository[],
+): string {
+  return formatRepositoryLabelById(model.repository_id, repositories);
 }
 
 export function PredictPage() {
@@ -120,7 +123,7 @@ function PredictPageInner() {
             }}
             options={repositories.map((item) => ({
               value: item.id,
-              label: repoLabel(item),
+              label: formatRepositoryLabel(item),
             }))}
           />
           <span className="muted">使用模型（来源）</span>
@@ -131,7 +134,7 @@ function PredictPageInner() {
             onChange={(value) => setConsoleState({ model: value })}
             options={models.map((item) => ({
               value: item.id,
-              label: `${item.name}（${modelLabel(item.model_type)} · ${modelSourceLabel(item)} · AUC ${
+              label: `${item.name}（${modelLabel(item.model_type)} · ${modelSourceLabel(item, repositories)} · AUC ${
                 item.auc === null ? "—" : item.auc.toFixed(3)
               }）`,
             }))}

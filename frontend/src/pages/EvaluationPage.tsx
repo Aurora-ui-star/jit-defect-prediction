@@ -1,13 +1,9 @@
 import {
   Alert,
   Button,
-  Checkbox,
   InputNumber,
-  Segmented,
-  Select,
   Slider,
   Space,
-  Switch,
   Table,
   Tag,
 } from "antd";
@@ -31,69 +27,31 @@ import type { Repository } from "../api/types";
 import { PageFrame } from "../components/console/PageFrame";
 import { SectionCard } from "../components/console/SectionCard";
 import { DataState } from "../components/console/DataState";
+import { ModelFilterToolbar } from "../components/model/ModelFilterToolbar";
 import { setConsoleState, useConsoleState } from "../state/consoleState";
+import {
+  CLASSIC_MODEL_TYPES,
+  compareModelsByDefault,
+  featureSetOrder,
+  modelOrderIndex,
+} from "../utils/modelOrder";
+import {
+  MODEL_METRIC_COLUMNS,
+  featureSetLabel,
+  metricText,
+} from "../utils/modelTable";
+import {
+  formatRepositoryLabel,
+  formatRepositoryLabelById,
+} from "../utils/repositoryLabel";
 import { DEFECT_THRESHOLD } from "../utils/risk";
 import { DemoEvaluationPage } from "./DemoEvaluationPage";
-
-/** 指标列定义；`key` 必须与后端 `METRIC_KEYS` 一致，否则 `?metrics=` 会被拒。
- *
- * Recall 不在可勾选之列：它由后端按仓库当前阈值读时重算（C8），作为固定列展示。
- */
-const METRICS: { key: MetricKey; label: string }[] = [
-  { key: "auc", label: "AUC" },
-  { key: "f1", label: "F1" },
-  { key: "precision", label: "Precision" },
-  { key: "mcc", label: "MCC" },
-  { key: "recall_at_20pct_loc", label: "Recall@20%LOC" },
-  { key: "popt", label: "Popt" },
-];
-
-const MODEL_ORDER = [
-  "logistic",
-  "random_forest",
-  "xgboost",
-  "naive_bayes",
-  "dnn",
-  "lstm",
-  "cnn",
-  "transformer",
-];
-const CLASSIC_MODEL_TYPES = new Set(MODEL_ORDER.slice(0, 4));
-
-function repoLabel(repo: Repository): string {
-  return repo.url.replace(/^https?:\/\/github\.com\//, "");
-}
-
-function metric(value: number | null | undefined): string {
-  return value === null || value === undefined ? "—" : value.toFixed(3);
-}
-
-function byAucDesc(left: ModelRun, right: ModelRun): number {
-  const aucDifference = (right.auc ?? -1) - (left.auc ?? -1);
-  if (aucDifference !== 0) return aucDifference;
-  return (right.trained_at ?? "").localeCompare(left.trained_at ?? "") || right.id - left.id;
-}
 
 /** 模型来源：无归属仓库是全局模型，其余都是本仓库训练出来的。 */
 function scopeOf(model: ModelRun): "repo" | "global" {
   return model.repository_id === null || model.repository_id === undefined
     ? "global"
     : "repo";
-}
-
-function featureSetLabel(value: string): string {
-  if (value === "kamei14") return "仅专家特征";
-  if (value === "kamei14+semantic") return "专家 + 语义";
-  return value;
-}
-
-function modelOrderIndex(modelType: string): number {
-  const index = MODEL_ORDER.indexOf(modelType);
-  return index === -1 ? MODEL_ORDER.length : index;
-}
-
-function featureSetOrder(value: string): number {
-  return value === "kamei14" ? 0 : value === "kamei14+semantic" ? 1 : 2;
 }
 
 /** 评估页（九宫格 ⑥）：设置缺陷阈值，按勾选的指标查看模型评估结果。 */
@@ -192,14 +150,25 @@ function EvaluationPageInner() {
         latest.set(key, model);
       }
     }
-    return [...latest.values()].sort(byAucDesc);
+    return [...latest.values()].sort(compareModelsByDefault);
   }, [filteredModels]);
 
   const displayModels = useMemo(
-    () => (showHistory ? [...filteredModels].sort(byAucDesc) : latestModels),
+    () =>
+      showHistory
+        ? [...filteredModels].sort(compareModelsByDefault)
+        : latestModels,
     [filteredModels, latestModels, showHistory],
   );
   const hiddenHistoryCount = filteredModels.length - latestModels.length;
+  const repositoryOptions = useMemo(
+    () =>
+      repositories.map((item) => ({
+        value: String(item.id),
+        label: formatRepositoryLabel(item),
+      })),
+    [repositories],
+  );
 
   const columns = useMemo<ColumnsType<ModelRun>>(
     () => [
@@ -207,8 +176,7 @@ function EvaluationPageInner() {
         title: "模型",
         dataIndex: "name",
         width: 220,
-        sorter: (left: ModelRun, right: ModelRun) =>
-          left.name.localeCompare(right.name),
+        sorter: compareModelsByDefault,
       },
       {
         title: "算法",
@@ -238,11 +206,18 @@ function EvaluationPageInner() {
           scopeOf(left).localeCompare(scopeOf(right)),
         render: (_: unknown, row: ModelRun) => (
           <Tag color={scopeOf(row) === "global" ? "blue" : undefined}>
-            {describeModelScope(scopeOf(row), row.repository_id)}
+            {describeModelScope(
+              scopeOf(row),
+              row.repository_id == null
+                ? null
+                : formatRepositoryLabelById(row.repository_id, repositories),
+            )}
           </Tag>
         ),
       },
-      ...METRICS.filter((item) => visibleMetrics.includes(item.key)).map((item) => ({
+      ...MODEL_METRIC_COLUMNS.filter((item) =>
+        visibleMetrics.includes(item.key),
+      ).map((item) => ({
         title: item.label,
         key: item.key,
         width: 110,
@@ -254,14 +229,15 @@ function EvaluationPageInner() {
           if (rightValue === null) return -1;
           return leftValue - rightValue;
         },
-        render: (_: unknown, row: ModelRun) => metric(row[item.key] as number | null),
+        render: (_: unknown, row: ModelRun) =>
+          metricText(row[item.key] as number | null),
       })),
       {
         // 与 Recall@20%LOC 区分：这一列按缺陷阈值判定正类（C8），随阈值变化
         title: "Recall（阈值）",
         key: "recall",
         width: 120,
-        render: (_: unknown, row: ModelRun) => metric(row.recall),
+        render: (_: unknown, row: ModelRun) => metricText(row.recall),
       },
       {
         title: "评估阈值",
@@ -273,7 +249,7 @@ function EvaluationPageInner() {
             : row.threshold.toFixed(2),
       },
     ],
-    [visibleMetrics],
+    [repositories, visibleMetrics],
   );
 
   const handleSave = async () => {
@@ -306,17 +282,6 @@ function EvaluationPageInner() {
     >
       <SectionCard title="缺陷阈值" description="⑥ 预测性能评估">
         <Space wrap size="middle" style={{ marginBottom: 12 }}>
-          <span className="muted">仓库</span>
-          <Select
-            style={{ minWidth: 240 }}
-            placeholder="选择仓库"
-            value={repo ?? undefined}
-            onChange={(value) => setConsoleState({ repo: value })}
-            options={repositories.map((item) => ({
-              value: item.id,
-              label: repoLabel(item),
-            }))}
-          />
           <span className="muted">缺陷阈值</span>
           <Slider
             ariaLabelForHandle="缺陷阈值滑块"
@@ -363,7 +328,7 @@ function EvaluationPageInner() {
         title="模型指标"
         description={
           showHistory
-            ? `全部历史模型，共 ${filteredModels.length} 条，按 AUC 降序`
+            ? `全部历史模型，共 ${filteredModels.length} 条，按算法顺序排列`
             : `每个算法 × 特征集只显示最新一条${hiddenHistoryCount > 0 ? `，已隐藏 ${hiddenHistoryCount} 条历史记录` : ""}`
         }
       >
@@ -375,36 +340,28 @@ function EvaluationPageInner() {
           />
         ) : (
           <>
-            <div className="metric-filter" aria-label="筛选模型">
-              <span className="filter-label">算法类别</span>
-              <Segmented
-                size="small"
-                value={algorithmCategory}
-                onChange={(value) =>
-                  setAlgorithmCategory(value as "all" | "classic" | "deep")
-                }
-                options={[
-                  { value: "all", label: "全部" },
-                  { value: "classic", label: "经典机器学习" },
-                  { value: "deep", label: "深度学习" },
-                ]}
-              />
-              <span className="filter-label">特征集</span>
-              <Segmented
-                size="small"
-                value={featureSetFilter}
-                onChange={(value) =>
-                  setFeatureSetFilter(
-                    value as "all" | "kamei14" | "kamei14+semantic",
-                  )
-                }
-                options={[
-                  { value: "all", label: "全部" },
-                  { value: "kamei14", label: "仅专家" },
-                  { value: "kamei14+semantic", label: "专家 + 语义" },
-                ]}
-              />
-            </div>
+            <ModelFilterToolbar
+              repositoryOptions={repositoryOptions}
+              repositoryValue={repo === null ? undefined : String(repo)}
+              onRepositoryChange={(value) =>
+                setConsoleState({ repo: Number(value) })
+              }
+              algorithmCategory={algorithmCategory}
+              onAlgorithmCategoryChange={setAlgorithmCategory}
+              featureSetFilter={featureSetFilter}
+              onFeatureSetFilterChange={setFeatureSetFilter}
+              visibleMetrics={visibleMetrics}
+              onVisibleMetricsChange={setVisibleMetrics}
+              showHistory={showHistory}
+              onShowHistoryChange={setShowHistory}
+              hiddenHistoryCount={hiddenHistoryCount}
+              onReset={() => {
+                setAlgorithmCategory("all");
+                setFeatureSetFilter("all");
+                setVisibleMetrics([...ALL_METRIC_KEYS]);
+                setShowHistory(false);
+              }}
+            />
             <Alert
               type="info"
               showIcon
@@ -422,26 +379,6 @@ function EvaluationPageInner() {
                 <li>Popt：effort-aware 指标，越接近 1 越接近理想审查顺序。</li>
               </ul>
             </details>
-            <div className="metric-picker" aria-label="选择展示的指标">
-              <span className="filter-label">展示指标</span>
-              <Checkbox.Group
-                value={visibleMetrics}
-                onChange={(values) => setVisibleMetrics(values as MetricKey[])}
-                options={METRICS.map((item) => ({
-                  value: item.key,
-                  label: item.label,
-                }))}
-              />
-              <label className="filter-check" style={{ marginLeft: "auto" }}>
-                <Switch
-                  size="small"
-                  checked={showHistory}
-                  onChange={setShowHistory}
-                  aria-label="显示历史全部模型"
-                />
-                <span className="muted">显示历史全部模型</span>
-              </label>
-            </div>
             <Table<ModelRun>
               rowKey="id"
               size="small"

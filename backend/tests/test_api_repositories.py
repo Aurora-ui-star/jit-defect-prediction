@@ -23,6 +23,7 @@ def test_create_repository_returns_201(client) -> None:
     assert body["data"]["status"] == "QUEUED"
     assert body["data"]["max_commits"] == 500
     assert body["data"]["id"] is not None
+    assert body["data"]["sequence_no"] == 1
     assert body["traceId"]
 
 
@@ -54,9 +55,18 @@ def test_create_repository_duplicate_reuses_row(client) -> None:
 
     assert second.status_code == 201
     assert second.json()["data"]["id"] == first["id"]
+    assert second.json()["data"]["sequence_no"] == first["sequence_no"]
     assert second.json()["data"]["max_commits"] == 800
     # 列表里仍只有一条
     assert client.get("/api/v1/repositories").json()["data"]["total"] == 1
+
+
+def test_repository_sequence_numbers_are_independent_of_primary_keys(client) -> None:
+    numbers = []
+    for url in (URL, URL_B, "https://github.com/apache/hadoop"):
+        numbers.append(_create(client, url=url).json()["data"]["sequence_no"])
+
+    assert numbers == [1, 2, 3]
 
 
 def test_create_repository_rejects_when_running(client, session) -> None:

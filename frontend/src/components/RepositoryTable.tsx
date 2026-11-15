@@ -83,12 +83,16 @@ export function RepositoryTable({
 }: RepositoryTableProps) {
   const columns: ColumnsType<Repository> = [
     {
-      title: "ID",
-      dataIndex: "id",
+      title: "序号",
+      dataIndex: "sequence_no",
       width: 48,
       align: "center",
       className: "num-cell",
-      render: (id: number) => <span className="muted">#{id}</span>,
+      render: (sequenceNo: number | null | undefined) => (
+        <span className="muted">
+          {sequenceNo === null || sequenceNo === undefined ? "—" : `#${sequenceNo}`}
+        </span>
+      ),
     },
     {
       title: "仓库",

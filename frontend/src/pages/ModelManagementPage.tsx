@@ -1,16 +1,4 @@
-import {
-  Alert,
-  App as AntApp,
-  Button,
-  Checkbox,
-  Empty,
-  Modal,
-  Segmented,
-  Select,
-  Switch,
-  Table,
-  Tag,
-} from "antd";
+import { Alert, App as AntApp, Button, Empty, Modal, Table, Tag } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -27,78 +15,23 @@ import { PageFrame } from "../components/console/PageFrame";
 import { SectionCard } from "../components/console/SectionCard";
 import { WorkflowNext } from "../components/console/WorkflowNext";
 import { StateHint } from "../components/StateHint";
+import { ModelFilterToolbar } from "../components/model/ModelFilterToolbar";
 import { goTo, setConsoleState, useConsoleState } from "../state/consoleState";
+import { useRepositories } from "../state/repositories";
 import { DEMO_MODELS } from "../demo/mockConsoleData";
 import { formatDateTime } from "../utils/format";
-
-/** 指标列定义：键名与 `GET /models` 的字段一致，顺序即展示顺序。 */
-const METRIC_COLUMNS: {
-  key: MetricKey;
-  label: string;
-  hint: string;
-  width: number;
-}[] = [
-  { key: "auc", label: "AUC", hint: "整体排序能力", width: 84 },
-  { key: "f1", label: "F1", hint: "精确率与召回率的调和平均", width: 72 },
-  {
-    key: "precision",
-    label: "Precision",
-    hint: "判为风险的提交中真正有缺陷的比例",
-    width: 104,
-  },
-  { key: "mcc", label: "MCC", hint: "类别不平衡下更稳健的相关系数", width: 82 },
-  {
-    key: "recall_at_20pct_loc",
-    label: "Recall@20%LOC",
-    hint: "effort-aware：审查前 20% 代码行时的召回",
-    width: 136,
-  },
-  {
-    key: "popt",
-    label: "Popt",
-    hint: "effort-aware：与最优排序的差距，越接近 1 越好",
-    width: 74,
-  },
-];
-
-/** 指标格式化：null 显示「—」，不当 0 显示。 */
-function metric(value: number | null): string {
-  return value === null ? "—" : value.toFixed(3);
-}
-
-const MODEL_ORDER = [
-  "logistic",
-  "random_forest",
-  "xgboost",
-  "naive_bayes",
-  "dnn",
-  "lstm",
-  "cnn",
-  "transformer",
-];
-const CLASSIC_MODEL_TYPES = new Set(MODEL_ORDER.slice(0, 4));
-
-const FEATURE_SET_LABELS: Record<string, string> = {
-  kamei14: "仅专家特征",
-  "kamei14+semantic": "专家 + 语义",
-};
-
-function featureSetLabel(value: string): string {
-  return FEATURE_SET_LABELS[value] ?? value;
-}
-
-function modelOrderIndex(modelType: string): number {
-  const index = MODEL_ORDER.indexOf(modelType);
-  return index === -1 ? MODEL_ORDER.length : index;
-}
-
-function featureSetOrder(value: string): number {
-  return value === "kamei14" ? 0 : value === "kamei14+semantic" ? 1 : 2;
-}
-
-function repositoryLabel(repositoryId: number | null | undefined): string {
-  return repositoryId == null ? "全局兜底" : `仓库 #${repositoryId}`;
-}
+import {
+  CLASSIC_MODEL_TYPES,
+  compareModelsByDefault,
+  featureSetOrder,
+  modelOrderIndex,
+} from "../utils/modelOrder";
+import {
+  MODEL_METRIC_COLUMNS,
+  featureSetLabel,
+  metricText,
+} from "../utils/modelTable";
+import { formatRepositoryLabelById } from "../utils/repositoryLabel";
 
 interface FeatureSetPair {
   modelType: string;
@@ -149,13 +82,11 @@ function buildFeatureSetPairs(models: ModelRun[]): FeatureSetPair[] {
       ),
     }))
     .sort((left, right) => {
-      const leftIndex = MODEL_ORDER.indexOf(left.modelType);
-      const rightIndex = MODEL_ORDER.indexOf(right.modelType);
+      const leftIndex = modelOrderIndex(left.modelType);
+      const rightIndex = modelOrderIndex(right.modelType);
       if (leftIndex === -1 && rightIndex === -1) {
         return left.modelType.localeCompare(right.modelType);
       }
-      if (leftIndex === -1) return 1;
-      if (rightIndex === -1) return -1;
       return leftIndex - rightIndex;
     });
 }
@@ -190,6 +121,7 @@ export function ModelManagementPage({
 }: ModelManagementPageProps) {
   const { message } = AntApp.useApp();
   const { demo, repo } = useConsoleState();
+  const repositoryStore = useRepositories({ autoSelect: false });
   const [models, setModels] = useState<ModelRun[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -305,8 +237,7 @@ export function ModelManagementPage({
         width: 220,
         fixed: "left",
         className: "model-name-column",
-        sorter: (left: ModelRun, right: ModelRun) =>
-          left.name.localeCompare(right.name),
+        sorter: compareModelsByDefault,
         render: (name: string, row) => (
           <span className="model-name">
             <strong>{name}</strong>
@@ -336,9 +267,14 @@ export function ModelManagementPage({
         title: "所属仓库",
         dataIndex: "repository_id",
         width: 120,
-        sorter: (left: ModelRun, right: ModelRun) =>
-          (left.repository_id ?? 0) - (right.repository_id ?? 0),
-        render: (value: number | null | undefined) => repositoryLabel(value),
+        sorter: (left: ModelRun, right: ModelRun) => {
+          const sequenceOf = (repositoryId: number | null | undefined) =>
+            repositoryStore.items.find((item) => item.id === repositoryId)
+              ?.sequence_no ?? Number.MAX_SAFE_INTEGER;
+          return sequenceOf(left.repository_id) - sequenceOf(right.repository_id);
+        },
+        render: (value: number | null | undefined) =>
+          formatRepositoryLabelById(value, repositoryStore.items),
       },
       {
         title: "训练时间",
@@ -350,7 +286,7 @@ export function ModelManagementPage({
           (left.trained_at ?? "").localeCompare(right.trained_at ?? ""),
         render: (value: string | null) => (value ? formatDateTime(value) : "—"),
       },
-      ...METRIC_COLUMNS.filter((column) =>
+      ...MODEL_METRIC_COLUMNS.filter((column) =>
         visibleMetrics.includes(column.key),
       ).map((column) => ({
         title: column.label,
@@ -367,7 +303,7 @@ export function ModelManagementPage({
           if (right === null) return -1;
           return left - right;
         },
-        render: (_: unknown, row: ModelRun) => metric(row[column.key]),
+        render: (_: unknown, row: ModelRun) => metricText(row[column.key]),
       })),
       {
         title: "操作",
@@ -407,13 +343,13 @@ export function ModelManagementPage({
     ],
     // handleActivate 只依赖 activating 与 load；指标列随勾选增删
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [activating, deleting, visibleMetrics],
+    [activating, deleting, visibleMetrics, repositoryStore.items],
   );
 
   /** 对比区：把选中模型按指标横向排开。 */
   const compareRows = useMemo(() => {
     const picked = models.filter((model) => selected.includes(model.id));
-    return METRIC_COLUMNS.filter((column) =>
+    return MODEL_METRIC_COLUMNS.filter((column) =>
       visibleMetrics.includes(column.key),
     ).map((column) => ({
       key: column.key,
@@ -470,18 +406,9 @@ export function ModelManagementPage({
     return [...latest.values()];
   }, [filteredModels]);
 
-  const sortModelsForDisplay = (left: ModelRun, right: ModelRun) => {
-    const repository = (left.repository_id ?? 0) - (right.repository_id ?? 0);
-    if (repository !== 0) return repository;
-    const algorithm = modelOrderIndex(left.model_type) - modelOrderIndex(right.model_type);
-    if (algorithm !== 0) return algorithm;
-    const featureSet = featureSetOrder(left.feature_set) - featureSetOrder(right.feature_set);
-    if (featureSet !== 0) return featureSet;
-    return (right.trained_at ?? "").localeCompare(left.trained_at ?? "") || right.id - left.id;
-  };
   const displayModels = (showHistory ? filteredModels : latestModels)
     .slice()
-    .sort(sortModelsForDisplay);
+    .sort(compareModelsByDefault);
   const hiddenHistoryCount = filteredModels.length - latestModels.length;
 
   const repositoryOptions = useMemo(() => {
@@ -495,10 +422,19 @@ export function ModelManagementPage({
     return [
       { value: "all", label: "全部仓库" },
       ...ids
-        .sort((left, right) => left - right)
-        .map((id) => ({ value: String(id), label: `仓库 #${id}` })),
+        .sort((left, right) => {
+          const leftRepo = repositoryStore.items.find((item) => item.id === left);
+          const rightRepo = repositoryStore.items.find((item) => item.id === right);
+          const leftSequence = leftRepo?.sequence_no ?? Number.MAX_SAFE_INTEGER;
+          const rightSequence = rightRepo?.sequence_no ?? Number.MAX_SAFE_INTEGER;
+          return leftSequence - rightSequence || left - right;
+        })
+        .map((id) => ({
+          value: String(id),
+          label: formatRepositoryLabelById(id, repositoryStore.items),
+        })),
     ];
-  }, [models]);
+  }, [models, repositoryStore.items]);
 
   const featureSetPairs = useMemo(
     () => buildFeatureSetPairs(filteredModels),
@@ -518,7 +454,7 @@ export function ModelManagementPage({
     );
   }).length;
   const singleSidedCount = featureSetPairs.length - comparablePairs.length;
-  const activeMetrics = METRIC_COLUMNS.filter((column) =>
+  const activeMetrics = MODEL_METRIC_COLUMNS.filter((column) =>
     visibleMetrics.includes(column.key),
   );
 
@@ -569,79 +505,37 @@ export function ModelManagementPage({
             <p className="muted" style={{ marginBottom: 12 }}>
               点击任一指标列头可排序；指标为「—」表示该模型尚未评估，排序时统一排在末尾。
             </p>
-            <div className="metric-filter" style={{ marginBottom: 12 }}>
-              <span className="filter-label">所属仓库</span>
-              <Select
-                style={{ minWidth: 150 }}
-                value={repositoryFilter}
-                onChange={(value) => {
-                  setRepositoryFilter(value);
-                  setConsoleState({
-                    repo: value === "all" ? null : Number(value),
-                  });
-                }}
-                options={repositoryOptions}
-                aria-label="按仓库筛选模型"
-              />
-              <span className="filter-label">算法类别</span>
-              <Segmented
-                size="small"
-                value={algorithmCategory}
-                onChange={(value) =>
-                  setAlgorithmCategory(value as "all" | "classic" | "deep")
-                }
-                options={[
-                  { value: "all", label: "全部" },
-                  { value: "classic", label: "经典机器学习" },
-                  { value: "deep", label: "深度学习" },
-                ]}
-              />
-              <span className="filter-label">特征集</span>
-              <Segmented
-                size="small"
-                value={featureSetFilter}
-                onChange={(value) =>
-                  setFeatureSetFilter(
-                    value as "all" | "kamei14" | "kamei14+semantic",
-                  )
-                }
-                options={[
-                  { value: "all", label: "全部" },
-                  { value: "kamei14", label: "仅专家" },
-                  { value: "kamei14+semantic", label: "专家 + 语义" },
-                ]}
-              />
-            </div>
-            <div className="metric-filter" style={{ marginBottom: 12 }}>
-              <span className="muted" style={{ marginRight: 8 }}>
-                显示指标：
-              </span>
-              <Checkbox.Group
-                options={METRIC_COLUMNS.map((column) => ({
-                  label: column.label,
-                  value: column.key,
-                }))}
-                value={visibleMetrics}
-                onChange={(values) => setVisibleMetrics(values as MetricKey[])}
-              />
-              <label className="filter-check" style={{ marginLeft: "auto" }}>
-                <Switch
-                  size="small"
-                  checked={showHistory}
-                  onChange={(checked) => {
-                    setShowHistory(checked);
-                    setSelected([]);
-                  }}
-                  aria-label="显示历史全部模型"
-                />
-                <span className="muted">
-                  显示历史全部模型
-                  {hiddenHistoryCount > 0 && !showHistory
-                    ? `（隐藏 ${hiddenHistoryCount} 条）`
-                    : ""}
-                </span>
-              </label>
-            </div>
+            <ModelFilterToolbar
+              repositoryOptions={repositoryOptions}
+              repositoryValue={repositoryFilter}
+              onRepositoryChange={(value) => {
+                setRepositoryFilter(value);
+                setConsoleState({
+                  repo: value === "all" ? null : Number(value),
+                });
+              }}
+              algorithmCategory={algorithmCategory}
+              onAlgorithmCategoryChange={setAlgorithmCategory}
+              featureSetFilter={featureSetFilter}
+              onFeatureSetFilterChange={setFeatureSetFilter}
+              visibleMetrics={visibleMetrics}
+              onVisibleMetricsChange={setVisibleMetrics}
+              showHistory={showHistory}
+              onShowHistoryChange={(checked) => {
+                setShowHistory(checked);
+                setSelected([]);
+              }}
+              hiddenHistoryCount={hiddenHistoryCount}
+              onReset={() => {
+                setRepositoryFilter("all");
+                setConsoleState({ repo: null });
+                setAlgorithmCategory("all");
+                setFeatureSetFilter("all");
+                setVisibleMetrics([...ALL_METRIC_KEYS]);
+                setShowHistory(false);
+                setSelected([]);
+              }}
+            />
             <Table<ModelRun>
               rowKey="id"
               className="model-table"
@@ -770,7 +664,7 @@ export function ModelManagementPage({
                                 className="feature-compare-value is-expert"
                                 title="仅专家特征"
                               >
-                                {metric(left)}
+                                {metricText(left)}
                               </span>
                               <span
                                 className="feature-compare-arrow"
@@ -782,7 +676,7 @@ export function ModelManagementPage({
                                 className="feature-compare-value is-semantic"
                                 title="专家 + 语义"
                               >
-                                {metric(right)}
+                                {metricText(right)}
                               </span>
                               <span
                                 className={`feature-compare-delta is-${meta.tone}`}
@@ -841,7 +735,7 @@ export function ModelManagementPage({
                         <span className="compare-hint">{row.hint}</span>
                       </th>
                       {row.values.map((item) => (
-                        <td key={item.id}>{metric(item.value)}</td>
+                        <td key={item.id}>{metricText(item.value)}</td>
                       ))}
                     </tr>
                   ))}

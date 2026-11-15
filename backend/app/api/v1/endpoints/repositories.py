@@ -67,6 +67,7 @@ def _repository_payload(repo: Repository, *, commits: int = 0, high_risk_commits
 
     return {
         "id": repo.id,
+        "sequence_no": repo.sequence_no,
         "url": repo.url,
         "default_branch": repo.default_branch,
         "max_commits": repo.max_commits,

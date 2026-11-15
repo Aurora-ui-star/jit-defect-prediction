@@ -16,7 +16,6 @@ import {
 import type {
   ModelScope,
   ModuleRiskItem,
-  Repository,
   TrendGranularity,
   TrendResponse,
 } from "../api/types";
@@ -24,6 +23,7 @@ import { PageFrame } from "../components/console/PageFrame";
 import { WorkflowNext } from "../components/console/WorkflowNext";
 import { goTo, setConsoleState, useConsoleState } from "../state/consoleState";
 import { useRepositories } from "../state/repositories";
+import { formatRepositoryLabel } from "../utils/repositoryLabel";
 import { StateHint } from "../components/StateHint";
 import { ModuleDistributionChart } from "../components/charts/ModuleDistributionChart";
 import { CommitVolumeChart, DefectRateChart } from "../components/charts/TrendCharts";
@@ -78,10 +78,6 @@ function MetricCard({
       )}
     </Card>
   );
-}
-
-function repoLabel(repo: Repository): string {
-  return repo.url.replace(/^https?:\/\/github\.com\//, "").replace(/\.git$/, "");
 }
 
 /**
@@ -226,7 +222,7 @@ export function DashboardPage() {
             onChange={setRepo}
             options={repositories.map((repo) => ({
               value: repo.id,
-              label: `#${repo.id} ${repoLabel(repo)}`,
+              label: formatRepositoryLabel(repo),
             }))}
           />
         </div>
@@ -263,7 +259,7 @@ export function DashboardPage() {
         {selectedRepository && (
           <div className="control-context" title={selectedRepository.url}>
             <span className="control-context-dot" aria-hidden="true" />
-            <span>{repoLabel(selectedRepository)}</span>
+            <span>{formatRepositoryLabel(selectedRepository)}</span>
             <span className="control-context-meta">
               {selectedRepository.commits.toLocaleString()} commits
             </span>

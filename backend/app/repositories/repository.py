@@ -17,6 +17,11 @@ class RepositoryRepo(BaseRepo[Repository]):
         """按仓库地址取实体（url 上有唯一约束）。"""
         return self.session.scalar(select(Repository).where(Repository.url == url))
 
+    def _next_sequence_no(self) -> int:
+        """返回下一个用户可见序号；与可能断层的主键无关。"""
+        current = self.session.scalar(select(func.max(Repository.sequence_no)))
+        return int(current or 0) + 1
+
     def list_by_status(self, status: str) -> list[Repository]:
         """按任务状态过滤，主键升序。"""
         stmt = select(Repository).where(Repository.status == status).order_by(Repository.id)
@@ -63,7 +68,16 @@ class RepositoryRepo(BaseRepo[Repository]):
         """按 url 幂等写入：已存在则复用既有记录并刷新参数，不新建行。"""
         existing = self.get_by_url(url)
         if existing is None:
-            return self.add(Repository(url=url, max_commits=max_commits, status=status))
+            return self.add(
+                Repository(
+                    url=url,
+                    sequence_no=self._next_sequence_no(),
+                    max_commits=max_commits,
+                    status=status,
+                )
+            )
+        if existing.sequence_no is None:
+            existing.sequence_no = self._next_sequence_no()
         existing.max_commits = max_commits
         existing.status = status
         self.session.flush()
