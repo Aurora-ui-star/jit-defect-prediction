@@ -765,3 +765,28 @@
     display: none;
   }
 }
+
+.metric-help {
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  color: var(--md-on-surface-variant);
+  background: var(--md-surface-container-low);
+  border: 1px solid var(--md-card-outline);
+  border-radius: var(--md-shape-md);
+}
+
+.metric-help summary {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--md-on-surface);
+  cursor: pointer;
+}
+
+.metric-help ul {
+  display: grid;
+  gap: 4px;
+  padding-left: 20px;
+  margin: 10px 0 0;
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}

@@ -68,6 +68,12 @@ function scopeOf(model: ModelRun): "repo" | "global" {
     : "repo";
 }
 
+function featureSetLabel(value: string): string {
+  if (value === "kamei14") return "仅专家特征";
+  if (value === "kamei14+semantic") return "专家 + 语义";
+  return value;
+}
+
 /** 评估页（九宫格 ⑥）：设置缺陷阈值，按勾选的指标查看模型评估结果。 */
 export function EvaluationPage() {
   const { demo } = useConsoleState();
@@ -160,6 +166,16 @@ function EvaluationPageInner() {
         dataIndex: "model_type",
         width: 140,
         render: (type: string) => modelLabel(type),
+      },
+      {
+        title: "特征集",
+        dataIndex: "feature_set",
+        width: 150,
+        render: (value: string) => (
+          <Tag color={value === "kamei14" ? "default" : "blue"}>
+            {featureSetLabel(value)}
+          </Tag>
+        ),
       },
       {
         title: "来源",
@@ -296,6 +312,23 @@ function EvaluationPageInner() {
           />
         ) : (
           <>
+            <Alert
+              type="info"
+              showIcon
+              message="同一个算法出现两行是正常的：一行只用 Kamei 14 维专家特征，另一行加入 CodeBERT 语义特征；对照两行指标即可判断语义特征是否带来增益。"
+              style={{ marginBottom: 12 }}
+            />
+            <details className="metric-help">
+              <summary>指标说明</summary>
+              <ul>
+                <li>AUC：整体区分有缺陷 / 无缺陷提交的能力，越接近 1 越好。</li>
+                <li>F1：Precision 与 Recall 的调和平均，适合类别不平衡场景。</li>
+                <li>Precision：被判为高风险的提交中，真正有缺陷的比例。</li>
+                <li>MCC：综合四类分类结果的相关系数，比 F1 更稳健。</li>
+                <li>Recall@20%LOC：只审查前 20% 代码行时能找出的缺陷比例。</li>
+                <li>Popt：effort-aware 指标，越接近 1 越接近理想审查顺序。</li>
+              </ul>
+            </details>
             <div className="metric-picker" aria-label="选择展示的指标">
               <span className="filter-label">展示指标</span>
               <Checkbox.Group

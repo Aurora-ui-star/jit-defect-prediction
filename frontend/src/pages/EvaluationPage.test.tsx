@@ -123,6 +123,9 @@ describe("评估页 —— 指标勾选与模型来源", () => {
     expect(screen.getByText("logistic-global-3")).toBeTruthy();
     expect(screen.getByText("本仓库模型")).toBeTruthy();
     expect(screen.getByText("全局模型")).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "特征集" })).toBeTruthy();
+    expect(screen.getAllByText("仅专家特征").length).toBeGreaterThan(0);
+    expect(screen.getByText(/同一个算法出现两行是正常的/)).toBeTruthy();
   });
 
   it("按勾选的指标请求并只渲染对应列", async () => {
