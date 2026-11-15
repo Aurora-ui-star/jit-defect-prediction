@@ -21,7 +21,9 @@ URL = "https://github.com/apache/activemq"
 SAMPLES = 150
 
 
-def _seed_repository(session: Session, *, labeled: bool = True) -> Repository:
+def _seed_repository(
+    session: Session, *, labeled: bool = True, semantic: bool = False
+) -> Repository:
     repository = RepositoryRepo(session).upsert(URL)
     session.commit()
 
@@ -55,6 +57,10 @@ def _seed_repository(session: Session, *, labeled: bool = True) -> Repository:
                 f12_rexp=0.05 + (index % 5) / 20,
                 f13_exp=0.3 + (index % 7) / 10,
                 f14_nuc=index % 5,
+                feature_set="kamei14+semantic" if semantic else "kamei14",
+                semantic_vector=(
+                    [float(index % 5), float(index % 3), 0.2, 0.8] if semantic else None
+                ),
             )
         )
     session.commit()
@@ -97,7 +103,7 @@ def test_train_single_model_runs_in_background(
         json={"models": ["logistic"], "train_ratio": 0.8},
     )
 
-    assert response.status_code == 200
+    assert response.status_code == 200, response.text
     data = response.json()["data"]
     assert data["status"] in {"PENDING", "RUNNING", "DONE"}
 
@@ -144,6 +150,45 @@ def test_train_single_model_runs_in_background(
     assert stored.test_scores is not None
     assert len(stored.test_scores["labels"]) == 30
     assert len(stored.test_scores["scores"]) == 30
+
+
+def test_train_comparison_uses_same_split_and_models(
+    client, session, tmp_path, monkeypatch, background_session
+) -> None:
+    pytest.importorskip("sklearn", reason='需要机器学习依赖：pip install -e ".[ml]"')
+    monkeypatch.setenv("JIT_MODELS_DIR", str(tmp_path))
+    repository = _seed_repository(session, semantic=True)
+
+    response = client.post(
+        f"/api/v1/repositories/{repository.id}/train-comparison",
+        json={"models": ["logistic"], "train_ratio": 0.6},
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert data["common_samples"] == SAMPLES
+    assert len(data["batches"]) == 2
+
+    batches = {
+        item["feature_set"]: _wait_batch(client, item["batch_id"]) for item in data["batches"]
+    }
+    assert set(batches) == {"kamei14", "kamei14+semantic"}
+    expert = batches["kamei14"]
+    semantic = batches["kamei14+semantic"]
+    assert expert["status"] == "DONE"
+    assert semantic["status"] == "DONE"
+    assert expert["split"] == semantic["split"]
+    assert expert["models"][0]["metrics"]["auc"] is not None
+    assert semantic["models"][0]["metrics"]["auc"] is not None
+    assert expert["config"]["comparison_id"] == data["comparison_id"]
+    assert semantic["config"]["comparison_id"] == data["comparison_id"]
+    assert expert["config"]["auto_activate"] is False
+
+    comparison = client.get(f"/api/v1/training-comparisons/{data['comparison_id']}").json()["data"]
+    assert len(comparison["batches"]) == 2
+    assert {item["config"]["feature_set"] for item in comparison["batches"]} == {
+        "kamei14",
+        "kamei14+semantic",
+    }
 
 
 def _model_metrics(client, model_id: int) -> dict:
