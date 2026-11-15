@@ -72,7 +72,7 @@ describe("预测页 —— 结果去向说明", () => {
     renderWithState(<PredictPage />, { repo: 2 });
 
     await waitFor(() => {
-      expect(screen.getByText(/xgboost-2-8/)).toBeTruthy();
+      expect(screen.getByText(/XGBoost · 8/)).toBeTruthy();
     });
     expect(
       screen.getByText(/该仓库的风险列表会改为展示这个模型的结果/),
