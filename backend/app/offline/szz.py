@@ -6,7 +6,8 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from app.offline.features import is_bugfix
 from app.offline.repo import CommitInfo, GitRepo
@@ -44,12 +45,33 @@ def suspect_commits(repo: GitRepo, fix_hash: str) -> set[str]:
         return set()
     suspects: set[str] = set()
     for path, ranges in repo.changed_line_ranges(fix_hash).items():
-        for start, count in ranges:
+        for start, count in _merge_ranges(ranges):
             suspects |= repo.blame(parent, path, start, count)
     return suspects
 
 
-def defect_introducing_map(repo: GitRepo) -> dict[str, set[str]]:
+def _merge_ranges(ranges: Sequence[tuple[int, int]]) -> list[tuple[int, int]]:
+    """合并相邻/重叠行范围，减少 ``git blame -L`` 的调用次数。"""
+    merged: list[tuple[int, int]] = []
+    for start, count in sorted((start, count) for start, count in ranges if count > 0):
+        end = start + count
+        if merged and start <= merged[-1][0] + merged[-1][1]:
+            previous_start, previous_count = merged[-1]
+            merged[-1] = (
+                previous_start,
+                max(end, previous_start + previous_count) - previous_start,
+            )
+        else:
+            merged.append((start, count))
+    return merged
+
+
+def defect_introducing_map(
+    repo: GitRepo,
+    *,
+    progress: Callable[[int, int], None] | None = None,
+    max_workers: int = 4,
+) -> dict[str, set[str]]:
     """返回「引入缺陷的提交 → 回溯到它的修复提交哈希集合」（D19 步骤 4~5）。
 
     同时保留多对多关系：一个引入提交可能被多个修复提交回溯到，溯源接口需要完整链路。
@@ -58,10 +80,27 @@ def defect_introducing_map(repo: GitRepo) -> dict[str, set[str]]:
     fixes = fix_commits(history)
     fix_hashes = {commit.hash for commit in fixes}
     mapping: dict[str, set[str]] = {}
-    for fix in fixes:
-        for candidate in suspect_commits(repo, fix.hash):
+    total = len(fixes)
+    if total == 0:
+        return mapping
+
+    def record(fix_hash: str, candidates: set[str]) -> None:
+        for candidate in candidates:
             if candidate not in fix_hashes:
-                mapping.setdefault(candidate, set()).add(fix.hash)
+                mapping.setdefault(candidate, set()).add(fix_hash)
+
+    if max_workers > 1 and total > 1:
+        with ThreadPoolExecutor(max_workers=min(max_workers, total)) as pool:
+            futures = {pool.submit(suspect_commits, repo, fix.hash): fix.hash for fix in fixes}
+            for index, future in enumerate(as_completed(futures), start=1):
+                record(futures[future], future.result())
+                if progress is not None and (index % 10 == 0 or index == total):
+                    progress(index, total)
+    else:
+        for index, fix in enumerate(fixes, start=1):
+            record(fix.hash, suspect_commits(repo, fix.hash))
+            if progress is not None and (index % 10 == 0 or index == total):
+                progress(index, total)
     return mapping
 
 

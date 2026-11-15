@@ -9,6 +9,7 @@ import { TrainingPage } from "./TrainingPage";
 
 afterEach(() => {
   cleanup();
+  window.localStorage.clear();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -165,10 +166,48 @@ const BATCH_DONE = {
   },
 };
 
+const COMPARISON_START = {
+  code: 0,
+  message: "ok",
+  traceId: "t",
+  data: {
+    comparison_id: "cmp-1",
+    split: { train_samples: 40, test_samples: 11 },
+    common_samples: 51,
+    batches: [
+      { feature_set: "kamei14", batch_id: "cmp-1-expert" },
+      { feature_set: "kamei14+semantic", batch_id: "cmp-1-semantic" },
+    ],
+  },
+};
+
+const COMPARISON_DONE = {
+  code: 0,
+  message: "ok",
+  traceId: "t",
+  data: {
+    comparison_id: "cmp-1",
+    batches: [
+      {
+        ...BATCH_DONE.data,
+        batch_id: "cmp-1-expert",
+        config: { ...BATCH_DONE.data.config, feature_set: "kamei14" },
+      },
+      {
+        ...BATCH_DONE.data,
+        batch_id: "cmp-1-semantic",
+        config: { ...BATCH_DONE.data.config, feature_set: "kamei14+semantic" },
+      },
+    ],
+  },
+};
+
 interface StubOptions {
   repositories?: unknown;
   algorithms?: unknown;
   train?: unknown;
+  comparisonStart?: unknown;
+  comparison?: unknown;
   batch?: unknown;
   batchFails?: boolean;
   activate?: unknown;
@@ -209,6 +248,11 @@ function stubApi(options: StubOptions = {}) {
     if (path.includes("/repositories?")) payload = options.repositories ?? REPOSITORIES;
     else if (path.includes("/algorithms")) payload = options.algorithms ?? ALGORITHMS;
     else if (path.includes("/datasets")) payload = options.datasets ?? DATASETS_EMPTY;
+    else if (path.includes("/training-comparisons/")) {
+      payload = options.comparison ?? COMPARISON_DONE;
+    } else if (path.includes("/train-comparison")) {
+      payload = options.comparisonStart ?? COMPARISON_START;
+    }
     else if (path.includes("/training-batches/")) {
       // 必须放在 /train 之前：`training-batches` 里含 `train`，顺序反了会被误判
       payload = options.batch ?? BATCH_DONE;
@@ -328,6 +372,47 @@ describe("训练页", () => {
     expect(screen.getByText("当前默认")).toBeTruthy();
     expect(screen.getByRole("button", { name: "查看风险提交" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "比较全部模型" })).toBeTruthy();
+  });
+
+  it("可发起两类特征集对比并展示两侧结果", async () => {
+    const calls = stubApi();
+    renderWithState(<TrainingPage />, { view: "training", repo: 7 });
+
+    await screen.findByLabelText("树的数量");
+    await userEvent.click(
+      screen.getByRole("button", { name: "对比两类特征集" }),
+    );
+
+    await waitFor(() =>
+      expect(calls.some((call) => call.path.includes("/train-comparison"))).toBe(
+        true,
+      ),
+    );
+    expect(await screen.findByText("同切分 · 同模型")).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.getAllByText("仅专家特征").length).toBeGreaterThan(0),
+    );
+    expect(screen.getAllByText("专家 + 语义").length).toBeGreaterThan(0);
+    expect(screen.getByText(/对比训练不会改变仓库默认模型/)).toBeTruthy();
+    expect(screen.getByText("语义提升模型")).toBeTruthy();
+    expect(
+      screen.getByRole("columnheader", { name: "仅专家特征" }),
+    ).toBeTruthy();
+  });
+
+  it("切走再回来后按仓库恢复最近一次对比结果", async () => {
+    window.localStorage.setItem("jit-token", "test-token");
+    window.localStorage.setItem(
+      "jit-setting:training.last_comparisons",
+      JSON.stringify({ "7": "cmp-1" }),
+    );
+    const calls = stubApi();
+    renderWithState(<TrainingPage />, { view: "training", repo: 7 });
+
+    expect(await screen.findByText("同切分 · 同模型", {}, { timeout: 8000 })).toBeTruthy();
+    expect(
+      calls.some((call) => call.path.includes("/training-comparisons/cmp-1")),
+    ).toBe(true);
   });
 
   it("逐轮曲线与「无轮次」提示分别对应两类算法", async () => {

@@ -147,6 +147,24 @@ export interface TrainRequest {
   dataset_id?: number;
 }
 
+export interface ComparisonRequest {
+  models?: string[];
+  train_ratio?: number;
+  hyperparams?: Record<string, Record<string, number | string | boolean>>;
+}
+
+export interface ComparisonStart {
+  comparison_id: string;
+  split: { train_samples: number; test_samples: number };
+  common_samples: number;
+  batches: { feature_set: string; batch_id: string }[];
+}
+
+export interface ComparisonStatus {
+  comparison_id: string;
+  batches: TrainingBatch[];
+}
+
 /** 查询算法清单及其可调参数元数据（训练页表单完全由它驱动）。 */
 export async function fetchAlgorithms(): Promise<AlgorithmList> {
   const raw = await apiGet<{ algorithms: RawAlgorithmMeta[] }>("/algorithms");
@@ -186,6 +204,26 @@ export function startTraining(
 /** 查询批次进度、切分结果、各模型指标与逐轮记录。 */
 export function fetchTrainingBatch(batchId: string): Promise<TrainingBatch> {
   return apiGet<TrainingBatch>(`/training-batches/${encodeURIComponent(batchId)}`);
+}
+
+/** 发起两类特征集对比训练；同一批提交、同一时间切分、同一模型集合。 */
+export function startTrainingComparison(
+  repositoryId: number,
+  payload: ComparisonRequest = {},
+): Promise<ComparisonStart> {
+  return apiPost<ComparisonStart>(
+    `/repositories/${repositoryId}/train-comparison`,
+    payload,
+  );
+}
+
+/** 查询两类特征集对比训练的两侧批次。 */
+export function fetchTrainingComparison(
+  comparisonId: string,
+): Promise<ComparisonStatus> {
+  return apiGet<ComparisonStatus>(
+    `/training-comparisons/${encodeURIComponent(comparisonId)}`,
+  );
 }
 
 /** 把某个已训练模型设为生效；同一时刻只有一个生效模型。 */
