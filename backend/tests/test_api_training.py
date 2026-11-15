@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Iterator
 from datetime import datetime, timedelta
 
 import pytest
+from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.core.config import Settings
+from app.db.base import Base
+from app.db.session import build_engine
 from app.models.commit import Commit
 from app.models.dataset import Dataset
 from app.models.dataset_sample import DatasetSample
@@ -19,6 +24,21 @@ from app.services import training_batches
 
 URL = "https://github.com/apache/activemq"
 SAMPLES = 150
+
+
+@pytest.fixture()
+def engine(tmp_path) -> Iterator[Engine]:
+    """本模块改用文件型 SQLite。
+
+    后台训练会另起线程、另开 session；共享内存库使用 StaticPool 复用同一个
+    sqlite3 连接，并发读写时后台线程可能直接异常退出，批次永远停在 PENDING。
+    文件库允许独立连接，更接近生产 MySQL 的行为，也让本模块可以稳定并发测试。
+    """
+    url = f"sqlite+pysqlite:///{(tmp_path / 'training.db').as_posix()}"
+    database = build_engine(Settings(database_url=url))
+    Base.metadata.create_all(database)
+    yield database
+    database.dispose()
 
 
 def _seed_repository(
@@ -78,8 +98,8 @@ def background_session(engine, monkeypatch):
 def _wait_batch(client, batch_id: str, timeout: float = 120.0) -> dict:
     """等批次结束。
 
-    超时给到 120s：训练在后台线程里跑，而测试用的是共享的 SQLite 内存库，
-    整个套件跑下来时线程可能在同一个连接上排队，60s 偶尔不够（本机实测过）。
+    训练在后台线程里跑，CI 机器负载高时可能明显慢于本机；超时给到 120s，
+    避免正常训练被误判为卡死。
     """
     deadline = time.monotonic() + timeout
     data: dict = {}

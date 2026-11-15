@@ -657,3 +657,53 @@
     animation: none;
   }
 }
+
+/* ==========================================================================
+   Feature-set comparison
+   ========================================================================== */
+
+.comparison-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 0;
+}
+
+.comparison-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.comparison-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  background: var(--md-surface-container-low);
+  border: 1px solid var(--md-card-outline);
+  border-radius: var(--md-shape-md);
+}
+
+.comparison-stat span {
+  font-size: var(--text-xs);
+  color: var(--md-on-surface-variant);
+}
+
+.comparison-stat strong {
+  font-size: var(--text-lg);
+  font-weight: 650;
+  color: var(--md-on-surface);
+}
+
+.comparison-note {
+  margin: 0 0 12px;
+}
+
+@media (max-width: 900px) {
+  .comparison-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

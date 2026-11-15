@@ -307,12 +307,37 @@ class GitRepo:
         if count <= 0:
             return set()
         try:
-            output = self._git("blame", "--line-porcelain", f"-L{start},+{count}", rev, "--", path)
+            # --incremental 只输出必要的归属信息，避免 --line-porcelain 为每一行
+            # 重复输出作者、时间、文件名等元数据。
+            output = self._git("blame", "--incremental", f"-L{start},+{count}", rev, "--", path)
         except subprocess.CalledProcessError:
             return set()
         return {
             match.group(1) for line in output.splitlines() if (match := _BLAME_HEADER.match(line))
         }
+
+    def line_counts_for_requests(
+        self, requests: Sequence[tuple[str | None, str]]
+    ) -> dict[tuple[str, str], int]:
+        """批量读取多个 ``(parent, path)`` 的文件行数。
+
+        特征阶段要为每条提交读取多个父版本文件的 LT；逐提交调用 ``cat-file``
+        会产生上千次子进程。这里把请求合并成一次 ``git cat-file --batch``。
+        """
+        valid = [(rev, path) for rev, path in requests if rev]
+        if not valid:
+            return {}
+        spec = "".join(f"{rev}:{path}\n" for rev, path in valid).encode("utf-8")
+        try:
+            result = subprocess.run(
+                ["git", "-C", str(self.path), "cat-file", "--batch"],
+                input=spec,
+                capture_output=True,
+                check=True,
+            )
+        except subprocess.CalledProcessError:
+            return {}
+        return _parse_cat_file_requests(result.stdout, valid)
 
 
 def _build_info(
@@ -380,6 +405,34 @@ def _parse_cat_file_output(data: bytes, paths: Sequence[str]) -> dict[str, int]:
             counts[path] = blob.count(b"\n") + (0 if blob.endswith(b"\n") or not blob else 1)
         else:
             counts[path] = 0
+    return counts
+
+
+def _parse_cat_file_requests(
+    data: bytes, requests: Sequence[tuple[str, str]]
+) -> dict[tuple[str, str], int]:
+    """解析批量 ``cat-file`` 输出，按 ``(parent, path)`` 返回行数。"""
+    counts: dict[tuple[str, str], int] = {}
+    position = 0
+    for rev, path in requests:
+        key = (rev, path)
+        newline = data.find(b"\n", position)
+        if newline < 0:
+            counts[key] = 0
+            continue
+        header = data[position:newline].decode("utf-8", "replace").split()
+        position = newline + 1
+        if len(header) == 3 and header[1] == "blob":
+            try:
+                size = int(header[2])
+            except ValueError:
+                counts[key] = 0
+                continue
+            blob = data[position : position + size]
+            position += size + 1
+            counts[key] = blob.count(b"\n") + (0 if blob.endswith(b"\n") or not blob else 1)
+        else:
+            counts[key] = 0
     return counts
 
 
