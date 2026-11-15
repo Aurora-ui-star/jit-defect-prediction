@@ -172,6 +172,44 @@ def test_ablation_returns_both_feature_sets() -> None:
     assert result["results"][1]["auc"] > result["results"][0]["auc"]
 
 
+def test_ablation_uses_common_samples_when_semantic_is_partial() -> None:
+    """部分提交没有语义向量时，消融应退到公共样本，而不是因缺列直接报错。"""
+    pytest.importorskip("sklearn", reason='需要机器学习依赖（pip install -e ".[ml]"）')
+
+    samples: list[Sample] = []
+    for index in range(40):
+        has_semantic = index % 2 == 0
+        label = bool((index // 2) % 2) if has_semantic else bool(index % 2)
+        features = {
+            name: float((index + position) % 7) for position, name in enumerate(ALL_FEATURES)
+        }
+        if has_semantic:
+            features.update(
+                {
+                    f"s{dim}": float((3.0 if label else -3.0) + (index % 3) * 0.1 + dim * 0.01)
+                    for dim in range(8)
+                }
+            )
+        samples.append(
+            Sample(
+                commit_hash=f"{index:040d}",
+                committed_at=datetime(2026, 1, 1) + timedelta(days=index),
+                features=features,
+                label=label,
+            )
+        )
+
+    result = debug._ablation(samples, semantic_dim=8)
+
+    assert result["available"] is True
+    # 只有偶数索引的 20 条样本同时具备专家与语义特征
+    assert result["train"] + result["test"] == 20
+    assert [item["feature_set"] for item in result["results"]] == [
+        "kamei14",
+        "kamei14+semantic",
+    ]
+
+
 def test_overview_unknown_repository_returns_not_found(client) -> None:
     response = client.get("/api/v1/debug/overview?repository_id=9999")
 

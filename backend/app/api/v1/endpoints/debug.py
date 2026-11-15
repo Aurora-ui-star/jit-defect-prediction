@@ -73,8 +73,20 @@ def _ablation(samples: list[Sample], semantic_dim: int) -> dict:
     from sklearn.linear_model import LogisticRegression
     from sklearn.preprocessing import StandardScaler
 
-    cut = int(len(samples) * TRAIN_RATIO)
-    train, test = samples[:cut], samples[cut:]
+    semantic_names = [f"s{i}" for i in range(semantic_dim)]
+    # 两类特征集必须使用**同一批提交**，否则指标差异里混入了样本差异。
+    # 部分历史提交没有语义向量时，只在这部分提交缺失语义的仓库里会直接报
+    # 「缺少特征」；对比实验应退回到同时具备两类特征的公共样本。
+    comparable = (
+        [sample for sample in samples if all(name in sample.features for name in semantic_names)]
+        if semantic_dim
+        else samples
+    )
+    if not comparable:
+        return {"available": False, "reason": "没有同时具备专家特征与语义特征的样本"}
+
+    cut = int(len(comparable) * TRAIN_RATIO)
+    train, test = comparable[:cut], comparable[cut:]
     if (
         not train
         or not test
@@ -85,7 +97,7 @@ def _ablation(samples: list[Sample], semantic_dim: int) -> dict:
 
     feature_sets = [
         ("kamei14", list(ALL_FEATURES)),
-        ("kamei14+semantic", [*ALL_FEATURES, *[f"s{i}" for i in range(semantic_dim)]]),
+        ("kamei14+semantic", [*ALL_FEATURES, *semantic_names]),
     ]
     results: list[dict] = []
     for label, names in feature_sets:
