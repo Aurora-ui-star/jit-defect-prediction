@@ -172,6 +172,10 @@ export function TrainingPage() {
   );
 
   const [batch, setBatch] = useState<TrainingBatch | null>(null);
+  const [lastBatches, setLastBatches] = usePersistedSetting<Record<string, string>>(
+    "training.last_batches",
+    {},
+  );
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [pollStopped, setPollStopped] = useState<string | null>(null);
@@ -297,6 +301,29 @@ export function TrainingPage() {
     return () => window.clearInterval(timer);
   }, [batch, pollStopped, poll]);
 
+  // 切走页面后组件会卸载；回来时按仓库恢复最近一次训练批次，
+  // 否则训练结果看起来“消失了”，只能靠重复训练重新生成。
+  useEffect(() => {
+    if (repositoryId === null || batch !== null) return;
+    const batchId = lastBatches[String(repositoryId)];
+    if (!batchId) return;
+    let cancelled = false;
+    fetchTrainingBatch(batchId)
+      .then((data) => {
+        if (cancelled || data.repository_id !== repositoryId) return;
+        setBatch(data);
+        if (data.status === "DONE" || data.status === "FAILED") {
+          setPollStopped("finished");
+        }
+      })
+      .catch(() => {
+        // 历史批次可能已被清理；恢复失败时保持空白，不阻断新训练
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [repositoryId, batch, lastBatches]);
+
   const handleTrain = async () => {
     if (repositoryId === null || !canSubmit) return;
     setSubmitting(true);
@@ -330,6 +357,10 @@ export function TrainingPage() {
         hyperparams,
         ...(trainingDatasetId !== null ? { dataset_id: trainingDatasetId } : {}),
       });
+      setLastBatches((current) => ({
+        ...current,
+        [String(repositoryId)]: started.batch_id,
+      }));
       setBatch({
         batch_id: started.batch_id,
         repository_id: repositoryId,
@@ -415,7 +446,7 @@ export function TrainingPage() {
         align: "center" as const,
         render: (_: unknown, row: TrainingModelState) =>
           row.is_active ? (
-            <Tag color="blue">当前生效</Tag>
+            <Tag color="blue">当前默认</Tag>
           ) : (
             <Button
               size="small"
@@ -423,7 +454,7 @@ export function TrainingPage() {
               loading={activating === row.model_run_id}
               onClick={() => row.model_run_id !== null && void handleActivate(row.model_run_id)}
             >
-              设为生效
+              设为默认
             </Button>
           ),
       },
@@ -445,7 +476,7 @@ export function TrainingPage() {
     <PageFrame
         eyebrow="模型与评估"
         title="模型训练"
-        description="选择特征集、算法与超参数，指定训练集比例后发起训练；训练过程中可查看逐轮曲线，完成后可切换生效模型。"
+        description="选择特征集、算法与超参数，指定训练集比例后发起训练；训练过程中可查看逐轮曲线，完成后可切换默认模型。"
         actions={
           batch?.split && (
             <span className="muted">
@@ -648,6 +679,9 @@ export function TrainingPage() {
                       : `将训练 ${selected.length} 个模型`}
           </span>
         </div>
+        <p className="muted" style={{ marginTop: 10 }}>
+          每次训练都会新增一批模型记录；历史模型可在「模型管理」中对比、设为默认或删除。
+        </p>
 
         {error && <Alert type="error" showIcon message={error} style={{ marginTop: 12 }} />}
       </Card>
@@ -714,11 +748,11 @@ export function TrainingPage() {
       {hasCompletedModel && (
         <WorkflowNext
           step="03 · 模型构建"
-          title={hasActiveModel ? "模型已生效，开始风险审查" : "训练完成，先比较并生效模型"}
+          title={hasActiveModel ? "默认模型已就绪，开始风险审查" : "训练完成，先比较并设置默认模型"}
           description={
             hasActiveModel
-              ? "当前模型已生效，风险列表会按它的预测结果排序；也可以先去模型管理比较同批训练的其他算法。"
-              : "训练结果已经落库。到模型管理比较 AUC、F1、Recall@20%LOC 与 Popt，并把最适合的模型设为生效。"
+              ? "当前默认模型已就绪，风险列表会优先展示最近一次预测使用的模型；也可以先去模型管理比较同批训练的其他算法。"
+              : "训练结果已经落库。到模型管理比较 AUC、F1、Recall@20%LOC 与 Popt，并把最适合的模型设为默认。"
           }
           actions={
             hasActiveModel ? (

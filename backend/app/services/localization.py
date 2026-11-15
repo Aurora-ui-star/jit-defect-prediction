@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.models.commit import Commit
-from app.models.feature_vector import FEATURE_LABELS, resolve_feature_column
+from app.models.feature_vector import FEATURE_LABELS, feature_label, resolve_feature_column
 from app.models.prediction import Prediction, RiskLevel
 
 #: 反查：中文标签 -> 特征字段名（``top_factors`` 存的是标签）。
@@ -33,6 +33,20 @@ MEDIUM_THRESHOLD = 0.33
 
 NOTE = "可疑度由风险归因分摊得到，仅作评审优先级提示，不代表该行存在缺陷。"
 
+#: 行级理由按主要贡献特征生成，避免只给分数不给依据。
+LINE_REASONS: dict[str, str] = {
+    "f5_la": "该行所在改动新增代码量较大，建议优先核对边界与异常路径。",
+    "f6_ld": "该行关联大量删除后的替代逻辑，注意调用方兼容性。",
+    "f1_ns": "该行属于跨子系统改动，建议结合同批文件一起复核。",
+    "f2_nd": "该行属于跨目录改动，建议确认模块边界与配置影响。",
+    "f3_nf": "该行属于多文件改动的一部分，建议检查同批修改的一致性。",
+    "f4_entropy": "该行所在提交的改动较分散，建议结合上下文复核。",
+    "f7_lt": "该行所在文件规模较大，建议重点检查边界条件。",
+    "f9_ndev": "该行涉及多人历史修改，建议核对接口契约。",
+    "f10_age": "该行所在文件长期未变更，改动风险较高。",
+    "f14_nuc": "该行所在文件历史变更频繁，建议检查与近期改动的冲突。",
+}
+
 
 @dataclass(frozen=True)
 class LineRisk:
@@ -42,6 +56,7 @@ class LineRisk:
     line: int
     score: float
     level: str
+    reason: str
 
 
 @dataclass(frozen=True)
@@ -112,6 +127,7 @@ def localize(commit: Commit, prediction: Prediction | None) -> Localization:
     scores: dict[tuple[str, int], float] = {
         (path, line): 0.0 for path, lines in files.items() for line in lines
     }
+    line_factors: dict[tuple[str, int], dict[str, float]] = {key: {} for key in scores}
     total_lines = len(scores)
 
     for name, contribution in factors:
@@ -119,13 +135,16 @@ def localize(commit: Commit, prediction: Prediction | None) -> Localization:
             per_line = contribution / total_lines
             for key in scores:
                 scores[key] += per_line
+                line_factors[key][name] = line_factors[key].get(name, 0.0) + per_line
             continue
 
         per_file = contribution / len(files)
         for path, lines in files.items():
             per_line = per_file / len(lines)
             for line in lines:
-                scores[(path, line)] += per_line
+                key = (path, line)
+                scores[key] += per_line
+                line_factors[key][name] = line_factors[key].get(name, 0.0) + per_line
 
     max_score = max(scores.values())
     if max_score <= 0:
@@ -138,12 +157,22 @@ def localize(commit: Commit, prediction: Prediction | None) -> Localization:
                 line=line,
                 score=round(value / max_score, 4),
                 level=level_of(value / max_score),
+                reason=_line_reason(line_factors[(path, line)]),
             )
             for (path, line), value in scores.items()
         ),
         key=lambda item: (-item.score, item.file, item.line),
     )
     return Localization(True, ordered)
+
+
+def _line_reason(factors: dict[str, float]) -> str:
+    """按贡献最高的特征生成一行可读理由；没有可识别特征时给通用说明。"""
+    if not factors:
+        return "该行受风险归因影响，建议结合上下文复核。"
+    name = max(factors, key=lambda key: (factors[key], key))
+    phrase = LINE_REASONS.get(name, "该行受风险归因影响，建议结合上下文复核。")
+    return f"主要受「{feature_label(name)}」影响：{phrase}"
 
 
 __all__ = ["NOTE", "LineRisk", "Localization", "level_of", "localize"]

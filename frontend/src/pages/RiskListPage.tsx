@@ -104,7 +104,7 @@ export function RiskListPage() {
   /**
    * 全库模型清单，用于把 `model_run_id` 翻成模型名。
    *
-   * 只取一次：同一批预测共用同一个生效模型，翻页不需要重查。
+   * 只取一次：同一批预测共用同一个审查模型，翻页不需要重查。
    * 取不到时不影响列表本身——顶部退回显示 `#id`，不因为一个展示项拖垮整页。
    */
   const [models, setModels] = useState<ModelRun[]>([]);
@@ -344,7 +344,7 @@ export function RiskListPage() {
             ) : (
               <>
                 {describeModelScope(data.model_scope, data.model_source_repository_id)} ·
-                当前生效版本 #{data.model_run_id}
+                当前审查版本 #{data.model_run_id}
               </>
             )}
           </span>
@@ -653,7 +653,7 @@ export function RiskListPage() {
                 查看质量趋势
               </Button>
               <Button className="soft-button" onClick={() => goTo({ view: "models" })}>
-                调整生效模型
+                调整默认模型
               </Button>
             </>
           }

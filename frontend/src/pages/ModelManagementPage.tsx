@@ -83,6 +83,10 @@ function featureSetLabel(value: string): string {
   return FEATURE_SET_LABELS[value] ?? value;
 }
 
+function repositoryLabel(repositoryId: number | null | undefined): string {
+  return repositoryId == null ? "全局兜底" : `仓库 #${repositoryId}`;
+}
+
 interface FeatureSetPair {
   modelType: string;
   expert: ModelRun | null;
@@ -216,14 +220,14 @@ export function ModelManagementPage({
           is_active: model.id === modelRunId,
         })),
       );
-      message.success("演示模式：仅在前端切换生效模型");
+      message.success("演示模式：仅在前端切换默认模型");
       return;
     }
     setActivating(modelRunId);
     setError(null);
     try {
       await activateModel(modelRunId);
-      message.success("生效模型已切换");
+      message.success("默认模型已切换");
       // 生效标记是全局唯一的，重新拉清单比本地打补丁更可靠
       await load();
     } catch (cause) {
@@ -236,7 +240,7 @@ export function ModelManagementPage({
 
   const handleDelete = (model: ModelRun) => {
     if (model.is_active) {
-      message.warning("当前生效模型不能直接删除，请先把其他模型设为生效");
+      message.warning("当前默认模型不能直接删除，请先把其他模型设为默认");
       return;
     }
     setPendingDelete(model);
@@ -277,7 +281,7 @@ export function ModelManagementPage({
         render: (name: string, row) => (
           <span className="model-name">
             <strong>{name}</strong>
-            {row.is_active && <Tag color="blue">生效</Tag>}
+            {row.is_active && <Tag color="blue">默认</Tag>}
           </span>
         ),
       },
@@ -294,6 +298,12 @@ export function ModelManagementPage({
         width: 160,
         className: "model-feature-column",
         render: (value: string) => featureSetLabel(value),
+      },
+      {
+        title: "所属仓库",
+        dataIndex: "repository_id",
+        width: 120,
+        render: (value: number | null | undefined) => repositoryLabel(value),
       },
       {
         title: "训练时间",
@@ -332,7 +342,7 @@ export function ModelManagementPage({
         render: (_: unknown, row: ModelRun) => (
           <span className="model-actions">
             {row.is_active ? (
-              <span className="muted">当前生效</span>
+              <span className="muted">当前默认</span>
             ) : (
               <Button
                 size="small"
@@ -340,7 +350,7 @@ export function ModelManagementPage({
                 loading={activating === row.id}
                 onClick={() => void handleActivate(row.id)}
               >
-                设为生效
+                {row.repository_id == null ? "设为全局默认" : "设为仓库默认"}
               </Button>
             )}
             <Button
@@ -349,7 +359,7 @@ export function ModelManagementPage({
               danger
               loading={deleting === row.id}
               disabled={row.is_active}
-              title={row.is_active ? "请先切换生效模型" : undefined}
+              title={row.is_active ? "请先切换默认模型" : undefined}
               onClick={() => handleDelete(row)}
             >
               删除
@@ -407,12 +417,12 @@ export function ModelManagementPage({
     <PageFrame
       eyebrow="模型与评估"
       title="模型管理"
-      description="查看全部已训练模型，按指标横向对比，并把其中一个设为生效。"
+      description="查看全部已训练模型及其所属仓库，按指标横向对比，并为仓库或全局设置默认模型。"
       actions={
         !loading && models.length > 0 ? (
           <span className="muted">
             共 {models.length} 个模型 ·{" "}
-            {activeCount === 1 ? "1 个生效" : `${activeCount} 个生效`}
+            {activeCount === 1 ? "1 个默认" : `${activeCount} 个默认`}
           </span>
         ) : undefined
       }
@@ -467,7 +477,7 @@ export function ModelManagementPage({
               columns={columns}
               pagination={false}
               tableLayout="fixed"
-              scroll={{ x: 1420 }}
+              scroll={{ x: 1540 }}
               rowSelection={{
                 fixed: true,
                 selectedRowKeys: selected,
@@ -671,17 +681,17 @@ export function ModelManagementPage({
 
       <SectionCard>
         <p className="muted">
-          删除模型会连带移除它的预测结果；当前生效模型需要先切换到其他模型。
+          删除模型会连带移除它的预测结果；当前默认模型需要先切换到其他模型。
           训练新模型请前往训练页，本页不重复提供训练表单。
-          本页只管理生效模型；评估与预测页可以单独选择分析模型，不会改变这里的生效状态。
+          默认模型用于该仓库没有预测结果时的审查兜底；预测页实际选择的模型会成为该仓库当前的审查模型。
         </p>
       </SectionCard>
 
       {activeModel && (
         <WorkflowNext
           step="05 · 预测与审查"
-          title="生效模型已就绪，进入风险审查"
-          description={`当前生效模型：${activeModel.name}。风险列表会按它的缺陷概率排序，并展示 Recall@20%LOC 与 Popt。`}
+          title="默认模型已就绪，进入风险审查"
+          description={`当前默认模型：${activeModel.name}。风险列表会优先使用该仓库最近一次预测的模型，并展示 Recall@20%LOC 与 Popt。`}
           actions={
             <>
               <Button type="primary" onClick={() => goTo({ view: "risks" })}>

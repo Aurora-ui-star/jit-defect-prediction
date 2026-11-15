@@ -78,7 +78,7 @@ const CELLS: GridCell[] = [
     note: "对比模型性能时可选多个算法",
     status: "done",
     detail:
-      "训练页已接通 `POST /repositories/{id}/train` 与 `GET /training-batches/{id}`；可选算法、逐模型超参、训练集比例，完成后展示逐轮曲线与指标，可设为生效。",
+      "训练页已接通 `POST /repositories/{id}/train` 与 `GET /training-batches/{id}`；可选算法、逐模型超参、训练集比例，完成后展示逐轮曲线与指标，可设为默认。",
     target: { view: "training", label: "去训练页" },
   },
   {

@@ -147,7 +147,7 @@ function lastCall(calls: string[]): string {
 }
 
 describe("RiskListPage —— 列表展示", () => {
-  it("默认按缺陷概率降序请求，并展示当前生效模型", async () => {
+  it("默认按缺陷概率降序请求，并展示当前审查模型", async () => {
     const calls = stubFetch(riskPage());
     renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
 
@@ -198,7 +198,7 @@ describe("RiskListPage —— 列表展示", () => {
 
     // 列表照常渲染
     expect(await screen.findByText("aaa111")).toBeTruthy();
-    expect(screen.getByText(/当前生效版本 #3/)).toBeTruthy();
+    expect(screen.getByText(/当前审查版本 #3/)).toBeTruthy();
   });
 
   it("模型清单里没有对应 id 时也退回 #id", async () => {
@@ -208,7 +208,7 @@ describe("RiskListPage —— 列表展示", () => {
     renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
 
     await screen.findByText("aaa111");
-    expect(screen.getByText(/当前生效版本 #3/)).toBeTruthy();
+    expect(screen.getByText(/当前审查版本 #3/)).toBeTruthy();
   });
 
   it("展示规格要求的五个字段，并把概率格式化为百分数", async () => {

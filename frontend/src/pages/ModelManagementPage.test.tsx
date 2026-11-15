@@ -52,6 +52,7 @@ const MODELS = {
         recall_at_20pct_loc: 0.42,
         popt: 0.63,
         is_active: true,
+        repository_id: 7,
       },
       {
         id: 2,
@@ -66,6 +67,7 @@ const MODELS = {
         recall_at_20pct_loc: null,
         popt: null,
         is_active: false,
+        repository_id: 7,
       },
     ],
   },
@@ -191,17 +193,17 @@ describe("模型管理页", () => {
     expect(screen.getAllByText("0.812").length).toBeGreaterThanOrEqual(1);
   });
 
-  it("生效模型有标记，且不提供「设为生效」入口", async () => {
+  it("默认模型有标记，且不提供「设为默认」入口", async () => {
     stubApi();
     renderPage();
 
     await screen.findByText("随机森林");
-    expect(screen.getByText("生效")).toBeTruthy();
-    // 只有非生效的 dnn 有「设为生效」
-    expect(screen.getAllByRole("button", { name: "设为生效" })).toHaveLength(1);
+    expect(screen.getByText("默认")).toBeTruthy();
+    // 只有非默认的 dnn 有「设为仓库默认」
+    expect(screen.getAllByRole("button", { name: "设为仓库默认" })).toHaveLength(1);
   });
 
-  it("生效模型提供下一步进入风险审查", async () => {
+  it("默认模型提供下一步进入风险审查", async () => {
     stubApi();
     resetConsole({ repo: 7 });
     renderPage();
@@ -212,12 +214,12 @@ describe("模型管理页", () => {
     expect(currentConsoleState()).toMatchObject({ view: "risks", repo: 7 });
   });
 
-  it("点击设为生效会下发对应 id 并刷新清单", async () => {
+  it("点击设为默认会下发对应 id 并刷新清单", async () => {
     const calls = stubApi();
     renderPage();
 
     await screen.findByText("随机森林");
-    await userEvent.click(screen.getByRole("button", { name: "设为生效" }));
+    await userEvent.click(screen.getByRole("button", { name: "设为仓库默认" }));
 
     await waitFor(() =>
       expect(
@@ -239,7 +241,7 @@ describe("模型管理页", () => {
     renderPage();
 
     await screen.findByText("随机森林");
-    await userEvent.click(screen.getByRole("button", { name: "设为生效" }));
+    await userEvent.click(screen.getByRole("button", { name: "设为仓库默认" }));
 
     expect(await screen.findByText(/模型不存在/)).toBeTruthy();
   });

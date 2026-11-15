@@ -420,7 +420,7 @@ export function DashboardPage() {
             ) : modulesError?.code === ERROR_CODES.PREDICTION_NOT_READY ? (
               <StateHint
                 kind="empty"
-                message="尚无生效模型，无法统计各模块的风险分布。训练并登记一个模型后即可查看。"
+                message="尚无默认模型，无法统计各模块的风险分布。训练并设置默认模型后即可查看。"
                 action={
                   <Button type="primary" onClick={() => goTo({ view: "models" })}>
                     去模型管理
@@ -433,7 +433,7 @@ export function DashboardPage() {
               <div className="chart-empty">
                 <p className="chart-empty-title">该仓库暂无模块维度数据</p>
                 <p className="chart-empty-desc">
-                  模块取自变更文件路径的第一段目录，只统计当前生效模型已预测的提交。
+                  模块取自变更文件路径的第一段目录，只统计当前审查模型已预测的提交。
                   若仓库是在此功能上线前解析的，重新分析一次即可回填模块信息。
                 </p>
               </div>
@@ -457,7 +457,7 @@ export function DashboardPage() {
                   查看有缺陷提交
                 </Button>
                 <Button className="soft-button" onClick={() => goTo({ view: "models" })}>
-                  调整生效模型
+                  调整默认模型
                 </Button>
               </>
             }

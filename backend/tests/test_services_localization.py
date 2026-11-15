@@ -92,6 +92,7 @@ def test_scores_and_levels_are_consistent() -> None:
     for item in result.lines:
         assert item.level == level_of(item.score)
         assert 0.0 <= item.score <= 1.0
+        assert item.reason
 
 
 def test_lines_are_sorted_by_score_descending() -> None:

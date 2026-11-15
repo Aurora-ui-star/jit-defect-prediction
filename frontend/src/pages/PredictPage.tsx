@@ -24,6 +24,10 @@ function scopeLabel(result: PredictionRunResult): string {
   return "本仓库模型";
 }
 
+function modelSourceLabel(model: { repository_id?: number | null }): string {
+  return model.repository_id == null ? "全局兜底" : `仓库 #${model.repository_id}`;
+}
+
 export function PredictPage() {
   const { demo } = useConsoleState();
   if (demo) return <DemoPredictPage />;
@@ -60,15 +64,9 @@ function PredictPageInner() {
     }
     try {
       const data = await fetchModels();
-      // 只展示本仓库模型与全局模型；未训练的仓库可用全局模型兜底
-      setModels(
-        data.items.filter(
-          (item) =>
-            item.repository_id === repo ||
-            // 只把真正的全局模型列为兜底；历史无归属模型（如 cnn-3-1）不算
-            (item.repository_id === null && item.name.startsWith("global-")),
-        ),
-      );
+      // 展示全部模型并在选项中标注来源仓库：这样既能默认选本仓库模型，
+      // 也能显式做跨仓库预测；来源会在结果里再次确认。
+      setModels(data.items);
     } catch (cause) {
       setError(asApiError(cause).message);
     }
@@ -80,8 +78,10 @@ function PredictPageInner() {
 
   const selectedModel = useMemo(() => {
     if (model !== null) return model;
-    return models[0]?.id ?? null;
-  }, [model, models]);
+    const repoModel = models.find((item) => item.repository_id === repo);
+    const globalModel = models.find((item) => item.repository_id == null);
+    return repoModel?.id ?? globalModel?.id ?? models[0]?.id ?? null;
+  }, [model, models, repo]);
 
   const handleRun = async () => {
     if (repo === null || selectedModel === null) return;
@@ -105,11 +105,11 @@ function PredictPageInner() {
     <PageFrame
       eyebrow="模型与预测"
       title="预测"
-      description="选一个模型与一个待预测仓库，对仓库内的提交批量打分；预测完成后可在风险列表查看结果。"
+      description="先选预测目标仓库，再选使用模型；模型可来自本仓库、其他仓库或全局兜底。预测完成后可在风险列表查看结果。"
     >
       <SectionCard title="发起预测" description="⑤ 模型预测">
         <Space wrap size="middle" style={{ marginBottom: 16 }}>
-          <span className="muted">待预测仓库</span>
+          <span className="muted">预测目标仓库</span>
           <Select
             style={{ minWidth: 240 }}
             placeholder="选择仓库"
@@ -123,7 +123,7 @@ function PredictPageInner() {
               label: repoLabel(item),
             }))}
           />
-          <span className="muted">模型</span>
+          <span className="muted">使用模型（来源）</span>
           <Select
             style={{ minWidth: 260 }}
             placeholder="选择模型"
@@ -131,7 +131,7 @@ function PredictPageInner() {
             onChange={(value) => setConsoleState({ model: value })}
             options={models.map((item) => ({
               value: item.id,
-              label: `${item.name}（${modelLabel(item.model_type)} · AUC ${
+              label: `${item.name}（${modelLabel(item.model_type)} · ${modelSourceLabel(item)} · AUC ${
                 item.auc === null ? "—" : item.auc.toFixed(3)
               }）`,
             }))}
@@ -163,8 +163,8 @@ function PredictPageInner() {
           />
         ) : result === null ? (
           <p className="muted">
-            选择仓库与模型后点击「发起预测」；跨仓库预测会在结果中标注模型来源。
-            发起预测后，该仓库的风险列表会改为展示这个模型的结果。
+            默认优先选择目标仓库自己的模型；如果该仓库没有模型，会退回全局兜底模型。
+            选择其他仓库的模型会在结果中标注「跨仓库模型」。发起预测后，该仓库的风险列表会改为展示这个模型的结果。
           </p>
         ) : (
           <div>
