@@ -394,6 +394,10 @@ describe("训练页", () => {
     );
     expect(screen.getAllByText("专家 + 语义").length).toBeGreaterThan(0);
     expect(screen.getByText(/对比训练不会改变仓库默认模型/)).toBeTruthy();
+    expect(screen.getByText("语义提升模型")).toBeTruthy();
+    expect(
+      screen.getByRole("columnheader", { name: "仅专家特征" }),
+    ).toBeTruthy();
   });
 
   it("切走再回来后按仓库恢复最近一次对比结果", async () => {

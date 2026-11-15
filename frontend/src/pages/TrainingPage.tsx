@@ -1,10 +1,23 @@
-import { Alert, Button, Card, Checkbox, InputNumber, Radio, Select, Switch, Table, Tag } from "antd";
+import {
+  Alert,
+  Button,
+  Card,
+  Checkbox,
+  InputNumber,
+  Radio,
+  Segmented,
+  Select,
+  Switch,
+  Table,
+  Tag,
+} from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { asApiError } from "../api/client";
 import { fetchDatasets } from "../api/datasets";
 import type { DatasetSummary } from "../api/datasets";
+import { modelLabel } from "../api/models";
 import type { FeatureSet } from "../api/samples";
 import {
   activateModel,
@@ -63,15 +76,51 @@ const METRIC_COLUMNS: { key: keyof ModelMetrics; label: string }[] = [
   { key: "popt", label: "Popt" },
 ];
 
-type ComparisonRow = TrainingModelState & {
-  feature_set: string;
-  batch_status: string;
-  batch_id: string;
+type ComparisonMetricKey = keyof Pick<ModelMetrics, "auc" | "f1" | "precision" | "mcc" | "recall_at_20pct_loc" | "popt">;
+
+const COMPARISON_METRICS: { key: ComparisonMetricKey; label: string }[] = [
+  { key: "auc", label: "AUC" },
+  { key: "f1", label: "F1" },
+  { key: "precision", label: "Precision" },
+  { key: "mcc", label: "MCC" },
+  { key: "recall_at_20pct_loc", label: "Recall@20%LOC" },
+  { key: "popt", label: "Popt" },
+];
+
+type ComparisonPair = {
+  key: string;
+  label: string;
+  expert: TrainingModelState | null;
+  semantic: TrainingModelState | null;
+  status: string;
 };
 
 /** 指标格式化：null 显示「—」，不能当 0 显示。 */
 function formatMetric(value: number | null | undefined): string {
   return value === null || value === undefined ? "—" : value.toFixed(3);
+}
+
+function metricDelta(
+  expert: TrainingModelState | null,
+  semantic: TrainingModelState | null,
+  key: ComparisonMetricKey,
+): number | null {
+  const before = expert?.metrics?.[key];
+  const after = semantic?.metrics?.[key];
+  return before === null || before === undefined || after === null || after === undefined
+    ? null
+    : after - before;
+}
+
+function deltaTag(delta: number | null) {
+  if (delta === null) return <span className="muted">—</span>;
+  if (Math.abs(delta) < 0.0005) return <Tag>持平</Tag>;
+  return (
+    <Tag color={delta > 0 ? "green" : "red"}>
+      {delta > 0 ? "+" : ""}
+      {delta.toFixed(3)}
+    </Tag>
+  );
 }
 
 /** 状态色：与既有风险等级体例区分开，这里表达的是任务状态而非风险。 */
@@ -191,6 +240,7 @@ export function TrainingPage() {
   const [comparisonId, setComparisonId] = useState<string | null>(null);
   const [comparisonStarting, setComparisonStarting] = useState(false);
   const [comparisonError, setComparisonError] = useState<string | null>(null);
+  const [comparisonMetric, setComparisonMetric] = useState<ComparisonMetricKey>("auc");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [pollStopped, setPollStopped] = useState<string | null>(null);
@@ -542,60 +592,118 @@ export function TrainingPage() {
     [batch, activating],
   );
 
-  const comparisonRows = useMemo<ComparisonRow[]>(() => {
+  const comparisonPairs = useMemo<ComparisonPair[]>(() => {
     if (!comparison) return [];
-    return comparison.batches.flatMap((item) =>
-      item.models.map((model) => ({
-        ...model,
-        feature_set: item.config.feature_set,
-        batch_status: item.status,
-        batch_id: item.batch_id,
-      })),
+    const expertBatch = comparison.batches.find(
+      (item) => item.config.feature_set === "kamei14",
     );
+    const semanticBatch = comparison.batches.find(
+      (item) => item.config.feature_set === "kamei14+semantic",
+    );
+    const keys = new Set([
+      ...(expertBatch?.models.map((model) => model.key) ?? []),
+      ...(semanticBatch?.models.map((model) => model.key) ?? []),
+    ]);
+    return [...keys].map((key) => {
+      const expert = expertBatch?.models.find((model) => model.key === key) ?? null;
+      const semantic = semanticBatch?.models.find((model) => model.key === key) ?? null;
+      const statuses = [expert?.status, semantic?.status].filter(
+        (item): item is NonNullable<typeof item> => Boolean(item),
+      );
+      const status = statuses.includes("FAILED")
+        ? "FAILED"
+        : statuses.length === 2 && statuses.every((item) => item === "DONE")
+          ? "DONE"
+          : statuses.includes("RUNNING")
+            ? "RUNNING"
+            : "PENDING";
+      return { key, label: modelLabel(key), expert, semantic, status };
+    });
   }, [comparison]);
 
-  const comparisonColumns = useMemo<ColumnsType<ComparisonRow>>(
+  const comparisonSummary = useMemo(() => {
+    const values = comparisonPairs
+      .map((pair) => ({
+        pair,
+        delta: metricDelta(pair.expert, pair.semantic, comparisonMetric),
+      }))
+      .filter((item) => item.delta !== null);
+    const average = (items: number[]) =>
+      items.length ? items.reduce((sum, item) => sum + item, 0) / items.length : null;
+    const expertValues = comparisonPairs
+      .map((pair) => pair.expert?.metrics?.[comparisonMetric])
+      .filter((item): item is number => item !== null && item !== undefined);
+    const semanticValues = comparisonPairs
+      .map((pair) => pair.semantic?.metrics?.[comparisonMetric])
+      .filter((item): item is number => item !== null && item !== undefined);
+    const best = comparisonPairs
+      .map((pair) => ({ pair, value: pair.semantic?.metrics?.[comparisonMetric] }))
+      .filter((item): item is { pair: ComparisonPair; value: number } => item.value !== null && item.value !== undefined)
+      .sort((left, right) => right.value - left.value)[0];
+    return {
+      improved: values.filter((item) => (item.delta ?? 0) > 0.0005).length,
+      degraded: values.filter((item) => (item.delta ?? 0) < -0.0005).length,
+      averageExpert: average(expertValues),
+      averageSemantic: average(semanticValues),
+      best,
+      total: values.length,
+    };
+  }, [comparisonPairs, comparisonMetric]);
+
+  const comparisonColumns = useMemo<ColumnsType<ComparisonPair>>(
     () => [
       {
         title: "模型",
-        dataIndex: "name",
-        render: (name: string) => <strong>{name}</strong>,
-      },
-      {
-        title: "特征集",
-        dataIndex: "feature_set",
-        width: 170,
-        render: (value: string) => (
-          <Tag color={value === "kamei14" ? "default" : "blue"}>
-            {value === "kamei14" ? "仅专家特征" : "专家 + 语义"}
-          </Tag>
-        ),
+        key: "model",
+        width: 180,
+        render: (_: unknown, row) => <strong>{row.label}</strong>,
       },
       {
         title: "状态",
         dataIndex: "status",
         width: 100,
         align: "center" as const,
-        render: (status: string, row) =>
-          row.error ? (
-            <Tag color="red" title={row.error}>
-              失败
-            </Tag>
-          ) : (
-            statusTag(status)
-          ),
+        render: (status: string) => statusTag(status),
       },
-      ...METRIC_COLUMNS.map((column) => ({
-        title: column.label,
-        key: column.key,
-        width: 110,
+      {
+        title: "仅专家特征",
+        key: "expert",
+        width: 130,
         align: "right" as const,
         className: "num-cell",
-        render: (_: unknown, row: ComparisonRow) =>
-          formatMetric(row.metrics?.[column.key]),
-      })),
+        render: (_: unknown, row) =>
+          formatMetric(row.expert?.metrics?.[comparisonMetric]),
+      },
+      {
+        title: "专家 + 语义",
+        key: "semantic",
+        width: 130,
+        align: "right" as const,
+        className: "num-cell",
+        render: (_: unknown, row) =>
+          formatMetric(row.semantic?.metrics?.[comparisonMetric]),
+      },
+      {
+        title: "变化",
+        key: "delta",
+        width: 110,
+        align: "center" as const,
+        render: (_: unknown, row) =>
+          deltaTag(metricDelta(row.expert, row.semantic, comparisonMetric)),
+      },
+      {
+        title: "结论",
+        key: "verdict",
+        width: 120,
+        render: (_: unknown, row) => {
+          const delta = metricDelta(row.expert, row.semantic, comparisonMetric);
+          if (delta === null) return <span className="muted">—</span>;
+          if (Math.abs(delta) < 0.0005) return <Tag>基本持平</Tag>;
+          return <Tag color={delta > 0 ? "green" : "red"}>{delta > 0 ? "语义更好" : "仅专家更好"}</Tag>;
+        },
+      },
     ],
-    [],
+    [comparisonMetric],
   );
 
   const classicAlgorithms = algorithms.filter((item) => item.category === "classic");
@@ -909,17 +1017,59 @@ export function TrainingPage() {
               {comparison.batches[0].split.test_samples} 条。对比训练不会改变仓库默认模型。
             </p>
           )}
-          {comparisonStarting || comparisonRows.length === 0 ? (
+          {comparisonStarting || comparisonPairs.length === 0 ? (
             <StateHint kind="loading" message="对比训练已排队，正在等待两侧完成…" />
           ) : (
-            <Table<ComparisonRow>
-              rowKey={(row) => `${row.batch_id}-${row.key}`}
-              size="small"
-              dataSource={comparisonRows}
-              columns={comparisonColumns}
-              pagination={false}
-              scroll={{ x: 1100 }}
-            />
+            <>
+              <div className="comparison-toolbar">
+                <span className="filter-label">对比指标</span>
+                <Segmented
+                  size="small"
+                  value={comparisonMetric}
+                  onChange={(value) => setComparisonMetric(value as ComparisonMetricKey)}
+                  options={COMPARISON_METRICS.map((item) => ({
+                    label: item.label,
+                    value: item.key,
+                  }))}
+                />
+                <span className="muted">变化 = 专家 + 语义 − 仅专家特征</span>
+              </div>
+              <div className="comparison-summary">
+                <div className="comparison-stat">
+                  <span>语义提升模型</span>
+                  <strong>
+                    {comparisonSummary.improved} / {comparisonSummary.total}
+                  </strong>
+                </div>
+                <div className="comparison-stat">
+                  <span>平均仅专家</span>
+                  <strong>{formatMetric(comparisonSummary.averageExpert)}</strong>
+                </div>
+                <div className="comparison-stat">
+                  <span>平均专家 + 语义</span>
+                  <strong>{formatMetric(comparisonSummary.averageSemantic)}</strong>
+                </div>
+                <div className="comparison-stat">
+                  <span>最佳语义模型</span>
+                  <strong>
+                    {comparisonSummary.best
+                      ? `${comparisonSummary.best.pair.label} · ${formatMetric(comparisonSummary.best.value)}`
+                      : "—"}
+                  </strong>
+                </div>
+              </div>
+              <p className="muted comparison-note">
+                绿色表示加入语义特征后指标提升，红色表示下降；只比较两侧都完成的模型。
+              </p>
+              <Table<ComparisonPair>
+                rowKey="key"
+                size="small"
+                dataSource={comparisonPairs}
+                columns={comparisonColumns}
+                pagination={false}
+                scroll={{ x: 850 }}
+              />
+            </>
           )}
         </Card>
       )}
