@@ -26,8 +26,14 @@ from app.services.prediction import (
 URL = "https://github.com/apache/lucene"
 
 
-def _seed(session: Session, probabilities: list[float], *, active: bool = True):
-    repository = RepositoryRepo(session).upsert(URL)
+def _seed(
+    session: Session,
+    probabilities: list[float],
+    *,
+    active: bool = True,
+    url: str = URL,
+):
+    repository = RepositoryRepo(session).upsert(url)
     model = ModelRun(
         name="xgb",
         model_type="xgboost",
@@ -67,6 +73,20 @@ def test_page_orders_by_risk_desc(session: Session) -> None:
 
     assert result.model_run_id == model.id
     assert [i.prediction.risk_probability for i in result.items] == [0.9, 0.5, 0.2]
+
+
+def test_repositories_use_their_own_models(session: Session) -> None:
+    """两个仓库各自的模型互不影响，风险列表不会串用另一仓库的模型。"""
+    repository_a, model_a = _seed(session, [0.9])
+    repository_b, model_b = _seed(session, [0.2], url="https://github.com/apache/lucene-solr")
+
+    result_a = list_risk_predictions(session, repository_a.id)
+    result_b = list_risk_predictions(session, repository_b.id)
+
+    assert result_a.model_run_id == model_a.id
+    assert result_b.model_run_id == model_b.id
+    assert {item.prediction.model_run_id for item in result_a.items} == {model_a.id}
+    assert {item.prediction.model_run_id for item in result_b.items} == {model_b.id}
 
 
 def test_page_orders_by_time_desc(session: Session) -> None:
