@@ -14,7 +14,7 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError, ErrorCode, success
@@ -73,8 +73,20 @@ def _ablation(samples: list[Sample], semantic_dim: int) -> dict:
     from sklearn.linear_model import LogisticRegression
     from sklearn.preprocessing import StandardScaler
 
-    cut = int(len(samples) * TRAIN_RATIO)
-    train, test = samples[:cut], samples[cut:]
+    semantic_names = [f"s{i}" for i in range(semantic_dim)]
+    # 两类特征集必须使用**同一批提交**，否则指标差异里混入了样本差异。
+    # 部分历史提交没有语义向量时，只在这部分提交缺失语义的仓库里会直接报
+    # 「缺少特征」；对比实验应退回到同时具备两类特征的公共样本。
+    comparable = (
+        [sample for sample in samples if all(name in sample.features for name in semantic_names)]
+        if semantic_dim
+        else samples
+    )
+    if not comparable:
+        return {"available": False, "reason": "没有同时具备专家特征与语义特征的样本"}
+
+    cut = int(len(comparable) * TRAIN_RATIO)
+    train, test = comparable[:cut], comparable[cut:]
     if (
         not train
         or not test
@@ -85,7 +97,7 @@ def _ablation(samples: list[Sample], semantic_dim: int) -> dict:
 
     feature_sets = [
         ("kamei14", list(ALL_FEATURES)),
-        ("kamei14+semantic", [*ALL_FEATURES, *[f"s{i}" for i in range(semantic_dim)]]),
+        ("kamei14+semantic", [*ALL_FEATURES, *semantic_names]),
     ]
     results: list[dict] = []
     for label, names in feature_sets:
@@ -167,14 +179,6 @@ def debug_overview(
             with_semantic += 1
             semantic_dim = max(semantic_dim, dim)
 
-    # 每次训练都会追加 8 条记录；按模型类型只保留最新一条，避免重复展示
-    latest_by_type: dict[str, ModelRun] = {}
-    for run in db.scalars(
-        select(ModelRun).where(ModelRun.name.like(f"%-{repository_id}-%")).order_by(ModelRun.id)
-    ):
-        latest_by_type[run.model_type] = run
-    models = [latest_by_type[key] for key in sorted(latest_by_type)]
-
     prediction_counts = dict(
         db.execute(
             select(Prediction.risk_level, func.count())
@@ -184,8 +188,28 @@ def debug_overview(
         ).all()
     )
 
-    # 风险列表与统计实际使用的模型（本仓库 AUC 最高、已产出预测）
+    # 风险列表与统计实际使用的模型（可能回退到全局模型）
     current_model = model_for_repository(db, repository_id)
+
+    # 每次训练都会追加多条记录；按模型类型只保留最新一条，避免重复展示。
+    # 仓库归属必须以 repository_id 为准，不能用模型名反推：模型名格式可能变化，
+    # 且「仓库 1」与「仓库 10」这类编号会互相误匹配。
+    latest_by_type: dict[str, ModelRun] = {}
+    for run in db.scalars(
+        select(ModelRun)
+        .where(
+            or_(
+                ModelRun.repository_id == repository_id,
+                ModelRun.repository_id.is_(None),
+            )
+        )
+        .order_by(ModelRun.id)
+    ):
+        previous = latest_by_type.get(run.model_type)
+        # 同类型既有仓库模型又有全局模型时优先展示仓库模型，全局模型仅作补充。
+        if previous is None or run.repository_id == repository_id:
+            latest_by_type[run.model_type] = run
+    models = [latest_by_type[key] for key in sorted(latest_by_type)]
 
     payload = {
         "repository": {
@@ -214,6 +238,11 @@ def debug_overview(
                 "name": run.name,
                 "model_type": run.model_type,
                 "feature_set": run.feature_set,
+                "scope": "repo"
+                if run.repository_id == repository_id
+                else "global"
+                if run.repository_id is None
+                else "cross",
                 "is_active": run.is_active,
                 "is_current": current_model is not None and run.id == current_model.id,
                 "auc": run.auc,
