@@ -2,6 +2,7 @@
 import { App as AntApp } from "antd";
 import {
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -140,6 +141,37 @@ const PAIRED_MODELS = {
   },
 };
 
+const HISTORY_MODELS = {
+  code: 0,
+  message: "ok",
+  traceId: "t",
+  data: {
+    total: 3,
+    items: [
+      {
+        ...MODELS.data.items[0],
+        id: 21,
+        name: "logistic-7-old",
+        model_type: "logistic",
+        trained_at: "2026-10-01T08:00:00",
+      },
+      {
+        ...MODELS.data.items[0],
+        id: 22,
+        name: "logistic-7-new",
+        model_type: "logistic",
+        trained_at: "2026-11-01T08:00:00",
+      },
+      {
+        ...MODELS.data.items[1],
+        id: 23,
+        name: "dnn-7-semantic",
+        trained_at: "2026-11-01T08:00:00",
+      },
+    ],
+  },
+};
+
 function stubApi(models: unknown = MODELS, activateFails = false): string[] {
   const calls: string[] = [];
   vi.stubGlobal("fetch", (url: string, init: RequestInit = {}) => {
@@ -181,6 +213,19 @@ describe("模型管理页", () => {
     expect(await screen.findByText("随机森林")).toBeTruthy();
     expect(screen.getByText("深度神经网络")).toBeTruthy();
     expect(screen.queryByText("random_forest")).toBeNull();
+  });
+
+  it("默认每个算法与特征集只显示最新版本，可展开历史", async () => {
+    stubApi(HISTORY_MODELS);
+    renderPage();
+
+    expect(await screen.findByText("logistic-7-new")).toBeTruthy();
+    expect(screen.queryByText("logistic-7-old")).toBeNull();
+    expect(screen.getByText(/隐藏 1 条/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("switch", { name: "显示历史全部模型" }));
+
+    expect(await screen.findByText("logistic-7-old")).toBeTruthy();
   });
 
   it("指标为空显示「—」，不显示成 0", async () => {

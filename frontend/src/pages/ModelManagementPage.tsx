@@ -5,6 +5,7 @@ import {
   Checkbox,
   Empty,
   Modal,
+  Switch,
   Table,
   Tag,
 } from "antd";
@@ -184,6 +185,7 @@ export function ModelManagementPage({
   const [activating, setActivating] = useState<number | null>(null);
   const [deleting, setDeleting] = useState<number | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ModelRun | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
   // 勾选显示的指标列；默认全选，去勾选后表格与对比区只保留勾选的列。
   const [visibleMetrics, setVisibleMetrics] = useState<MetricKey[]>([
     ...ALL_METRIC_KEYS,
@@ -409,6 +411,29 @@ export function ModelManagementPage({
     visibleMetrics.includes(column.key),
   );
 
+  // 每次训练都会追加一批模型；模型管理的“全部历史”保留用于删除/追溯，
+  // 但默认视图只展示每个算法 × 特征集的最新版本，避免同一算法重复几十行。
+  const latestModels = useMemo(() => {
+    const latest = new Map<string, ModelRun>();
+    for (const model of models) {
+      const key = `${model.repository_id ?? "global"}:${model.model_type}:${model.feature_set}`;
+      const previous = latest.get(key);
+      const currentTime = model.trained_at ?? "";
+      const previousTime = previous?.trained_at ?? "";
+      if (
+        previous === undefined ||
+        currentTime > previousTime ||
+        (currentTime === previousTime && model.id > previous.id) ||
+        model.is_active
+      ) {
+        latest.set(key, model);
+      }
+    }
+    return [...latest.values()];
+  }, [models]);
+  const displayModels = showHistory ? models : latestModels;
+  const hiddenHistoryCount = models.length - latestModels.length;
+
   const picked = models.filter((model) => selected.includes(model.id));
   const activeCount = models.filter((model) => model.is_active).length;
   const activeModel = models.find((model) => model.is_active) ?? null;
@@ -421,7 +446,7 @@ export function ModelManagementPage({
       actions={
         !loading && models.length > 0 ? (
           <span className="muted">
-            共 {models.length} 个模型 ·{" "}
+            共 {models.length} 个模型 · {latestModels.length} 个最新版本 ·{" "}
             {activeCount === 1 ? "1 个默认" : `${activeCount} 个默认`}
           </span>
         ) : undefined
@@ -468,12 +493,29 @@ export function ModelManagementPage({
                 value={visibleMetrics}
                 onChange={(values) => setVisibleMetrics(values as MetricKey[])}
               />
+              <label className="filter-check" style={{ marginLeft: "auto" }}>
+                <Switch
+                  size="small"
+                  checked={showHistory}
+                  onChange={(checked) => {
+                    setShowHistory(checked);
+                    setSelected([]);
+                  }}
+                  aria-label="显示历史全部模型"
+                />
+                <span className="muted">
+                  显示历史全部模型
+                  {hiddenHistoryCount > 0 && !showHistory
+                    ? `（隐藏 ${hiddenHistoryCount} 条）`
+                    : ""}
+                </span>
+              </label>
             </div>
             <Table<ModelRun>
               rowKey="id"
               className="model-table"
               size="small"
-              dataSource={models}
+              dataSource={displayModels}
               columns={columns}
               pagination={false}
               tableLayout="fixed"
