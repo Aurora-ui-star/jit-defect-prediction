@@ -24,7 +24,7 @@ from app.models.model_run import ModelRun
 from app.models.prediction import Prediction
 from app.models.repository import AnalysisStage, Repository, TaskStatus
 from app.offline.artifact import load_model, save_model
-from app.offline.features import ALL_FEATURES, FEATURE_TO_COLUMN, commit_features
+from app.offline.features import ALL_FEATURES, FEATURE_TO_COLUMN, commit_features_many
 from app.offline.inference import predict_and_persist
 from app.offline.ingest import parse_and_persist
 from app.offline.metrics import (
@@ -206,7 +206,10 @@ def _label(context: PipelineContext) -> None:
     一次计算得到「引入提交 → 修复提交集合」，同时回填缺陷类型与每一对链路的
     修复提交信息，供 `/commits/{hash}/szz` 直接查询，不再重复回溯。
     """
-    mapping = defect_introducing_map(context.git)
+    mapping = defect_introducing_map(
+        context.git,
+        progress=lambda done, total: _report_progress(context, done, total),
+    )
     timeline = context.git.timeline()
     by_hash = {info.hash: info for info in timeline}
 
@@ -246,12 +249,19 @@ def _features(context: PipelineContext) -> None:
     commits = context.commits()
     total = len(commits)
     _report_progress(context, 0, total)
-    for index, commit in enumerate(commits, start=1):
-        if vectors.get_by_commit(commit.id) is None:
-            features = commit_features(context.git, commit.commit_hash)
+    missing = [commit for commit in commits if vectors.get_by_commit(commit.id) is None]
+    completed = total - len(missing)
+    batch_size = 100
+    for start in range(0, len(missing), batch_size):
+        batch = missing[start : start + batch_size]
+        features_by_hash = commit_features_many(
+            context.git, [commit.commit_hash for commit in batch]
+        )
+        for commit in batch:
+            features = features_by_hash[commit.commit_hash]
             save_features(context.session, commit.id, features)
-        if index % 25 == 0 or index == total:
-            _report_progress(context, index, total)
+        completed += len(batch)
+        _report_progress(context, completed, total)
 
 
 def _semantic(context: PipelineContext) -> None:

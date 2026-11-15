@@ -180,3 +180,39 @@ def commit_features(repo: GitRepo, commit_hash: str) -> dict[str, float]:
         history_features(repo.commit_info(commit_hash), repo.history_before(commit_hash))
     )
     return features
+
+
+def commit_features_many(
+    repo: GitRepo, commit_hashes: Sequence[str]
+) -> dict[str, dict[str, float]]:
+    """批量计算多条提交的 Kamei 特征。
+
+    规模特征中的 LT 需要读取每条提交父版本的文件内容；逐提交调用
+    ``git cat-file`` 会产生大量子进程。这里把所有父版本请求合并为一次
+    ``git cat-file --batch``，其余历史特征仍复用内存时间线。
+    """
+    changes_by_hash = {
+        commit_hash: repo.changed_files(commit_hash) for commit_hash in commit_hashes
+    }
+    parents = {commit_hash: repo.parent(commit_hash) for commit_hash in commit_hashes}
+    requests = {
+        (parents[commit_hash], change.path)
+        for commit_hash, changes in changes_by_hash.items()
+        if parents[commit_hash] is not None
+        for change in changes
+    }
+    line_counts = repo.line_counts_for_requests(sorted(requests))
+
+    result: dict[str, dict[str, float]] = {}
+    for commit_hash, changes in changes_by_hash.items():
+        parent = parents[commit_hash]
+        lines_before = {
+            change.path: line_counts.get((parent, change.path), 0) if parent else 0
+            for change in changes
+        }
+        features = size_and_diffusion(changes, lines_before)
+        features.update(
+            history_features(repo.commit_info(commit_hash), repo.history_before(commit_hash))
+        )
+        result[commit_hash] = features
+    return result
