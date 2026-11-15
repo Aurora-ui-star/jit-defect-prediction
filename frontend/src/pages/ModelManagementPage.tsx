@@ -5,6 +5,8 @@ import {
   Checkbox,
   Empty,
   Modal,
+  Segmented,
+  Select,
   Switch,
   Table,
   Tag,
@@ -25,7 +27,7 @@ import { PageFrame } from "../components/console/PageFrame";
 import { SectionCard } from "../components/console/SectionCard";
 import { WorkflowNext } from "../components/console/WorkflowNext";
 import { StateHint } from "../components/StateHint";
-import { goTo, useConsoleState } from "../state/consoleState";
+import { goTo, setConsoleState, useConsoleState } from "../state/consoleState";
 import { DEMO_MODELS } from "../demo/mockConsoleData";
 import { formatDateTime } from "../utils/format";
 
@@ -74,6 +76,7 @@ const MODEL_ORDER = [
   "cnn",
   "transformer",
 ];
+const CLASSIC_MODEL_TYPES = new Set(MODEL_ORDER.slice(0, 4));
 
 const FEATURE_SET_LABELS: Record<string, string> = {
   kamei14: "仅专家特征",
@@ -82,6 +85,15 @@ const FEATURE_SET_LABELS: Record<string, string> = {
 
 function featureSetLabel(value: string): string {
   return FEATURE_SET_LABELS[value] ?? value;
+}
+
+function modelOrderIndex(modelType: string): number {
+  const index = MODEL_ORDER.indexOf(modelType);
+  return index === -1 ? MODEL_ORDER.length : index;
+}
+
+function featureSetOrder(value: string): number {
+  return value === "kamei14" ? 0 : value === "kamei14+semantic" ? 1 : 2;
 }
 
 function repositoryLabel(repositoryId: number | null | undefined): string {
@@ -177,7 +189,7 @@ export function ModelManagementPage({
   onGoTraining,
 }: ModelManagementPageProps) {
   const { message } = AntApp.useApp();
-  const { demo } = useConsoleState();
+  const { demo, repo } = useConsoleState();
   const [models, setModels] = useState<ModelRun[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -186,6 +198,15 @@ export function ModelManagementPage({
   const [deleting, setDeleting] = useState<number | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ModelRun | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  const [repositoryFilter, setRepositoryFilter] = useState<string>(
+    repo === null ? "all" : String(repo),
+  );
+  const [algorithmCategory, setAlgorithmCategory] = useState<
+    "all" | "classic" | "deep"
+  >("all");
+  const [featureSetFilter, setFeatureSetFilter] = useState<
+    "all" | "kamei14" | "kamei14+semantic"
+  >("all");
   // 勾选显示的指标列；默认全选，去勾选后表格与对比区只保留勾选的列。
   const [visibleMetrics, setVisibleMetrics] = useState<MetricKey[]>([
     ...ALL_METRIC_KEYS,
@@ -213,6 +234,10 @@ export function ModelManagementPage({
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    setRepositoryFilter(repo === null ? "all" : String(repo));
+  }, [repo]);
 
   const handleActivate = async (modelRunId: number) => {
     if (demo) {
@@ -280,6 +305,8 @@ export function ModelManagementPage({
         width: 220,
         fixed: "left",
         className: "model-name-column",
+        sorter: (left: ModelRun, right: ModelRun) =>
+          left.name.localeCompare(right.name),
         render: (name: string, row) => (
           <span className="model-name">
             <strong>{name}</strong>
@@ -292,6 +319,8 @@ export function ModelManagementPage({
         dataIndex: "model_type",
         width: 140,
         className: "model-algorithm-column",
+        sorter: (left: ModelRun, right: ModelRun) =>
+          modelOrderIndex(left.model_type) - modelOrderIndex(right.model_type),
         render: (type: string) => modelLabel(type),
       },
       {
@@ -299,12 +328,16 @@ export function ModelManagementPage({
         dataIndex: "feature_set",
         width: 160,
         className: "model-feature-column",
+        sorter: (left: ModelRun, right: ModelRun) =>
+          featureSetOrder(left.feature_set) - featureSetOrder(right.feature_set),
         render: (value: string) => featureSetLabel(value),
       },
       {
         title: "所属仓库",
         dataIndex: "repository_id",
         width: 120,
+        sorter: (left: ModelRun, right: ModelRun) =>
+          (left.repository_id ?? 0) - (right.repository_id ?? 0),
         render: (value: number | null | undefined) => repositoryLabel(value),
       },
       {
@@ -313,6 +346,8 @@ export function ModelManagementPage({
         width: 132,
         align: "center" as const,
         className: "time-cell model-time-column",
+        sorter: (left: ModelRun, right: ModelRun) =>
+          (left.trained_at ?? "").localeCompare(right.trained_at ?? ""),
         render: (value: string | null) => (value ? formatDateTime(value) : "—"),
       },
       ...METRIC_COLUMNS.filter((column) =>
@@ -392,7 +427,83 @@ export function ModelManagementPage({
     }));
   }, [models, selected, visibleMetrics]);
 
-  const featureSetPairs = useMemo(() => buildFeatureSetPairs(models), [models]);
+  // 每次训练都会追加一批模型；模型管理的“全部历史”保留用于删除/追溯，
+  // 但默认视图只展示每个算法 × 特征集的最新版本，避免同一算法重复几十行。
+  const filteredModels = useMemo(
+    () =>
+      models.filter((model) => {
+        const repositoryMatches =
+          repositoryFilter === "all"
+            ? true
+            : repositoryFilter === "global"
+              ? model.repository_id == null
+              : model.repository_id === Number(repositoryFilter) ||
+                model.repository_id === undefined;
+        const categoryMatches =
+          algorithmCategory === "all" ||
+          (algorithmCategory === "classic"
+            ? CLASSIC_MODEL_TYPES.has(model.model_type)
+            : !CLASSIC_MODEL_TYPES.has(model.model_type));
+        const featureSetMatches =
+          featureSetFilter === "all" || model.feature_set === featureSetFilter;
+        return repositoryMatches && categoryMatches && featureSetMatches;
+      }),
+    [models, repositoryFilter, algorithmCategory, featureSetFilter],
+  );
+
+  const latestModels = useMemo(() => {
+    const latest = new Map<string, ModelRun>();
+    for (const model of filteredModels) {
+      const key = `${model.repository_id ?? "global"}:${model.model_type}:${model.feature_set}`;
+      const previous = latest.get(key);
+      const currentTime = model.trained_at ?? "";
+      const previousTime = previous?.trained_at ?? "";
+      if (
+        previous === undefined ||
+        currentTime > previousTime ||
+        (currentTime === previousTime && model.id > previous.id) ||
+        model.is_active
+      ) {
+        latest.set(key, model);
+      }
+    }
+    return [...latest.values()];
+  }, [filteredModels]);
+
+  const sortModelsForDisplay = (left: ModelRun, right: ModelRun) => {
+    const repository = (left.repository_id ?? 0) - (right.repository_id ?? 0);
+    if (repository !== 0) return repository;
+    const algorithm = modelOrderIndex(left.model_type) - modelOrderIndex(right.model_type);
+    if (algorithm !== 0) return algorithm;
+    const featureSet = featureSetOrder(left.feature_set) - featureSetOrder(right.feature_set);
+    if (featureSet !== 0) return featureSet;
+    return (right.trained_at ?? "").localeCompare(left.trained_at ?? "") || right.id - left.id;
+  };
+  const displayModels = (showHistory ? filteredModels : latestModels)
+    .slice()
+    .sort(sortModelsForDisplay);
+  const hiddenHistoryCount = filteredModels.length - latestModels.length;
+
+  const repositoryOptions = useMemo(() => {
+    const ids = [
+      ...new Set(
+        models
+          .map((model) => model.repository_id)
+          .filter((id): id is number => id !== null && id !== undefined),
+      ),
+    ];
+    return [
+      { value: "all", label: "全部仓库" },
+      ...ids
+        .sort((left, right) => left - right)
+        .map((id) => ({ value: String(id), label: `仓库 #${id}` })),
+    ];
+  }, [models]);
+
+  const featureSetPairs = useMemo(
+    () => buildFeatureSetPairs(filteredModels),
+    [filteredModels],
+  );
   const comparablePairs = featureSetPairs.filter(isComparablePair);
   const aucComparable = comparablePairs.filter(
     (pair) => pair.expert.auc !== null && pair.semantic.auc !== null,
@@ -411,29 +522,6 @@ export function ModelManagementPage({
     visibleMetrics.includes(column.key),
   );
 
-  // 每次训练都会追加一批模型；模型管理的“全部历史”保留用于删除/追溯，
-  // 但默认视图只展示每个算法 × 特征集的最新版本，避免同一算法重复几十行。
-  const latestModels = useMemo(() => {
-    const latest = new Map<string, ModelRun>();
-    for (const model of models) {
-      const key = `${model.repository_id ?? "global"}:${model.model_type}:${model.feature_set}`;
-      const previous = latest.get(key);
-      const currentTime = model.trained_at ?? "";
-      const previousTime = previous?.trained_at ?? "";
-      if (
-        previous === undefined ||
-        currentTime > previousTime ||
-        (currentTime === previousTime && model.id > previous.id) ||
-        model.is_active
-      ) {
-        latest.set(key, model);
-      }
-    }
-    return [...latest.values()];
-  }, [models]);
-  const displayModels = showHistory ? models : latestModels;
-  const hiddenHistoryCount = models.length - latestModels.length;
-
   const picked = models.filter((model) => selected.includes(model.id));
   const activeCount = models.filter((model) => model.is_active).length;
   const activeModel = models.find((model) => model.is_active) ?? null;
@@ -446,7 +534,7 @@ export function ModelManagementPage({
       actions={
         !loading && models.length > 0 ? (
           <span className="muted">
-            共 {models.length} 个模型 · {latestModels.length} 个最新版本 ·{" "}
+            共 {models.length} 个模型 · 当前显示 {displayModels.length} 条 ·{" "}
             {activeCount === 1 ? "1 个默认" : `${activeCount} 个默认`}
           </span>
         ) : undefined
@@ -481,6 +569,49 @@ export function ModelManagementPage({
             <p className="muted" style={{ marginBottom: 12 }}>
               点击任一指标列头可排序；指标为「—」表示该模型尚未评估，排序时统一排在末尾。
             </p>
+            <div className="metric-filter" style={{ marginBottom: 12 }}>
+              <span className="filter-label">所属仓库</span>
+              <Select
+                style={{ minWidth: 150 }}
+                value={repositoryFilter}
+                onChange={(value) => {
+                  setRepositoryFilter(value);
+                  setConsoleState({
+                    repo: value === "all" ? null : Number(value),
+                  });
+                }}
+                options={repositoryOptions}
+                aria-label="按仓库筛选模型"
+              />
+              <span className="filter-label">算法类别</span>
+              <Segmented
+                size="small"
+                value={algorithmCategory}
+                onChange={(value) =>
+                  setAlgorithmCategory(value as "all" | "classic" | "deep")
+                }
+                options={[
+                  { value: "all", label: "全部" },
+                  { value: "classic", label: "经典机器学习" },
+                  { value: "deep", label: "深度学习" },
+                ]}
+              />
+              <span className="filter-label">特征集</span>
+              <Segmented
+                size="small"
+                value={featureSetFilter}
+                onChange={(value) =>
+                  setFeatureSetFilter(
+                    value as "all" | "kamei14" | "kamei14+semantic",
+                  )
+                }
+                options={[
+                  { value: "all", label: "全部" },
+                  { value: "kamei14", label: "仅专家" },
+                  { value: "kamei14+semantic", label: "专家 + 语义" },
+                ]}
+              />
+            </div>
             <div className="metric-filter" style={{ marginBottom: 12 }}>
               <span className="muted" style={{ marginRight: 8 }}>
                 显示指标：

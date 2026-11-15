@@ -1,4 +1,4 @@
-import { Drawer, Dropdown } from "antd";
+import { Drawer, Dropdown, Select } from "antd";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -38,6 +38,11 @@ interface AppLayoutProps {
   active: PageKey;
   /** 顶栏显示的仓库/提交上下文，如「仓库 #5」 */
   context?: string | null;
+  /** 全局仓库选择器选项；传入后顶栏直接提供仓库切换。 */
+  repositories?: { value: number; label: string }[];
+  repositoryId?: number | null;
+  allowAllRepositories?: boolean;
+  onSelectRepository?: (repositoryId: number | null) => void;
   onNavigate: (key: PageKey) => void;
   /** 返回当前页面的上一级；根页面不传 */
   onBack?: () => void;
@@ -398,6 +403,10 @@ function SidebarContent({
 export function AppLayout({
   active,
   context,
+  repositories,
+  repositoryId,
+  allowAllRepositories = false,
+  onSelectRepository,
   onNavigate,
   onBack,
   health,
@@ -590,7 +599,31 @@ export function AppLayout({
                 {preferencesNotice}
               </span>
             )}
-            <span className="topbar-context-pill">{context ?? "未选择仓库"}</span>
+            {onSelectRepository && repositories && repositories.length > 0 ? (
+              <Select<number>
+                className="topbar-repo-select"
+                size="small"
+                showSearch
+                optionFilterProp="label"
+                popupMatchSelectWidth={false}
+                value={
+                  repositoryId ?? (allowAllRepositories ? 0 : undefined)
+                }
+                placeholder="选择仓库"
+                aria-label="全局仓库选择"
+                onChange={(value) =>
+                  onSelectRepository(value === 0 ? null : value)
+                }
+                options={[
+                  ...(allowAllRepositories
+                    ? [{ value: 0, label: "全部仓库" }]
+                    : []),
+                  ...repositories,
+                ]}
+              />
+            ) : (
+              <span className="topbar-context-pill">{context ?? "未选择仓库"}</span>
+            )}
             {onToggleDemo && (
               <button
                 type="button"

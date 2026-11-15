@@ -26,6 +26,7 @@ import {
 } from "./state/consoleState";
 import type { ConsoleView } from "./state/consoleState";
 import { useConsolePreferences } from "./state/preferences";
+import { useRepositories } from "./state/repositories";
 import { createAntdTheme } from "./theme/antdTheme";
 
 // 业务页面全部按需加载；首屏只包含登录页、工作台外壳和当前页面。
@@ -115,6 +116,19 @@ export default function App() {
     rememberRepository,
   } = preferences;
   const restoredPreferenceRef = useRef(false);
+  const needsAuth = authEnabled && authReady && user === null;
+  const repositoriesEnabled = !authEnabled || (authReady && user !== null);
+  const repositoryStore = useRepositories({
+    autoSelect: false,
+    enabled: repositoriesEnabled,
+  });
+  const repositoryOptions = repositoryStore.items.map((repository) => ({
+    value: repository.id,
+    label: `#${repository.id} ${repository.url.replace(
+      /^https?:\/\/github\.com\//,
+      "",
+    )}`,
+  }));
 
   useEffect(() => {
     apiGet<HealthSummary & { app: string }>("/health")
@@ -193,10 +207,6 @@ export default function App() {
     writeConsoleState(DEFAULT_CONSOLE_STATE, "push");
   };
 
-  // 登录开关开启且未拿到用户时，只渲染登录/注册页——不渲染外壳，
-  // 避免用户看见一个「什么都点不动」的空控制台。
-  const needsAuth = authEnabled && authReady && user === null;
-
   return (
     <ConfigProvider
       locale={zhCN}
@@ -219,6 +229,12 @@ export default function App() {
           <AppLayout
             active={state.view}
             context={state.repo !== null ? `仓库 #${state.repo}` : null}
+            repositories={repositoryOptions}
+            repositoryId={state.repo}
+            allowAllRepositories={state.view === "models" || state.view === "repositories"}
+            onSelectRepository={(repositoryId) =>
+              writeConsoleState({ repo: repositoryId })
+            }
             health={health}
             onNavigate={(key) => goTo({ view: key as ConsoleView })}
             onBack={
