@@ -10,10 +10,13 @@ import {
   activateModel,
   fetchAlgorithms,
   fetchTrainingBatch,
+  fetchTrainingComparison,
   startTraining,
+  startTrainingComparison,
 } from "../api/training";
 import type {
   AlgorithmMeta,
+  ComparisonStatus,
   ModelMetrics,
   ParamMeta,
   TrainingBatch,
@@ -59,6 +62,12 @@ const METRIC_COLUMNS: { key: keyof ModelMetrics; label: string }[] = [
   { key: "recall_at_20pct_loc", label: "Recall@20%LOC" },
   { key: "popt", label: "Popt" },
 ];
+
+type ComparisonRow = TrainingModelState & {
+  feature_set: string;
+  batch_status: string;
+  batch_id: string;
+};
 
 /** 指标格式化：null 显示「—」，不能当 0 显示。 */
 function formatMetric(value: number | null | undefined): string {
@@ -172,6 +181,10 @@ export function TrainingPage() {
   );
 
   const [batch, setBatch] = useState<TrainingBatch | null>(null);
+  const [comparison, setComparison] = useState<ComparisonStatus | null>(null);
+  const [comparisonId, setComparisonId] = useState<string | null>(null);
+  const [comparisonStarting, setComparisonStarting] = useState(false);
+  const [comparisonError, setComparisonError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [pollStopped, setPollStopped] = useState<string | null>(null);
@@ -297,6 +310,38 @@ export function TrainingPage() {
     return () => window.clearInterval(timer);
   }, [batch, pollStopped, poll]);
 
+  // 对比训练是两条批次，单独轮询；两侧都到终态后停止。
+  useEffect(() => {
+    if (!comparisonId) return;
+    let cancelled = false;
+    let timer = 0;
+    const tick = async () => {
+      try {
+        const data = await fetchTrainingComparison(comparisonId);
+        if (cancelled) return;
+        setComparison(data);
+        if (
+          data.batches.every(
+            (item) => item.status === "DONE" || item.status === "FAILED",
+          )
+        ) {
+          window.clearInterval(timer);
+          setComparisonId(null);
+        }
+      } catch (cause) {
+        if (cancelled) return;
+        setComparisonError(asApiError(cause).message);
+        setComparisonId(null);
+      }
+    };
+    void tick();
+    timer = window.setInterval(() => void tick(), POLL_INTERVAL_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [comparisonId]);
+
   const handleTrain = async () => {
     if (repositoryId === null || !canSubmit) return;
     setSubmitting(true);
@@ -349,6 +394,47 @@ export function TrainingPage() {
       setError(asApiError(cause).message);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleCompare = async () => {
+    if (repositoryId === null || !canSubmit || labelSource !== "szz") return;
+    setComparisonStarting(true);
+    setComparisonError(null);
+    setComparison(null);
+    try {
+      if (consoleState.demo) {
+        const expert = buildDemoTrainingBatch({
+          repositoryId,
+          featureSet: "kamei14",
+          models: selected,
+          trainRatio,
+        });
+        const semantic = buildDemoTrainingBatch({
+          repositoryId,
+          featureSet: "kamei14+semantic",
+          models: selected,
+          trainRatio,
+        });
+        setComparison({
+          comparison_id: "demo-comparison",
+          batches: [expert, semantic],
+        });
+        return;
+      }
+      const hyperparams = Object.fromEntries(
+        selected.map((key) => [key, params[key] ?? {}]),
+      );
+      const started = await startTrainingComparison(repositoryId, {
+        models: selected,
+        train_ratio: trainRatio,
+        hyperparams,
+      });
+      setComparisonId(started.comparison_id);
+    } catch (cause) {
+      setComparisonError(asApiError(cause).message);
+    } finally {
+      setComparisonStarting(false);
     }
   };
 
@@ -431,6 +517,62 @@ export function TrainingPage() {
     // handleActivate 只依赖 batch 与 activating，随下面两个依赖即可
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [batch, activating],
+  );
+
+  const comparisonRows = useMemo<ComparisonRow[]>(() => {
+    if (!comparison) return [];
+    return comparison.batches.flatMap((item) =>
+      item.models.map((model) => ({
+        ...model,
+        feature_set: item.config.feature_set,
+        batch_status: item.status,
+        batch_id: item.batch_id,
+      })),
+    );
+  }, [comparison]);
+
+  const comparisonColumns = useMemo<ColumnsType<ComparisonRow>>(
+    () => [
+      {
+        title: "模型",
+        dataIndex: "name",
+        render: (name: string) => <strong>{name}</strong>,
+      },
+      {
+        title: "特征集",
+        dataIndex: "feature_set",
+        width: 170,
+        render: (value: string) => (
+          <Tag color={value === "kamei14" ? "default" : "blue"}>
+            {value === "kamei14" ? "仅专家特征" : "专家 + 语义"}
+          </Tag>
+        ),
+      },
+      {
+        title: "状态",
+        dataIndex: "status",
+        width: 100,
+        align: "center" as const,
+        render: (status: string, row) =>
+          row.error ? (
+            <Tag color="red" title={row.error}>
+              失败
+            </Tag>
+          ) : (
+            statusTag(status)
+          ),
+      },
+      ...METRIC_COLUMNS.map((column) => ({
+        title: column.label,
+        key: column.key,
+        width: 110,
+        align: "right" as const,
+        className: "num-cell",
+        render: (_: unknown, row: ComparisonRow) =>
+          formatMetric(row.metrics?.[column.key]),
+      })),
+    ],
+    [],
   );
 
   const classicAlgorithms = algorithms.filter((item) => item.category === "classic");
@@ -634,6 +776,19 @@ export function TrainingPage() {
           >
             开始训练
           </Button>
+          <Button
+            className="soft-button"
+            loading={comparisonStarting || comparisonId !== null}
+            disabled={
+              !canSubmit ||
+              labelSource !== "szz" ||
+              comparisonStarting ||
+              comparisonId !== null
+            }
+            onClick={() => void handleCompare()}
+          >
+            对比两类特征集
+          </Button>
           <span className="muted">
             {repositoryId === null
               ? "请先选择仓库"
@@ -708,6 +863,41 @@ export function TrainingPage() {
           <p className="muted" style={{ marginTop: 12 }}>
             展开任一行可看该模型的逐轮训练曲线。
           </p>
+        </Card>
+      )}
+
+      {(comparison || comparisonStarting || comparisonError) && (
+        <Card
+          title="两类特征集对比"
+          className="panel-card"
+          extra={<Tag color="purple">同切分 · 同模型</Tag>}
+        >
+          {comparisonError && (
+            <Alert
+              type="error"
+              showIcon
+              message={comparisonError}
+              style={{ marginBottom: 12 }}
+            />
+          )}
+          {comparison && comparison.batches[0]?.split && (
+            <p className="muted">
+              共同切分：训练 {comparison.batches[0].split.train_samples} 条 / 测试{" "}
+              {comparison.batches[0].split.test_samples} 条。对比训练不会改变仓库默认模型。
+            </p>
+          )}
+          {comparisonStarting || comparisonRows.length === 0 ? (
+            <StateHint kind="loading" message="对比训练已排队，正在等待两侧完成…" />
+          ) : (
+            <Table<ComparisonRow>
+              rowKey={(row) => `${row.batch_id}-${row.key}`}
+              size="small"
+              dataSource={comparisonRows}
+              columns={comparisonColumns}
+              pagination={false}
+              scroll={{ x: 1100 }}
+            />
+          )}
         </Card>
       )}
 
