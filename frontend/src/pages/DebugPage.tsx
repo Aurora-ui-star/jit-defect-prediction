@@ -9,6 +9,7 @@ import {
   MODEL_METRIC_COLUMNS,
   featureSetLabel,
   metricText,
+  modelDisplayName,
 } from "../utils/modelTable";
 import { formatRepositoryLabel } from "../utils/repositoryLabel";
 
@@ -118,7 +119,7 @@ export function DebugPage() {
         modelOrderIndex(left.model_type) - modelOrderIndex(right.model_type),
       render: (_: unknown, row: ModelRow) => (
         <span>
-          {row.name} <Tag>{row.model_type}</Tag>{" "}
+          {modelDisplayName(row)} <Tag>{row.model_type}</Tag>{" "}
           <Tag color={row.feature_set === "kamei14" ? "default" : "blue"}>
             {featureSetLabel(row.feature_set)}
           </Tag>

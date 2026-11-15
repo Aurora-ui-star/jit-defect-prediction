@@ -2,7 +2,7 @@ import { Alert, Button, Select, Space, Tag } from "antd";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { asApiError } from "../api/client";
-import { fetchModels, modelLabel } from "../api/models";
+import { fetchModels } from "../api/models";
 import { runPrediction } from "../api/predictions";
 import { fetchRepositories } from "../api/repositories";
 import type { PredictionRunResult } from "../api/predictions";
@@ -15,6 +15,7 @@ import {
   formatRepositoryLabel,
   formatRepositoryLabelById,
 } from "../utils/repositoryLabel";
+import { modelDisplayName } from "../utils/modelTable";
 import { DemoPredictPage } from "./DemoPredictPage";
 
 /** 预测页（九宫格 ⑤）：选模型 + 选待预测仓库，发起预测并展示风险分布。 */
@@ -134,7 +135,7 @@ function PredictPageInner() {
             onChange={(value) => setConsoleState({ model: value })}
             options={models.map((item) => ({
               value: item.id,
-              label: `${item.name}（${modelLabel(item.model_type)} · ${modelSourceLabel(item, repositories)} · AUC ${
+              label: `${modelDisplayName(item)}（${modelSourceLabel(item, repositories)} · AUC ${
                 item.auc === null ? "—" : item.auc.toFixed(3)
               }）`,
             }))}

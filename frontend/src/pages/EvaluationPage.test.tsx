@@ -128,8 +128,8 @@ describe("评估页 —— 指标勾选与模型来源", () => {
     stubApi();
     renderWithState(<EvaluationPage />, { repo: 7 });
 
-    expect(await screen.findByText("logistic-7-11")).toBeTruthy();
-    expect(screen.getByText("logistic-global-3")).toBeTruthy();
+    expect(await screen.findByText("逻辑回归 · 11")).toBeTruthy();
+    expect(screen.getByText("逻辑回归 · global-3")).toBeTruthy();
     expect(screen.getByText("本仓库模型")).toBeTruthy();
     expect(screen.getByText("全局模型")).toBeTruthy();
     expect(screen.getByRole("columnheader", { name: "特征集" })).toBeTruthy();
@@ -141,7 +141,7 @@ describe("评估页 —— 指标勾选与模型来源", () => {
     const { calls } = stubApi();
     renderWithState(<EvaluationPage />, { repo: 7 });
 
-    await screen.findByText("logistic-7-11");
+    await screen.findByText("逻辑回归 · 11");
     expect(
       calls.some((path) => path.includes("metrics=auc,f1,precision,mcc")),
     ).toBe(true);
@@ -162,7 +162,7 @@ describe("评估页 —— 指标勾选与模型来源", () => {
     stubApi();
     renderWithState(<EvaluationPage />, { repo: 7 });
 
-    await screen.findByText("logistic-7-11");
+    await screen.findByText("逻辑回归 · 11");
     expect(screen.getByRole("columnheader", { name: "评估阈值" })).toBeTruthy();
     // 两个模型行各有一个 0.50
     expect(screen.getAllByText("0.50").length).toBeGreaterThanOrEqual(2);
@@ -172,35 +172,35 @@ describe("评估页 —— 指标勾选与模型来源", () => {
     stubApi([REPO_MODEL, OLDER_REPO_MODEL, GLOBAL_MODEL]);
     renderWithState(<EvaluationPage />, { repo: 7 });
 
-    expect(await screen.findByText("logistic-7-11")).toBeTruthy();
-    expect(screen.queryByText("logistic-7-10")).toBeNull();
+    expect(await screen.findByText("逻辑回归 · 11")).toBeTruthy();
+    expect(screen.queryByText("逻辑回归 · 10")).toBeNull();
     expect(screen.getByText(/已隐藏 1 条历史记录/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("switch", { name: "显示历史全部模型" }));
 
-    expect(await screen.findByText("logistic-7-10")).toBeTruthy();
+    expect(await screen.findByText("逻辑回归 · 10")).toBeTruthy();
   });
 
   it("支持按算法类别和特征集筛选模型", async () => {
     stubApi([REPO_MODEL, DEEP_MODEL]);
     renderWithState(<EvaluationPage />, { repo: 7 });
 
-    expect(await screen.findByText("logistic-7-11")).toBeTruthy();
-    expect(screen.getByText("dnn-7-12")).toBeTruthy();
+    expect(await screen.findByText("逻辑回归 · 11")).toBeTruthy();
+    expect(screen.getByText("深度神经网络 · 12")).toBeTruthy();
 
     fireEvent.click(screen.getByText("深度学习"));
-    await waitFor(() => expect(screen.queryByText("logistic-7-11")).toBeNull());
-    expect(screen.getByText("dnn-7-12")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText("逻辑回归 · 11")).toBeNull());
+    expect(screen.getByText("深度神经网络 · 12")).toBeTruthy();
 
     fireEvent.click(screen.getByText("仅专家"));
-    await waitFor(() => expect(screen.queryByText("dnn-7-12")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("深度神经网络 · 12")).toBeNull());
   });
 
   it("保存阈值后提示重算预测与模型指标，并重新拉取指标", async () => {
     const { calls } = stubApi();
     renderWithState(<EvaluationPage />, { repo: 7 });
 
-    await screen.findByText("logistic-7-11");
+    await screen.findByText("逻辑回归 · 11");
     const before = calls.filter((path) => path.includes("/models")).length;
 
     const input = screen.getByRole("spinbutton", { name: "缺陷阈值" });
@@ -222,7 +222,7 @@ describe("评估页 —— 指标勾选与模型来源", () => {
     stubApi();
     renderWithState(<EvaluationPage />, { repo: 7 });
 
-    await screen.findByText("logistic-7-11");
+    await screen.findByText("逻辑回归 · 11");
     expect(screen.getByRole("slider", { name: "缺陷阈值滑块" })).toBeTruthy();
   });
 });

@@ -1,3 +1,4 @@
+import { modelLabel } from "../api/models";
 import type { MetricKey } from "../api/models";
 
 export interface ModelMetricColumn {
@@ -43,4 +44,21 @@ export function featureSetLabel(value: string): string {
 
 export function metricText(value: number | null | undefined): string {
   return value === null || value === undefined ? "—" : value.toFixed(3);
+}
+
+/**
+ * 面向用户的模型名：算法中文名 + 短批次号。
+ *
+ * 后端 `name` 含内部仓库主键（如 `logistic-8-a52b59`），不能直接展示。
+ */
+export function modelDisplayName(model: { name: string; model_type: string }): string {
+  const modelType = model.model_type || "";
+  const label = modelLabel(modelType) || "模型";
+  let suffix = model.name || modelType;
+  if (modelType && suffix.startsWith(`${modelType}-`)) {
+    suffix = suffix.slice(modelType.length + 1);
+  }
+  suffix = suffix.replace(/^\d+-/, "").replace(/-(expert|semantic)$/, "");
+  if (!suffix || suffix === modelType || suffix === label) return label;
+  return `${label} · ${suffix.slice(0, 8)}`;
 }

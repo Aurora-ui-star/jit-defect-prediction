@@ -39,6 +39,7 @@ import {
   MODEL_METRIC_COLUMNS,
   featureSetLabel,
   metricText,
+  modelDisplayName,
 } from "../utils/modelTable";
 import {
   formatRepositoryLabel,
@@ -177,6 +178,9 @@ function EvaluationPageInner() {
         dataIndex: "name",
         width: 220,
         sorter: compareModelsByDefault,
+        render: (_: unknown, row: ModelRun) => (
+          <strong>{modelDisplayName(row)}</strong>
+        ),
       },
       {
         title: "算法",

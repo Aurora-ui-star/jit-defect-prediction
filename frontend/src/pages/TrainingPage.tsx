@@ -47,6 +47,7 @@ import { modelOrderIndex } from "../utils/modelOrder";
 import {
   MODEL_METRIC_COLUMNS,
   metricText,
+  modelDisplayName,
 } from "../utils/modelTable";
 import { formatRepositoryLabel } from "../utils/repositoryLabel";
 
@@ -566,7 +567,11 @@ export function TrainingPage() {
         dataIndex: "name",
         sorter: (left: TrainingModelState, right: TrainingModelState) =>
           modelOrderIndex(left.key) - modelOrderIndex(right.key),
-        render: (name: string) => <strong>{name}</strong>,
+        render: (name: string, row) => (
+          <strong>
+            {modelDisplayName({ name: name ?? row.name ?? row.key, model_type: row.key })}
+          </strong>
+        ),
       },
       {
         title: "状态",
@@ -1023,7 +1028,10 @@ export function TrainingPage() {
               pagination={false}
               expandable={{
                 expandedRowRender: (row) => (
-                  <EpochChart history={row.history} label={row.name} />
+                  <EpochChart
+                    history={row.history}
+                    label={modelDisplayName({ name: row.name, model_type: row.key })}
+                  />
                 ),
               }}
             />

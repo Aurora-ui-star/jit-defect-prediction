@@ -30,6 +30,7 @@ import {
   MODEL_METRIC_COLUMNS,
   featureSetLabel,
   metricText,
+  modelDisplayName,
 } from "../utils/modelTable";
 import { formatRepositoryLabelById } from "../utils/repositoryLabel";
 
@@ -238,9 +239,9 @@ export function ModelManagementPage({
         fixed: "left",
         className: "model-name-column",
         sorter: compareModelsByDefault,
-        render: (name: string, row) => (
+        render: (_name: string, row) => (
           <span className="model-name">
-            <strong>{name}</strong>
+            <strong>{modelDisplayName(row)}</strong>
             {row.is_active && <Tag color="blue">默认</Tag>}
           </span>
         ),
@@ -357,7 +358,7 @@ export function ModelManagementPage({
       hint: column.hint,
       values: picked.map((model) => ({
         id: model.id,
-        name: model.name,
+        name: modelDisplayName(model),
         value: model[column.key],
       })),
     }));
@@ -722,7 +723,7 @@ export function ModelManagementPage({
                     {picked.map((model) => (
                       <th key={model.id}>
                         {modelLabel(model.model_type)}
-                        <span className="compare-sub">{model.name}</span>
+                        <span className="compare-sub">{modelDisplayName(model)}</span>
                       </th>
                     ))}
                   </tr>

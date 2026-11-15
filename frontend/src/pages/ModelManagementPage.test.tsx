@@ -219,13 +219,13 @@ describe("模型管理页", () => {
     stubApi(HISTORY_MODELS);
     renderPage();
 
-    expect(await screen.findByText("logistic-7-new")).toBeTruthy();
-    expect(screen.queryByText("logistic-7-old")).toBeNull();
+    expect(await screen.findByText("逻辑回归 · new")).toBeTruthy();
+    expect(screen.queryByText("逻辑回归 · old")).toBeNull();
     expect(screen.getByText(/隐藏 1 条/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("switch", { name: "显示历史全部模型" }));
 
-    expect(await screen.findByText("logistic-7-old")).toBeTruthy();
+    expect(await screen.findByText("逻辑回归 · old")).toBeTruthy();
   });
 
   it("指标为空显示「—」，不显示成 0", async () => {
@@ -387,7 +387,7 @@ describe("模型管理页", () => {
       { demo: true },
     );
 
-    expect(await screen.findByText("xgboost-7-3")).toBeTruthy();
+    expect(await screen.findByText("XGBoost · 3")).toBeTruthy();
     expect(screen.getByText(/共 16 个模型/)).toBeTruthy();
     expect(screen.getAllByText("可对比")).toHaveLength(8);
     expect(screen.queryByText("单侧")).toBeNull();
