@@ -172,6 +172,23 @@ def _sample_from_row(
     )
 
 
+def _samples_for_feature_set(
+    session: Session, repository: Repository, feature_set: str
+) -> list[Sample]:
+    """读取某特征集下所有已标注且特征完整的样本。"""
+    rows = FeatureVectorRepo(session).list_by_repository(
+        repository.id,
+        feature_set=feature_set,
+        include_superset=feature_set == FeatureSet.KAMEI14.value,
+    )
+    with_semantic = feature_set == FeatureSet.KAMEI14_SEMANTIC.value
+    return [
+        sample
+        for vector, commit in rows
+        if (sample := _sample_from_row(vector, commit, with_semantic=with_semantic))
+    ]
+
+
 def _feature_names(samples: list[Sample]) -> list[str]:
     """按样本实际包含的键决定列序；有语义特征时追加 s0..sN。"""
     semantic = sorted(
@@ -256,7 +273,13 @@ class _TrainingPrep:
     effort: list[float]
 
 
-def _prepare(session: Session, repository: Repository, config: dict) -> _TrainingPrep:
+def _prepare(
+    session: Session,
+    repository: Repository,
+    config: dict,
+    *,
+    split_commits: tuple[list[str], list[str]] | None = None,
+) -> _TrainingPrep:
     """读取已入库特征、组装样本并按时间切分；不训练。"""
     rows = FeatureVectorRepo(session).list_by_repository(
         repository.id,
@@ -308,10 +331,26 @@ def _prepare(session: Session, repository: Repository, config: dict) -> _Trainin
             "该仓库还没有已标注且特征完整的数据，无法训练",
         )
 
-    try:
-        train, test = split_by_time(samples, train_ratio=config["train_ratio"])
-    except InsufficientSamplesError as exc:
-        raise ApiError(ErrorCode.INSUFFICIENT_LABELED_SAMPLES, str(exc)) from exc
+    if split_commits is None:
+        try:
+            train, test = split_by_time(samples, train_ratio=config["train_ratio"])
+        except InsufficientSamplesError as exc:
+            raise ApiError(ErrorCode.INSUFFICIENT_LABELED_SAMPLES, str(exc)) from exc
+    else:
+        train_hashes, test_hashes = split_commits
+        by_hash = {sample.commit_hash: sample for sample in samples}
+        missing = [
+            commit_hash
+            for commit_hash in (*train_hashes, *test_hashes)
+            if commit_hash not in by_hash
+        ]
+        if missing:
+            raise ApiError(
+                ErrorCode.INSUFFICIENT_LABELED_SAMPLES,
+                f"特征集 {config['feature_set']} 缺少 {len(missing)} 条对比样本",
+            )
+        train = [by_hash[commit_hash] for commit_hash in train_hashes]
+        test = [by_hash[commit_hash] for commit_hash in test_hashes]
 
     test_positives = sum(1 for sample in test if sample.label)
     if test_positives < MIN_TEST_POSITIVES:
@@ -432,7 +471,8 @@ def _execute(
             save_model(model, artifacts_dir / f"{run.id}.pkl")
 
         session.commit()
-        register_best_model(session, [run for run in runs.values() if run.status == "DONE"])
+        if config.get("auto_activate", True):
+            register_best_model(session, [run for run in runs.values() if run.status == "DONE"])
     except Exception as exc:  # noqa: BLE001 - 训练失败要落状态而不是只打日志
         session.rollback()
         for run in runs.values():
@@ -515,6 +555,170 @@ def start_training(
 
     _execute(session, runs, config, prep)
     return _batch_payload(session, list(runs.values()))
+
+
+def _run_comparison(
+    batches: dict[str, str],
+    preps: dict[str, _TrainingPrep],
+    configs: dict[str, dict],
+) -> None:
+    """后台执行两类特征集训练；任一特征集失败不影响另一侧落状态。"""
+    for feature_set, batch_id in batches.items():
+        # 每侧独立 session：避免一侧训练事务影响另一侧的 SQLite 连接。
+        with SessionLocal() as session:
+            runs = {
+                run.model_type: run
+                for run in session.scalars(select(ModelRun).where(ModelRun.batch_id == batch_id))
+            }
+            if not runs:
+                continue
+            try:
+                _execute(session, runs, configs[feature_set], preps[feature_set])
+            except Exception:  # noqa: BLE001 - _execute 已把失败状态写库
+                session.rollback()
+
+
+def start_comparison(
+    session: Session,
+    repository: Repository,
+    payload: dict,
+    *,
+    background: bool = False,
+) -> dict:
+    """在完全相同的提交切分上训练「仅专家」与「专家 + 语义」两类特征集。
+
+    两条特征集只使用**两边都具备特征的提交交集**，避免因为语义缺失导致
+    两边样本数不同，进而让 AUC/F1 对比失真。
+    """
+    models = payload.get("models")
+    train_ratio = payload.get("train_ratio", DEFAULT_TRAIN_RATIO)
+    hyperparams = payload.get("hyperparams")
+    validate_config(
+        feature_set=FeatureSet.KAMEI14.value,
+        models=models,
+        train_ratio=train_ratio,
+        epochs=payload.get("epochs"),
+        learning_rate=payload.get("learning_rate"),
+        hidden=payload.get("hidden"),
+        hyperparams=hyperparams,
+    )
+
+    expert_samples = _samples_for_feature_set(session, repository, FeatureSet.KAMEI14.value)
+    semantic_samples = _samples_for_feature_set(
+        session, repository, FeatureSet.KAMEI14_SEMANTIC.value
+    )
+    if not expert_samples or not semantic_samples:
+        raise ApiError(
+            ErrorCode.INSUFFICIENT_LABELED_SAMPLES,
+            "两类特征集对比需要仓库同时具备已标注的专家特征和语义特征",
+        )
+
+    semantic_hashes = {sample.commit_hash for sample in semantic_samples}
+    common = [sample for sample in expert_samples if sample.commit_hash in semantic_hashes]
+    try:
+        train, test = split_by_time(common, train_ratio=train_ratio)
+    except InsufficientSamplesError as exc:
+        raise ApiError(ErrorCode.INSUFFICIENT_LABELED_SAMPLES, str(exc)) from exc
+    test_positives = sum(1 for sample in test if sample.label)
+    if test_positives < MIN_TEST_POSITIVES:
+        raise ApiError(
+            ErrorCode.INSUFFICIENT_LABELED_SAMPLES,
+            f"两类特征集共同测试集正例只有 {test_positives} 个（门槛 {MIN_TEST_POSITIVES}）",
+        )
+
+    running = session.scalars(
+        select(ModelRun)
+        .where(ModelRun.repository_id == repository.id)
+        .where(ModelRun.status.in_(("PENDING", "RUNNING")))
+    ).first()
+    if running is not None:
+        raise ApiError(
+            ErrorCode.REPO_ALREADY_ANALYZING,
+            f"该仓库已有训练批次 {running.batch_id} 正在进行",
+        )
+
+    split_commits = (
+        [sample.commit_hash for sample in train],
+        [sample.commit_hash for sample in test],
+    )
+    comparison_id = uuid.uuid4().hex[:12]
+    batches: dict[str, str] = {}
+    preps: dict[str, _TrainingPrep] = {}
+    configs: dict[str, dict] = {}
+
+    for feature_set, label in (
+        (FeatureSet.KAMEI14.value, "expert"),
+        (FeatureSet.KAMEI14_SEMANTIC.value, "semantic"),
+    ):
+        config = validate_config(
+            feature_set=feature_set,
+            models=models,
+            train_ratio=train_ratio,
+            epochs=payload.get("epochs"),
+            learning_rate=payload.get("learning_rate"),
+            hidden=payload.get("hidden"),
+            hyperparams=hyperparams,
+        )
+        config["comparison_id"] = comparison_id
+        config["comparison_label"] = label
+        config["auto_activate"] = False
+        prep = _prepare(session, repository, config, split_commits=split_commits)
+        batch_id = f"cmp-{comparison_id}-{label}"
+        for model_type in config["models"]:
+            session.add(
+                ModelRun(
+                    name=f"{model_type}-{repository.id}-{comparison_id}-{label}",
+                    model_type=model_type,
+                    feature_set=feature_set,
+                    repository_id=repository.id,
+                    batch_id=batch_id,
+                    config=config,
+                    status="PENDING",
+                )
+            )
+        batches[feature_set] = batch_id
+        preps[feature_set] = prep
+        configs[feature_set] = config
+
+    session.commit()
+    if background:
+        threading.Thread(
+            target=_run_comparison,
+            args=(batches, preps, configs),
+            daemon=True,
+        ).start()
+    else:
+        _run_comparison(batches, preps, configs)
+
+    return {
+        "comparison_id": comparison_id,
+        "split": {"train_samples": len(train), "test_samples": len(test)},
+        "common_samples": len(common),
+        "batches": [
+            {"feature_set": feature_set, "batch_id": batch_id}
+            for feature_set, batch_id in batches.items()
+        ],
+    }
+
+
+def get_comparison(session: Session, comparison_id: str) -> dict:
+    """按 comparison_id 返回两条特征集的批次状态。"""
+    runs = list(
+        session.scalars(
+            select(ModelRun)
+            .where(ModelRun.batch_id.like(f"cmp-{comparison_id}-%"))
+            .order_by(ModelRun.batch_id, ModelRun.id)
+        )
+    )
+    if not runs:
+        raise ApiError(ErrorCode.TRAINING_BATCH_NOT_FOUND)
+    grouped: dict[str, list[ModelRun]] = {}
+    for run in runs:
+        grouped.setdefault(run.batch_id, []).append(run)
+    return {
+        "comparison_id": comparison_id,
+        "batches": [_batch_payload(session, grouped[batch_id]) for batch_id in sorted(grouped)],
+    }
 
 
 def recover_interrupted_batches() -> int:
