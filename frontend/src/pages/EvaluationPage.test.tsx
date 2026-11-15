@@ -70,6 +70,15 @@ const GLOBAL_MODEL = {
   repository_id: null,
 };
 
+const DEEP_MODEL = {
+  ...REPO_MODEL,
+  id: 12,
+  name: "dnn-7-12",
+  model_type: "dnn",
+  feature_set: "kamei14+semantic",
+  auc: 0.83,
+};
+
 const OLDER_REPO_MODEL = {
   ...REPO_MODEL,
   id: 10,
@@ -170,6 +179,21 @@ describe("评估页 —— 指标勾选与模型来源", () => {
     fireEvent.click(screen.getByRole("switch", { name: "显示历史全部模型" }));
 
     expect(await screen.findByText("logistic-7-10")).toBeTruthy();
+  });
+
+  it("支持按算法类别和特征集筛选模型", async () => {
+    stubApi([REPO_MODEL, DEEP_MODEL]);
+    renderWithState(<EvaluationPage />, { repo: 7 });
+
+    expect(await screen.findByText("logistic-7-11")).toBeTruthy();
+    expect(screen.getByText("dnn-7-12")).toBeTruthy();
+
+    fireEvent.click(screen.getByText("深度学习"));
+    await waitFor(() => expect(screen.queryByText("logistic-7-11")).toBeNull());
+    expect(screen.getByText("dnn-7-12")).toBeTruthy();
+
+    fireEvent.click(screen.getByText("仅专家"));
+    await waitFor(() => expect(screen.queryByText("dnn-7-12")).toBeNull());
   });
 
   it("保存阈值后提示重算预测与模型指标，并重新拉取指标", async () => {

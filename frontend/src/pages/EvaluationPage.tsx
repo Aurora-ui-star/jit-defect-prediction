@@ -3,6 +3,7 @@ import {
   Button,
   Checkbox,
   InputNumber,
+  Segmented,
   Select,
   Slider,
   Space,
@@ -47,6 +48,18 @@ const METRICS: { key: MetricKey; label: string }[] = [
   { key: "popt", label: "Popt" },
 ];
 
+const MODEL_ORDER = [
+  "logistic",
+  "random_forest",
+  "xgboost",
+  "naive_bayes",
+  "dnn",
+  "lstm",
+  "cnn",
+  "transformer",
+];
+const CLASSIC_MODEL_TYPES = new Set(MODEL_ORDER.slice(0, 4));
+
 function repoLabel(repo: Repository): string {
   return repo.url.replace(/^https?:\/\/github\.com\//, "");
 }
@@ -74,6 +87,15 @@ function featureSetLabel(value: string): string {
   return value;
 }
 
+function modelOrderIndex(modelType: string): number {
+  const index = MODEL_ORDER.indexOf(modelType);
+  return index === -1 ? MODEL_ORDER.length : index;
+}
+
+function featureSetOrder(value: string): number {
+  return value === "kamei14" ? 0 : value === "kamei14+semantic" ? 1 : 2;
+}
+
 /** 评估页（九宫格 ⑥）：设置缺陷阈值，按勾选的指标查看模型评估结果。 */
 export function EvaluationPage() {
   const { demo } = useConsoleState();
@@ -87,6 +109,12 @@ function EvaluationPageInner() {
   const [models, setModels] = useState<ModelRun[]>([]);
   const [visibleMetrics, setVisibleMetrics] = useState<MetricKey[]>([...ALL_METRIC_KEYS]);
   const [showHistory, setShowHistory] = useState(false);
+  const [algorithmCategory, setAlgorithmCategory] = useState<
+    "all" | "classic" | "deep"
+  >("all");
+  const [featureSetFilter, setFeatureSetFilter] = useState<
+    "all" | "kamei14" | "kamei14+semantic"
+  >("all");
   const [threshold, setThreshold] = useState<number>(DEFECT_THRESHOLD);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -134,9 +162,24 @@ function EvaluationPageInner() {
    * 平铺出来，导致同一算法重复出现多次。默认按「算法 × 特征集」只保留最新一条，
    * 完整历史仍可由开关展开。
    */
+  const filteredModels = useMemo(
+    () =>
+      models.filter((model) => {
+        const categoryMatches =
+          algorithmCategory === "all" ||
+          (algorithmCategory === "classic"
+            ? CLASSIC_MODEL_TYPES.has(model.model_type)
+            : !CLASSIC_MODEL_TYPES.has(model.model_type));
+        const featureSetMatches =
+          featureSetFilter === "all" || model.feature_set === featureSetFilter;
+        return categoryMatches && featureSetMatches;
+      }),
+    [models, algorithmCategory, featureSetFilter],
+  );
+
   const latestModels = useMemo(() => {
     const latest = new Map<string, ModelRun>();
-    for (const model of models) {
+    for (const model of filteredModels) {
       const key = `${model.repository_id ?? "global"}:${model.model_type}:${model.feature_set}`;
       const previous = latest.get(key);
       const currentTime = model.trained_at ?? "";
@@ -150,27 +193,37 @@ function EvaluationPageInner() {
       }
     }
     return [...latest.values()].sort(byAucDesc);
-  }, [models]);
+  }, [filteredModels]);
 
   const displayModels = useMemo(
-    () => (showHistory ? [...models].sort(byAucDesc) : latestModels),
-    [latestModels, models, showHistory],
+    () => (showHistory ? [...filteredModels].sort(byAucDesc) : latestModels),
+    [filteredModels, latestModels, showHistory],
   );
-  const hiddenHistoryCount = models.length - latestModels.length;
+  const hiddenHistoryCount = filteredModels.length - latestModels.length;
 
   const columns = useMemo<ColumnsType<ModelRun>>(
     () => [
-      { title: "模型", dataIndex: "name", width: 220 },
+      {
+        title: "模型",
+        dataIndex: "name",
+        width: 220,
+        sorter: (left: ModelRun, right: ModelRun) =>
+          left.name.localeCompare(right.name),
+      },
       {
         title: "算法",
         dataIndex: "model_type",
         width: 140,
+        sorter: (left: ModelRun, right: ModelRun) =>
+          modelOrderIndex(left.model_type) - modelOrderIndex(right.model_type),
         render: (type: string) => modelLabel(type),
       },
       {
         title: "特征集",
         dataIndex: "feature_set",
         width: 150,
+        sorter: (left: ModelRun, right: ModelRun) =>
+          featureSetOrder(left.feature_set) - featureSetOrder(right.feature_set),
         render: (value: string) => (
           <Tag color={value === "kamei14" ? "default" : "blue"}>
             {featureSetLabel(value)}
@@ -181,6 +234,8 @@ function EvaluationPageInner() {
         title: "来源",
         key: "scope",
         width: 130,
+        sorter: (left: ModelRun, right: ModelRun) =>
+          scopeOf(left).localeCompare(scopeOf(right)),
         render: (_: unknown, row: ModelRun) => (
           <Tag color={scopeOf(row) === "global" ? "blue" : undefined}>
             {describeModelScope(scopeOf(row), row.repository_id)}
@@ -191,6 +246,14 @@ function EvaluationPageInner() {
         title: item.label,
         key: item.key,
         width: 110,
+        sorter: (left: ModelRun, right: ModelRun) => {
+          const leftValue = left[item.key] as number | null;
+          const rightValue = right[item.key] as number | null;
+          if (leftValue === null && rightValue === null) return 0;
+          if (leftValue === null) return 1;
+          if (rightValue === null) return -1;
+          return leftValue - rightValue;
+        },
         render: (_: unknown, row: ModelRun) => metric(row[item.key] as number | null),
       })),
       {
@@ -300,7 +363,7 @@ function EvaluationPageInner() {
         title="模型指标"
         description={
           showHistory
-            ? `全部历史模型，共 ${models.length} 条，按 AUC 降序`
+            ? `全部历史模型，共 ${filteredModels.length} 条，按 AUC 降序`
             : `每个算法 × 特征集只显示最新一条${hiddenHistoryCount > 0 ? `，已隐藏 ${hiddenHistoryCount} 条历史记录` : ""}`
         }
       >
@@ -312,6 +375,36 @@ function EvaluationPageInner() {
           />
         ) : (
           <>
+            <div className="metric-filter" aria-label="筛选模型">
+              <span className="filter-label">算法类别</span>
+              <Segmented
+                size="small"
+                value={algorithmCategory}
+                onChange={(value) =>
+                  setAlgorithmCategory(value as "all" | "classic" | "deep")
+                }
+                options={[
+                  { value: "all", label: "全部" },
+                  { value: "classic", label: "经典机器学习" },
+                  { value: "deep", label: "深度学习" },
+                ]}
+              />
+              <span className="filter-label">特征集</span>
+              <Segmented
+                size="small"
+                value={featureSetFilter}
+                onChange={(value) =>
+                  setFeatureSetFilter(
+                    value as "all" | "kamei14" | "kamei14+semantic",
+                  )
+                }
+                options={[
+                  { value: "all", label: "全部" },
+                  { value: "kamei14", label: "仅专家" },
+                  { value: "kamei14+semantic", label: "专家 + 语义" },
+                ]}
+              />
+            </div>
             <Alert
               type="info"
               showIcon
