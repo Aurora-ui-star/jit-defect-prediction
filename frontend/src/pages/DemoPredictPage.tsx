@@ -8,6 +8,7 @@ import { SectionCard } from "../components/console/SectionCard";
 import { DataState } from "../components/console/DataState";
 import { WorkflowNext } from "../components/console/WorkflowNext";
 import { useSelectedModel } from "../hooks/useSelectedModel";
+import { formatRepositoryLabel } from "../utils/repositoryLabel";
 import {
   DEMO_MODELS,
   DEMO_PREDICTIONS,
@@ -106,7 +107,7 @@ export function DemoPredictPage() {
               }}
               options={DEMO_REPOSITORIES.map((repository) => ({
                 value: repository.id,
-                label: repository.url.replace(/^https?:\/\/github\.com\//, ""),
+                label: formatRepositoryLabel(repository),
               }))}
             />
           </div>

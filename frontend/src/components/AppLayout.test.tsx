@@ -53,6 +53,25 @@ describe("AppLayout", () => {
     expect(onToggleTheme).toHaveBeenCalledTimes(1);
   });
 
+  it("顶栏提供全局仓库选择，并支持切换回全部仓库", async () => {
+    const onSelectRepository = vi.fn();
+    renderLayout({
+      repositories: [
+        { value: 7, label: "#7 eclipse-jgit/jgit.git" },
+        { value: 8, label: "#8 apache/activemq.git" },
+      ],
+      repositoryId: 7,
+      allowAllRepositories: true,
+      onSelectRepository,
+    });
+
+    const select = screen.getByRole("combobox", { name: "全局仓库选择" });
+    fireEvent.mouseDown(select);
+    fireEvent.click(await screen.findByText("全部仓库"));
+
+    expect(onSelectRepository).toHaveBeenCalledWith(null);
+  });
+
   it("提供上一级页面时显示顶栏返回入口", () => {
     const onBack = vi.fn();
     renderLayout({ onBack });

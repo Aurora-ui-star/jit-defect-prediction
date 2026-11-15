@@ -18,6 +18,10 @@ import { SectionCard } from "../components/console/SectionCard";
 import { WorkflowNext } from "../components/console/WorkflowNext";
 import { goTo, setConsoleState, useConsoleState } from "../state/consoleState";
 import { useRepositories } from "../state/repositories";
+import {
+  formatRepositoryLabel,
+  formatRepositoryLabelById,
+} from "../utils/repositoryLabel";
 import { TablePagination } from "../components/TablePagination";
 import { ProbabilityBar } from "../components/ProbabilityBar";
 import { RiskLevelTag } from "../components/RiskLevelTag";
@@ -104,7 +108,7 @@ export function RiskListPage() {
   /**
    * 全库模型清单，用于把 `model_run_id` 翻成模型名。
    *
-   * 只取一次：同一批预测共用同一个生效模型，翻页不需要重查。
+   * 只取一次：同一批预测共用同一个审查模型，翻页不需要重查。
    * 取不到时不影响列表本身——顶部退回显示 `#id`，不因为一个展示项拖垮整页。
    */
   const [models, setModels] = useState<ModelRun[]>([]);
@@ -230,7 +234,15 @@ export function RiskListPage() {
   // 把列表返回的 model_run_id 翻成具体模型；查不到时为 null，顶部退回 #id
   const activeModel = findModelById(models, data?.model_run_id ?? null);
   const modelScope = data
-    ? describeModelScope(data.model_scope, data.model_source_repository_id)
+    ? describeModelScope(
+        data.model_scope,
+        data.model_source_repository_id == null
+          ? null
+          : formatRepositoryLabelById(
+              data.model_source_repository_id,
+              repositories,
+            ),
+      )
     : null;
 
   const notReady = error?.code === ERROR_CODES.PREDICTION_NOT_READY;
@@ -335,7 +347,7 @@ export function RiskListPage() {
             <span className="model-badge-dot" aria-hidden="true" />
             {activeModel ? (
               <>
-                {describeModelScope(data.model_scope, data.model_source_repository_id)} ·{" "}
+                {modelScope} ·{" "}
                 {modelLabel(activeModel.model_type)}
                 <span className="model-badge-meta">
                   #{activeModel.id} · {activeModel.feature_set}
@@ -343,8 +355,8 @@ export function RiskListPage() {
               </>
             ) : (
               <>
-                {describeModelScope(data.model_scope, data.model_source_repository_id)} ·
-                当前生效版本 #{data.model_run_id}
+                {modelScope} ·
+                当前审查版本 #{data.model_run_id}
               </>
             )}
           </span>
@@ -404,7 +416,7 @@ export function RiskListPage() {
               onChange={changeRepository}
               options={repositories.map((repo) => ({
                 value: repo.id,
-                label: repo.url.replace(/^https?:\/\/github\.com\//, ""),
+                label: formatRepositoryLabel(repo),
               }))}
             />
           </div>
@@ -490,7 +502,7 @@ export function RiskListPage() {
                 ? `仓库列表加载失败：${reposError}`
                 : repositories.length === 0
                   ? "还没有可分析的仓库。请先在「仓库管理」接入仓库并完成解析，再回来查看风险提交。"
-                  : `地址栏里的仓库 #${repositoryId} 不存在，可能已被移除。请在筛选区重新选择仓库。`
+                  : "地址栏指定的仓库不存在，可能已被移除。请在筛选区重新选择仓库。"
             }
             action={
               !reposError && repositories.length === 0 ? (
@@ -653,7 +665,7 @@ export function RiskListPage() {
                 查看质量趋势
               </Button>
               <Button className="soft-button" onClick={() => goTo({ view: "models" })}>
-                调整生效模型
+                调整默认模型
               </Button>
             </>
           }

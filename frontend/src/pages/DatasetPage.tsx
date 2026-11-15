@@ -38,6 +38,7 @@ import { CsvUploadCard } from "../components/CsvUploadCard";
 import { DatasetImportCard } from "../components/DatasetImportCard";
 import { FilterBar } from "../components/console/FilterBar";
 import { PageFrame } from "../components/console/PageFrame";
+import { formatRepositoryLabel } from "../utils/repositoryLabel";
 import { SectionCard } from "../components/console/SectionCard";
 import { WorkflowNext } from "../components/console/WorkflowNext";
 import { goTo, setConsoleState, useConsoleState } from "../state/consoleState";
@@ -423,7 +424,7 @@ export function DatasetPage() {
               onChange={handleRepositoryChange}
               options={repositories.map((repo) => ({
                 value: repo.id,
-                label: `#${repo.id} ${repo.url.split("/").slice(-2).join("/")}`,
+                label: formatRepositoryLabel(repo),
               }))}
             />
           </div>

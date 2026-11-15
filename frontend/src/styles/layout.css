@@ -430,6 +430,23 @@
   border-radius: var(--md-shape-full);
 }
 
+.topbar-repo-select {
+  width: 220px;
+  min-width: 170px;
+  max-width: 280px;
+}
+
+.topbar-repo-select .ant-select-selector {
+  background: var(--md-surface-container) !important;
+  border: 0 !important;
+  border-radius: var(--md-shape-full) !important;
+}
+
+.topbar-repo-select .ant-select-selection-item,
+.topbar-repo-select .ant-select-selection-placeholder {
+  font-size: var(--text-xs);
+}
+
 .topbar-icon-button,
 .topbar-back-button,
 .topbar-menu-button {
@@ -648,6 +665,11 @@
 @media (max-width: 720px) {
   .topbar-context-pill {
     display: none;
+  }
+
+  .topbar-repo-select {
+    width: 140px;
+    min-width: 120px;
   }
 
   .app-content-inner {

@@ -2,6 +2,7 @@
 import { App as AntApp } from "antd";
 import {
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -52,6 +53,7 @@ const MODELS = {
         recall_at_20pct_loc: 0.42,
         popt: 0.63,
         is_active: true,
+        repository_id: 7,
       },
       {
         id: 2,
@@ -66,6 +68,7 @@ const MODELS = {
         recall_at_20pct_loc: null,
         popt: null,
         is_active: false,
+        repository_id: 7,
       },
     ],
   },
@@ -138,6 +141,37 @@ const PAIRED_MODELS = {
   },
 };
 
+const HISTORY_MODELS = {
+  code: 0,
+  message: "ok",
+  traceId: "t",
+  data: {
+    total: 3,
+    items: [
+      {
+        ...MODELS.data.items[0],
+        id: 21,
+        name: "logistic-7-old",
+        model_type: "logistic",
+        trained_at: "2026-10-01T08:00:00",
+      },
+      {
+        ...MODELS.data.items[0],
+        id: 22,
+        name: "logistic-7-new",
+        model_type: "logistic",
+        trained_at: "2026-11-01T08:00:00",
+      },
+      {
+        ...MODELS.data.items[1],
+        id: 23,
+        name: "dnn-7-semantic",
+        trained_at: "2026-11-01T08:00:00",
+      },
+    ],
+  },
+};
+
 function stubApi(models: unknown = MODELS, activateFails = false): string[] {
   const calls: string[] = [];
   vi.stubGlobal("fetch", (url: string, init: RequestInit = {}) => {
@@ -181,6 +215,19 @@ describe("模型管理页", () => {
     expect(screen.queryByText("random_forest")).toBeNull();
   });
 
+  it("默认每个算法与特征集只显示最新版本，可展开历史", async () => {
+    stubApi(HISTORY_MODELS);
+    renderPage();
+
+    expect(await screen.findByText("逻辑回归 · new")).toBeTruthy();
+    expect(screen.queryByText("逻辑回归 · old")).toBeNull();
+    expect(screen.getByText(/隐藏 1 条/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("switch", { name: "显示历史全部模型" }));
+
+    expect(await screen.findByText("逻辑回归 · old")).toBeTruthy();
+  });
+
   it("指标为空显示「—」，不显示成 0", async () => {
     stubApi();
     renderPage();
@@ -191,17 +238,17 @@ describe("模型管理页", () => {
     expect(screen.getAllByText("0.812").length).toBeGreaterThanOrEqual(1);
   });
 
-  it("生效模型有标记，且不提供「设为生效」入口", async () => {
+  it("默认模型有标记，且不提供「设为默认」入口", async () => {
     stubApi();
     renderPage();
 
     await screen.findByText("随机森林");
-    expect(screen.getByText("生效")).toBeTruthy();
-    // 只有非生效的 dnn 有「设为生效」
-    expect(screen.getAllByRole("button", { name: "设为生效" })).toHaveLength(1);
+    expect(screen.getByText("默认")).toBeTruthy();
+    // 只有非默认的 dnn 有「设为仓库默认」
+    expect(screen.getAllByRole("button", { name: "设为仓库默认" })).toHaveLength(1);
   });
 
-  it("生效模型提供下一步进入风险审查", async () => {
+  it("默认模型提供下一步进入风险审查", async () => {
     stubApi();
     resetConsole({ repo: 7 });
     renderPage();
@@ -212,12 +259,12 @@ describe("模型管理页", () => {
     expect(currentConsoleState()).toMatchObject({ view: "risks", repo: 7 });
   });
 
-  it("点击设为生效会下发对应 id 并刷新清单", async () => {
+  it("点击设为默认会下发对应 id 并刷新清单", async () => {
     const calls = stubApi();
     renderPage();
 
     await screen.findByText("随机森林");
-    await userEvent.click(screen.getByRole("button", { name: "设为生效" }));
+    await userEvent.click(screen.getByRole("button", { name: "设为仓库默认" }));
 
     await waitFor(() =>
       expect(
@@ -239,7 +286,7 @@ describe("模型管理页", () => {
     renderPage();
 
     await screen.findByText("随机森林");
-    await userEvent.click(screen.getByRole("button", { name: "设为生效" }));
+    await userEvent.click(screen.getByRole("button", { name: "设为仓库默认" }));
 
     expect(await screen.findByText(/模型不存在/)).toBeTruthy();
   });
@@ -340,7 +387,7 @@ describe("模型管理页", () => {
       { demo: true },
     );
 
-    expect(await screen.findByText("xgboost-7-3")).toBeTruthy();
+    expect(await screen.findByText("XGBoost · 3")).toBeTruthy();
     expect(screen.getByText(/共 16 个模型/)).toBeTruthy();
     expect(screen.getAllByText("可对比")).toHaveLength(8);
     expect(screen.queryByText("单侧")).toBeNull();

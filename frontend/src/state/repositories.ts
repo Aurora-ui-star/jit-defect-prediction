@@ -118,23 +118,26 @@ export function pickDefaultRepository(items: Repository[]): Repository | null {
  * 用 `replace` 而不是 `push`——这是修正地址栏，不是用户的一次跳转，
  * 否则用户按返回键会退回到「没有 repo」的同一页面。
  */
-export function useRepositories(): RepositoriesStore & {
+export function useRepositories(
+  options: { autoSelect?: boolean; enabled?: boolean } = {},
+): RepositoriesStore & {
   current: Repository | null;
   reload: () => Promise<void>;
 } {
+  const { autoSelect = true, enabled = true } = options;
   const state = useConsoleState();
   const snapshot = useSnapshotStore();
 
   useEffect(() => {
-    void loadRepositories();
-  }, []);
+    if (enabled) void loadRepositories();
+  }, [enabled]);
 
   useEffect(() => {
-    if (snapshot.loading || snapshot.items.length === 0) return;
+    if (!enabled || !autoSelect || snapshot.loading || snapshot.items.length === 0) return;
     if (state.repo !== null) return;
     const fallback = pickDefaultRepository(snapshot.items);
     if (fallback) writeConsoleState({ repo: fallback.id }, "replace");
-  }, [snapshot.loading, snapshot.items, state.repo]);
+  }, [autoSelect, enabled, snapshot.loading, snapshot.items, state.repo]);
 
   const current =
     state.repo === null

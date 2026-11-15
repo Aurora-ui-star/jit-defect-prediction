@@ -251,7 +251,7 @@ export function DemoEvaluationPage() {
       <WorkflowNext
         step="04 · 模型评估"
         title="阈值确认后，让模型进入审查链路"
-        description="演示模式不会写回后端；真实模式需要先把模型设为生效，风险列表才会使用这套阈值与预测结果。"
+        description="演示模式不会写回后端；真实模式需要先把模型设为默认，风险列表才会使用这套阈值与预测结果。"
         actions={
           <>
             <Button type="primary" onClick={() => goTo({ view: "models" })}>

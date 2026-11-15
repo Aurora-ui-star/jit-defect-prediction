@@ -659,6 +659,114 @@
 }
 
 /* ==========================================================================
+   Global workflow guide
+   ========================================================================== */
+
+.workflow-guide {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  overflow-x: auto;
+  padding: 10px 14px;
+  margin-bottom: 20px;
+  background: var(--md-surface-container-low);
+  border: 1px solid var(--md-card-outline);
+  border-radius: var(--md-shape-lg);
+}
+
+.workflow-guide-title {
+  flex: 0 0 auto;
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--md-on-surface-variant);
+}
+
+.workflow-guide-steps {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: max-content;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.workflow-guide-steps li {
+  display: flex;
+  align-items: center;
+}
+
+.workflow-guide-steps li:not(:last-child)::after {
+  width: 16px;
+  height: 1px;
+  margin: 0 2px;
+  content: "";
+  background: var(--md-outline-variant);
+}
+
+.workflow-guide-steps button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px;
+  font: inherit;
+  font-size: var(--text-xs);
+  color: var(--md-on-surface-variant);
+  white-space: nowrap;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--md-shape-full);
+  transition:
+    background-color var(--md-motion-short) var(--md-ease-standard),
+    color var(--md-motion-short) var(--md-ease-standard);
+}
+
+.workflow-guide-steps button:hover {
+  color: var(--md-on-surface);
+  background: var(--md-surface-container-high);
+}
+
+.workflow-step-index {
+  display: inline-grid;
+  width: 18px;
+  height: 18px;
+  font-size: 10px;
+  color: var(--md-on-surface-variant);
+  place-items: center;
+  background: var(--md-surface-container-high);
+  border-radius: 50%;
+}
+
+.workflow-guide-steps li.is-current button {
+  font-weight: 600;
+  color: var(--md-on-primary-container);
+  background: var(--md-primary-container);
+}
+
+.workflow-guide-steps li.is-current .workflow-step-index {
+  color: var(--md-on-primary);
+  background: var(--md-primary);
+}
+
+.workflow-guide-steps li.is-done .workflow-step-index {
+  color: var(--md-on-success-container);
+  background: var(--md-success-container);
+}
+
+@media (max-width: 760px) {
+  .workflow-guide {
+    margin-bottom: 16px;
+  }
+
+  .workflow-guide-title {
+    display: none;
+  }
+}
+
+/* ==========================================================================
    Feature-set comparison
    ========================================================================== */
 
@@ -700,6 +808,111 @@
 
 .comparison-note {
   margin: 0 0 12px;
+}
+
+.metric-help {
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  color: var(--md-on-surface-variant);
+  background: var(--md-surface-container-low);
+  border: 1px solid var(--md-card-outline);
+  border-radius: var(--md-shape-md);
+}
+
+.metric-help summary {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--md-on-surface);
+  cursor: pointer;
+}
+
+.metric-help ul {
+  display: grid;
+  gap: 4px;
+  padding-left: 20px;
+  margin: 10px 0 0;
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+
+.model-filter-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+  background: var(--md-surface-container-low);
+  border: 1px solid var(--md-card-outline);
+  border-radius: var(--md-shape-md);
+}
+
+.model-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 22px;
+}
+
+.model-filter-row-secondary {
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, var(--md-card-outline) 72%, transparent);
+}
+
+.model-filter-control {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.model-filter-repository .ant-select {
+  min-width: 230px;
+  max-width: 320px;
+}
+
+.model-filter-metrics {
+  flex: 1 1 560px;
+}
+
+.model-filter-metrics .ant-checkbox-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+
+.model-filter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-left: auto;
+}
+
+.model-filter-actions .filter-check {
+  gap: 8px;
+  min-height: 28px;
+}
+
+@media (max-width: 760px) {
+  .model-filter-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .model-filter-control {
+    align-items: flex-start;
+    width: 100%;
+    flex-direction: column;
+  }
+
+  .model-filter-repository .ant-select {
+    width: 100%;
+    max-width: none;
+  }
+
+  .model-filter-actions {
+    margin-left: 0;
+  }
 }
 
 @media (max-width: 900px) {

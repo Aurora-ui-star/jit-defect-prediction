@@ -68,11 +68,11 @@ export const MODEL_SCOPE_LABELS: Record<ModelScope, string> = {
  */
 export function describeModelScope(
   scope: ModelScope | undefined,
-  sourceRepositoryId?: number | null,
+  sourceRepositoryLabel?: string | null,
 ): string {
   const label = MODEL_SCOPE_LABELS[scope ?? "repo"];
   if ((scope ?? "repo") === "repo") return label;
-  return sourceRepositoryId ? `${label}（源仓库 #${sourceRepositoryId}）` : label;
+  return sourceRepositoryLabel ? `${label}（${sourceRepositoryLabel}）` : label;
 }
 
 /**

@@ -238,8 +238,8 @@ export function buildDemoTrainingBatch(input: DemoTrainingInput): TrainingBatch 
 }
 
 export const DEMO_REPOSITORIES = [
-  { id: 7, url: "https://github.com/psf/requests.git" },
-  { id: 8, url: "https://github.com/pallets/flask.git" },
+  { id: 7, sequence_no: 1, url: "https://github.com/psf/requests.git" },
+  { id: 8, sequence_no: 2, url: "https://github.com/pallets/flask.git" },
 ];
 
 export interface DemoPrediction {

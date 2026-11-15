@@ -48,6 +48,8 @@ class Repository(Base):
     __table_args__ = (UniqueConstraint("url", name="uq_repository_url"),)
 
     id: Mapped[int] = mapped_column(BigIntPK, primary_key=True, autoincrement=True)
+    #: 用户可见的独立序号；与数据库主键解耦，删除仓库后也不复用、不重排。
+    sequence_no: Mapped[int | None] = mapped_column(Integer, unique=True, index=True)
     url: Mapped[str] = mapped_column(String(255), nullable=False)
     default_branch: Mapped[str | None] = mapped_column(String(100))
     max_commits: Mapped[int] = mapped_column(Integer, nullable=False, default=2000)

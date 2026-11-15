@@ -43,6 +43,13 @@ import { useRepositories } from "../state/repositories";
 import { StateHint } from "../components/StateHint";
 import { usePersistedSetting } from "../hooks/usePersistedSetting";
 import { buildDemoTrainingBatch } from "../demo/mockConsoleData";
+import { modelOrderIndex } from "../utils/modelOrder";
+import {
+  MODEL_METRIC_COLUMNS,
+  metricText,
+  modelDisplayName,
+} from "../utils/modelTable";
+import { formatRepositoryLabel } from "../utils/repositoryLabel";
 
 /** 轮询间隔：训练在 worker 里跑，2 秒足够跟上状态又不至于打爆接口。 */
 const POLL_INTERVAL_MS = 2000;
@@ -59,21 +66,6 @@ type LabelSource = "szz" | "dataset";
 const FEATURE_SET_OPTIONS: { value: FeatureSet; label: string }[] = [
   { value: "kamei14", label: "仅 Kamei 14 维" },
   { value: "kamei14+semantic", label: "14 维 + 代码语义" },
-];
-
-/**
- * 指标列定义：键名与后端 metrics 字段一致。
- *
- * 用 `keyof ModelMetrics` 而不是 `keyof TrainingModelState["metrics"]`——
- * 后者的类型是 `ModelMetrics | null`，`keyof` 会塌缩成 `never`，赋值全部报错。
- */
-const METRIC_COLUMNS: { key: keyof ModelMetrics; label: string }[] = [
-  { key: "auc", label: "AUC" },
-  { key: "f1", label: "F1" },
-  { key: "precision", label: "Precision" },
-  { key: "mcc", label: "MCC" },
-  { key: "recall_at_20pct_loc", label: "Recall@20%LOC" },
-  { key: "popt", label: "Popt" },
 ];
 
 type ComparisonMetricKey = keyof Pick<ModelMetrics, "auc" | "f1" | "precision" | "mcc" | "recall_at_20pct_loc" | "popt">;
@@ -96,10 +88,6 @@ type ComparisonPair = {
 };
 
 /** 指标格式化：null 显示「—」，不能当 0 显示。 */
-function formatMetric(value: number | null | undefined): string {
-  return value === null || value === undefined ? "—" : value.toFixed(3);
-}
-
 function metricDelta(
   expert: TrainingModelState | null,
   semantic: TrainingModelState | null,
@@ -230,7 +218,11 @@ export function TrainingPage() {
   );
 
   const [batch, setBatch] = useState<TrainingBatch | null>(null);
-  // 对比训练按仓库保存最近一次 comparison_id；页面卸载后回来要能恢复结果，
+  const [lastBatches, setLastBatches] = usePersistedSetting<Record<string, string>>(
+    "training.last_batches",
+    {},
+  );
+  // 对比训练同样按仓库保存最近一次 comparison_id；页面卸载后回来要能恢复结果，
   // 否则用户会误以为训练记录被清掉了。
   const [lastComparisons, setLastComparisons] = usePersistedSetting<Record<string, string>>(
     "training.last_comparisons",
@@ -366,6 +358,29 @@ export function TrainingPage() {
     return () => window.clearInterval(timer);
   }, [batch, pollStopped, poll]);
 
+  // 切走页面后组件会卸载；回来时按仓库恢复最近一次训练批次，
+  // 否则训练结果看起来“消失了”，只能靠重复训练重新生成。
+  useEffect(() => {
+    if (repositoryId === null || batch !== null) return;
+    const batchId = lastBatches[String(repositoryId)];
+    if (!batchId) return;
+    let cancelled = false;
+    fetchTrainingBatch(batchId)
+      .then((data) => {
+        if (cancelled || data.repository_id !== repositoryId) return;
+        setBatch(data);
+        if (data.status === "DONE" || data.status === "FAILED") {
+          setPollStopped("finished");
+        }
+      })
+      .catch(() => {
+        // 历史批次可能已被清理；恢复失败时保持空白，不阻断新训练
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [repositoryId, batch, lastBatches]);
+
   // 切换仓库或重新进入页面时，优先恢复该仓库最近一次对比批次。
   // 只依赖 repositoryId：对比完成后 comparisonId 会清空，不能因此再次触发恢复；
   // localStorage 中保存的是批次 ID，返回页面时由下面的轮询 effect 重新拉取结果。
@@ -444,6 +459,10 @@ export function TrainingPage() {
         hyperparams,
         ...(trainingDatasetId !== null ? { dataset_id: trainingDatasetId } : {}),
       });
+      setLastBatches((current) => ({
+        ...current,
+        [String(repositoryId)]: started.batch_id,
+      }));
       setBatch({
         batch_id: started.batch_id,
         repository_id: repositoryId,
@@ -543,7 +562,17 @@ export function TrainingPage() {
 
   const columns = useMemo<ColumnsType<TrainingModelState>>(
     () => [
-      { title: "模型", dataIndex: "name", render: (name: string) => <strong>{name}</strong> },
+      {
+        title: "模型",
+        dataIndex: "name",
+        sorter: (left: TrainingModelState, right: TrainingModelState) =>
+          modelOrderIndex(left.key) - modelOrderIndex(right.key),
+        render: (name: string, row) => (
+          <strong>
+            {modelDisplayName({ name: name ?? row.name ?? row.key, model_type: row.key })}
+          </strong>
+        ),
+      },
       {
         title: "状态",
         dataIndex: "status",
@@ -558,14 +587,14 @@ export function TrainingPage() {
             statusTag(status)
           ),
       },
-      ...METRIC_COLUMNS.map((metric) => ({
+      ...MODEL_METRIC_COLUMNS.map((metric) => ({
         title: metric.label,
         key: metric.key,
         width: 110,
         align: "right" as const,
         className: "num-cell",
         render: (_: unknown, row: TrainingModelState) =>
-          formatMetric(row.metrics?.[metric.key]),
+          metricText(row.metrics?.[metric.key]),
       })),
       {
         title: "生效",
@@ -574,7 +603,7 @@ export function TrainingPage() {
         align: "center" as const,
         render: (_: unknown, row: TrainingModelState) =>
           row.is_active ? (
-            <Tag color="blue">当前生效</Tag>
+            <Tag color="blue">当前默认</Tag>
           ) : (
             <Button
               size="small"
@@ -582,7 +611,7 @@ export function TrainingPage() {
               loading={activating === row.model_run_id}
               onClick={() => row.model_run_id !== null && void handleActivate(row.model_run_id)}
             >
-              设为生效
+              设为默认
             </Button>
           ),
       },
@@ -604,7 +633,9 @@ export function TrainingPage() {
       ...(expertBatch?.models.map((model) => model.key) ?? []),
       ...(semanticBatch?.models.map((model) => model.key) ?? []),
     ]);
-    return [...keys].map((key) => {
+    return [...keys]
+      .sort((left, right) => modelOrderIndex(left) - modelOrderIndex(right))
+      .map((key) => {
       const expert = expertBatch?.models.find((model) => model.key === key) ?? null;
       const semantic = semanticBatch?.models.find((model) => model.key === key) ?? null;
       const statuses = [expert?.status, semantic?.status].filter(
@@ -617,8 +648,8 @@ export function TrainingPage() {
           : statuses.includes("RUNNING")
             ? "RUNNING"
             : "PENDING";
-      return { key, label: modelLabel(key), expert, semantic, status };
-    });
+        return { key, label: modelLabel(key), expert, semantic, status };
+      });
   }, [comparison]);
 
   const comparisonSummary = useMemo(() => {
@@ -672,7 +703,7 @@ export function TrainingPage() {
         align: "right" as const,
         className: "num-cell",
         render: (_: unknown, row) =>
-          formatMetric(row.expert?.metrics?.[comparisonMetric]),
+          metricText(row.expert?.metrics?.[comparisonMetric]),
       },
       {
         title: "专家 + 语义",
@@ -681,7 +712,7 @@ export function TrainingPage() {
         align: "right" as const,
         className: "num-cell",
         render: (_: unknown, row) =>
-          formatMetric(row.semantic?.metrics?.[comparisonMetric]),
+          metricText(row.semantic?.metrics?.[comparisonMetric]),
       },
       {
         title: "变化",
@@ -708,6 +739,15 @@ export function TrainingPage() {
 
   const classicAlgorithms = algorithms.filter((item) => item.category === "classic");
   const deepAlgorithms = algorithms.filter((item) => item.category === "deep");
+  const orderedBatchModels = useMemo(
+    () =>
+      [...(batch?.models ?? [])].sort(
+        (left, right) =>
+          modelOrderIndex(left.key) - modelOrderIndex(right.key) ||
+          left.name.localeCompare(right.name),
+      ),
+    [batch],
+  );
   const hasCompletedModel =
     batch?.models.some(
       (model) => model.status === "DONE" && model.model_run_id !== null,
@@ -718,7 +758,7 @@ export function TrainingPage() {
     <PageFrame
         eyebrow="模型与评估"
         title="模型训练"
-        description="选择特征集、算法与超参数，指定训练集比例后发起训练；训练过程中可查看逐轮曲线，完成后可切换生效模型。"
+        description="选择特征集、算法与超参数，指定训练集比例后发起训练；训练过程中可查看逐轮曲线，完成后可切换默认模型。"
         actions={
           batch?.split && (
             <span className="muted">
@@ -757,7 +797,7 @@ export function TrainingPage() {
               }}
               options={repositories.map((repo) => ({
                 value: repo.id,
-                label: `#${repo.id} ${repo.url.split("/").slice(-2).join("/")}`,
+                label: formatRepositoryLabel(repo),
               }))}
             />
           </label>
@@ -934,6 +974,9 @@ export function TrainingPage() {
                       : `将训练 ${selected.length} 个模型`}
           </span>
         </div>
+        <p className="muted" style={{ marginTop: 10 }}>
+          每次训练都会新增一批模型记录；历史模型可在「模型管理」中对比、设为默认或删除。
+        </p>
 
         {error && <Alert type="error" showIcon message={error} style={{ marginTop: 12 }} />}
       </Card>
@@ -980,12 +1023,15 @@ export function TrainingPage() {
             <Table<TrainingModelState>
               rowKey="key"
               size="small"
-              dataSource={batch.models}
+              dataSource={orderedBatchModels}
               columns={columns}
               pagination={false}
               expandable={{
                 expandedRowRender: (row) => (
-                  <EpochChart history={row.history} label={row.name} />
+                  <EpochChart
+                    history={row.history}
+                    label={modelDisplayName({ name: row.name, model_type: row.key })}
+                  />
                 ),
               }}
             />
@@ -1043,17 +1089,17 @@ export function TrainingPage() {
                 </div>
                 <div className="comparison-stat">
                   <span>平均仅专家</span>
-                  <strong>{formatMetric(comparisonSummary.averageExpert)}</strong>
+                  <strong>{metricText(comparisonSummary.averageExpert)}</strong>
                 </div>
                 <div className="comparison-stat">
                   <span>平均专家 + 语义</span>
-                  <strong>{formatMetric(comparisonSummary.averageSemantic)}</strong>
+                  <strong>{metricText(comparisonSummary.averageSemantic)}</strong>
                 </div>
                 <div className="comparison-stat">
                   <span>最佳语义模型</span>
                   <strong>
                     {comparisonSummary.best
-                      ? `${comparisonSummary.best.pair.label} · ${formatMetric(comparisonSummary.best.value)}`
+                      ? `${comparisonSummary.best.pair.label} · ${metricText(comparisonSummary.best.value)}`
                       : "—"}
                   </strong>
                 </div>
@@ -1077,11 +1123,11 @@ export function TrainingPage() {
       {hasCompletedModel && (
         <WorkflowNext
           step="03 · 模型构建"
-          title={hasActiveModel ? "模型已生效，开始风险审查" : "训练完成，先比较并生效模型"}
+          title={hasActiveModel ? "默认模型已就绪，开始风险审查" : "训练完成，先比较并设置默认模型"}
           description={
             hasActiveModel
-              ? "当前模型已生效，风险列表会按它的预测结果排序；也可以先去模型管理比较同批训练的其他算法。"
-              : "训练结果已经落库。到模型管理比较 AUC、F1、Recall@20%LOC 与 Popt，并把最适合的模型设为生效。"
+              ? "当前默认模型已就绪，风险列表会优先展示最近一次预测使用的模型；也可以先去模型管理比较同批训练的其他算法。"
+              : "训练结果已经落库。到模型管理比较 AUC、F1、Recall@20%LOC 与 Popt，并把最适合的模型设为默认。"
           }
           actions={
             hasActiveModel ? (

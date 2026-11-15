@@ -1,0 +1,123 @@
+import { Button, Checkbox, Segmented, Select, Switch } from "antd";
+
+import type { MetricKey } from "../../api/models";
+import { MODEL_METRIC_COLUMNS } from "../../utils/modelTable";
+
+export type AlgorithmCategory = "all" | "classic" | "deep";
+export type FeatureSetFilter = "all" | "kamei14" | "kamei14+semantic";
+
+export interface RepositoryFilterOption {
+  value: string;
+  label: string;
+}
+
+interface ModelFilterToolbarProps {
+  repositoryOptions?: RepositoryFilterOption[];
+  repositoryValue?: string;
+  onRepositoryChange?: (value: string) => void;
+  algorithmCategory: AlgorithmCategory;
+  onAlgorithmCategoryChange: (value: AlgorithmCategory) => void;
+  featureSetFilter: FeatureSetFilter;
+  onFeatureSetFilterChange: (value: FeatureSetFilter) => void;
+  visibleMetrics: MetricKey[];
+  onVisibleMetricsChange: (value: MetricKey[]) => void;
+  showHistory: boolean;
+  onShowHistoryChange: (value: boolean) => void;
+  hiddenHistoryCount: number;
+  onReset: () => void;
+}
+
+/** 模型相关页面共用的一套筛选栏，保证评估页与模型管理页的交互一致。 */
+export function ModelFilterToolbar({
+  repositoryOptions,
+  repositoryValue,
+  onRepositoryChange,
+  algorithmCategory,
+  onAlgorithmCategoryChange,
+  featureSetFilter,
+  onFeatureSetFilterChange,
+  visibleMetrics,
+  onVisibleMetricsChange,
+  showHistory,
+  onShowHistoryChange,
+  hiddenHistoryCount,
+  onReset,
+}: ModelFilterToolbarProps) {
+  return (
+    <div className="model-filter-toolbar">
+      <div className="model-filter-row">
+        {repositoryOptions && onRepositoryChange && (
+          <div className="model-filter-control model-filter-repository">
+            <span className="filter-label">所属仓库</span>
+            <Select
+              value={repositoryValue}
+              onChange={onRepositoryChange}
+              options={repositoryOptions}
+              popupMatchSelectWidth={false}
+              aria-label="按仓库筛选模型"
+            />
+          </div>
+        )}
+        <div className="model-filter-control">
+          <span className="filter-label">算法类别</span>
+          <Segmented
+            size="small"
+            value={algorithmCategory}
+            onChange={(value) => onAlgorithmCategoryChange(value as AlgorithmCategory)}
+            options={[
+              { value: "all", label: "全部" },
+              { value: "classic", label: "经典机器学习" },
+              { value: "deep", label: "深度学习" },
+            ]}
+          />
+        </div>
+        <div className="model-filter-control">
+          <span className="filter-label">特征集</span>
+          <Segmented
+            size="small"
+            value={featureSetFilter}
+            onChange={(value) => onFeatureSetFilterChange(value as FeatureSetFilter)}
+            options={[
+              { value: "all", label: "全部" },
+              { value: "kamei14", label: "仅专家" },
+              { value: "kamei14+semantic", label: "专家 + 语义" },
+            ]}
+          />
+        </div>
+      </div>
+
+      <div className="model-filter-row model-filter-row-secondary">
+        <div className="model-filter-control model-filter-metrics">
+          <span className="filter-label">显示指标</span>
+          <Checkbox.Group
+            value={visibleMetrics}
+            onChange={(values) => onVisibleMetricsChange(values as MetricKey[])}
+            options={MODEL_METRIC_COLUMNS.map((item) => ({
+              value: item.key,
+              label: item.label,
+            }))}
+          />
+        </div>
+        <div className="model-filter-actions">
+          <label className="filter-check">
+            <Switch
+              size="small"
+              checked={showHistory}
+              onChange={onShowHistoryChange}
+              aria-label="显示历史全部模型"
+            />
+            <span className="muted">
+              显示历史全部模型
+              {hiddenHistoryCount > 0 && !showHistory
+                ? `（隐藏 ${hiddenHistoryCount} 条）`
+                : ""}
+            </span>
+          </label>
+          <Button type="link" size="small" onClick={onReset}>
+            重置筛选
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}

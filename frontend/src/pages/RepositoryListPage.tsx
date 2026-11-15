@@ -13,6 +13,7 @@ import { PageFrame } from "../components/console/PageFrame";
 import { SectionCard } from "../components/console/SectionCard";
 import { WorkflowNext } from "../components/console/WorkflowNext";
 import { goTo } from "../state/consoleState";
+import { formatRepositoryLabel } from "../utils/repositoryLabel";
 import { RepositoryForm } from "../components/RepositoryForm";
 import { RepositoryTable } from "../components/RepositoryTable";
 import { StateHint } from "../components/StateHint";
@@ -337,7 +338,7 @@ export function RepositoryListPage() {
               onChange={(value) => setTrendRepositoryId(value)}
               options={readyRepositories.map((repo) => ({
                 value: repo.id,
-                label: repo.url.replace(/^https?:\/\/github\.com\//, ""),
+                label: formatRepositoryLabel(repo),
               }))}
             />
           }

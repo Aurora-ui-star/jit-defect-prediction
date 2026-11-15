@@ -362,6 +362,7 @@ def get_commit_localization(
                     "line": item.line,
                     "score": item.score,
                     "level": item.level,
+                    "reason": item.reason,
                 }
                 for item in result.lines
             ],

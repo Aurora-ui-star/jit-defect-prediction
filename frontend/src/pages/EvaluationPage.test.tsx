@@ -70,7 +70,24 @@ const GLOBAL_MODEL = {
   repository_id: null,
 };
 
-function stubApi() {
+const DEEP_MODEL = {
+  ...REPO_MODEL,
+  id: 12,
+  name: "dnn-7-12",
+  model_type: "dnn",
+  feature_set: "kamei14+semantic",
+  auc: 0.83,
+};
+
+const OLDER_REPO_MODEL = {
+  ...REPO_MODEL,
+  id: 10,
+  name: "logistic-7-10",
+  trained_at: "2026-10-31T08:00:00",
+  auc: 0.81,
+};
+
+function stubApi(models = [REPO_MODEL, GLOBAL_MODEL]) {
   const calls: string[] = [];
   vi.stubGlobal("fetch", (url: string) => {
     const path = String(url);
@@ -88,7 +105,7 @@ function stubApi() {
         code: 0,
         message: "ok",
         traceId: "t",
-        data: { total: 2, items: [REPO_MODEL, GLOBAL_MODEL] },
+        data: { total: models.length, items: models },
       };
     } else if (path.includes("/repositories/7")) {
       payload = { code: 0, message: "ok", traceId: "t", data: REPOSITORY };
@@ -111,17 +128,20 @@ describe("评估页 —— 指标勾选与模型来源", () => {
     stubApi();
     renderWithState(<EvaluationPage />, { repo: 7 });
 
-    expect(await screen.findByText("logistic-7-11")).toBeTruthy();
-    expect(screen.getByText("logistic-global-3")).toBeTruthy();
+    expect(await screen.findByText("逻辑回归 · 11")).toBeTruthy();
+    expect(screen.getByText("逻辑回归 · global-3")).toBeTruthy();
     expect(screen.getByText("本仓库模型")).toBeTruthy();
     expect(screen.getByText("全局模型")).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "特征集" })).toBeTruthy();
+    expect(screen.getAllByText("仅专家特征").length).toBeGreaterThan(0);
+    expect(screen.getByText(/同一个算法出现两行是正常的/)).toBeTruthy();
   });
 
   it("按勾选的指标请求并只渲染对应列", async () => {
     const { calls } = stubApi();
     renderWithState(<EvaluationPage />, { repo: 7 });
 
-    await screen.findByText("logistic-7-11");
+    await screen.findByText("逻辑回归 · 11");
     expect(
       calls.some((path) => path.includes("metrics=auc,f1,precision,mcc")),
     ).toBe(true);
@@ -142,17 +162,45 @@ describe("评估页 —— 指标勾选与模型来源", () => {
     stubApi();
     renderWithState(<EvaluationPage />, { repo: 7 });
 
-    await screen.findByText("logistic-7-11");
+    await screen.findByText("逻辑回归 · 11");
     expect(screen.getByRole("columnheader", { name: "评估阈值" })).toBeTruthy();
     // 两个模型行各有一个 0.50
     expect(screen.getAllByText("0.50").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("默认每个算法与特征集只展示最新一条，可切换查看历史", async () => {
+    stubApi([REPO_MODEL, OLDER_REPO_MODEL, GLOBAL_MODEL]);
+    renderWithState(<EvaluationPage />, { repo: 7 });
+
+    expect(await screen.findByText("逻辑回归 · 11")).toBeTruthy();
+    expect(screen.queryByText("逻辑回归 · 10")).toBeNull();
+    expect(screen.getByText(/已隐藏 1 条历史记录/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("switch", { name: "显示历史全部模型" }));
+
+    expect(await screen.findByText("逻辑回归 · 10")).toBeTruthy();
+  });
+
+  it("支持按算法类别和特征集筛选模型", async () => {
+    stubApi([REPO_MODEL, DEEP_MODEL]);
+    renderWithState(<EvaluationPage />, { repo: 7 });
+
+    expect(await screen.findByText("逻辑回归 · 11")).toBeTruthy();
+    expect(screen.getByText("深度神经网络 · 12")).toBeTruthy();
+
+    fireEvent.click(screen.getByText("深度学习"));
+    await waitFor(() => expect(screen.queryByText("逻辑回归 · 11")).toBeNull());
+    expect(screen.getByText("深度神经网络 · 12")).toBeTruthy();
+
+    fireEvent.click(screen.getByText("仅专家"));
+    await waitFor(() => expect(screen.queryByText("深度神经网络 · 12")).toBeNull());
   });
 
   it("保存阈值后提示重算预测与模型指标，并重新拉取指标", async () => {
     const { calls } = stubApi();
     renderWithState(<EvaluationPage />, { repo: 7 });
 
-    await screen.findByText("logistic-7-11");
+    await screen.findByText("逻辑回归 · 11");
     const before = calls.filter((path) => path.includes("/models")).length;
 
     const input = screen.getByRole("spinbutton", { name: "缺陷阈值" });
@@ -174,7 +222,7 @@ describe("评估页 —— 指标勾选与模型来源", () => {
     stubApi();
     renderWithState(<EvaluationPage />, { repo: 7 });
 
-    await screen.findByText("logistic-7-11");
+    await screen.findByText("逻辑回归 · 11");
     expect(screen.getByRole("slider", { name: "缺陷阈值滑块" })).toBeTruthy();
   });
 });
