@@ -70,7 +70,15 @@ const GLOBAL_MODEL = {
   repository_id: null,
 };
 
-function stubApi() {
+const OLDER_REPO_MODEL = {
+  ...REPO_MODEL,
+  id: 10,
+  name: "logistic-7-10",
+  trained_at: "2026-10-31T08:00:00",
+  auc: 0.81,
+};
+
+function stubApi(models = [REPO_MODEL, GLOBAL_MODEL]) {
   const calls: string[] = [];
   vi.stubGlobal("fetch", (url: string) => {
     const path = String(url);
@@ -88,7 +96,7 @@ function stubApi() {
         code: 0,
         message: "ok",
         traceId: "t",
-        data: { total: 2, items: [REPO_MODEL, GLOBAL_MODEL] },
+        data: { total: models.length, items: models },
       };
     } else if (path.includes("/repositories/7")) {
       payload = { code: 0, message: "ok", traceId: "t", data: REPOSITORY };
@@ -146,6 +154,19 @@ describe("评估页 —— 指标勾选与模型来源", () => {
     expect(screen.getByRole("columnheader", { name: "评估阈值" })).toBeTruthy();
     // 两个模型行各有一个 0.50
     expect(screen.getAllByText("0.50").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("默认每个算法与特征集只展示最新一条，可切换查看历史", async () => {
+    stubApi([REPO_MODEL, OLDER_REPO_MODEL, GLOBAL_MODEL]);
+    renderWithState(<EvaluationPage />, { repo: 7 });
+
+    expect(await screen.findByText("logistic-7-11")).toBeTruthy();
+    expect(screen.queryByText("logistic-7-10")).toBeNull();
+    expect(screen.getByText(/已隐藏 1 条历史记录/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("switch", { name: "显示历史全部模型" }));
+
+    expect(await screen.findByText("logistic-7-10")).toBeTruthy();
   });
 
   it("保存阈值后提示重算预测与模型指标，并重新拉取指标", async () => {

@@ -1,4 +1,15 @@
-import { Alert, Button, Checkbox, InputNumber, Select, Slider, Space, Table, Tag } from "antd";
+import {
+  Alert,
+  Button,
+  Checkbox,
+  InputNumber,
+  Select,
+  Slider,
+  Space,
+  Switch,
+  Table,
+  Tag,
+} from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useEffect, useMemo, useState } from "react";
 
@@ -44,6 +55,12 @@ function metric(value: number | null | undefined): string {
   return value === null || value === undefined ? "—" : value.toFixed(3);
 }
 
+function byAucDesc(left: ModelRun, right: ModelRun): number {
+  const aucDifference = (right.auc ?? -1) - (left.auc ?? -1);
+  if (aucDifference !== 0) return aucDifference;
+  return (right.trained_at ?? "").localeCompare(left.trained_at ?? "") || right.id - left.id;
+}
+
 /** 模型来源：无归属仓库是全局模型，其余都是本仓库训练出来的。 */
 function scopeOf(model: ModelRun): "repo" | "global" {
   return model.repository_id === null || model.repository_id === undefined
@@ -63,6 +80,7 @@ function EvaluationPageInner() {
   const [repositories, setRepositories] = useState<Repository[]>([]);
   const [models, setModels] = useState<ModelRun[]>([]);
   const [visibleMetrics, setVisibleMetrics] = useState<MetricKey[]>([...ALL_METRIC_KEYS]);
+  const [showHistory, setShowHistory] = useState(false);
   const [threshold, setThreshold] = useState<number>(DEFECT_THRESHOLD);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -104,6 +122,35 @@ function EvaluationPageInner() {
     void loadModels(repo, visibleMetrics);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repo, visibleMetrics]);
+
+  /**
+   * 每次训练都会追加 8 条模型记录，对比训练再追加 16 条；评估页过去把所有历史
+   * 平铺出来，导致同一算法重复出现多次。默认按「算法 × 特征集」只保留最新一条，
+   * 完整历史仍可由开关展开。
+   */
+  const latestModels = useMemo(() => {
+    const latest = new Map<string, ModelRun>();
+    for (const model of models) {
+      const key = `${model.repository_id ?? "global"}:${model.model_type}:${model.feature_set}`;
+      const previous = latest.get(key);
+      const currentTime = model.trained_at ?? "";
+      const previousTime = previous?.trained_at ?? "";
+      if (
+        previous === undefined ||
+        currentTime > previousTime ||
+        (currentTime === previousTime && model.id > previous.id)
+      ) {
+        latest.set(key, model);
+      }
+    }
+    return [...latest.values()].sort(byAucDesc);
+  }, [models]);
+
+  const displayModels = useMemo(
+    () => (showHistory ? [...models].sort(byAucDesc) : latestModels),
+    [latestModels, models, showHistory],
+  );
+  const hiddenHistoryCount = models.length - latestModels.length;
 
   const columns = useMemo<ColumnsType<ModelRun>>(
     () => [
@@ -233,7 +280,14 @@ function EvaluationPageInner() {
         </p>
       </SectionCard>
 
-      <SectionCard title="模型指标" description="本仓库模型与全局模型，按 AUC 降序">
+      <SectionCard
+        title="模型指标"
+        description={
+          showHistory
+            ? `全部历史模型，共 ${models.length} 条，按 AUC 降序`
+            : `每个算法 × 特征集只显示最新一条${hiddenHistoryCount > 0 ? `，已隐藏 ${hiddenHistoryCount} 条历史记录` : ""}`
+        }
+      >
         {repo === null ? (
           <DataState
             kind="empty"
@@ -252,11 +306,20 @@ function EvaluationPageInner() {
                   label: item.label,
                 }))}
               />
+              <label className="filter-check" style={{ marginLeft: "auto" }}>
+                <Switch
+                  size="small"
+                  checked={showHistory}
+                  onChange={setShowHistory}
+                  aria-label="显示历史全部模型"
+                />
+                <span className="muted">显示历史全部模型</span>
+              </label>
             </div>
             <Table<ModelRun>
               rowKey="id"
               size="small"
-              dataSource={models}
+              dataSource={displayModels}
               columns={columns}
               pagination={false}
               scroll={{ x: 1100 }}
