@@ -154,18 +154,15 @@ describe("评估页 —— 指标勾选与模型来源", () => {
       expect(lastModels).not.toContain("precision");
     });
     expect(screen.queryByRole("columnheader", { name: "Precision" })).toBeNull();
-    // Recall 由后端按阈值实时重算，始终作为固定列展示
-    expect(screen.getByRole("columnheader", { name: "Recall（阈值）" })).toBeTruthy();
   });
 
-  it("展示评估阈值列，每个模型都带自己的判定阈值", async () => {
+  it("顶部展示当前缺陷阈值", async () => {
     stubApi();
     renderWithState(<EvaluationPage />, { repo: 7 });
 
     await screen.findByText("逻辑回归 · 11");
-    expect(screen.getByRole("columnheader", { name: "评估阈值" })).toBeTruthy();
-    // 两个模型行各有一个 0.50
-    expect(screen.getAllByText("0.50").length).toBeGreaterThanOrEqual(2);
+    const input = screen.getByRole("spinbutton", { name: "缺陷阈值" }) as HTMLInputElement;
+    expect(input.value).toBe("0.50");
   });
 
   it("默认每个算法与特征集只展示最新一条，可切换查看历史", async () => {

@@ -5,6 +5,7 @@ import { MODEL_METRIC_COLUMNS } from "../../utils/modelTable";
 
 export type AlgorithmCategory = "all" | "classic" | "deep";
 export type FeatureSetFilter = "all" | "kamei14" | "kamei14+semantic";
+export type ModelSourceFilter = "all" | "repository" | "global" | "public_dataset";
 
 export interface RepositoryFilterOption {
   value: string;
@@ -19,6 +20,8 @@ interface ModelFilterToolbarProps {
   onAlgorithmCategoryChange: (value: AlgorithmCategory) => void;
   featureSetFilter: FeatureSetFilter;
   onFeatureSetFilterChange: (value: FeatureSetFilter) => void;
+  sourceFilter: ModelSourceFilter;
+  onSourceFilterChange: (value: ModelSourceFilter) => void;
   visibleMetrics: MetricKey[];
   onVisibleMetricsChange: (value: MetricKey[]) => void;
   showHistory: boolean;
@@ -36,6 +39,8 @@ export function ModelFilterToolbar({
   onAlgorithmCategoryChange,
   featureSetFilter,
   onFeatureSetFilterChange,
+  sourceFilter,
+  onSourceFilterChange,
   visibleMetrics,
   onVisibleMetricsChange,
   showHistory,
@@ -81,6 +86,20 @@ export function ModelFilterToolbar({
               { value: "all", label: "全部" },
               { value: "kamei14", label: "仅专家" },
               { value: "kamei14+semantic", label: "专家 + 语义" },
+            ]}
+          />
+        </div>
+        <div className="model-filter-control">
+          <span className="filter-label">训练来源</span>
+          <Segmented
+            size="small"
+            value={sourceFilter}
+            onChange={(value) => onSourceFilterChange(value as ModelSourceFilter)}
+            options={[
+              { value: "all", label: "全部" },
+              { value: "repository", label: "仓库" },
+              { value: "global", label: "全局" },
+              { value: "public_dataset", label: "公开数据集" },
             ]}
           />
         </div>

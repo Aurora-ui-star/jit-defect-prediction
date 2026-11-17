@@ -204,14 +204,15 @@ export function RiskListPage() {
    * 只带 sort 与 risk_level，不带分页——导出的是「整个筛选结果」而非当前页，
    * 这一点与后端的导出契约一致。
    */
-  const handleExport = async () => {
+  const handleExport = async (format: "csv" | "xlsx" = "csv") => {
     if (repositoryId === null || exporting) return;
     setExporting(true);
     try {
-      const result = await exportRiskList(repositoryId, {
-        sort,
-        risk_level: level ?? undefined,
-      });
+      const result = await exportRiskList(
+        repositoryId,
+        { sort, risk_level: level ?? undefined },
+        format,
+      );
       saveBlob(result.blob, sanitizeFilename(result.filename));
       message.success(
         result.rowCount === null
@@ -372,7 +373,9 @@ export function RiskListPage() {
               {data ? `当前第 ${page} / ${totalPages} 页` : "等待预测数据"}
             </span>
           </article>
-          <article className="risk-overview-card is-high">
+          <article
+            className={`risk-overview-card${data && highOnPage > 0 ? " is-high" : ""}`}
+          >
             <span className="risk-overview-label">当前页有缺陷</span>
             <strong>{data ? highOnPage : "—"}</strong>
             <span className="risk-overview-hint">
@@ -459,7 +462,7 @@ export function RiskListPage() {
           </Button>
 
           <p className="form-hint risk-filter-hint">
-            判定口径：缺陷概率 ≥ {(defectThreshold * 100).toFixed(0)} 判为「有缺陷」，低于该值判为「无缺陷」。
+            判定口径：缺陷概率 ≥ {(defectThreshold * 100).toFixed(0)}% 判为「有缺陷」，低于该值判为「无缺陷」。
           </p>
         </FilterBar>
       </SectionCard>
@@ -477,10 +480,22 @@ export function RiskListPage() {
               disabled={loading || exporting || repositoryId === null || (data?.total ?? 0) === 0}
               title={(data?.total ?? 0) === 0 ? "当前筛选条件下没有可导出的提交" : undefined}
               onClick={() => {
-                void handleExport();
+                void handleExport("csv");
               }}
             >
               {exporting ? "导出中…" : "导出 CSV"}
+            </Button>
+            <Button
+              type="text"
+              size="small"
+              className="inline-action"
+              disabled={loading || exporting || repositoryId === null || (data?.total ?? 0) === 0}
+              title={(data?.total ?? 0) === 0 ? "当前筛选条件下没有可导出的提交" : undefined}
+              onClick={() => {
+                void handleExport("xlsx");
+              }}
+            >
+              导出 Excel
             </Button>
             <Button
               type="text"

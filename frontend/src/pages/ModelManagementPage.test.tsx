@@ -244,8 +244,8 @@ describe("模型管理页", () => {
 
     await screen.findByText("随机森林");
     expect(screen.getByText("默认")).toBeTruthy();
-    // 只有非默认的 dnn 有「设为仓库默认」
-    expect(screen.getAllByRole("button", { name: "设为仓库默认" })).toHaveLength(1);
+    // 只有非默认的 dnn 有「设为默认」
+    expect(screen.getAllByRole("button", { name: "设为默认" })).toHaveLength(1);
   });
 
   it("默认模型提供下一步进入风险审查", async () => {
@@ -264,7 +264,7 @@ describe("模型管理页", () => {
     renderPage();
 
     await screen.findByText("随机森林");
-    await userEvent.click(screen.getByRole("button", { name: "设为仓库默认" }));
+    await userEvent.click(screen.getByRole("button", { name: "设为默认" }));
 
     await waitFor(() =>
       expect(
@@ -286,7 +286,7 @@ describe("模型管理页", () => {
     renderPage();
 
     await screen.findByText("随机森林");
-    await userEvent.click(screen.getByRole("button", { name: "设为仓库默认" }));
+    await userEvent.click(screen.getByRole("button", { name: "设为默认" }));
 
     expect(await screen.findByText(/模型不存在/)).toBeTruthy();
   });
@@ -433,29 +433,28 @@ describe("模型管理页", () => {
         (th) => th.textContent ?? "",
       );
 
-    // 默认全选：6 个指标列头都在
+    // 默认展示 4 个常用指标；MCC / Popt 可按需勾选
     expect(metricHeaders()).toEqual(
       expect.arrayContaining([
         "AUC",
         "F1",
-        "Precision",
-        "MCC",
-        "Recall@20%LOC",
-        "Popt",
+        "精确率",
+        "R@20%",
       ]),
     );
+    expect(metricHeaders()).not.toContain("MCC");
+    expect(metricHeaders()).not.toContain("Popt");
 
-    // 取消勾选除 AUC、MCC 外的 4 个指标
-    for (const name of ["F1", "Precision", "Recall@20%LOC", "Popt"]) {
+    // 取消勾选 F1 / Precision 后只保留 AUC 与 Recall@20%LOC
+    for (const name of ["F1", "Precision"]) {
       await userEvent.click(screen.getByRole("checkbox", { name }));
     }
 
     const after = metricHeaders();
     expect(after).toContain("AUC");
-    expect(after).toContain("MCC");
+    expect(after).toContain("R@20%");
     expect(after).not.toContain("F1");
-    expect(after).not.toContain("Precision");
-    expect(after).not.toContain("Recall@20%LOC");
-    expect(after).not.toContain("Popt");
+    expect(after).not.toContain("精确率");
   });
 });
+

@@ -7,6 +7,7 @@ import {
   Radio,
   Segmented,
   Select,
+  Space,
   Switch,
   Table,
   Tag,
@@ -15,15 +16,16 @@ import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { asApiError } from "../api/client";
-import { fetchDatasets } from "../api/datasets";
+import { fetchDatasetStats, fetchDatasets } from "../api/datasets";
 import type { DatasetSummary } from "../api/datasets";
-import { modelLabel } from "../api/models";
+import { modelLabel, trainGlobalModel } from "../api/models";
 import type { FeatureSet } from "../api/samples";
 import {
   activateModel,
   fetchAlgorithms,
   fetchTrainingBatch,
   fetchTrainingComparison,
+  startDatasetTraining,
   startTraining,
   startTrainingComparison,
 } from "../api/training";
@@ -216,6 +218,21 @@ export function TrainingPage() {
     "training.train_ratio",
     0.8,
   );
+  const [missingStrategy, setMissingStrategy] = usePersistedSetting<
+    "drop" | "zero" | "median" | "mean"
+  >("training.missing_strategy", "drop");
+  const [scaling, setScaling] = usePersistedSetting<"minmax" | "standardize">(
+    "training.scaling",
+    "minmax",
+  );
+  const [featureSelection, setFeatureSelection] = usePersistedSetting<"none" | "variance">(
+    "training.feature_selection",
+    "none",
+  );
+  const [featureKeep, setFeatureKeep] = usePersistedSetting<number>(
+    "training.feature_keep",
+    10,
+  );
 
   const [batch, setBatch] = useState<TrainingBatch | null>(null);
   const [lastBatches, setLastBatches] = usePersistedSetting<Record<string, string>>(
@@ -244,6 +261,15 @@ export function TrainingPage() {
   const [datasets, setDatasets] = useState<DatasetSummary[]>([]);
   const [datasetsLoading, setDatasetsLoading] = useState(true);
   const [datasetsError, setDatasetsError] = useState<string | null>(null);
+  const [trainingSource, setTrainingSource] = usePersistedSetting<
+    "repo" | "dataset" | "global"
+  >("training.source", "repo");
+  const [datasetProjects, setDatasetProjects] = useState<string[]>([]);
+  const [benchmarkProjects, setBenchmarkProjects] = useState<string[]>([]);
+  const [promoteToGlobal, setPromoteToGlobal] = useState(false);
+  const [globalResult, setGlobalResult] = useState<
+    Awaited<ReturnType<typeof trainGlobalModel>> | null
+  >(null);
 
   const failuresRef = useRef(0);
 
@@ -268,6 +294,33 @@ export function TrainingPage() {
       cancelled = true;
     };
   }, []);
+
+  // 从数据集页「去模型训练」进入时，直接切到公开数据集来源并预选该数据集。
+  useEffect(() => {
+    if (consoleState.dataset !== null) {
+      setTrainingSource("dataset");
+      setDatasetId(consoleState.dataset);
+    }
+  }, [consoleState.dataset, setTrainingSource]);
+
+  // 公开数据集来源下读取项目分布，供项目范围多选使用。
+  useEffect(() => {
+    if (trainingSource !== "dataset" || datasetId === null) {
+      setDatasetProjects([]);
+      return;
+    }
+    let cancelled = false;
+    fetchDatasetStats(datasetId)
+      .then((stats) => {
+        if (!cancelled) setDatasetProjects(Object.keys(stats.projects));
+      })
+      .catch(() => {
+        if (!cancelled) setDatasetProjects([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [trainingSource, datasetId]);
 
   // 算法清单：拿到后用默认值预填参数，并默认全选（与后端「不传即全部」的行为一致）
   useEffect(() => {
@@ -303,11 +356,14 @@ export function TrainingPage() {
   }, [algorithms, selected, params]);
 
   const canSubmit =
-    repositoryId !== null &&
     selected.length > 0 &&
     !ratioInvalid &&
     paramsInvalid.size === 0 &&
-    (labelSource === "szz" || datasetId !== null);
+    (trainingSource === "global"
+      ? true
+      : trainingSource === "dataset"
+      ? datasetId !== null
+      : repositoryId !== null && (labelSource === "szz" || datasetId !== null));
 
   /** 当前选中的数据集；数据集被删除后仍是 null，页面只显示 id。 */
   const selectedDataset = useMemo(
@@ -427,12 +483,73 @@ export function TrainingPage() {
   }, [comparisonId]);
 
   const handleTrain = async () => {
-    if (repositoryId === null || !canSubmit) return;
+    if (!canSubmit) return;
+    if (trainingSource === "repo" && repositoryId === null) return;
     setSubmitting(true);
     setError(null);
     setPollStopped(null);
     failuresRef.current = 0;
     try {
+      const hyperparams = Object.fromEntries(
+        selected.map((key) => [key, params[key] ?? {}]),
+      );
+      if (trainingSource === "global") {
+        if (consoleState.demo) {
+          setError("演示模式只展示仓库训练样例，全局模型训练请关闭演示模式。");
+          return;
+        }
+        setGlobalResult(null);
+        setBatch(null);
+        const result = await trainGlobalModel({
+          models: selected,
+          train_ratio: trainRatio,
+        });
+        setGlobalResult(result);
+        return;
+      }
+      if (trainingSource === "dataset") {
+        if (consoleState.demo) {
+          setError("演示模式只展示仓库训练样例，公开数据集训练请关闭演示模式。");
+          return;
+        }
+        const benchmarkDatasetId = datasetId as number;
+        const started = await startDatasetTraining(benchmarkDatasetId, {
+          models: selected,
+          train_ratio: trainRatio,
+          projects: benchmarkProjects.length > 0 ? benchmarkProjects : undefined,
+          missing_strategy: missingStrategy,
+          scaling,
+          feature_selection: featureSelection,
+          feature_keep: featureKeep,
+          promote_to_global: promoteToGlobal,
+          hyperparams,
+        });
+        setBatch({
+          batch_id: started.batch_id,
+          repository_id: null,
+          status: started.status,
+          message: null,
+          config: {
+            feature_set: "kamei14",
+            models: selected,
+            train_ratio: trainRatio,
+            missing_strategy: missingStrategy,
+            scaling,
+            feature_selection: featureSelection,
+            feature_keep: featureKeep,
+            hyperparams,
+            dataset_id: benchmarkDatasetId,
+            dataset_name: selectedDataset?.name,
+            dataset_projects:
+              benchmarkProjects.length > 0 ? benchmarkProjects : datasetProjects,
+            data_source: "public_dataset",
+          },
+          split: null,
+          models: [],
+        });
+        return;
+      }
+      if (repositoryId === null) return;
       if (consoleState.demo) {
         setBatch(
           buildDemoTrainingBatch({
@@ -445,9 +562,6 @@ export function TrainingPage() {
         setPollStopped("finished");
         return;
       }
-      const hyperparams = Object.fromEntries(
-        selected.map((key) => [key, params[key] ?? {}]),
-      );
       // 只有「上传数据集」模式才带 dataset_id；缺省即后端按 SZZ 标签训练，
       // 不能传 null 冒充——后端会把 None 当成 SZZ 模式。
       const trainingDatasetId = labelSource === "dataset" ? datasetId : null;
@@ -456,6 +570,10 @@ export function TrainingPage() {
         feature_set: featureSet,
         models: selected,
         train_ratio: trainRatio,
+        missing_strategy: missingStrategy,
+        scaling,
+        feature_selection: featureSelection,
+        feature_keep: featureKeep,
         hyperparams,
         ...(trainingDatasetId !== null ? { dataset_id: trainingDatasetId } : {}),
       });
@@ -472,6 +590,10 @@ export function TrainingPage() {
           feature_set: featureSet,
           models: selected,
           train_ratio: trainRatio,
+          missing_strategy: missingStrategy,
+          scaling,
+          feature_selection: featureSelection,
+          feature_keep: featureKeep,
           hyperparams,
           dataset_id: trainingDatasetId,
         },
@@ -611,7 +733,7 @@ export function TrainingPage() {
               loading={activating === row.model_run_id}
               onClick={() => row.model_run_id !== null && void handleActivate(row.model_run_id)}
             >
-              设为默认
+              {batch?.repository_id == null ? "设为全局默认" : "设为默认"}
             </Button>
           ),
       },
@@ -758,7 +880,7 @@ export function TrainingPage() {
     <PageFrame
         eyebrow="模型与评估"
         title="模型训练"
-        description="选择特征集、算法与超参数，指定训练集比例后发起训练；训练过程中可查看逐轮曲线，完成后可切换默认模型。"
+        description="选择训练数据来源（仓库样本 / 公开数据集），配置算法、预处理与训练集比例；完成后可比较模型并设为默认。"
         actions={
           batch?.split && (
             <span className="muted">
@@ -768,7 +890,7 @@ export function TrainingPage() {
         }
       >
 
-      {repositories.length === 0 && (
+      {repositories.length === 0 && trainingSource === "repo" && (
         <Alert
           type="info"
           showIcon
@@ -783,34 +905,95 @@ export function TrainingPage() {
 
       <Card className="panel-card" title="训练配置" extra={<span className="panel-kicker">④ 模型训练</span>}>
         <div className="training-config-grid">
-          <label className="ui-field">
-            <span className="ui-field-label">仓库</span>
-            <Select
-              aria-label="仓库"
+          <label className="ui-field is-full">
+            <span className="ui-field-label">训练数据来源</span>
+            <Segmented
               style={{ width: "100%" }}
-              value={repositoryId ?? undefined}
-              placeholder="选择仓库"
+              value={trainingSource}
               onChange={(value) => {
-                setConsoleState({ repo: value });
-                setBatch(null);
-                setPollStopped(null);
+                const next = value as "repo" | "dataset" | "global";
+                setTrainingSource(next);
+                if (next === "repo") setConsoleState({ dataset: null });
               }}
-              options={repositories.map((repo) => ({
-                value: repo.id,
-                label: formatRepositoryLabel(repo),
-              }))}
+              options={[
+                { value: "repo", label: "仓库样本 + SZZ" },
+                { value: "dataset", label: "公开数据集", disabled: consoleState.demo },
+                { value: "global", label: "全局兜底（所有仓库）", disabled: consoleState.demo },
+              ]}
             />
           </label>
-          <label className="ui-field">
-            <span className="ui-field-label">特征集</span>
-            <Select
-              aria-label="特征集"
-              style={{ width: "100%" }}
-              value={featureSet}
-              onChange={(value) => setConsoleState({ featureSet: value })}
-              options={FEATURE_SET_OPTIONS}
-            />
-          </label>
+          {trainingSource === "repo" ? (
+            <>
+              <label className="ui-field">
+                <span className="ui-field-label">仓库</span>
+                <Select
+                  aria-label="仓库"
+                  style={{ width: "100%" }}
+                  value={repositoryId ?? undefined}
+                  placeholder="选择仓库"
+                  onChange={(value) => {
+                    setConsoleState({ repo: value });
+                    setBatch(null);
+                    setPollStopped(null);
+                  }}
+                  options={repositories.map((repo) => ({
+                    value: repo.id,
+                    label: formatRepositoryLabel(repo),
+                  }))}
+                />
+              </label>
+              <label className="ui-field">
+                <span className="ui-field-label">特征集</span>
+                <Select
+                  aria-label="特征集"
+                  style={{ width: "100%" }}
+                  value={featureSet}
+                  onChange={(value) => setConsoleState({ featureSet: value })}
+                  options={FEATURE_SET_OPTIONS}
+                />
+              </label>
+            </>
+          ) : trainingSource === "dataset" ? (
+            <>
+              <label className="ui-field">
+                <span className="ui-field-label">公开数据集</span>
+                <Select
+                  data-testid="benchmark-dataset-select"
+                  style={{ width: "100%" }}
+                  value={datasetId ?? undefined}
+                  placeholder={datasetsLoading ? "正在读取数据集…" : "选择数据集"}
+                  onChange={(value) => setDatasetId(value ?? null)}
+                  options={datasets.map((dataset) => ({
+                    value: dataset.id,
+                    label: `${dataset.name} · ${dataset.sample_count.toLocaleString()} 条`,
+                  }))}
+                />
+              </label>
+              <label className="ui-field">
+                <span className="ui-field-label">项目范围</span>
+                <Select
+                  mode="multiple"
+                  allowClear
+                  style={{ width: "100%" }}
+                  placeholder="全部项目"
+                  value={benchmarkProjects}
+                  onChange={setBenchmarkProjects}
+                  options={datasetProjects.map((project) => ({
+                    value: project,
+                    label: project,
+                  }))}
+                />
+              </label>
+            </>
+          ) : (
+            <div className="ui-field" style={{ gridColumn: "1 / -1" }}>
+              <Alert
+                type="info"
+                showIcon
+                message="全局兜底模型使用所有仓库的已标注样本训练；训练完成后最优模型会自动成为全局默认模型。"
+              />
+            </div>
+          )}
           <label className="ui-field">
             <span className="ui-field-label">训练集比例</span>
             <InputNumber
@@ -827,8 +1010,68 @@ export function TrainingPage() {
               允许 {TRAIN_RATIO_MIN} ~ {TRAIN_RATIO_MAX}
             </span>
           </label>
+          {trainingSource !== "global" && (
+          <>
+          <label className="ui-field">
+            <span className="ui-field-label">缺失值策略</span>
+            <Select
+              aria-label="缺失值策略"
+              style={{ width: "100%" }}
+              value={missingStrategy}
+              onChange={setMissingStrategy}
+              options={[
+                { value: "drop", label: "跳过缺失样本（默认）" },
+                { value: "zero", label: "缺失填 0" },
+                { value: "median", label: "缺失填中位数" },
+                { value: "mean", label: "缺失填均值" },
+              ]}
+            />
+          </label>
+          <label className="ui-field">
+            <span className="ui-field-label">特征缩放</span>
+            <Select
+              aria-label="特征缩放"
+              style={{ width: "100%" }}
+              value={scaling}
+              onChange={setScaling}
+              options={[
+                { value: "minmax", label: "Min-max（默认）" },
+                { value: "standardize", label: "Z-score 标准化" },
+              ]}
+            />
+          </label>
+          <label className="ui-field">
+            <span className="ui-field-label">特征选择</span>
+            <Select
+              aria-label="特征选择"
+              style={{ width: "100%" }}
+              value={featureSelection}
+              onChange={setFeatureSelection}
+              options={[
+                { value: "none", label: "使用全部特征（默认）" },
+                { value: "variance", label: "按方差保留 Top-K" },
+              ]}
+            />
+          </label>
+          {featureSelection === "variance" && (
+            <label className="ui-field">
+              <span className="ui-field-label">保留特征数</span>
+              <InputNumber
+                aria-label="保留特征数"
+                style={{ width: "100%" }}
+                min={1}
+                max={20}
+                precision={0}
+                value={featureKeep}
+                onChange={(next) => next !== null && setFeatureKeep(next)}
+              />
+            </label>
+          )}
+          </>
+          )}
         </div>
 
+        {trainingSource === "repo" && (
         <div className="label-source-block">
           <span className="ui-field-label">样本标签来源</span>
           <Radio.Group
@@ -889,6 +1132,7 @@ export function TrainingPage() {
             </div>
           )}
         </div>
+        )}
 
         <div className="algo-groups">
           {[
@@ -939,6 +1183,14 @@ export function TrainingPage() {
         </div>
 
         <div className="cleaning-actions">
+          {trainingSource === "dataset" && (
+            <Checkbox
+              checked={promoteToGlobal}
+              onChange={(event) => setPromoteToGlobal(event.target.checked)}
+            >
+              训练后把最优模型设为全局默认
+            </Checkbox>
+          )}
           <Button
             type="primary"
             loading={submitting}
@@ -947,21 +1199,29 @@ export function TrainingPage() {
           >
             开始训练
           </Button>
-          <Button
-            className="soft-button"
-            loading={comparisonStarting || comparisonId !== null}
-            disabled={
-              !canSubmit ||
-              labelSource !== "szz" ||
-              comparisonStarting ||
-              comparisonId !== null
-            }
-            onClick={() => void handleCompare()}
-          >
-            对比两类特征集
-          </Button>
+          {trainingSource === "repo" && (
+            <Button
+              className="soft-button"
+              loading={comparisonStarting || comparisonId !== null}
+              disabled={
+                !canSubmit ||
+                labelSource !== "szz" ||
+                comparisonStarting ||
+                comparisonId !== null
+              }
+              onClick={() => void handleCompare()}
+            >
+              对比两类特征集
+            </Button>
+          )}
           <span className="muted">
-            {repositoryId === null
+            {trainingSource === "global"
+              ? `将用全部仓库样本训练 ${selected.length} 个模型`
+              : trainingSource === "dataset"
+              ? datasetId === null
+                ? "请选择公开数据集"
+                : `将用数据集自带特征训练 ${selected.length} 个模型`
+              : repositoryId === null
               ? "请先选择仓库"
               : selected.length === 0
                 ? "请至少勾选一个算法"
@@ -996,7 +1256,15 @@ export function TrainingPage() {
             />
           )}
 
-          {batch.config.dataset_id != null && (
+          {batch.config.data_source === "public_dataset" ? (
+            <p className="label-source-summary" data-testid="batch-label-source">
+              数据来源：公开数据集
+              {batch.config.dataset_name ? `「${batch.config.dataset_name}」` : ""}
+              {batch.config.dataset_projects && batch.config.dataset_projects.length > 0
+                ? `；项目：${batch.config.dataset_projects.join("、")}`
+                : "；全部项目"}
+            </p>
+          ) : batch.config.dataset_id != null ? (
             <p className="label-source-summary" data-testid="batch-label-source">
               标签来源：
               {batchDatasetName ??
@@ -1006,7 +1274,7 @@ export function TrainingPage() {
                 ? `，与本仓库特征匹配 ${batch.config.uploaded_matched} 条`
                 : "，正在统计匹配条数…"}
             </p>
-          )}
+          ) : null}
 
           {pollStopped && pollStopped !== "finished" && (
             <Alert
@@ -1117,6 +1385,28 @@ export function TrainingPage() {
               />
             </>
           )}
+        </Card>
+      )}
+
+      {globalResult && (
+        <Card
+          className="panel-card"
+          title="全局模型训练完成"
+          extra={<Tag color="blue">已设为全局默认</Tag>}
+        >
+          <p>
+            最优模型：<strong>{modelDisplayName(globalResult)}</strong>
+          </p>
+          <Space wrap size="middle">
+            <Tag>AUC {metricText(globalResult.auc)}</Tag>
+            <Tag>F1 {metricText(globalResult.f1)}</Tag>
+            <Tag>MCC {metricText(globalResult.mcc)}</Tag>
+            <Tag>Popt {metricText(globalResult.popt)}</Tag>
+            <Tag>Recall@20%LOC {metricText(globalResult.recall_at_20pct_loc)}</Tag>
+          </Space>
+          <p className="muted" style={{ marginTop: 10 }}>
+            仓库没有可用模型时，风险列表会回退到这个全局模型。
+          </p>
         </Card>
       )}
 

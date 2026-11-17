@@ -5,7 +5,7 @@
  * 用户看不出是哪个算法打的分。本文件补齐这一环。
  */
 
-import { apiDelete, apiGet } from "./client";
+import { apiDelete, apiGet, apiPost } from "./client";
 import type { ModelScope } from "./types";
 
 /** 一条模型记录。指标可能为 null（训练失败或尚未评估），原样保留不省略。 */
@@ -30,6 +30,11 @@ export interface ModelRun {
   is_active: boolean;
   /** 模型所属仓库；null 表示全局模型 */
   repository_id?: number | null;
+  /** 训练数据来源：仓库 SZZ 标签 / 公开数据集自带特征 */
+  data_source?: "repository" | "public_dataset" | "global";
+  dataset_id?: number | null;
+  dataset_name?: string | null;
+  dataset_projects?: string[] | null;
 }
 
 export interface ModelList {
@@ -90,6 +95,14 @@ export function fetchModels(metrics?: MetricKey[]): Promise<ModelList> {
       ? `/models?metrics=${metrics.join(",")}`
       : "/models";
   return apiGet<ModelList>(path);
+}
+
+/** 用所有仓库的已标注样本训练全局兜底模型；完成后最优模型自动生效。 */
+export function trainGlobalModel(payload: {
+  models?: string[];
+  train_ratio?: number;
+}): Promise<ModelRun> {
+  return apiPost<ModelRun>("/models/global", payload);
 }
 
 /** 在模型列表中按 id 找出当前生效的那条；找不到返回 null。 */

@@ -46,6 +46,8 @@ export interface ConsoleState {
   commit: string | null;
   /** 跨页面共享的模型选择；null 表示沿用当前生效模型 */
   model: number | null;
+  /** 训练页要预选的公开数据集；null 表示未指定 */
+  dataset: number | null;
   /** 风险等级筛选；null 表示不筛 */
   level: RiskLevel | null;
   sort: RiskSort;
@@ -64,6 +66,7 @@ export const DEFAULT_CONSOLE_STATE: ConsoleState = {
   repo: null,
   commit: null,
   model: null,
+  dataset: null,
   level: null,
   sort: DEFAULT_RISK_SORT,
   page: 1,
@@ -109,6 +112,7 @@ export function parseConsoleState(search: string): ConsoleState {
   const repo = params.get("repo");
   const commit = params.get("commit");
   const model = params.get("model");
+  const dataset = params.get("dataset");
   const level = params.get("level");
   const sort = params.get("sort");
   const granularity = params.get("granularity");
@@ -118,6 +122,7 @@ export function parseConsoleState(search: string): ConsoleState {
   const repoId = repo === null ? null : toInt(repo, 0, 1, Number.MAX_SAFE_INTEGER);
   const commitHash = commit && commit.trim() ? commit.trim() : null;
   const modelId = model === null ? null : toInt(model, 0, 1, Number.MAX_SAFE_INTEGER);
+  const datasetId = dataset === null ? null : toInt(dataset, 0, 1, Number.MAX_SAFE_INTEGER);
 
   // 没有 view 参数时的推断顺序与改造前一致：有 commit 进详情，有 repo 进风险列表
   const inferredView: ConsoleView = commitHash
@@ -131,6 +136,7 @@ export function parseConsoleState(search: string): ConsoleState {
     repo: repoId === null || repoId < 1 ? null : repoId,
     commit: commitHash,
     model: modelId === null || modelId < 1 ? null : modelId,
+    dataset: datasetId === null || datasetId < 1 ? null : datasetId,
     level: LEVELS.includes(level as RiskLevel) ? (level as RiskLevel) : null,
     sort: sort === "time_desc" ? "time_desc" : DEFAULT_RISK_SORT,
     page: toInt(params.get("page"), 1, 1, MAX_PAGE),
@@ -149,6 +155,7 @@ export function stringifyConsoleState(state: ConsoleState): string {
   if (state.repo !== null) params.set("repo", String(state.repo));
   if (state.commit) params.set("commit", state.commit);
   if (state.model !== null) params.set("model", String(state.model));
+  if (state.dataset !== null) params.set("dataset", String(state.dataset));
   if (state.level !== null) params.set("level", state.level);
   if (state.sort !== DEFAULT_CONSOLE_STATE.sort) params.set("sort", state.sort);
   if (state.page !== 1) params.set("page", String(state.page));

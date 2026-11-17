@@ -58,6 +58,10 @@ export function modelDisplayName(model: { name: string; model_type: string }): s
   if (modelType && suffix.startsWith(`${modelType}-`)) {
     suffix = suffix.slice(modelType.length + 1);
   }
+  if (suffix.startsWith("dataset-")) {
+    const batch = suffix.split("-").pop() || suffix;
+    return `${label} · 基准 ${batch}`;
+  }
   suffix = suffix.replace(/^\d+-/, "").replace(/-(expert|semantic)$/, "");
   if (!suffix || suffix === modelType || suffix === label) return label;
   return `${label} · ${suffix.slice(0, 8)}`;

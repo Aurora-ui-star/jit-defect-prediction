@@ -212,6 +212,9 @@ interface StubOptions {
   batchFails?: boolean;
   activate?: unknown;
   datasets?: unknown;
+  datasetStats?: unknown;
+  datasetTrain?: unknown;
+  globalModel?: unknown;
 }
 
 const DATASETS_EMPTY = { code: 0, message: "ok", traceId: "t", data: { total: 0, items: [] } };
@@ -237,6 +240,43 @@ const DATASETS_ONE = {
   },
 };
 
+const DATASET_STATS = {
+  code: 0,
+  message: "ok",
+  traceId: "t",
+  data: {
+    total: 12,
+    labeled: 12,
+    positives: 3,
+    negatives: 9,
+    unlabeled: 0,
+    defect_types: {},
+    projects: { jgit: { total: 12, positives: 3 } },
+  },
+};
+
+const GLOBAL_TRAINED = {
+  code: 0,
+  message: "ok",
+  traceId: "t",
+  data: {
+    id: 99,
+    name: "global-logistic-abc123",
+    model_type: "logistic",
+    feature_set: "kamei14",
+    trained_at: "2026-11-17T00:00:00",
+    auc: 0.71,
+    f1: 0.5,
+    precision: 0.4,
+    mcc: 0.3,
+    recall_at_20pct_loc: 0.6,
+    popt: 0.7,
+    is_active: true,
+    batch_id: "global-1",
+    repository_id: null,
+  },
+};
+
 /** 按路径分发响应；返回被请求的路径与请求体记录。 */
 function stubApi(options: StubOptions = {}) {
   const calls: { path: string; body?: unknown }[] = [];
@@ -247,7 +287,18 @@ function stubApi(options: StubOptions = {}) {
     let payload: unknown = { code: 0, message: "ok", traceId: "t", data: null };
     if (path.includes("/repositories?")) payload = options.repositories ?? REPOSITORIES;
     else if (path.includes("/algorithms")) payload = options.algorithms ?? ALGORITHMS;
+    else if (path.includes("/datasets/9/stats")) payload = options.datasetStats ?? DATASET_STATS;
+    else if (path.includes("/datasets/9/train")) {
+      payload =
+        options.datasetTrain ?? {
+          code: 0,
+          message: "ok",
+          traceId: "t",
+          data: { batch_id: "bench-1", status: "QUEUED" },
+        };
+    }
     else if (path.includes("/datasets")) payload = options.datasets ?? DATASETS_EMPTY;
+    else if (path.includes("/models/global")) payload = options.globalModel ?? GLOBAL_TRAINED;
     else if (path.includes("/training-comparisons/")) {
       payload = options.comparison ?? COMPARISON_DONE;
     } else if (path.includes("/train-comparison")) {
@@ -495,6 +546,36 @@ describe("训练页", () => {
     expect(screen.getAllByText("逻辑回归").length).toBeGreaterThan(0);
   });
 });
+
+  it("公开数据集来源提交到数据集训练接口，并带上项目范围", async () => {
+    const calls = stubApi({ datasets: DATASETS_ONE });
+    renderWithState(<TrainingPage />, { view: "training", dataset: 9 });
+
+    const button = await screen.findByRole("button", { name: "开始训练" });
+    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+    await userEvent.click(button);
+
+    await waitFor(() => {
+      const call = calls.find((item) => item.path.includes("/datasets/9/train"));
+      expect(call).toBeTruthy();
+      const body = call?.body as { models: string[]; promote_to_global: boolean };
+      expect(body.models.length).toBeGreaterThan(0);
+      expect(body.promote_to_global).toBe(false);
+    });
+  });
+
+  it("全局兜底来源调用全局训练接口并展示生效模型", async () => {
+    const calls = stubApi();
+    renderWithState(<TrainingPage />, { view: "training", repo: 7 });
+
+    fireEvent.click(screen.getByText("全局兜底（所有仓库）"));
+    const button = await screen.findByRole("button", { name: "开始训练" });
+    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+    await userEvent.click(button);
+
+    expect(await screen.findByText("全局模型训练完成")).toBeTruthy();
+    expect(calls.some((item) => item.path.includes("/models/global"))).toBe(true);
+  });
 
 describe("训练页 —— 样本标签来源", () => {
   /** antd Select 的展开挂在 `.ant-select-selector` 上，点外层 div 不会打开下拉。 */

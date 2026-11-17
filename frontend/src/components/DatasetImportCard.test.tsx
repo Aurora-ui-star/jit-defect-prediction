@@ -8,18 +8,32 @@ import { DatasetImportCard } from "./DatasetImportCard";
 
 vi.mock("../api/datasets", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../api/datasets")>();
-  return { ...actual, importDataset: vi.fn() };
+  return { ...actual, importDataset: vi.fn(), fetchAvailableDatasets: vi.fn() };
 });
 
 const importMock = vi.mocked(datasetsApi.importDataset);
+const availableMock = vi.mocked(datasetsApi.fetchAvailableDatasets);
+
+const availableItem = {
+  key: "kamei2013_jit",
+  name: "Kamei JIT (2013)",
+  source_url: "https://doi.org/10.1109/TSE.2012.70",
+  label_scheme: "is_buggy",
+  file_name: "kamei2013_jit.csv",
+  file_exists: true,
+  imported: false,
+  dataset_id: null,
+};
 
 afterEach(() => {
   cleanup();
   importMock.mockReset();
+  availableMock.mockReset();
 });
 
 describe("DatasetImportCard", () => {
   it("导入成功后展示来源、标签口径、样本数与质量结论", async () => {
+    availableMock.mockResolvedValue({ total: 1, items: [availableItem] });
     importMock.mockResolvedValue({
       dataset_key: "kamei2013_jit",
       name: "Kamei JIT (2013)",
@@ -41,6 +55,7 @@ describe("DatasetImportCard", () => {
   });
 
   it("重复导入时给出可操作提示而不是原始错误码", async () => {
+    availableMock.mockResolvedValue({ total: 1, items: [availableItem] });
     importMock.mockRejectedValue(new ApiError("DATASET_ALREADY_IMPORTED", "已登记"));
 
     render(<DatasetImportCard />);
@@ -50,11 +65,40 @@ describe("DatasetImportCard", () => {
   });
 
   it("质量校验失败时提示检查 datasets 目录与列名", async () => {
+    availableMock.mockResolvedValue({ total: 1, items: [availableItem] });
     importMock.mockRejectedValue(new ApiError("DATASET_QUALITY_CHECK_FAILED", "文件不存在"));
 
     render(<DatasetImportCard />);
     fireEvent.click(screen.getByRole("button", { name: "导入数据集" }));
 
     await waitFor(() => expect(screen.getByText(/datasets\/ 目录/)).toBeTruthy());
+  });
+
+  it("数据集文件未就绪时禁用导入并提示放置位置", async () => {
+    availableMock.mockResolvedValue({
+      total: 1,
+      items: [{ ...availableItem, file_exists: false }],
+    });
+
+    render(<DatasetImportCard />);
+
+    await waitFor(() => expect(screen.getByText("未放置文件")).toBeTruthy());
+    const button = screen.getByRole("button", { name: "导入数据集" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(screen.getByText(/kamei2013_jit\.csv/)).toBeTruthy();
+  });
+
+  it("数据集已导入时禁用导入并引导查看数据集资产", async () => {
+    availableMock.mockResolvedValue({
+      total: 1,
+      items: [{ ...availableItem, imported: true, dataset_id: 1 }],
+    });
+
+    render(<DatasetImportCard />);
+
+    await waitFor(() => expect(screen.getByText("已导入")).toBeTruthy());
+    const button = screen.getByRole("button", { name: "导入数据集" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(screen.getByText(/数据集资产/)).toBeTruthy();
   });
 });

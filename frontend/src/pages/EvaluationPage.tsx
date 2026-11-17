@@ -15,7 +15,6 @@ import {
   ALL_METRIC_KEYS,
   describeModelScope,
   fetchModels,
-  modelLabel,
 } from "../api/models";
 import type { MetricKey, ModelRun } from "../api/models";
 import {
@@ -28,12 +27,12 @@ import { PageFrame } from "../components/console/PageFrame";
 import { SectionCard } from "../components/console/SectionCard";
 import { DataState } from "../components/console/DataState";
 import { ModelFilterToolbar } from "../components/model/ModelFilterToolbar";
+import type { ModelSourceFilter } from "../components/model/ModelFilterToolbar";
 import { setConsoleState, useConsoleState } from "../state/consoleState";
 import {
   CLASSIC_MODEL_TYPES,
   compareModelsByDefault,
   featureSetOrder,
-  modelOrderIndex,
 } from "../utils/modelOrder";
 import {
   MODEL_METRIC_COLUMNS,
@@ -74,6 +73,7 @@ function EvaluationPageInner() {
   const [featureSetFilter, setFeatureSetFilter] = useState<
     "all" | "kamei14" | "kamei14+semantic"
   >("all");
+  const [sourceFilter, setSourceFilter] = useState<ModelSourceFilter>("all");
   const [threshold, setThreshold] = useState<number>(DEFECT_THRESHOLD);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -131,9 +131,16 @@ function EvaluationPageInner() {
             : !CLASSIC_MODEL_TYPES.has(model.model_type));
         const featureSetMatches =
           featureSetFilter === "all" || model.feature_set === featureSetFilter;
-        return categoryMatches && featureSetMatches;
+        const sourceMatches =
+          sourceFilter === "all" ||
+          (sourceFilter === "public_dataset"
+            ? model.data_source === "public_dataset"
+            : sourceFilter === "global"
+              ? model.repository_id == null && model.data_source !== "public_dataset"
+              : model.repository_id != null);
+        return categoryMatches && featureSetMatches && sourceMatches;
       }),
-    [models, algorithmCategory, featureSetFilter],
+    [models, algorithmCategory, featureSetFilter, sourceFilter],
   );
 
   const latestModels = useMemo(() => {
@@ -176,24 +183,17 @@ function EvaluationPageInner() {
       {
         title: "模型",
         dataIndex: "name",
-        width: 220,
+        width: 200,
         sorter: compareModelsByDefault,
         render: (_: unknown, row: ModelRun) => (
           <strong>{modelDisplayName(row)}</strong>
         ),
       },
       {
-        title: "算法",
-        dataIndex: "model_type",
-        width: 140,
-        sorter: (left: ModelRun, right: ModelRun) =>
-          modelOrderIndex(left.model_type) - modelOrderIndex(right.model_type),
-        render: (type: string) => modelLabel(type),
-      },
-      {
         title: "特征集",
         dataIndex: "feature_set",
-        width: 150,
+        width: 140,
+        className: "eval-feature-column",
         sorter: (left: ModelRun, right: ModelRun) =>
           featureSetOrder(left.feature_set) - featureSetOrder(right.feature_set),
         render: (value: string) => (
@@ -205,26 +205,30 @@ function EvaluationPageInner() {
       {
         title: "来源",
         key: "scope",
-        width: 130,
+        width: 120,
+        className: "eval-source-column",
         sorter: (left: ModelRun, right: ModelRun) =>
           scopeOf(left).localeCompare(scopeOf(right)),
-        render: (_: unknown, row: ModelRun) => (
-          <Tag color={scopeOf(row) === "global" ? "blue" : undefined}>
-            {describeModelScope(
-              scopeOf(row),
-              row.repository_id == null
-                ? null
-                : formatRepositoryLabelById(row.repository_id, repositories),
-            )}
-          </Tag>
-        ),
+        render: (_: unknown, row: ModelRun) =>
+          row.data_source === "public_dataset" ? (
+            <Tag color="purple">{row.dataset_name ?? "公开数据集"}</Tag>
+          ) : (
+            <Tag color={scopeOf(row) === "global" ? "blue" : undefined}>
+              {describeModelScope(
+                scopeOf(row),
+                row.repository_id == null
+                  ? null
+                  : formatRepositoryLabelById(row.repository_id, repositories),
+              )}
+            </Tag>
+          ),
       },
       ...MODEL_METRIC_COLUMNS.filter((item) =>
         visibleMetrics.includes(item.key),
       ).map((item) => ({
         title: item.label,
         key: item.key,
-        width: 110,
+        width: 88,
         sorter: (left: ModelRun, right: ModelRun) => {
           const leftValue = left[item.key] as number | null;
           const rightValue = right[item.key] as number | null;
@@ -236,22 +240,6 @@ function EvaluationPageInner() {
         render: (_: unknown, row: ModelRun) =>
           metricText(row[item.key] as number | null),
       })),
-      {
-        // 与 Recall@20%LOC 区分：这一列按缺陷阈值判定正类（C8），随阈值变化
-        title: "Recall（阈值）",
-        key: "recall",
-        width: 120,
-        render: (_: unknown, row: ModelRun) => metricText(row.recall),
-      },
-      {
-        title: "评估阈值",
-        key: "threshold",
-        width: 100,
-        render: (_: unknown, row: ModelRun) =>
-          row.threshold === null || row.threshold === undefined
-            ? "—"
-            : row.threshold.toFixed(2),
-      },
     ],
     [repositories, visibleMetrics],
   );
@@ -354,6 +342,8 @@ function EvaluationPageInner() {
               onAlgorithmCategoryChange={setAlgorithmCategory}
               featureSetFilter={featureSetFilter}
               onFeatureSetFilterChange={setFeatureSetFilter}
+              sourceFilter={sourceFilter}
+              onSourceFilterChange={setSourceFilter}
               visibleMetrics={visibleMetrics}
               onVisibleMetricsChange={setVisibleMetrics}
               showHistory={showHistory}
@@ -362,6 +352,7 @@ function EvaluationPageInner() {
               onReset={() => {
                 setAlgorithmCategory("all");
                 setFeatureSetFilter("all");
+                setSourceFilter("all");
                 setVisibleMetrics([...ALL_METRIC_KEYS]);
                 setShowHistory(false);
               }}
@@ -389,7 +380,7 @@ function EvaluationPageInner() {
               dataSource={displayModels}
               columns={columns}
               pagination={false}
-              scroll={{ x: 1100 }}
+              scroll={{ x: 980 }}
               locale={{ emptyText: "该仓库还没有训练过模型" }}
             />
           </>

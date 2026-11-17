@@ -1,4 +1,4 @@
-import { Alert, Button, Select, Space, Tag } from "antd";
+import { Alert, Button, Checkbox, Select, Space, Tag } from "antd";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { asApiError } from "../api/client";
@@ -16,6 +16,7 @@ import {
   formatRepositoryLabelById,
 } from "../utils/repositoryLabel";
 import { modelDisplayName } from "../utils/modelTable";
+import { modelOrderIndex } from "../utils/modelOrder";
 import { DemoPredictPage } from "./DemoPredictPage";
 
 /** 预测页（九宫格 ⑤）：选模型 + 选待预测仓库，发起预测并展示风险分布。 */
@@ -26,9 +27,16 @@ function scopeLabel(result: PredictionRunResult): string {
 }
 
 function modelSourceLabel(
-  model: { repository_id?: number | null },
+  model: {
+    repository_id?: number | null;
+    data_source?: "repository" | "public_dataset" | "global";
+    dataset_name?: string | null;
+  },
   repositories: Repository[],
 ): string {
+  if (model.data_source === "public_dataset") {
+    return model.dataset_name ? `公开数据集 · ${model.dataset_name}` : "公开数据集";
+  }
   return formatRepositoryLabelById(model.repository_id, repositories);
 }
 
@@ -47,6 +55,7 @@ function PredictPageInner() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PredictionRunResult | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
 
   const loadRepositories = useCallback(async () => {
     try {
@@ -80,12 +89,143 @@ function PredictPageInner() {
     void loadModels();
   }, [loadModels]);
 
+  type ModelItem = (typeof models)[number];
+
+  const latestByAlgorithm = useCallback((pool: ModelItem[]) => {
+    const picked = new Map<string, ModelItem>();
+    for (const item of pool) {
+      const previous = picked.get(item.model_type);
+      if (previous === undefined) {
+        picked.set(item.model_type, item);
+        continue;
+      }
+      const previousTime = previous.trained_at ?? "";
+      const itemTime = item.trained_at ?? "";
+      if (
+        (item.is_active && !previous.is_active) ||
+        (item.is_active === previous.is_active && itemTime > previousTime)
+      ) {
+        picked.set(item.model_type, item);
+      }
+    }
+    return [...picked.values()].sort(
+      (left, right) => modelOrderIndex(left.model_type) - modelOrderIndex(right.model_type),
+    );
+  }, []);
+
+  const visibleModels = useMemo(() => {
+    if (showHistory) return models;
+    return [
+      ...latestByAlgorithm(
+        repo === null ? [] : models.filter((item) => item.repository_id === repo),
+      ),
+      ...latestByAlgorithm(
+        models.filter(
+          (item) => item.repository_id == null && item.data_source !== "public_dataset",
+        ),
+      ),
+      ...latestByAlgorithm(
+        models.filter((item) => item.data_source === "public_dataset"),
+      ),
+    ];
+  }, [models, repo, showHistory, latestByAlgorithm]);
+
+  useEffect(() => {
+    if (
+      model !== null &&
+      !visibleModels.some((item) => item.id === model) &&
+      models.some((item) => item.id === model)
+    ) {
+      setShowHistory(true);
+    }
+  }, [model, models, visibleModels]);
+
   const selectedModel = useMemo(() => {
     if (model !== null) return model;
-    const repoModel = models.find((item) => item.repository_id === repo);
-    const globalModel = models.find((item) => item.repository_id == null);
-    return repoModel?.id ?? globalModel?.id ?? models[0]?.id ?? null;
-  }, [model, models, repo]);
+    const repoModel =
+      repo === null
+        ? undefined
+        : (visibleModels.find((item) => item.repository_id === repo && item.is_active) ??
+          visibleModels.find((item) => item.repository_id === repo));
+    const globalModel =
+      visibleModels.find(
+        (item) =>
+          item.repository_id == null &&
+          item.data_source !== "public_dataset" &&
+          item.is_active,
+      ) ??
+      visibleModels.find(
+        (item) => item.repository_id == null && item.data_source !== "public_dataset",
+      );
+    const benchmarkModel = visibleModels.find(
+      (item) => item.data_source === "public_dataset",
+    );
+    return (
+      repoModel?.id ??
+      globalModel?.id ??
+      benchmarkModel?.id ??
+      visibleModels[0]?.id ??
+      null
+    );
+  }, [model, visibleModels, repo]);
+
+  const modelOptions = useMemo(() => {
+    const toOption = (item: ModelItem) => ({
+      value: item.id,
+      label: `${modelDisplayName(item)}（${modelSourceLabel(item, repositories)} · AUC ${
+        item.auc === null ? "—" : item.auc.toFixed(3)
+      }）`,
+    });
+    const groups = [
+      {
+        label: "本仓库模型",
+        options: (showHistory
+          ? repo === null
+            ? []
+            : models.filter((item) => item.repository_id === repo)
+          : latestByAlgorithm(
+              repo === null ? [] : models.filter((item) => item.repository_id === repo),
+            )
+        ).map(toOption),
+      },
+      {
+        label: "全局兜底",
+        options: (showHistory
+          ? models.filter(
+              (item) =>
+                item.repository_id == null && item.data_source !== "public_dataset",
+            )
+          : latestByAlgorithm(
+              models.filter(
+                (item) =>
+                  item.repository_id == null && item.data_source !== "public_dataset",
+              ),
+            )
+        ).map(toOption),
+      },
+      {
+        label: "公开数据集基准",
+        options: (showHistory
+          ? models.filter((item) => item.data_source === "public_dataset")
+          : latestByAlgorithm(
+              models.filter((item) => item.data_source === "public_dataset"),
+            )
+        ).map(toOption),
+      },
+    ];
+    if (showHistory) {
+      groups.push({
+        label: "其他仓库 / 历史版本",
+        options: models
+          .filter(
+            (item) =>
+              item.repository_id !== repo && item.repository_id != null,
+          )
+          .map(toOption),
+      });
+    }
+    return groups.filter((group) => group.options.length > 0);
+  }, [models, repo, repositories, showHistory, latestByAlgorithm]);
 
   const handleRun = async () => {
     if (repo === null || selectedModel === null) return;
@@ -129,17 +269,20 @@ function PredictPageInner() {
           />
           <span className="muted">使用模型（来源）</span>
           <Select
-            style={{ minWidth: 260 }}
+            style={{ minWidth: 360 }}
             placeholder="选择模型"
             value={selectedModel ?? undefined}
             onChange={(value) => setConsoleState({ model: value })}
-            options={models.map((item) => ({
-              value: item.id,
-              label: `${modelDisplayName(item)}（${modelSourceLabel(item, repositories)} · AUC ${
-                item.auc === null ? "—" : item.auc.toFixed(3)
-              }）`,
-            }))}
+            showSearch
+            optionFilterProp="label"
+            options={modelOptions}
           />
+          <Checkbox
+            checked={showHistory}
+            onChange={(event) => setShowHistory(event.target.checked)}
+          >
+            显示其他仓库与历史版本
+          </Checkbox>
           <Button
             type="primary"
             loading={busy}
@@ -195,6 +338,29 @@ function PredictPageInner() {
             </Space>
           </div>
         )}
+      </SectionCard>
+
+      <SectionCard
+        title="一次预测会做什么"
+        description="预测不会重新训练模型，只会用选定模型给目标仓库的提交打分，并替换该仓库当前的风险列表。"
+      >
+        <div className="predict-guide-grid">
+          <div>
+            <span className="panel-kicker">01</span>
+            <h3>选择目标仓库</h3>
+            <p>仓库必须已经完成解析和特征计算；没有可用模型时会尝试全局兜底。</p>
+          </div>
+          <div>
+            <span className="panel-kicker">02</span>
+            <h3>选择模型来源</h3>
+            <p>默认优先本仓库生效模型，其次全局兜底；跨仓库与历史版本在需要时展开。</p>
+          </div>
+          <div>
+            <span className="panel-kicker">03</span>
+            <h3>查看风险结果</h3>
+            <p>预测完成后风险列表、详情、趋势与分布都会跟随这次使用的模型。</p>
+          </div>
+        </div>
       </SectionCard>
     </PageFrame>
   );

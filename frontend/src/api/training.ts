@@ -105,16 +105,27 @@ export interface TrainingConfig {
   feature_set: FeatureSet;
   models: string[];
   train_ratio: number;
+  missing_strategy?: "drop" | "zero" | "median" | "mean";
+  scaling?: "minmax" | "standardize";
+  feature_selection?: "none" | "variance";
+  feature_keep?: number;
+  imputed_cells?: number;
+  selected_features?: string[];
   hyperparams: Record<string, Record<string, number | string | boolean>>;
   /** 用上传数据集标注时的数据集标识；缺省表示用仓库 SZZ 标签 */
   dataset_id?: number | null;
   /** 上传数据集中能与本仓库特征匹配、实际参与训练的样本数 */
   uploaded_matched?: number;
+  /** 训练数据来源：仓库 SZZ 标签 / 公开数据集自带特征 */
+  data_source?: "repository" | "public_dataset";
+  dataset_name?: string;
+  dataset_projects?: string[];
+  split_strategy?: "time" | "comparison";
 }
 
 export interface TrainingBatch {
   batch_id: string;
-  repository_id: number;
+  repository_id: number | null;
   status: TrainingStatus;
   message: string | null;
   config: TrainingConfig;
@@ -142,9 +153,25 @@ export interface TrainRequest {
   feature_set?: FeatureSet;
   models?: string[];
   train_ratio?: number;
+  missing_strategy?: "drop" | "zero" | "median" | "mean";
+  scaling?: "minmax" | "standardize";
+  feature_selection?: "none" | "variance";
+  feature_keep?: number;
   hyperparams?: Record<string, Record<string, number | string | boolean>>;
   /** 样本标签来源：上传数据集；缺省表示用 SZZ 标注（变更 wire-dataset-labels-into-training） */
   dataset_id?: number;
+}
+
+export interface DatasetTrainRequest {
+  models?: string[];
+  train_ratio?: number;
+  projects?: string[];
+  missing_strategy?: "drop" | "zero" | "median" | "mean";
+  scaling?: "minmax" | "standardize";
+  feature_selection?: "none" | "variance";
+  feature_keep?: number;
+  promote_to_global?: boolean;
+  hyperparams?: Record<string, Record<string, number | string | boolean>>;
 }
 
 export interface ComparisonRequest {
@@ -197,6 +224,17 @@ export function startTraining(
 ): Promise<{ batch_id: string; status: TrainingStatus }> {
   return apiPost<{ batch_id: string; status: TrainingStatus }>(
     `/repositories/${repositoryId}/train`,
+    payload,
+  );
+}
+
+/** 用公开数据集自带的 14 维特征训练基准模型；模型不绑定仓库。 */
+export function startDatasetTraining(
+  datasetId: number,
+  payload: DatasetTrainRequest = {},
+): Promise<{ batch_id: string; status: TrainingStatus }> {
+  return apiPost<{ batch_id: string; status: TrainingStatus }>(
+    `/datasets/${datasetId}/train`,
     payload,
   );
 }

@@ -15,16 +15,21 @@ function formatBytes(value: number): string {
 }
 
 function defaultDatasetName(filename: string): string {
-  return filename.replace(/\.csv$/i, "") || "上传数据集";
+  return filename.replace(/\.(csv|xlsx)$/i, "") || "上传数据集";
 }
 
 /**
  * CSV 样本上传（B5）。
  *
- * 只上传两列：commit_hash 与 is_defect_introducing。后端返回质量报告，
+ * 上传两列：commit_hash 与 is_defect_introducing，支持 CSV / XLSX。后端返回质量报告，
  * 页面立即展示源文件、大小、有效/无效/重复与正例数，不需要刷新。
  */
-export function CsvUploadCard() {
+interface CsvUploadCardProps {
+  /** 上传成功后通知页面刷新数据集列表。 */
+  onUploaded?: () => void;
+}
+
+export function CsvUploadCard({ onUploaded }: CsvUploadCardProps = {}) {
   const [file, setFile] = useState<File | null>(null);
   const [name, setName] = useState("");
   const [result, setResult] = useState<DatasetUploadResult | null>(null);
@@ -50,7 +55,16 @@ export function CsvUploadCard() {
     setUploading(true);
     setError(null);
     try {
-      setResult(await uploadDatasetCsv(file, name.trim() || defaultDatasetName(file.name)));
+      const format = file.name.toLowerCase().endsWith(".xlsx") ? "xlsx" : "csv";
+      setResult(
+        await uploadDatasetCsv(
+          file,
+          name.trim() || defaultDatasetName(file.name),
+          undefined,
+          format,
+        ),
+      );
+      onUploaded?.();
     } catch (cause) {
       const apiError = asApiError(cause);
       setError(
@@ -66,19 +80,20 @@ export function CsvUploadCard() {
 
   return (
     <SectionCard
-      title="CSV 样本上传"
-      description="支持 commit_hash、is_defect_introducing 两列；空标签会保留为“未标注”。"
+      title="样本文件上传"
+      description="支持 CSV / Excel：commit_hash、is_defect_introducing 两列；空标签会保留为“未标注”。"
       extra={<span className="panel-kicker">B5</span>}
+      className="csv-upload-card"
     >
       <div className="csv-upload-grid">
         <label className="file-picker" htmlFor="csv-file">
           <span className="file-picker-title">选择 CSV 文件</span>
-          <span className="file-picker-hint">CSV · 最大 20 MB</span>
+          <span className="file-picker-hint">CSV / XLSX · 最大 20 MB</span>
           <input
             id="csv-file"
             aria-label="选择 CSV 文件"
             type="file"
-            accept=".csv,text/csv"
+            accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             onChange={(event) => chooseFile(event.target.files?.[0] ?? null)}
           />
           {file && (
@@ -100,10 +115,18 @@ export function CsvUploadCard() {
             disabled={!file || uploading}
           />
           <span className="ui-field-hint">默认使用文件名；可改成更容易识别的名称。</span>
+          <div className="csv-upload-checklist">
+            <span>上传时会自动校验</span>
+            <ul>
+              <li>提交哈希必须是 7~40 位十六进制字符</li>
+              <li>重复提交只保留第一条，并计入质量结论</li>
+              <li>标签支持 1/0、true/false、yes/no</li>
+            </ul>
+          </div>
         </div>
       </div>
 
-      <div className="ui-actions-row" style={{ marginTop: 14 }}>
+      <div className="ui-actions-row csv-upload-actions">
         <Button
           type="primary"
           loading={uploading}
