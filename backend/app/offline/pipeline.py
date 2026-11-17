@@ -82,15 +82,17 @@ HISTORY_STEPS = 10
 
 
 def history_windows(
-    samples: Sequence[Sample], steps: int = HISTORY_STEPS
+    samples: Sequence[Sample],
+    steps: int = HISTORY_STEPS,
+    feature_names: Sequence[str] = ALL_FEATURES,
 ) -> dict[str, list[float]]:
-    """为每个提交构造前 K 个提交的 14 维特征（不足补零），返回 hash → 扁平窗口。"""
-    width = len(ALL_FEATURES)
+    """为每个提交构造前 K 个提交的特征窗口（不足补零），返回 hash → 扁平窗口。"""
+    width = len(feature_names)
     recent = [[0.0] * width for _ in range(steps)]
     windows: dict[str, list[float]] = {}
     for sample in samples:
         windows[sample.commit_hash] = [value for row in recent for value in row]
-        recent = recent[1:] + [[float(sample.features.get(name, 0.0)) for name in ALL_FEATURES]]
+        recent = recent[1:] + [[float(sample.features.get(name, 0.0)) for name in feature_names]]
     return windows
 
 
@@ -471,8 +473,12 @@ def _predicting(context: PipelineContext) -> None:
         return
 
     names = input_feature_names(active.feature_set, context.semantic_dim)
-    windows = history_windows(context.samples)
-    pad = [0.0] * (HISTORY_STEPS * len(ALL_FEATURES))
+    selected = (active.config or {}).get("selected_features")
+    if isinstance(selected, list) and selected:
+        names = [str(name) for name in selected]
+    history_names = [name for name in names if not name.startswith("s")] or list(ALL_FEATURES)
+    windows = history_windows(context.samples, feature_names=history_names)
+    pad = [0.0] * (HISTORY_STEPS * len(history_names))
     vectors = FeatureVectorRepo(context.session)
     commit_ids: list[int] = []
     features: list[list[float]] = []

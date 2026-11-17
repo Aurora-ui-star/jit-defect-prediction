@@ -17,6 +17,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from statistics import median, pvariance
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -39,7 +40,14 @@ from app.offline.metrics import (
     recall_at_effort,
 )
 from app.offline.models import ModelRegistry
-from app.offline.normalization import bounds_to_config, fit_bounds, scale_rows
+from app.offline.normalization import (
+    bounds_to_config,
+    fit_bounds,
+    fit_standardizer,
+    scale_rows,
+    standardize_rows,
+    standardizer_to_config,
+)
 from app.offline.pipeline import MIN_TEST_POSITIVES, history_windows
 from app.offline.samples import (
     InsufficientSamplesError,
@@ -48,11 +56,12 @@ from app.offline.samples import (
 )
 from app.offline.training import TrainingData, train_all, training_data_from_samples
 from app.repositories import FeatureVectorRepo
-from app.services.model_management import models_dir
+from app.services.model_management import activate_model, models_dir
 from app.services.model_metrics import metrics_for_run
 from app.services.model_runs import register_best_model
 
 VALID_FEATURE_SETS = {item.value for item in FeatureSet}
+FEATURE_BY_COLUMN = {column: name for name, column in FEATURE_TO_COLUMN.items()}
 DEFAULT_TRAIN_RATIO = 0.8
 DEFAULT_EPOCHS = 30
 DEFAULT_LEARNING_RATE = 0.01
@@ -71,6 +80,10 @@ def validate_config(
     feature_set: str,
     models: list[str] | None,
     train_ratio: float,
+    missing_strategy: str = "drop",
+    scaling: str = "minmax",
+    feature_selection: str = "none",
+    feature_keep: int = 10,
     epochs: int | None = None,
     learning_rate: float | None = None,
     hidden: int | None = None,
@@ -91,6 +104,17 @@ def validate_config(
 
     if not 0.5 <= train_ratio <= 0.9:
         raise ApiError(ErrorCode.TRAIN_CONFIG_INVALID, "train_ratio 需在 0.5~0.9 之间")
+    if missing_strategy not in {"drop", "zero", "median", "mean"}:
+        raise ApiError(
+            ErrorCode.TRAIN_CONFIG_INVALID,
+            "missing_strategy 只能是 drop / zero / median / mean",
+        )
+    if scaling not in {"minmax", "standardize"}:
+        raise ApiError(ErrorCode.TRAIN_CONFIG_INVALID, "scaling 只能是 minmax / standardize")
+    if feature_selection not in {"none", "variance"}:
+        raise ApiError(ErrorCode.TRAIN_CONFIG_INVALID, "feature_selection 只能是 none / variance")
+    if not 1 <= feature_keep <= 200:
+        raise ApiError(ErrorCode.TRAIN_CONFIG_INVALID, "feature_keep 需在 1~200 之间")
     if epochs is not None and not 1 <= epochs <= 200:
         raise ApiError(ErrorCode.TRAIN_CONFIG_INVALID, "epochs 需在 1~200 之间")
     if learning_rate is not None and not 0 < learning_rate <= 1:
@@ -132,6 +156,10 @@ def validate_config(
         "feature_set": feature_set,
         "models": selected,
         "train_ratio": train_ratio,
+        "missing_strategy": missing_strategy,
+        "scaling": scaling,
+        "feature_selection": feature_selection,
+        "feature_keep": feature_keep,
         "epochs": epochs if epochs is not None else DEFAULT_EPOCHS,
         "learning_rate": learning_rate if learning_rate is not None else DEFAULT_LEARNING_RATE,
         "hidden": hidden if hidden is not None else DEFAULT_HIDDEN,
@@ -196,6 +224,86 @@ def _feature_names(samples: list[Sample]) -> list[str]:
         key=lambda key: int(key[1:]),
     )
     return [*ALL_FEATURES, *semantic]
+
+
+def _raw_features(vector: FeatureVector, *, with_semantic: bool) -> dict[str, float | None] | None:
+    """把特征向量转成允许缺值的字典；语义特征缺失时整条样本跳过。"""
+    features: dict[str, float | None] = {}
+    for name, column in FEATURE_TO_COLUMN.items():
+        value = getattr(vector, column)
+        features[name] = None if value is None else float(value)
+    if with_semantic:
+        if not vector.semantic_vector:
+            return None
+        for index, value in enumerate(vector.semantic_vector):
+            features[f"s{index}"] = float(value)
+    return features
+
+
+def _samples_with_missing(
+    candidates: list[tuple[str, datetime, bool, dict[str, float | None]]],
+    strategy: str,
+) -> tuple[list[Sample], int]:
+    """按缺失值策略组装样本；返回样本与填充单元格数。"""
+    if not candidates:
+        return [], 0
+    keys = list(candidates[0][3])
+    if strategy == "drop":
+        samples = [
+            Sample(
+                commit_hash=commit_hash,
+                committed_at=committed_at,
+                features={key: float(raw[key]) for key in keys},  # type: ignore[arg-type]
+                label=label,
+            )
+            for commit_hash, committed_at, label, raw in candidates
+            if all(raw[key] is not None for key in keys)
+        ]
+        return samples, 0
+
+    if strategy == "zero":
+        fills = dict.fromkeys(keys, 0.0)
+    else:
+        fills = {}
+        for key in keys:
+            values = [raw[key] for _, _, _, raw in candidates if raw[key] is not None]
+            if not values:
+                fills[key] = 0.0
+            elif strategy == "mean":
+                fills[key] = sum(values) / len(values)
+            else:
+                fills[key] = median(values)
+
+    samples: list[Sample] = []
+    imputed = 0
+    for commit_hash, committed_at, label, raw in candidates:
+        features: dict[str, float] = {}
+        for key in keys:
+            value = raw[key]
+            if value is None:
+                features[key] = fills[key]
+                imputed += 1
+            else:
+                features[key] = value
+        samples.append(
+            Sample(
+                commit_hash=commit_hash,
+                committed_at=committed_at,
+                features=features,
+                label=label,
+            )
+        )
+    return samples, imputed
+
+
+def _select_features(train: list[Sample], feature_names: list[str], keep: int) -> list[str]:
+    """按训练集方差保留 top-K 专家特征；语义特征始终保留。"""
+    expert = [name for name in feature_names if not name.startswith("s")]
+    if keep >= len(expert):
+        return feature_names
+    scored = [(pvariance([sample.features[name] for sample in train]), name) for name in expert]
+    chosen = {name for _, name in sorted(scored, key=lambda item: item[0], reverse=True)[:keep]}
+    return [name for name in feature_names if name.startswith("s") or name in chosen]
 
 
 def public_config(config: dict | None) -> dict:
@@ -289,6 +397,7 @@ def _prepare(
     with_semantic = config["feature_set"] == FeatureSet.KAMEI14_SEMANTIC.value
 
     dataset_id = config.get("dataset_id")
+    uploaded: dict[str, bool | None] = {}
     if dataset_id is not None:
         # B5 训练接入：上传 CSV 只提供「提交哈希 + 标签」，特征仍取本仓库已算好的
         dataset = session.get(Dataset, dataset_id)
@@ -300,35 +409,35 @@ def _prepare(
                 select(DatasetSample).where(DatasetSample.dataset_id == dataset_id)
             )
         }
-        samples: list[Sample] = []
-        matched = 0
-        for vector, commit in rows:
+
+    candidates: list[tuple[str, datetime, bool, dict[str, float | None]]] = []
+    for vector, commit in rows:
+        label = commit.is_defect_introducing
+        if dataset_id is not None:
             if commit.commit_hash not in uploaded:
                 continue
-            sample = _sample_from_row(
-                vector, commit, label=uploaded[commit.commit_hash], with_semantic=with_semantic
-            )
-            if sample is None:
-                continue
-            samples.append(sample)
-            matched += 1
-        config["uploaded_matched"] = matched
-        if not samples:
-            raise ApiError(
-                ErrorCode.INSUFFICIENT_LABELED_SAMPLES,
-                "上传数据集里没有与本仓库特征匹配且已标注的提交",
-            )
-    else:
-        samples = [
-            sample
-            for vector, commit in rows
-            if (sample := _sample_from_row(vector, commit, with_semantic=with_semantic))
-        ]
+            label = uploaded[commit.commit_hash]
+        if label is None:
+            continue
+        raw = _raw_features(vector, with_semantic=with_semantic)
+        if raw is None:
+            continue
+        candidates.append((commit.commit_hash, commit.committed_at, bool(label), raw))
+
+    samples, imputed = _samples_with_missing(candidates, config["missing_strategy"])
+    config["imputed_cells"] = imputed
+    if dataset_id is not None:
+        config["uploaded_matched"] = len(samples)
 
     if not samples:
+        message = (
+            "上传数据集里没有与本仓库特征匹配且可用的提交"
+            if dataset_id is not None
+            else "该仓库还没有已标注且特征完整的数据，无法训练"
+        )
         raise ApiError(
             ErrorCode.INSUFFICIENT_LABELED_SAMPLES,
-            "该仓库还没有已标注且特征完整的数据，无法训练",
+            message,
         )
 
     if split_commits is None:
@@ -360,30 +469,172 @@ def _prepare(
         )
 
     feature_names = _feature_names(train)
-    windows = history_windows(samples)
+    if config["feature_selection"] == "variance":
+        feature_names = _select_features(train, feature_names, config["feature_keep"])
+    config["selected_features"] = feature_names
+    history_names = [name for name in feature_names if not name.startswith("s")] or list(
+        ALL_FEATURES
+    )
+    windows = history_windows(samples, feature_names=history_names)
     config["split"] = {"train_samples": len(train), "test_samples": len(test)}
 
     data_train = training_data_from_samples(train, feature_names=feature_names)
     data_test = training_data_from_samples(test, feature_names=feature_names)
 
-    # 归一化区间只用训练集拟合，再变换训练集与测试集：用全量样本拟合会让测试集的
-    # min/max 提前泄漏进训练过程，指标会偏乐观。区间随模型保存，推理阶段复用。
-    bounds = fit_bounds(feature_names, data_train.features)
-    data_train = TrainingData(
-        features=scale_rows(feature_names, data_train.features, bounds),
-        labels=data_train.labels,
-        commit_hashes=data_train.commit_hashes,
+    # 缩放统计只用训练集拟合，再变换训练集与测试集，避免测试集信息泄漏。
+    if config["scaling"] == "standardize":
+        stats = fit_standardizer(feature_names, data_train.features)
+        data_train = TrainingData(
+            features=standardize_rows(feature_names, data_train.features, stats),
+            labels=data_train.labels,
+            commit_hashes=data_train.commit_hashes,
+        )
+        data_test = TrainingData(
+            features=standardize_rows(feature_names, data_test.features, stats),
+            labels=data_test.labels,
+            commit_hashes=data_test.commit_hashes,
+        )
+        config["normalization"] = {
+            "method": "z-score",
+            "fit": "train_split",
+            **standardizer_to_config(stats),
+        }
+    else:
+        bounds = fit_bounds(feature_names, data_train.features)
+        data_train = TrainingData(
+            features=scale_rows(feature_names, data_train.features, bounds),
+            labels=data_train.labels,
+            commit_hashes=data_train.commit_hashes,
+        )
+        data_test = TrainingData(
+            features=scale_rows(feature_names, data_test.features, bounds),
+            labels=data_test.labels,
+            commit_hashes=data_test.commit_hashes,
+        )
+        config["normalization"] = {
+            "method": "min-max",
+            "fit": "train_split",
+            **bounds_to_config(bounds),
+        }
+
+    return _TrainingPrep(
+        config=config,
+        feature_names=feature_names,
+        data_train=data_train,
+        data_test=data_test,
+        history_train=[windows[sample.commit_hash] for sample in train],
+        history_test=[windows[sample.commit_hash] for sample in test],
+        effort=[
+            float(sample.features.get("LA", 0.0)) + float(sample.features.get("LD", 0.0))
+            for sample in test
+        ],
     )
-    data_test = TrainingData(
-        features=scale_rows(feature_names, data_test.features, bounds),
-        labels=data_test.labels,
-        commit_hashes=data_test.commit_hashes,
-    )
-    config["normalization"] = {
-        "method": "min-max",
-        "fit": "train_split",
-        **bounds_to_config(bounds),
-    }
+
+
+def _dataset_candidate(
+    row: DatasetSample,
+) -> tuple[str, datetime, bool, dict[str, float | None]] | None:
+    """把一条公开数据集样本转成候选；特征缺失保留为 None，交由缺失策略处理。"""
+    if row.is_defect_introducing is None or row.committed_at is None or not row.features:
+        return None
+    features: dict[str, float | None] = {}
+    for column, name in FEATURE_BY_COLUMN.items():
+        value = row.features.get(column)
+        features[name] = None if value is None else float(value)
+    return row.commit_hash, row.committed_at, bool(row.is_defect_introducing), features
+
+
+def _prepare_from_dataset(
+    session: Session,
+    dataset: Dataset,
+    config: dict,
+    *,
+    projects: list[str] | None = None,
+) -> _TrainingPrep:
+    """用公开数据集自带的 14 维特征组装训练样本，并按提交时间切分。
+
+    与仓库训练不同，这里不依赖 `feature_vector`，也不需要提交哈希匹配；
+    适合 Kamei 这类直接提供特征表的基准数据集。
+    """
+    query = select(DatasetSample).where(DatasetSample.dataset_id == dataset.id)
+    if projects:
+        query = query.where(DatasetSample.source_project.in_(projects))
+    candidates: list[tuple[str, datetime, bool, dict[str, float | None]]] = []
+    projects_seen: set[str] = set()
+    for row in session.scalars(query):
+        if row.source_project:
+            projects_seen.add(row.source_project)
+        candidate = _dataset_candidate(row)
+        if candidate is not None:
+            candidates.append(candidate)
+    samples, imputed = _samples_with_missing(candidates, config["missing_strategy"])
+    config["imputed_cells"] = imputed
+    if not samples:
+        raise ApiError(
+            ErrorCode.INSUFFICIENT_LABELED_SAMPLES,
+            "该数据集没有可用于训练的样本（需要标签、提交时间与可用特征）",
+        )
+    samples.sort(key=lambda sample: sample.committed_at)
+
+    try:
+        train, test = split_by_time(samples, train_ratio=config["train_ratio"])
+    except InsufficientSamplesError as exc:
+        raise ApiError(ErrorCode.INSUFFICIENT_LABELED_SAMPLES, str(exc)) from exc
+    test_positives = sum(1 for sample in test if sample.label)
+    if test_positives < MIN_TEST_POSITIVES:
+        raise ApiError(
+            ErrorCode.INSUFFICIENT_LABELED_SAMPLES,
+            f"测试集正例只有 {test_positives} 个（门槛 {MIN_TEST_POSITIVES}），请扩大项目范围",
+        )
+
+    feature_names = list(ALL_FEATURES)
+    if config["feature_selection"] == "variance":
+        feature_names = _select_features(train, feature_names, config["feature_keep"])
+    config["selected_features"] = feature_names
+    windows = history_windows(samples, feature_names=feature_names)
+    config["split"] = {"train_samples": len(train), "test_samples": len(test)}
+    config["dataset_id"] = dataset.id
+    config["dataset_name"] = dataset.name
+    config["data_source"] = "public_dataset"
+    config["split_strategy"] = "time"
+    config["dataset_projects"] = projects or sorted(projects_seen)
+
+    data_train = training_data_from_samples(train, feature_names=feature_names)
+    data_test = training_data_from_samples(test, feature_names=feature_names)
+    if config["scaling"] == "standardize":
+        stats = fit_standardizer(feature_names, data_train.features)
+        data_train = TrainingData(
+            features=standardize_rows(feature_names, data_train.features, stats),
+            labels=data_train.labels,
+            commit_hashes=data_train.commit_hashes,
+        )
+        data_test = TrainingData(
+            features=standardize_rows(feature_names, data_test.features, stats),
+            labels=data_test.labels,
+            commit_hashes=data_test.commit_hashes,
+        )
+        config["normalization"] = {
+            "method": "z-score",
+            "fit": "train_split",
+            **standardizer_to_config(stats),
+        }
+    else:
+        bounds = fit_bounds(feature_names, data_train.features)
+        data_train = TrainingData(
+            features=scale_rows(feature_names, data_train.features, bounds),
+            labels=data_train.labels,
+            commit_hashes=data_train.commit_hashes,
+        )
+        data_test = TrainingData(
+            features=scale_rows(feature_names, data_test.features, bounds),
+            labels=data_test.labels,
+            commit_hashes=data_test.commit_hashes,
+        )
+        config["normalization"] = {
+            "method": "min-max",
+            "fit": "train_split",
+            **bounds_to_config(bounds),
+        }
 
     return _TrainingPrep(
         config=config,
@@ -471,7 +722,11 @@ def _execute(
             save_model(model, artifacts_dir / f"{run.id}.pkl")
 
         session.commit()
-        if config.get("auto_activate", True):
+        if config.get("force_activate"):
+            done = [run for run in runs.values() if run.status == "DONE" and run.auc is not None]
+            if done:
+                activate_model(session, max(done, key=lambda run: run.auc).id)
+        elif config.get("auto_activate", True):
             register_best_model(session, [run for run in runs.values() if run.status == "DONE"])
     except Exception as exc:  # noqa: BLE001 - 训练失败要落状态而不是只打日志
         session.rollback()
@@ -510,6 +765,10 @@ def start_training(
         feature_set=payload.get("feature_set", FeatureSet.KAMEI14.value),
         models=payload.get("models"),
         train_ratio=payload.get("train_ratio", DEFAULT_TRAIN_RATIO),
+        missing_strategy=payload.get("missing_strategy", "drop"),
+        scaling=payload.get("scaling", "minmax"),
+        feature_selection=payload.get("feature_selection", "none"),
+        feature_keep=payload.get("feature_keep", 10),
         epochs=payload.get("epochs"),
         learning_rate=payload.get("learning_rate"),
         hidden=payload.get("hidden"),
@@ -540,6 +799,87 @@ def start_training(
             model_type=model_type,
             feature_set=config["feature_set"],
             repository_id=repository.id,
+            batch_id=batch_id,
+            config=config,
+            status="PENDING",
+        )
+        session.add(run)
+        runs[model_type] = run
+    session.flush()
+    session.commit()
+
+    if background:
+        threading.Thread(target=_run_batch, args=(batch_id, prep, config), daemon=True).start()
+        return _batch_payload(session, list(runs.values()))
+
+    _execute(session, runs, config, prep)
+    return _batch_payload(session, list(runs.values()))
+
+
+def start_dataset_training(
+    session: Session,
+    dataset: Dataset,
+    payload: dict,
+    *,
+    background: bool = False,
+) -> dict:
+    """用公开数据集自带的 14 维特征训练一批模型。
+
+    这些模型不绑定仓库，也默认不参与「仓库/全局生效模型」竞争；
+    它们用于回答「同一份基准数据上，8 个模型表现如何」。
+    """
+    config = validate_config(
+        feature_set=payload.get("feature_set", FeatureSet.KAMEI14.value),
+        models=payload.get("models"),
+        train_ratio=payload.get("train_ratio", DEFAULT_TRAIN_RATIO),
+        missing_strategy=payload.get("missing_strategy", "drop"),
+        scaling=payload.get("scaling", "minmax"),
+        feature_selection=payload.get("feature_selection", "none"),
+        feature_keep=payload.get("feature_keep", 10),
+        epochs=payload.get("epochs"),
+        learning_rate=payload.get("learning_rate"),
+        hidden=payload.get("hidden"),
+        hyperparams=payload.get("hyperparams"),
+    )
+    if config["feature_set"] != FeatureSet.KAMEI14.value:
+        raise ApiError(
+            ErrorCode.TRAIN_CONFIG_INVALID,
+            "公开数据集训练目前只支持 kamei14 专家特征",
+        )
+
+    projects = payload.get("projects")
+    if projects is not None:
+        if not isinstance(projects, list) or any(not isinstance(item, str) for item in projects):
+            raise ApiError(ErrorCode.TRAIN_CONFIG_INVALID, "projects 需为字符串数组")
+        projects = [item for item in dict.fromkeys(projects) if item]
+
+    running = [
+        run
+        for run in session.scalars(
+            select(ModelRun)
+            .where(ModelRun.repository_id.is_(None))
+            .where(ModelRun.status.in_(("PENDING", "RUNNING")))
+        )
+        if (run.config or {}).get("dataset_id") == dataset.id
+    ]
+    if running:
+        raise ApiError(
+            ErrorCode.REPO_ALREADY_ANALYZING,
+            f"该数据集已有训练批次 {running[0].batch_id} 正在进行",
+        )
+
+    prep = _prepare_from_dataset(session, dataset, config, projects=projects)
+    config["auto_activate"] = False
+    config["force_activate"] = bool(payload.get("promote_to_global", False))
+
+    batch_id = uuid.uuid4().hex
+    runs: dict[str, ModelRun] = {}
+    for model_type in config["models"]:
+        run = ModelRun(
+            name=f"{model_type}-dataset-{dataset.id}-{batch_id[:6]}",
+            model_type=model_type,
+            feature_set=config["feature_set"],
+            repository_id=None,
             batch_id=batch_id,
             config=config,
             status="PENDING",

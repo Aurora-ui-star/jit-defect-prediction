@@ -103,6 +103,7 @@ def train_global_model(session: Session, payload: dict) -> dict:
     batch_id = uuid.uuid4().hex
     config["split"] = {"train_samples": len(train), "test_samples": len(test)}
     config["scope"] = "global"
+    config["data_source"] = "global"
     models_map = _models_map()
     registry = ModelRegistry()
     for model_type in config["models"]:

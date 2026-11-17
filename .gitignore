@@ -59,8 +59,9 @@ hf_cache/
 /model-store/
 
 # 公开缺陷数据集的原始文件（只登记元信息，不入库数据本身）
-/datasets/
+/datasets/*
 !/datasets/.gitkeep
+!/datasets/README.md
 
 # ===== 环境与密钥 =====
 .env

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, func
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, BigIntFK, BigIntPK
@@ -23,9 +23,17 @@ class DatasetSample(Base):
     dataset_id: Mapped[int] = mapped_column(
         BigIntFK, ForeignKey("dataset.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    commit_hash: Mapped[str] = mapped_column(String(40), nullable=False)
+    commit_hash: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
     #: NULL 表示未标注；False 表示「未引入缺陷」，与 NULL 是两件事
     is_defect_introducing: Mapped[bool | None] = mapped_column(Boolean)
+    #: 可选缺陷类型；公开数据集常把它放在 defect_type/bug_type 列，用来缓解标签粒度过粗。
+    defect_type: Mapped[str | None] = mapped_column(String(60))
+    #: 样本来自哪个项目（Kamei 数据集一份文件对应一个项目）。
+    source_project: Mapped[str | None] = mapped_column(String(40))
+    #: 公开数据集里的提交时间；仓库样本没有该值时留空。
+    committed_at: Mapped[datetime | None] = mapped_column(DateTime)
+    #: 公开数据集自带的 14 维特征（键为 f1_ns…f14_nuc）；标签 CSV 没有该值时为 NULL。
+    features: Mapped[dict[str, float] | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, server_default=func.now()
     )

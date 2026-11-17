@@ -15,9 +15,11 @@ import re
 from dataclasses import dataclass, field
 from uuid import uuid4
 
+from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError, ErrorCode
+from app.models.commit import Commit
 from app.models.dataset import Dataset
 from app.models.dataset_sample import DatasetSample
 
@@ -164,6 +166,10 @@ def import_csv_samples(
         source_url=source,
         label_scheme=LABEL_COLUMN,
         sample_count=report.valid,
+        rows_total=report.rows,
+        rows_invalid=report.invalid,
+        rows_duplicate=report.duplicates,
+        positives=report.positives,
         quality_note=report.note,
     )
     session.add(dataset)
@@ -190,3 +196,126 @@ def dataset_samples(
     total = query.count()
     items = query.offset((page - 1) * size).limit(size).all()
     return total, items
+
+
+def dataset_stats(session: Session, dataset_id: int) -> dict:
+    """返回某数据集的标签与缺陷类型分布，供数据集页做质量概览。"""
+    base = select(DatasetSample).where(DatasetSample.dataset_id == dataset_id)
+    total = session.scalar(select(func.count()).select_from(base.subquery())) or 0
+    labeled = (
+        session.scalar(
+            select(func.count())
+            .select_from(DatasetSample)
+            .where(
+                DatasetSample.dataset_id == dataset_id,
+                DatasetSample.is_defect_introducing.is_not(None),
+            )
+        )
+        or 0
+    )
+    positives = (
+        session.scalar(
+            select(func.count())
+            .select_from(DatasetSample)
+            .where(
+                DatasetSample.dataset_id == dataset_id,
+                DatasetSample.is_defect_introducing.is_(True),
+            )
+        )
+        or 0
+    )
+    type_rows = session.execute(
+        select(DatasetSample.defect_type, func.count())
+        .where(
+            DatasetSample.dataset_id == dataset_id,
+            DatasetSample.defect_type.is_not(None),
+        )
+        .group_by(DatasetSample.defect_type)
+        .order_by(func.count().desc(), DatasetSample.defect_type)
+    ).all()
+    project_totals = session.execute(
+        select(DatasetSample.source_project, func.count())
+        .where(DatasetSample.dataset_id == dataset_id)
+        .group_by(DatasetSample.source_project)
+        .order_by(func.count().desc())
+    ).all()
+    project_positives = dict(
+        session.execute(
+            select(DatasetSample.source_project, func.count())
+            .where(
+                DatasetSample.dataset_id == dataset_id,
+                DatasetSample.is_defect_introducing.is_(True),
+            )
+            .group_by(DatasetSample.source_project)
+        ).all()
+    )
+    return {
+        "total": total,
+        "labeled": labeled,
+        "positives": positives,
+        "negatives": labeled - positives,
+        "unlabeled": total - labeled,
+        "defect_types": dict(type_rows),
+        "projects": {
+            project or "未标注项目": {
+                "total": count,
+                "positives": project_positives.get(project, 0),
+            }
+            for project, count in project_totals
+        },
+    }
+
+
+def dataset_match_stats(session: Session, dataset_id: int, repository_id: int) -> dict:
+    """统计数据集里有多少提交能和指定仓库的特征样本按哈希匹配。
+
+    公开数据集通常来自多个项目，未匹配的样本不能用于该仓库的训练；
+    页面用这组数字提前告诉用户「导入成功」不等于「可用于本仓库」。
+    """
+    total = (
+        session.scalar(
+            select(func.count())
+            .select_from(DatasetSample)
+            .where(DatasetSample.dataset_id == dataset_id)
+        )
+        or 0
+    )
+    matched = (
+        session.scalar(
+            select(func.count())
+            .select_from(DatasetSample)
+            .join(
+                Commit,
+                and_(
+                    Commit.commit_hash == DatasetSample.commit_hash,
+                    Commit.repository_id == repository_id,
+                ),
+            )
+            .where(DatasetSample.dataset_id == dataset_id)
+        )
+        or 0
+    )
+    matched_positives = (
+        session.scalar(
+            select(func.count())
+            .select_from(DatasetSample)
+            .join(
+                Commit,
+                and_(
+                    Commit.commit_hash == DatasetSample.commit_hash,
+                    Commit.repository_id == repository_id,
+                ),
+            )
+            .where(
+                DatasetSample.dataset_id == dataset_id,
+                DatasetSample.is_defect_introducing.is_(True),
+            )
+        )
+        or 0
+    )
+    return {
+        "total": total,
+        "matched": matched,
+        "unmatched": total - matched,
+        "matched_positives": matched_positives,
+    }

@@ -87,6 +87,11 @@ def _model_payload(
         "feature_set": model.feature_set,
         "trained_at": _iso(model.trained_at),
     }
+    config = model.config or {}
+    payload["data_source"] = config.get("data_source", "repository")
+    payload["dataset_id"] = config.get("dataset_id")
+    payload["dataset_name"] = config.get("dataset_name")
+    payload["dataset_projects"] = config.get("dataset_projects")
     if computed is not None:
         values["f1"] = computed["f1"]
         values["precision"] = computed["precision"]
