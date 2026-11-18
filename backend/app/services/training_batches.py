@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import logging
 import threading
 import uuid
 from dataclasses import dataclass
@@ -51,6 +52,8 @@ from app.repositories import FeatureVectorRepo
 from app.services.model_management import models_dir
 from app.services.model_metrics import metrics_for_run
 from app.services.model_runs import register_best_model
+
+logger = logging.getLogger(__name__)
 
 VALID_FEATURE_SETS = {item.value for item in FeatureSet}
 DEFAULT_TRAIN_RATIO = 0.8
@@ -456,7 +459,7 @@ def _execute(
                 "scores": [float(score) for score in scores],
             }
             run.trained_at = datetime.now(UTC).replace(tzinfo=None)
-            run.status = "DONE"
+            # 先不标 DONE：批次状态由模型状态聚合，DONE 一旦可见就要保证预测已写好
             run.error = None
             session.flush()
             for epoch, loss, auc in collected.get(model_type, []):
@@ -470,9 +473,45 @@ def _execute(
                 )
             save_model(model, artifacts_dir / f"{run.id}.pkl")
 
+        # 先落指标与产物（模型仍为 PENDING，批次对外显示 RUNNING）
         session.commit()
+
+        # 训练完成即用最优模型给本仓库预测一次：用户不用再手动去「预测」页走两步
+        auto_prediction: dict | None = None
+        if config.get("auto_predict", True):
+            finished = [run for run in runs.values() if run.status != "FAILED"]
+            best = max(finished, key=lambda run: run.auc or 0.0, default=None)
+            if best is not None:
+                try:
+                    from app.services.prediction_run import run_prediction
+
+                    result = run_prediction(
+                        session,
+                        model_run_id=best.id,
+                        repository_id=best.repository_id,
+                    )
+                    auto_prediction = {
+                        "model_run_id": best.id,
+                        "predicted": result["predicted"],
+                    }
+                except Exception as exc:  # noqa: BLE001 - 预测失败不影响训练结果
+                    session.rollback()
+                    logger.warning("训练完成后自动预测失败：%s", exc, exc_info=True)
+                    auto_prediction = {"error": f"{type(exc).__name__}: {exc}"}
+
+        for run in runs.values():
+            if run.status != "FAILED":
+                run.status = "DONE"
+        session.commit()
+
         if config.get("auto_activate", True):
             register_best_model(session, [run for run in runs.values() if run.status == "DONE"])
+
+        if auto_prediction is not None:
+            for run in runs.values():
+                if run.status == "DONE":
+                    run.config = {**(run.config or {}), "auto_prediction": auto_prediction}
+            session.commit()
     except Exception as exc:  # noqa: BLE001 - 训练失败要落状态而不是只打日志
         session.rollback()
         for run in runs.values():
@@ -517,6 +556,7 @@ def start_training(
     )
     if payload.get("dataset_id") is not None:
         config["dataset_id"] = payload["dataset_id"]
+    config["auto_predict"] = bool(payload.get("auto_predict", True))
 
     # 同一仓库同时只允许一个训练批次，避免并发写模型与生效标记
     running = session.scalars(

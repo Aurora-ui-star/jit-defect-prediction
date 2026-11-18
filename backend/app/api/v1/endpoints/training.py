@@ -30,6 +30,8 @@ class TrainRequest(BaseModel):
     learning_rate: float | None = None
     hidden: int | None = None
     hyperparams: dict[str, dict[str, Any]] | None = None
+    #: 训练完成后是否自动用最优模型预测当前仓库（默认开启）
+    auto_predict: bool = True
 
 
 class ComparisonRequest(BaseModel):
@@ -41,6 +43,8 @@ class ComparisonRequest(BaseModel):
     learning_rate: float | None = None
     hidden: int | None = None
     hyperparams: dict[str, dict[str, Any]] | None = None
+    #: 训练完成后是否自动用最优模型预测当前仓库（默认开启）
+    auto_predict: bool = True
 
 
 @router.post("/repositories/{repository_id}/train", summary="发起训练批次")
