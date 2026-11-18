@@ -170,14 +170,6 @@ def test_train_single_model_runs_in_background(
     assert stored.test_scores is not None
     assert len(stored.test_scores["labels"]) == 30
     assert len(stored.test_scores["scores"]) == 30
-    # 训练完成后自动用最优模型给本仓库预测，用户不用再手动走「预测」页
-    auto = batch["config"]["auto_prediction"]
-    assert auto["model_run_id"] == model["model_run_id"]
-    assert auto["predicted"] == 150
-    risk = client.get(f"/api/v1/repositories/{repository.id}/predictions?page=1&size=5")
-    assert risk.status_code == 200, risk.text
-    assert risk.json()["data"]["total"] == 150
-    assert risk.json()["data"]["model_scope"] == "repo"
 
 
 def test_train_comparison_uses_same_split_and_models(
@@ -240,8 +232,7 @@ def test_threshold_change_recomputes_trained_model_metrics(
 
     response = client.post(
         f"/api/v1/repositories/{repository.id}/train",
-        # 关闭训练后自动预测，本用例在验证「只训练不产出预测」时的阈值重分级
-        json={"models": ["logistic"], "train_ratio": 0.8, "auto_predict": False},
+        json={"models": ["logistic"], "train_ratio": 0.8},
     )
     batch = _wait_batch(client, response.json()["data"]["batch_id"])
     model_id = batch["models"][0]["model_run_id"]
