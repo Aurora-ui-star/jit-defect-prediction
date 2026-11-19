@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from app.models.model_run import ModelRun
@@ -82,6 +83,14 @@ def persist_predictions(
             )
         )
 
+    # 同一批提交只保留本次模型的结果：风险列表只展示一份，
+    # 旧模型留下的预测行不再保留（否则行数会随模型数量线性增长）。
+    session.execute(
+        delete(Prediction).where(
+            Prediction.commit_id.in_(commit_ids),
+            Prediction.model_run_id != model_run.id,
+        )
+    )
     session.commit()
     created = sum(1 for commit_id in commit_ids if commit_id not in existing)
     return PredictionBatch(

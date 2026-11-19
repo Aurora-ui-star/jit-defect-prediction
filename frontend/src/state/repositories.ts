@@ -31,6 +31,8 @@ interface RepositoriesStore {
 let store: RepositoriesStore = { items: [], loading: false, error: null, loaded: false };
 let listeners: (() => void)[] = [];
 let inflight: Promise<void> | null = null;
+/** 上次成功拉取的时刻；页面挂载时据此判断要不要重新校验。 */
+let lastLoadedAt = 0;
 
 function emit(): void {
   for (const listener of listeners) listener();
@@ -87,6 +89,7 @@ export function loadRepositories(force = false): Promise<void> {
   update({ loading: true, error: null });
   inflight = fetchAllRepositories()
     .then((items) => {
+      lastLoadedAt = Date.now();
       update({ items, loading: false, loaded: true, error: null });
     })
     .catch((cause: unknown) => {
@@ -103,8 +106,22 @@ export function resetRepositoriesStore(): void {
   store = { items: [], loading: false, error: null, loaded: false };
   listeners = [];
   inflight = null;
+  lastLoadedAt = 0;
   emit();
 }
+
+/**
+ * 页面挂载时的轻量重校验：距上次成功拉取超过 `STALE_AFTER_MS` 就重新拉一次。
+ *
+ * 仓库列表是全站缓存，但「在仓库管理页接入新仓库」发生在别的页面，
+ * 缓存不会自己更新，表现为数据集页的下拉里看不到刚接入的仓库。
+ */
+export function revalidateRepositories(): Promise<void> {
+  return loadRepositories(Date.now() - lastLoadedAt > STALE_AFTER_MS);
+}
+
+/** 列表超过这个时间就认为可能过期（同一批页面切换不会重复请求）。 */
+const STALE_AFTER_MS = 2000;
 
 /** 从列表里挑一个默认仓库：优先已完成的（只有它才可能有预测结果），否则第一个。 */
 export function pickDefaultRepository(items: Repository[]): Repository | null {
@@ -129,7 +146,7 @@ export function useRepositories(
   const snapshot = useSnapshotStore();
 
   useEffect(() => {
-    if (enabled) void loadRepositories();
+    if (enabled) void revalidateRepositories();
   }, [enabled]);
 
   useEffect(() => {

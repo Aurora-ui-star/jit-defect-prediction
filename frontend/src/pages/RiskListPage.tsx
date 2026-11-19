@@ -28,6 +28,7 @@ import { RiskLevelTag } from "../components/RiskLevelTag";
 import { StateHint } from "../components/StateHint";
 import { sanitizeFilename, saveBlob } from "../utils/download";
 import { usePersistedSetting } from "../hooks/usePersistedSetting";
+import { useAutoRefresh } from "../hooks/useAutoRefresh";
 import { formatAuthor, formatDateTime } from "../utils/format";
 import { DEFECT_THRESHOLD, parseRiskLevel } from "../utils/risk";
 import type { RiskLevel } from "../utils/risk";
@@ -87,6 +88,12 @@ export function RiskListPage() {
   const [savedFilters, setSavedFilters, savedFiltersReady] =
     usePersistedSetting<RiskFilterDraft>("risk.filters", DEFAULT_RISK_FILTERS);
   const filtersRestoredRef = useRef(false);
+
+  // 训练、预测或清洗完成后其它页面会广播变更；回到本页/重新聚焦时也自动重拉，
+  // 免得用户还要手动点「刷新」。
+  useAutoRefresh(() => {
+    setReloadKey((value) => value + 1);
+  });
 
   // 只在 URL 没有显式筛选参数时恢复上次选择；分享链接永远优先。
   useEffect(() => {

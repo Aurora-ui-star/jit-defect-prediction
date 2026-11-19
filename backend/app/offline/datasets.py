@@ -7,8 +7,9 @@
 from __future__ import annotations
 
 import csv
-from collections.abc import Iterable
-from dataclasses import dataclass
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
@@ -32,11 +33,17 @@ class DatasetSpec:
 
 @dataclass(frozen=True)
 class DatasetSample:
-    """归一后的一条样本：提交标识 + 是否引入缺陷（+ 缺陷类型）。"""
+    """归一后的一条样本：提交标识 + 是否引入缺陷（+ 缺陷类型、时间与自带特征）。
+
+    ``features`` 只在数据集自带特征列时非空；Kamei JIT 这类数据集可直接用它训练，
+    不需要依附任何仓库。
+    """
 
     commit_hash: str
     is_defect_introducing: bool
     defect_type: str | None = None
+    committed_at: datetime | None = None
+    features: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -72,6 +79,62 @@ class DatasetLoader(Protocol):
     def load(self, *, clean: bool = True) -> ImportResult: ...
 
 
+#: Kamei 14 维特征在各数据集里的原始列名（公开数据集与导出 CSV 通用）。
+FEATURE_ALIASES: dict[str, str] = {
+    "ns": "NS",
+    "nm": "ND",
+    "nf": "NF",
+    "entropy": "Entropy",
+    "la": "LA",
+    "ld": "LD",
+    "lt": "LT",
+    "fix": "FIX",
+    "ndev": "NDEV",
+    "pd": "AGE",
+    "sexp": "SEXP",
+    "rexp": "REXP",
+    "exp": "EXP",
+    "npt": "NUC",
+}
+
+#: 提交标识列：`transactionid` 是 Kamei 原始数据里的提交编号。
+_COMMIT_ALIASES: tuple[str, ...] = ("commit_hash", "transactionid", "commit")
+#: 标签列：原始 Kamei 用 `bug`，本项目导出用 `is_buggy`，上传卡用 `is_defect_introducing`。
+_LABEL_ALIASES: tuple[str, ...] = ("is_buggy", "is_defect_introducing", "bug")
+#: 提交时间列：原始 Kamei 用 `commitdate`。
+_DATE_ALIASES: tuple[str, ...] = ("committed_at", "commitdate", "commit_date", "date")
+
+
+def detect_layout(columns: Iterable[str]) -> CsvLayout:
+    """按表头自动识别列约定，让原始数据集 CSV 不必先加工成固定格式。
+
+    只要求能认出提交标识与标签；时间列与特征列有就顺手认下，
+    没有则退化为「仅登记标签」的数据集（不能独立训练，但能导入与统计）。
+    """
+    present = {str(column).strip() for column in columns}
+    commit = next((name for name in _COMMIT_ALIASES if name in present), None)
+    if commit is None:
+        raise ApiError(
+            ErrorCode.DATASET_QUALITY_CHECK_FAILED,
+            "无法识别提交标识列，请提供 commit_hash 或 transactionid",
+        )
+    label = next((name for name in _LABEL_ALIASES if name in present), None)
+    if label is None:
+        raise ApiError(
+            ErrorCode.DATASET_QUALITY_CHECK_FAILED,
+            "无法识别标签列，请提供 is_buggy、is_defect_introducing 或 bug",
+        )
+    date = next((name for name in _DATE_ALIASES if name in present), None)
+    features = {column: name for column, name in FEATURE_ALIASES.items() if column in present}
+    return CsvLayout(
+        commit_column=commit,
+        label_column=label,
+        defect_type_column="defect_type" if "defect_type" in present else None,
+        date_column=date,
+        feature_columns=features or None,
+    )
+
+
 @dataclass(frozen=True)
 class CsvLayout:
     """CSV 列约定：按列名定位，不依赖列顺序。"""
@@ -79,46 +142,57 @@ class CsvLayout:
     commit_column: str = "commit_hash"
     label_column: str = "is_buggy"
     defect_type_column: str | None = "defect_type"
+    #: 提交时间列；给出后才能按时间切分训练/测试集
+    date_column: str | None = None
+    #: 特征列映射：CSV 列名 → 本项目特征名（如 ``{"ns": "NS"}``）
+    feature_columns: Mapping[str, str] | None = None
     label_true_values: tuple[str, ...] = ("1", "true", "yes", "buggy", "y", "defect")
     label_false_values: tuple[str, ...] = ("0", "false", "no", "clean", "n")
     encoding: str = "utf-8"
 
 
 class CsvDatasetLoader:
-    """通用 CSV 数据集加载器：负责列映射、标签一致性检查与去重。"""
+    """通用 CSV 数据集加载器：负责列映射、标签一致性检查与去重。
+
+    ``layout`` 为空时按表头自动识别（`detect_layout`），因此原始数据集 CSV
+    （如 Kamei 每个项目一份的 ``jdt.csv``）可以直接导入，不必先手工加工。
+    """
 
     def __init__(self, spec: DatasetSpec, *, layout: CsvLayout | None = None) -> None:
         self.spec = spec
-        self.layout = layout or CsvLayout()
+        self.layout = layout
 
     def load(self, *, clean: bool = True) -> ImportResult:
         """读取 CSV 并归一为样本；`clean=False` 时跳过去重。"""
         path = self.spec.data_path
         if not path.exists():
             raise ApiError(ErrorCode.DATASET_QUALITY_CHECK_FAILED, f"数据集文件不存在：{path}")
-        with path.open(encoding=self.layout.encoding, newline="") as handle:
+        with path.open(encoding="utf-8", newline="") as handle:
             reader = csv.DictReader(handle)
             columns = set(reader.fieldnames or ())
-            required = {self.layout.commit_column, self.layout.label_column}
+            layout = self.layout or detect_layout(columns)
+            required = {layout.commit_column, layout.label_column}
             if not required <= columns:
                 missing = "、".join(sorted(required - columns))
                 raise ApiError(
                     ErrorCode.DATASET_QUALITY_CHECK_FAILED, f"数据集缺少必需列：{missing}"
                 )
-            result = self._read_rows(reader, clean=clean)
+            result = self._read_rows(reader, clean=clean, layout=layout)
 
         if clean and not result.samples:
             raise ApiError(ErrorCode.DATASET_QUALITY_CHECK_FAILED, "清洗后没有可用样本")
         return result
 
-    def _read_rows(self, reader: Iterable[dict[str, str]], *, clean: bool) -> ImportResult:
+    def _read_rows(
+        self, reader: Iterable[dict[str, str]], *, clean: bool, layout: CsvLayout
+    ) -> ImportResult:
         rows: list[DatasetSample] = []
         seen: set[str] = set()
         dropped_invalid = 0
         dropped_duplicate = 0
         for row in reader:
-            commit_hash = (row.get(self.layout.commit_column) or "").strip()
-            label = self._parse_label(row.get(self.layout.label_column))
+            commit_hash = (row.get(layout.commit_column) or "").strip()
+            label = self._parse_label(row.get(layout.label_column), layout)
             if not commit_hash or label is None:
                 dropped_invalid += 1
                 continue
@@ -130,7 +204,9 @@ class CsvDatasetLoader:
                 DatasetSample(
                     commit_hash=commit_hash,
                     is_defect_introducing=label,
-                    defect_type=self._defect_type(row),
+                    defect_type=self._defect_type(row, layout),
+                    committed_at=self._committed_at(row, layout),
+                    features=self._features(row, layout),
                 )
             )
         return ImportResult(
@@ -142,20 +218,61 @@ class CsvDatasetLoader:
             ),
         )
 
-    def _parse_label(self, raw: str | None) -> bool | None:
+    def _parse_label(self, raw: str | None, layout: CsvLayout) -> bool | None:
         """按标签体系解析标签；取值不在约定集合内即视为不可判定。"""
         value = (raw or "").strip().lower()
-        if value in self.layout.label_true_values:
+        if value in layout.label_true_values:
             return True
-        if value in self.layout.label_false_values:
+        if value in layout.label_false_values:
             return False
         return None
 
-    def _defect_type(self, row: dict[str, str]) -> str | None:
-        column = self.layout.defect_type_column
+    def _defect_type(self, row: dict[str, str], layout: CsvLayout) -> str | None:
+        column = layout.defect_type_column
         if not column:
             return None
         return (row.get(column) or "").strip() or None
+
+    def _committed_at(self, row: dict[str, str], layout: CsvLayout) -> datetime | None:
+        """解析提交时间列；缺列或格式不认识时返回 None（无法按时间切分）。"""
+        column = layout.date_column
+        if not column:
+            return None
+        return parse_commit_date(row.get(column))
+
+    def _features(self, row: dict[str, str], layout: CsvLayout) -> dict[str, float]:
+        """按 ``feature_columns`` 映射解析特征；非法值按 0.0 处理。"""
+        mapping = layout.feature_columns or {}
+        features: dict[str, float] = {}
+        for column, name in mapping.items():
+            try:
+                features[name] = float(str(row.get(column) or "0").strip() or 0.0)
+            except ValueError:
+                features[name] = 0.0
+        return features
+
+
+#: 公开数据集里常见的提交时间写法（Kamei 用 ``2001/12/12 17:41``）。
+_DATE_FORMATS: tuple[str, ...] = (
+    "%Y/%m/%d %H:%M",
+    "%Y/%m/%d %H:%M:%S",
+    "%Y-%m-%d %H:%M:%S",
+    "%Y-%m-%d %H:%M",
+    "%Y-%m-%d",
+)
+
+
+def parse_commit_date(raw: str | None) -> datetime | None:
+    """解析提交时间；空值或无法识别的格式返回 ``None``。"""
+    value = (raw or "").strip()
+    if not value:
+        return None
+    for fmt in _DATE_FORMATS:
+        try:
+            return datetime.strptime(value, fmt)
+        except ValueError:
+            continue
+    return None
 
 
 _REGISTRY: dict[str, DatasetLoader] = {}

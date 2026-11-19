@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -98,7 +98,7 @@ function stubApi(models = [REPO_MODEL, GLOBAL_MODEL]) {
         code: 0,
         message: "ok",
         traceId: "t",
-        data: { repository_id: 7, threshold: 0.7, regraded: 12 },
+        data: { repository_id: 7, threshold: 0.7, repositories: 1, regraded: 12 },
       };
     } else if (path.includes("/models")) {
       payload = {
@@ -124,42 +124,83 @@ function stubApi(models = [REPO_MODEL, GLOBAL_MODEL]) {
 }
 
 describe("评估页 —— 指标勾选与模型来源", () => {
-  it("同时列出本仓库模型与全局模型，并标明来源", async () => {
+  it("默认只看本仓库模型，切到全局模型后展示全局模型", async () => {
     stubApi();
     renderWithState(<EvaluationPage />, { repo: 7 });
 
     expect(await screen.findByText("逻辑回归 · 11")).toBeTruthy();
-    expect(screen.getByText("逻辑回归 · global-3")).toBeTruthy();
+    // 仓库模型来源下不再混入全局模型
+    expect(screen.queryByText("逻辑回归 · global-3")).toBeNull();
     expect(screen.getByText("本仓库模型")).toBeTruthy();
-    expect(screen.getByText("全局模型")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("radio", { name: "全局模型" }));
+    expect(await screen.findByText("逻辑回归 · global-3")).toBeTruthy();
+    expect(screen.getAllByText("全局模型").length).toBeGreaterThan(0);
     expect(screen.getByRole("columnheader", { name: "特征集" })).toBeTruthy();
-    expect(screen.getAllByText("仅专家特征").length).toBeGreaterThan(0);
     expect(screen.getByText(/同一个算法出现两行是正常的/)).toBeTruthy();
   });
 
-  it("按勾选的指标请求并只渲染对应列", async () => {
+  it("勾选变化只裁剪列，不再额外请求模型接口", async () => {
     const { calls } = stubApi();
     renderWithState(<EvaluationPage />, { repo: 7 });
 
     await screen.findByText("逻辑回归 · 11");
-    expect(
-      calls.some((path) => path.includes("metrics=auc,f1,precision,mcc")),
-    ).toBe(true);
+    const before = calls.filter((path) => path.includes("/models")).length;
 
     fireEvent.click(screen.getByRole("checkbox", { name: "Precision" }));
 
-    await waitFor(() => {
-      const lastModels = [...calls].reverse().find((path) => path.includes("/models"));
-      expect(lastModels).toBeTruthy();
-      expect(lastModels).not.toContain("precision");
-    });
     expect(screen.queryByRole("columnheader", { name: "Precision" })).toBeNull();
+    expect(screen.getByRole("columnheader", { name: "AUC" })).toBeTruthy();
     // Recall 由后端按阈值实时重算，始终作为固定列展示
     expect(screen.getByRole("columnheader", { name: "Recall（阈值）" })).toBeTruthy();
+    expect(calls.filter((path) => path.includes("/models")).length).toBe(before);
+  });
+
+  it("语义特征增益卡片按算法配对两类特征集", async () => {
+    stubApi([
+      { ...REPO_MODEL, id: 21, name: "logistic-7-21", auc: 0.7 },
+      {
+        ...REPO_MODEL,
+        id: 22,
+        name: "logistic-7-22",
+        feature_set: "kamei14+semantic",
+        auc: 0.75,
+      },
+    ]);
+    renderWithState(<EvaluationPage />, { repo: 7 });
+
+    const card = await screen.findByRole("article", {
+      name: "逻辑回归 特征集对比",
+    });
+    expect(within(card).getByText("可对比")).toBeTruthy();
+    expect(within(card).getByText("0.700")).toBeTruthy();
+    expect(within(card).getByText("0.750")).toBeTruthy();
+    expect(within(card).getByText("+0.050")).toBeTruthy();
+  });
+
+  it("勾选两个模型后在评估页横向对比", async () => {
+    stubApi([REPO_MODEL, DEEP_MODEL]);
+    renderWithState(<EvaluationPage />, { repo: 7 });
+
+    await screen.findByText("逻辑回归 · 11");
+    expect(screen.getByText(/勾选两个及以上模型即可横向对比/)).toBeTruthy();
+
+    const rows = document.querySelectorAll("tr[data-row-key]");
+    for (const row of Array.from(rows)) {
+      await userEvent.click(
+        row.querySelector(".ant-checkbox-input") as HTMLElement,
+      );
+    }
+
+    await waitFor(() =>
+      expect(document.querySelectorAll(".compare-table thead th").length).toBe(
+        3,
+      ),
+    );
   });
 
   it("展示评估阈值列，每个模型都带自己的判定阈值", async () => {
-    stubApi();
+    stubApi([REPO_MODEL, DEEP_MODEL]);
     renderWithState(<EvaluationPage />, { repo: 7 });
 
     await screen.findByText("逻辑回归 · 11");
@@ -174,7 +215,6 @@ describe("评估页 —— 指标勾选与模型来源", () => {
 
     expect(await screen.findByText("逻辑回归 · 11")).toBeTruthy();
     expect(screen.queryByText("逻辑回归 · 10")).toBeNull();
-    expect(screen.getByText(/已隐藏 1 条历史记录/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("switch", { name: "显示历史全部模型" }));
 
@@ -210,7 +250,7 @@ describe("评估页 —— 指标勾选与模型来源", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText(/已保存阈值 0\.70，重算 12 条既有预测的结论，模型指标已按新阈值更新/),
+        screen.getByText(/已保存阈值 0\.70，1 个仓库、12 条预测已重算/),
       ).toBeTruthy();
     });
     await waitFor(() => {

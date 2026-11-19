@@ -106,15 +106,17 @@ export interface TrainingConfig {
   models: string[];
   train_ratio: number;
   hyperparams: Record<string, Record<string, number | string | boolean>>;
-  /** 用上传数据集标注时的数据集标识；缺省表示用仓库 SZZ 标签 */
+  /** 公开数据集训练时的数据集标识；仓库训练没有该字段 */
   dataset_id?: number | null;
-  /** 上传数据集中能与本仓库特征匹配、实际参与训练的样本数 */
-  uploaded_matched?: number;
+  /** 公开数据集训练时的数据集标识（`dataset_key`，便于展示来源） */
+  dataset_key?: string;
+  /** 训练来源：`dataset` 表示公开数据集独立训练 */
+  scope?: string;
 }
 
 export interface TrainingBatch {
   batch_id: string;
-  repository_id: number;
+  repository_id: number | null;
   status: TrainingStatus;
   message: string | null;
   config: TrainingConfig;
@@ -143,8 +145,29 @@ export interface TrainRequest {
   models?: string[];
   train_ratio?: number;
   hyperparams?: Record<string, Record<string, number | string | boolean>>;
-  /** 样本标签来源：上传数据集；缺省表示用 SZZ 标注（变更 wire-dataset-labels-into-training） */
-  dataset_id?: number;
+}
+
+/** 公开数据集训练请求：用数据集自带的 14 维特征与标签训练经典模型。 */
+export interface DatasetTrainRequest {
+  dataset_id: number;
+  models?: string[];
+  train_ratio?: number;
+  /** 深度模型轮数；不传使用后端的小一档默认值 10 */
+  epochs?: number;
+  /** 深度模型学习率；默认 0.005 */
+  learning_rate?: number;
+  /** 深度模型隐层宽度；默认 32 */
+  hidden?: number;
+}
+
+/** 公开数据集训练已启动的返回。 */
+export interface DatasetTrainStart {
+  batch_id: string;
+  dataset_id: number;
+  dataset_name: string;
+  status: TrainingStatus;
+  models: string[];
+  split: { train_samples: number; test_samples: number };
 }
 
 export interface ComparisonRequest {
@@ -199,6 +222,44 @@ export function startTraining(
     `/repositories/${repositoryId}/train`,
     payload,
   );
+}
+
+/** 用公开数据集自带的特征训练模型；产物登记为跨仓库模型，不自动生效。 */
+export function trainDatasetModel(payload: DatasetTrainRequest): Promise<DatasetTrainStart> {
+  return apiPost<DatasetTrainStart>("/models/dataset", payload);
+}
+
+export interface GlobalTrainRequest {
+  feature_set?: string;
+  models?: string[];
+  train_ratio?: number;
+  epochs?: number;
+  learning_rate?: number;
+  hidden?: number;
+}
+
+export interface GlobalTrainResult {
+  id: number;
+  name: string;
+  model_type: string;
+  feature_set: string;
+  trained_at: string | null;
+  auc: number | null;
+  f1: number | null;
+  precision: number | null;
+  mcc: number | null;
+  recall_at_20pct_loc: number | null;
+  popt: number | null;
+  is_active: boolean;
+  batch_id: string | null;
+  repository_id: null;
+}
+
+/** 用所有仓库的已标注样本训练全局兜底模型；同步执行，样本有上限。 */
+export function trainGlobalModel(
+  payload: GlobalTrainRequest = {},
+): Promise<GlobalTrainResult> {
+  return apiPost<GlobalTrainResult>("/models/global", payload);
 }
 
 /** 查询批次进度、切分结果、各模型指标与逐轮记录。 */
