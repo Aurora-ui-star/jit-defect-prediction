@@ -4,7 +4,6 @@ import {
   Button,
   Empty,
   Popconfirm,
-  Select,
   Table,
   Tag,
 } from "antd";
@@ -14,24 +13,19 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { asApiError } from "../api/client";
 import {
   deleteDataset,
-  fetchDatasetMatch,
   fetchDatasetSamples,
   fetchDatasets,
 } from "../api/datasets";
 import type { DatasetSummary } from "../api/datasets";
-import type { DatasetMatch, DatasetSampleItem, DatasetSamplesPage } from "../api/types";
+import type { DatasetSampleItem, DatasetSamplesPage } from "../api/types";
 import { setConsoleState } from "../state/consoleState";
-import { useRepositories } from "../state/repositories";
 import { FEATURE_META, formatFeatureValue } from "../utils/features";
 import { formatDateTime } from "../utils/format";
-import { formatRepositoryLabel } from "../utils/repositoryLabel";
 import { SectionCard } from "./console/SectionCard";
 import { StatTile } from "./console/StatTile";
 import { StateHint } from "./StateHint";
 
 interface DatasetRegistryCardProps {
-  /** 当前选中的仓库；用于计算数据集与仓库的提交匹配度。 */
-  repositoryId: number | null;
   /** 外部导入成功后递增，触发列表刷新。 */
   refreshKey?: number;
 }
@@ -45,23 +39,15 @@ function positiveRate(dataset: DatasetSummary): string {
  * 已导入数据集的资产视图。
  *
  * 公开数据集导入后会落库样本；这里负责浏览样本、看标签/缺陷类型分布，
- * 并提前告诉用户「有多少提交能匹配当前仓库」，避免误以为导入即可训练。
+ * 并引导用户去训练页做基准训练。
  */
-export function DatasetRegistryCard({
-  repositoryId,
-  refreshKey = 0,
-}: DatasetRegistryCardProps) {
+export function DatasetRegistryCard({ refreshKey = 0 }: DatasetRegistryCardProps) {
   const { message } = AntApp.useApp();
-  const { items: repositories } = useRepositories();
   const [datasets, setDatasets] = useState<DatasetSummary[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [samples, setSamples] = useState<DatasetSamplesPage | null>(null);
   const [samplesLoading, setSamplesLoading] = useState(false);
-  const [match, setMatch] = useState<DatasetMatch | null>(null);
-  const [matchRepositoryId, setMatchRepositoryId] = useState<number | null>(
-    repositoryId,
-  );
   const [page, setPage] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const detailRef = useRef<HTMLDivElement>(null);
@@ -89,10 +75,6 @@ export function DatasetRegistryCard({
   }, [loadDatasets, refreshKey]);
 
   useEffect(() => {
-    setMatchRepositoryId(repositoryId);
-  }, [repositoryId]);
-
-  useEffect(() => {
     if (selectedId !== null) {
       detailRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
     }
@@ -101,21 +83,14 @@ export function DatasetRegistryCard({
   useEffect(() => {
     if (selectedId === null) {
       setSamples(null);
-      setMatch(null);
       return;
     }
     let cancelled = false;
     setSamplesLoading(true);
-    Promise.all([
-      fetchDatasetSamples(selectedId, page, 10),
-      matchRepositoryId === null
-        ? Promise.resolve<DatasetMatch | null>(null)
-        : fetchDatasetMatch(selectedId, matchRepositoryId),
-    ])
-      .then(([samplePage, matchResult]) => {
+    fetchDatasetSamples(selectedId, page, 10)
+      .then((samplePage) => {
         if (cancelled) return;
         setSamples(samplePage);
-        setMatch(matchResult);
       })
       .catch((cause) => {
         if (!cancelled) setError(asApiError(cause).message);
@@ -126,7 +101,7 @@ export function DatasetRegistryCard({
     return () => {
       cancelled = true;
     };
-  }, [selectedId, page, matchRepositoryId]);
+  }, [selectedId, page]);
 
   const handleDelete = async (datasetId: number) => {
     try {
@@ -135,7 +110,6 @@ export function DatasetRegistryCard({
       if (selectedId === datasetId) {
         setSelectedId(null);
         setSamples(null);
-        setMatch(null);
       }
       await loadDatasets();
     } catch (cause) {
@@ -339,54 +313,12 @@ export function DatasetRegistryCard({
               </>
             )}
 
-            <div className="dataset-match-filter">
-              <span className="filter-label">仓库匹配（可选）</span>
-              <Select
-                allowClear
-                aria-label="仓库匹配"
-                style={{ minWidth: 260 }}
-                placeholder="不检查仓库匹配"
-                value={matchRepositoryId ?? undefined}
-                onChange={(value) => setMatchRepositoryId(value ?? null)}
-                options={repositories.map((repo) => ({
-                  value: repo.id,
-                  label: formatRepositoryLabel(repo),
-                }))}
-              />
-              <span className="muted">
-                只用于检查数据集有多少提交能匹配该仓库，不影响基准训练。
-              </span>
-            </div>
-
-            {matchRepositoryId === null ? (
-              <Alert
-                type="info"
-                showIcon
-                message="基准训练不依赖仓库；如需检查数据集能否作为某个仓库的标签来源，可在上方选择仓库。"
-              />
-            ) : match && match.matched === 0 ? (
-              <Alert
-                type="warning"
-                showIcon
-                message="与当前仓库没有可匹配的提交"
-                description="公开数据集通常来自其他项目，不能直接训练当前仓库；但可以使用数据集自带的 14 维特征做下方基准训练。"
-              />
-            ) : (
-              match && (
-                <Alert
-                  type="success"
-                  showIcon
-                  message={`可匹配 ${match.matched} / ${match.total} 条提交（其中正例 ${match.matched_positives} 条）`}
-                  description="匹配上的样本可以在训练页作为标签来源；未匹配样本会被跳过。"
-                />
-              )
-            )}
-
             <div className="dataset-benchmark-cta">
               <div>
                 <h4>训练基准模型</h4>
                 <p>
-                  已迁移到模型训练页：选择「公开数据集」后可以使用本项目、模型与预处理配置。
+                  公开数据集用于跨仓库基准训练；如需给当前仓库补标签，请使用 SZZ 或上传带真实
+                  Git commit 的数据集。
                 </p>
               </div>
               <Button

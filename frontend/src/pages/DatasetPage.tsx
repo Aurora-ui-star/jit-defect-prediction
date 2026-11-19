@@ -500,7 +500,7 @@ export function DatasetPage() {
             <DatasetImportCard onImported={() => setDatasetRefresh((value) => value + 1)} />
             <CsvUploadCard onUploaded={() => setDatasetRefresh((value) => value + 1)} />
           </div>
-          <DatasetRegistryCard repositoryId={repositoryId} refreshKey={datasetRefresh} />
+          <DatasetRegistryCard refreshKey={datasetRefresh} />
         </>
       )}
 

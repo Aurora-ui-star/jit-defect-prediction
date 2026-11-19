@@ -307,14 +307,6 @@ export interface DatasetSamplesPage {
   items: DatasetSampleItem[];
 }
 
-/** 数据集与某个仓库的提交哈希匹配度。 */
-export interface DatasetMatch {
-  total: number;
-  matched: number;
-  unmatched: number;
-  matched_positives: number;
-}
-
 /** 可导入的公开数据集及文件就绪状态。 */
 export interface AvailableDataset {
   key: string;

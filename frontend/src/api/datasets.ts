@@ -4,7 +4,6 @@ import { apiDelete, apiGet, apiPost, apiUpload } from "./client";
 import type {
   AvailableDataset,
   DatasetImportRequest,
-  DatasetMatch,
   DatasetSampleStats,
   DatasetSamplesPage,
   ImportedDataset,
@@ -126,16 +125,6 @@ export function fetchDatasetSamples(
 ): Promise<DatasetSamplesPage> {
   return apiGet<DatasetSamplesPage>(
     `/datasets/${datasetId}/samples?page=${page}&size=${size}`,
-  );
-}
-
-/** 统计数据集样本与目标仓库提交的哈希匹配数。 */
-export function fetchDatasetMatch(
-  datasetId: number,
-  repositoryId: number,
-): Promise<DatasetMatch> {
-  return apiGet<DatasetMatch>(
-    `/datasets/${datasetId}/match?repository_id=${repositoryId}`,
   );
 }
 
