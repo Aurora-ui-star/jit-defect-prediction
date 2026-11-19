@@ -1,5 +1,4 @@
 import { Alert, Button, Card, Progress, Segmented, Space, Table, Tag } from "antd";
-import type { ColumnsType } from "antd/es/table";
 import { useEffect, useRef, useState } from "react";
 
 import { asApiError } from "../api/client";
@@ -15,6 +14,7 @@ import { SzzTracePanel } from "../components/SzzTracePanel";
 import { RiskLevelTag } from "../components/RiskLevelTag";
 import { ShapChart } from "../components/ShapChart";
 import { StateHint } from "../components/StateHint";
+import { TablePagination } from "../components/TablePagination";
 import { goTo, useConsoleState } from "../state/consoleState";
 import { RISK_COLOR } from "../theme/tokens";
 import { FEATURE_META, formatFeatureValue } from "../utils/features";
@@ -57,11 +57,14 @@ export function CommitDetailPage() {
   const [localization, setLocalization] = useState<LocalizationResponse | null>(null);
   const [localizationLoading, setLocalizationLoading] = useState(false);
   const [localizationError, setLocalizationError] = useState<string | null>(null);
+  const [localizationPage, setLocalizationPage] = useState(1);
+  const [localizationPageSize, setLocalizationPageSize] = useState(10);
 
   // 换提交时清空上一条提交的定位结果；只换解释方法时应保留
   useEffect(() => {
     setLocalization(null);
     setLocalizationError(null);
+    setLocalizationPage(1);
   }, [commitHash]);
 
   // 可疑代码行是详情页的核心证据，进入页面即自动定位，不再要求用户先点按钮。
@@ -137,31 +140,12 @@ export function CommitDetailPage() {
   const notFound = error?.code === ERROR_CODES.COMMIT_NOT_FOUND;
   const riskColor = detail ? RISK_COLOR[detail.risk_level] : RISK_COLOR.LOW;
   const probability = detail ? Math.round(detail.risk_probability * 100) : 0;
-
-  /** Kamei 14 维表：特征（含说明）/ 本次取值 */
-  const featureColumns: ColumnsType<(typeof FEATURE_META)[number]> = [
-    {
-      title: "特征",
-      dataIndex: "short",
-      render: (short: string, meta) => (
-        <div className="feature-name-cell">
-          <span className="feature-heading">
-            <span className="feature-short">{short}</span>
-            <span className="feature-cn">{meta.name}</span>
-          </span>
-          <span className="feature-desc">{meta.desc}</span>
-        </div>
-      ),
-    },
-    {
-      title: "本次取值",
-      key: "value",
-      width: 120,
-      align: "right",
-      className: "num-cell",
-      render: (_, meta) => formatFeatureValue(detail?.features?.[meta.key], meta.kind),
-    },
-  ];
+  const localizationLines = localization?.lines ?? [];
+  const localizationTotal = localizationLines.length;
+  const visibleLocalizationLines = localizationLines.slice(
+    (localizationPage - 1) * localizationPageSize,
+    localizationPage * localizationPageSize,
+  );
 
   return (
     <PageFrame
@@ -353,15 +337,36 @@ export function CommitDetailPage() {
                 className="panel-card feature-panel"
                 extra={<span className="panel-kicker">MODEL INPUT</span>}
               >
-                <Table
-                  rowKey="key"
-                  className="feature-table"
-                  columns={featureColumns}
-                  dataSource={[...FEATURE_META]}
-                  pagination={false}
-                  size="small"
-                  tableLayout="fixed"
-                />
+                <div className="feature-groups">
+                  {[
+                    { title: "规模与分散度", items: FEATURE_META.slice(0, 7) },
+                    { title: "历史与经验", items: FEATURE_META.slice(7) },
+                  ].map((group) => (
+                    <section className="feature-group" key={group.title}>
+                      <h3 className="feature-group-title">
+                        {group.title}
+                        <span>{group.items.length} 项</span>
+                      </h3>
+                      <div className="feature-list">
+                        {group.items.map((meta) => (
+                          <div className="feature-item" key={meta.key}>
+                            <div className="feature-item-head">
+                              <code>{meta.short}</code>
+                              <span>{meta.name}</span>
+                              <strong>
+                                {formatFeatureValue(
+                                  detail.features?.[meta.key],
+                                  meta.kind,
+                                )}
+                              </strong>
+                            </div>
+                            <p>{meta.desc}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  ))}
+                </div>
               </Card>
             </div>
 
@@ -417,15 +422,12 @@ export function CommitDetailPage() {
             )}
 
             {localization?.available && (
+              <>
               <Table
                 rowKey={(row) => `${row.file}:${row.line}`}
                 size="small"
-                dataSource={localization.lines}
-                pagination={
-                  localization.lines.length > 10
-                    ? { pageSize: 10, showQuickJumper: true }
-                    : false
-                }
+                dataSource={visibleLocalizationLines}
+                pagination={false}
                 columns={[
                   { title: "文件", dataIndex: "file" },
                   { title: "行号", dataIndex: "line", width: 100, align: "center" },
@@ -451,6 +453,17 @@ export function CommitDetailPage() {
                   },
                 ]}
               />
+              <TablePagination
+                page={localizationPage}
+                size={localizationPageSize}
+                total={localizationTotal}
+                onChangePage={setLocalizationPage}
+                onChangeSize={(next) => {
+                  setLocalizationPageSize(next);
+                  setLocalizationPage(1);
+                }}
+              />
+              </>
             )}
 
             <div className="source-evidence">

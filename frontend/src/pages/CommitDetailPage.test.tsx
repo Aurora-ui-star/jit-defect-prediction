@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CommitDetailPage } from "./CommitDetailPage";
@@ -66,17 +66,12 @@ describe("CommitDetailPage —— 正常展示", () => {
     expect(screen.getAllByText("有缺陷").length).toBeGreaterThan(0);
   });
 
-  it("特征明细始终展示 14 行，后端只返回 3 项时其余补占位符", async () => {
+  it("特征明细始终展示 14 项，后端只返回 3 项时其余补占位符", async () => {
     stubFetch(detailEnvelope());
     renderWithState(<CommitDetailPage />, { view: "detail", commit: "a1b2c3d" });
     await screen.findByText("a1b2c3d");
 
-    // 页面含多张表格（提交信息 / 14 维），限定到最后一张 14 维表
-    const tables = screen.getAllByRole("table");
-    const featureTable = tables[tables.length - 1];
-    const rows = within(featureTable).getAllByRole("row");
-    // 1 行表头 + 14 行特征
-    expect(rows).toHaveLength(15);
+    expect(document.querySelectorAll(".feature-item")).toHaveLength(14);
 
     // 已返回的三项有真实取值
     expect(screen.getByText("3")).toBeTruthy();
