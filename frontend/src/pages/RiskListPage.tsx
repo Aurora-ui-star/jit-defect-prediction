@@ -654,7 +654,7 @@ export function RiskListPage() {
                 查看质量趋势
               </Button>
               <Button className="soft-button" onClick={() => goTo({ view: "models" })}>
-                调整默认模型
+                去模型管理
               </Button>
             </>
           }

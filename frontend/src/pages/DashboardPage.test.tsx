@@ -325,7 +325,7 @@ describe("DashboardPage —— 按模块的风险分布（任务 8.7）", () => 
     expect(screen.queryByTestId("module-chart")).toBeNull();
   });
 
-  it("无默认模型时给出「尚无默认模型」的提示，而不是通用错误", async () => {
+  it("无可用预测模型时给出明确提示，而不是通用错误", async () => {
     vi.stubGlobal("fetch", (input: string) => {
       const url = String(input);
       if (url.includes("/risk-distribution")) {
@@ -360,7 +360,7 @@ describe("DashboardPage —— 按模块的风险分布（任务 8.7）", () => 
 
     renderWithState(<DashboardPage />, { view: "dashboard", repo: 1 });
 
-    expect(await screen.findByText(/尚无默认模型，无法统计各模块的风险分布/)).toBeTruthy();
+    expect(await screen.findByText(/尚无可用的预测模型/)).toBeTruthy();
   });
 
   it("响应缺少 modules 字段时不白屏（滚动发布兼容）", async () => {

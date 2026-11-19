@@ -338,6 +338,7 @@ function EvaluationPageInner() {
             <ModelFilterToolbar
               repositoryOptions={repositoryOptions}
               repositoryValue={repo === null ? undefined : String(repo)}
+              repositoryLabel="当前仓库"
               onRepositoryChange={(value) =>
                 setConsoleState({ repo: Number(value) })
               }

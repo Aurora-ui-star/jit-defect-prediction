@@ -12,10 +12,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ModelManagementPage } from "./ModelManagementPage";
-import {
-  currentConsoleState,
-  resetConsole,
-} from "../test/consoleTestUtils";
+import { resetConsole } from "../test/consoleTestUtils";
 
 function renderPage() {
   return render(
@@ -171,29 +168,11 @@ const HISTORY_MODELS = {
   },
 };
 
-function stubApi(models: unknown = MODELS, activateFails = false): string[] {
+function stubApi(models: unknown = MODELS): string[] {
   const calls: string[] = [];
   vi.stubGlobal("fetch", (url: string, init: RequestInit = {}) => {
     const path = String(url);
     calls.push(`${init.method ?? "GET"} ${path}`);
-
-    if (path.includes("/activate")) {
-      return Promise.resolve({
-        ok: !activateFails,
-        status: activateFails ? 404 : 200,
-        json: () =>
-          Promise.resolve(
-            activateFails
-              ? {
-                  code: "MODEL_RUN_NOT_FOUND",
-                  message: "模型不存在",
-                  data: null,
-                  traceId: "t",
-                }
-              : { code: 0, message: "ok", data: {}, traceId: "t" },
-          ),
-      } as unknown as Response);
-    }
 
     return Promise.resolve({
       ok: true,
@@ -237,59 +216,6 @@ describe("模型管理页", () => {
     expect(screen.getAllByText("0.812").length).toBeGreaterThanOrEqual(1);
   });
 
-  it("默认模型有标记，且不提供「设为默认」入口", async () => {
-    stubApi();
-    renderPage();
-
-    await screen.findByText("随机森林");
-    expect(screen.getByText("默认")).toBeTruthy();
-    // 只有非默认的 dnn 有「设为默认」
-    expect(screen.getAllByRole("button", { name: "设为默认" })).toHaveLength(1);
-  });
-
-  it("默认模型提供下一步进入风险审查", async () => {
-    stubApi();
-    resetConsole({ repo: 7 });
-    renderPage();
-
-    await screen.findByText("随机森林");
-    await userEvent.click(screen.getByRole("button", { name: "查看风险提交" }));
-
-    expect(currentConsoleState()).toMatchObject({ view: "risks", repo: 7 });
-  });
-
-  it("点击设为默认会下发对应 id 并刷新清单", async () => {
-    const calls = stubApi();
-    renderPage();
-
-    await screen.findByText("随机森林");
-    await userEvent.click(screen.getByRole("button", { name: "设为默认" }));
-
-    await waitFor(() =>
-      expect(
-        calls.some(
-          (c) => c.includes("PUT") && c.includes("/models/2/activate"),
-        ),
-      ).toBe(true),
-    );
-    // 切换后重新拉清单，而不是本地打补丁
-    await waitFor(() =>
-      expect(calls.filter((c) => c.endsWith("/models")).length).toBeGreaterThan(
-        1,
-      ),
-    );
-  });
-
-  it("切换失败时给出可读原因", async () => {
-    stubApi(MODELS, true);
-    renderPage();
-
-    await screen.findByText("随机森林");
-    await userEvent.click(screen.getByRole("button", { name: "设为默认" }));
-
-    expect(await screen.findByText(/模型不存在/)).toBeTruthy();
-  });
-
   it("勾选不足两个时给出提示而不是空对比表", async () => {
     stubApi();
     renderPage();
@@ -326,14 +252,14 @@ describe("模型管理页", () => {
     expect(headers[2]).toContain("深度神经网络");
   });
 
-  it("生效模型禁止删除，非生效模型删除前说明影响", async () => {
+  it("所有模型都可删除，删除前说明影响", async () => {
     stubApi();
     renderPage();
 
     await screen.findByText("随机森林");
     const deletes = screen.getAllByRole("button", { name: "删除" });
     expect(deletes.length).toBe(2);
-    expect((deletes[0] as HTMLButtonElement).disabled).toBe(true);
+    expect((deletes[0] as HTMLButtonElement).disabled).toBe(false);
     expect((deletes[1] as HTMLButtonElement).disabled).toBe(false);
 
     await userEvent.click(deletes[1]);

@@ -890,8 +890,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) 220px;
   gap: 28px;
-  align-items: center;
-  padding: 26px 28px;
+  align-items: stretch;
+  padding: 22px 24px;
   background: var(--md-surface-container-lowest);
   border: 1px solid var(--md-outline-variant);
   border-radius: var(--md-shape-xl);
@@ -899,6 +899,9 @@
 }
 
 .detail-hero-main {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   min-width: 0;
 }
 
@@ -993,20 +996,31 @@
 }
 
 .detail-score .threshold-list {
+  flex-direction: row;
+  flex-wrap: wrap;
   gap: 6px;
-  padding-top: 10px;
-  margin-top: 10px;
+  padding-top: 8px;
+  margin-top: 8px;
+  font-size: var(--text-xs);
 }
 
-.detail-score strong {
-  font-size: 56px;
+.detail-score .threshold-list > div {
+  gap: 5px;
+}
+
+.detail-score .threshold-list strong {
+  margin-left: 0;
+}
+
+.detail-score > strong {
+  font-size: 48px;
   font-weight: 500;
   line-height: 1;
   color: var(--md-on-primary-container);
   letter-spacing: -0.04em;
 }
 
-.detail-score strong span {
+.detail-score > strong span {
   font-size: var(--text-xl);
   font-weight: 500;
   letter-spacing: 0;
@@ -1094,13 +1108,16 @@
 .feature-name-cell {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 3px;
+  text-align: left;
 }
 
 .feature-heading {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
+  justify-content: flex-start;
   gap: 8px;
 }
 
@@ -1117,13 +1134,21 @@
 }
 
 .feature-desc {
+  display: block;
   font-size: var(--text-2xs);
   line-height: 1.5;
   color: var(--md-outline);
+  text-align: left;
 }
 
 .feature-table .ant-table-tbody > tr > td {
+  text-align: left;
   padding-block: 9px;
+}
+
+.feature-table .ant-table-tbody > tr > td.num-cell {
+  width: 96px;
+  text-align: right;
 }
 
 .feature-table .ant-table-thead > tr > th {

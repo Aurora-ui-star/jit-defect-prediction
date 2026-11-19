@@ -416,7 +416,7 @@ export function DashboardPage() {
             ) : modulesError?.code === ERROR_CODES.PREDICTION_NOT_READY ? (
               <StateHint
                 kind="empty"
-                message="尚无默认模型，无法统计各模块的风险分布。训练并设置默认模型后即可查看。"
+                message="尚无可用的预测模型，无法统计各模块的风险分布。先训练模型并在预测页运行一次预测。"
                 action={
                   <Button type="primary" onClick={() => goTo({ view: "models" })}>
                     去模型管理
@@ -453,7 +453,7 @@ export function DashboardPage() {
                   查看有缺陷提交
                 </Button>
                 <Button className="soft-button" onClick={() => goTo({ view: "models" })}>
-                  调整默认模型
+                  去模型管理
                 </Button>
               </>
             }

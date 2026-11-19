@@ -2,7 +2,7 @@
 
 删除是破坏性操作，口径：
 
-- 模型：生效模型不允许直接删（先切换到别的模型），删除记录时同步删除 `{id}.pkl`；
+- 模型：删除记录时同步删除 `{id}.pkl`；删除生效模型时自动由同作用域 AUC 次优模型接替；
 - 数据集：只删登记记录，不动原始 CSV（原始文件本就不入库）；
 - 仓库：连带删除提交、特征、预测、该仓库训练的模型与产物；
 - 产物清理：删除孤儿 `.pkl`（文件存在但 model_run 记录已不存在）。
@@ -27,6 +27,7 @@ from app.models.feature_vector import FeatureVector
 from app.models.model_run import ModelRun
 from app.models.prediction import Prediction
 from app.models.repository import Repository
+from app.services.model_scope import dataset_key_of, scope_of
 
 ARTIFACT_SUFFIX = ".pkl"
 
@@ -78,15 +79,49 @@ def activate_model(session: Session, model_id: int) -> ModelRun:
 
 
 def delete_model(session: Session, model_id: int) -> None:
-    """删除模型记录与产物；生效模型先拒绝（MODEL_ACTIVE）。"""
+    """删除模型记录与产物；若删的是生效模型，自动由同作用域 AUC 次优模型接替。"""
     model = session.get(ModelRun, model_id)
     if model is None:
         raise ApiError(ErrorCode.MODEL_RUN_NOT_FOUND)
-    if model.is_active:
-        raise ApiError(ErrorCode.MODEL_ACTIVE)
+
+    was_active = model.is_active
+    repository_id = model.repository_id
+    target_scope = scope_of(model)
+    target_key = dataset_key_of(model)
 
     session.execute(sql_delete(Prediction).where(Prediction.model_run_id == model_id))
     session.delete(model)
+    session.flush()
+
+    if was_active:
+        if repository_id is not None:
+            candidates = list(
+                session.scalars(
+                    select(ModelRun).where(
+                        ModelRun.repository_id == repository_id,
+                        ModelRun.id != model_id,
+                    )
+                )
+            )
+        else:
+            candidates = [
+                candidate
+                for candidate in session.scalars(
+                    select(ModelRun).where(
+                        ModelRun.repository_id.is_(None),
+                        ModelRun.id != model_id,
+                    )
+                )
+                if scope_of(candidate) == target_scope and dataset_key_of(candidate) == target_key
+            ]
+        replacement = max(
+            (candidate for candidate in candidates if candidate.auc is not None),
+            key=lambda candidate: candidate.auc,
+            default=None,
+        )
+        if replacement is not None:
+            replacement.is_active = True
+
     session.commit()
     _remove_artifact(model_id)
 

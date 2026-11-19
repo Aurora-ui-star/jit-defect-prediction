@@ -14,7 +14,7 @@ from app.models.feature_vector import FeatureVector
 from app.models.model_run import ModelRun
 from app.models.prediction import Prediction
 from app.models.repository import Repository
-from app.repositories import ModelRunRepo, RepositoryRepo
+from app.repositories import RepositoryRepo
 from app.services.model_management import cleanup_orphan_artifacts
 
 
@@ -24,59 +24,18 @@ def _model(
     name: str,
     active: bool = False,
     repository_id: int | None = None,
+    auc: float | None = None,
 ) -> ModelRun:
     model = ModelRun(
         name=name,
         model_type="logistic",
         is_active=active,
         repository_id=repository_id,
+        auc=auc,
     )
     session.add(model)
     session.commit()
     return model
-
-
-def test_activate_model_switches_flag(client, session: Session) -> None:
-    first = _model(session, name="first", active=True)
-    second = _model(session, name="second")
-
-    data = client.put(f"/api/v1/models/{second.id}/activate").json()["data"]
-
-    session.expire_all()
-    assert data["is_active"] is True
-    assert ModelRunRepo(session).get_active().id == second.id
-    assert session.get(ModelRun, first.id).is_active is False
-
-
-def test_activate_model_only_clears_same_scope(client, session: Session) -> None:
-    """切换某仓库的生效模型，不得牵连其它仓库与全局模型的生效标记。"""
-    repo_a = RepositoryRepo(session).upsert("https://github.com/apache/scope-a")
-    repo_b = RepositoryRepo(session).upsert("https://github.com/apache/scope-b")
-    session.commit()
-    global_model = _model(session, name="global", active=True)
-    repo_b_model = _model(session, name="b-model", active=True, repository_id=repo_b.id)
-    old_a = _model(session, name="a-old", active=True, repository_id=repo_a.id)
-    new_a = _model(session, name="a-new", repository_id=repo_a.id)
-
-    client.put(f"/api/v1/models/{new_a.id}/activate")
-
-    session.expire_all()
-    assert session.get(ModelRun, old_a.id).is_active is False
-    assert session.get(ModelRun, new_a.id).is_active is True
-    # 其它作用域原封不动
-    assert session.get(ModelRun, repo_b_model.id).is_active is True
-    assert session.get(ModelRun, global_model.id).is_active is True
-    # 每个作用域至多一个生效模型
-    assert ModelRunRepo(session).get_active_for_repository(repo_a.id).id == new_a.id
-    assert ModelRunRepo(session).get_active_for_repository(repo_b.id).id == repo_b_model.id
-    assert ModelRunRepo(session).get_active().id == global_model.id
-
-
-def test_activate_unknown_model(client) -> None:
-    response = client.put("/api/v1/models/9999/activate")
-
-    assert response.status_code == 404
-    assert response.json()["code"] == "MODEL_RUN_NOT_FOUND"
 
 
 def test_delete_model_removes_record_and_artifact(
@@ -96,15 +55,20 @@ def test_delete_model_removes_record_and_artifact(
     assert not artifact.exists()
 
 
-def test_delete_active_model_is_rejected(client, session: Session, tmp_path, monkeypatch) -> None:
+def test_delete_active_model_promotes_next_best(
+    client, session: Session, tmp_path, monkeypatch
+) -> None:
     monkeypatch.setenv("JIT_MODELS_DIR", str(tmp_path))
-    model = _model(session, name="active", active=True)
+    model = _model(session, name="active", active=True, auc=0.8)
+    model_id = model.id
+    replacement = _model(session, name="replacement", auc=0.7)
 
-    response = client.delete(f"/api/v1/models/{model.id}")
+    response = client.delete(f"/api/v1/models/{model_id}")
 
-    assert response.status_code == 409
-    assert response.json()["code"] == "MODEL_ACTIVE"
-    assert session.get(ModelRun, model.id) is not None
+    assert response.status_code == 200
+    session.expire_all()
+    assert session.get(ModelRun, model_id) is None
+    assert session.get(ModelRun, replacement.id).is_active is True
 
 
 def test_delete_dataset(client, session: Session) -> None:

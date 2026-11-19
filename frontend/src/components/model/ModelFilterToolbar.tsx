@@ -16,6 +16,10 @@ interface ModelFilterToolbarProps {
   repositoryOptions?: RepositoryFilterOption[];
   repositoryValue?: string;
   onRepositoryChange?: (value: string) => void;
+  /** 仓库控件的标题：评估页是“当前仓库”，模型管理页是仓库筛选。 */
+  repositoryLabel?: string;
+  /** 非仓库来源下禁用仓库筛选（仅模型管理页需要）。 */
+  repositoryDisabled?: boolean;
   algorithmCategory: AlgorithmCategory;
   onAlgorithmCategoryChange: (value: AlgorithmCategory) => void;
   featureSetFilter: FeatureSetFilter;
@@ -35,6 +39,8 @@ export function ModelFilterToolbar({
   repositoryOptions,
   repositoryValue,
   onRepositoryChange,
+  repositoryLabel = "所属仓库",
+  repositoryDisabled = false,
   algorithmCategory,
   onAlgorithmCategoryChange,
   featureSetFilter,
@@ -53,10 +59,11 @@ export function ModelFilterToolbar({
       <div className="model-filter-row">
         {repositoryOptions && onRepositoryChange && (
           <div className="model-filter-control model-filter-repository">
-            <span className="filter-label">所属仓库</span>
+            <span className="filter-label">{repositoryLabel}</span>
             <Select
               value={repositoryValue}
               onChange={onRepositoryChange}
+              disabled={repositoryDisabled}
               options={repositoryOptions}
               popupMatchSelectWidth={false}
               aria-label="按仓库筛选模型"
@@ -90,15 +97,15 @@ export function ModelFilterToolbar({
           />
         </div>
         <div className="model-filter-control">
-          <span className="filter-label">训练来源</span>
+          <span className="filter-label">模型来源</span>
           <Segmented
             size="small"
             value={sourceFilter}
             onChange={(value) => onSourceFilterChange(value as ModelSourceFilter)}
             options={[
               { value: "all", label: "全部" },
-              { value: "repository", label: "仓库" },
-              { value: "global", label: "全局" },
+              { value: "repository", label: "仓库模型" },
+              { value: "global", label: "全局兜底" },
               { value: "public_dataset", label: "公开数据集" },
             ]}
           />

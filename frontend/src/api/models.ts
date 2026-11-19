@@ -115,7 +115,7 @@ export function findModelById(
   return models.find((model) => model.id === id) ?? null;
 }
 
-/** 删除模型记录与产物；生效模型需先切换，否则后端返回 MODEL_ACTIVE。 */
+/** 删除模型记录与产物；删除内部生效模型时后端会自动选同作用域次优模型接替。 */
 export function deleteModel(modelRunId: number): Promise<{ deleted: number }> {
   return apiDelete<{ deleted: number }>(`/models/${modelRunId}`);
 }

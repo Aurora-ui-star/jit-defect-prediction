@@ -19,7 +19,7 @@ from app.db.session import get_db
 from app.models.model_run import ModelRun
 from app.services.dataset_model import start_dataset_training
 from app.services.global_model import train_global_model
-from app.services.model_management import activate_model, delete_model
+from app.services.model_management import delete_model
 from app.services.model_metrics import metrics_for_run
 from app.services.model_runs import list_model_evaluations
 from app.services.model_scope import dataset_key_of, scope_of
@@ -171,16 +171,9 @@ def train_dataset(payload: DatasetTrainRequest, db: DbSession) -> dict:
     return success(start_dataset_training(db, payload.model_dump()))
 
 
-@router.put("/models/{model_run_id}/activate", summary="设置默认模型")
-def activate(model_run_id: Annotated[int, Path(ge=1)], db: DbSession) -> dict:
-    """把指定模型设为默认；同一作用域内的其他模型自动取消默认。"""
-    model = activate_model(db, model_run_id)
-    return success(_model_payload(model, computed=metrics_for_run(db, model)))
-
-
 @router.delete("/models/{model_run_id}", summary="删除模型记录")
 def remove_model(model_run_id: Annotated[int, Path(ge=1)], db: DbSession) -> dict:
-    """删除模型记录与产物；默认模型需先切换（MODEL_ACTIVE）。"""
+    """删除模型记录与产物；删除生效模型时自动选择同作用域 AUC 次优模型接替。"""
     delete_model(db, model_run_id)
     return success({"deleted": model_run_id})
 

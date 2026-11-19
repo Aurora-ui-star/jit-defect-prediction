@@ -210,11 +210,9 @@ interface StubOptions {
   comparison?: unknown;
   batch?: unknown;
   batchFails?: boolean;
-  activate?: unknown;
   datasets?: unknown;
   datasetStats?: unknown;
   datasetTrain?: unknown;
-  globalModel?: unknown;
 }
 
 const DATASETS_EMPTY = { code: 0, message: "ok", traceId: "t", data: { total: 0, items: [] } };
@@ -255,28 +253,6 @@ const DATASET_STATS = {
   },
 };
 
-const GLOBAL_TRAINED = {
-  code: 0,
-  message: "ok",
-  traceId: "t",
-  data: {
-    id: 99,
-    name: "global-logistic-abc123",
-    model_type: "logistic",
-    feature_set: "kamei14",
-    trained_at: "2026-11-17T00:00:00",
-    auc: 0.71,
-    f1: 0.5,
-    precision: 0.4,
-    mcc: 0.3,
-    recall_at_20pct_loc: 0.6,
-    popt: 0.7,
-    is_active: true,
-    batch_id: "global-1",
-    repository_id: null,
-  },
-};
-
 /** 按路径分发响应；返回被请求的路径与请求体记录。 */
 function stubApi(options: StubOptions = {}) {
   const calls: { path: string; body?: unknown }[] = [];
@@ -298,7 +274,6 @@ function stubApi(options: StubOptions = {}) {
         };
     }
     else if (path.includes("/datasets")) payload = options.datasets ?? DATASETS_EMPTY;
-    else if (path.includes("/models/global")) payload = options.globalModel ?? GLOBAL_TRAINED;
     else if (path.includes("/training-comparisons/")) {
       payload = options.comparison ?? COMPARISON_DONE;
     } else if (path.includes("/train-comparison")) {
@@ -315,8 +290,6 @@ function stubApi(options: StubOptions = {}) {
           traceId: "t",
           data: { batch_id: "batch-1", status: "QUEUED" },
         };
-    } else if (path.includes("/activate")) {
-      payload = options.activate ?? { code: 0, message: "ok", traceId: "t", data: {} };
     }
 
     const failed = options.batchFails && path.includes("/training-batches/");
@@ -409,7 +382,7 @@ describe("训练页", () => {
     expect(body.models).toContain("dnn");
   });
 
-  it("训练完成后展示切分结果、指标与生效标记", async () => {
+  it("训练完成后展示切分结果与指标", async () => {
     stubApi();
     renderWithState(<TrainingPage />, { view: "training", repo: 7 });
 
@@ -420,8 +393,7 @@ describe("训练页", () => {
     expect(screen.getByText("0.812")).toBeTruthy();
     // 指标为 null 时显示「—」，不能显示 0
     expect(screen.getAllByText("—").length).toBeGreaterThan(0);
-    expect(screen.getByText("当前默认")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "查看风险提交" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "去预测" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "比较全部模型" })).toBeTruthy();
   });
 
@@ -444,7 +416,7 @@ describe("训练页", () => {
       expect(screen.getAllByText("仅专家特征").length).toBeGreaterThan(0),
     );
     expect(screen.getAllByText("专家 + 语义").length).toBeGreaterThan(0);
-    expect(screen.getByText(/对比训练不会改变仓库默认模型/)).toBeTruthy();
+    expect(screen.getByText(/对比训练不会改变预测页/)).toBeTruthy();
     expect(screen.getByText("语义提升模型")).toBeTruthy();
     expect(
       screen.getByRole("columnheader", { name: "仅专家特征" }),
@@ -472,7 +444,7 @@ describe("训练页", () => {
 
     await screen.findByLabelText("树的数量");
     await userEvent.click(screen.getByRole("button", { name: "开始训练" }));
-    await screen.findByText("当前默认", {}, { timeout: 8000 });
+    await screen.findByText("0.812", {}, { timeout: 8000 });
 
     const expanders = document.querySelectorAll(".ant-table-row-expand-icon");
     expect(expanders.length).toBe(2);
@@ -497,21 +469,6 @@ describe("训练页", () => {
     await waitFor(() => expect(screen.getByText(/已停止读取进度/)).toBeTruthy(), {
       timeout: 15000,
     });
-  });
-
-  it("点击设为默认会下发对应的 model_run_id", async () => {
-    const calls = stubApi();
-    renderWithState(<TrainingPage />, { view: "training", repo: 7 });
-
-    await screen.findByLabelText("树的数量");
-    await userEvent.click(screen.getByRole("button", { name: "开始训练" }));
-
-    const button = await screen.findByRole("button", { name: "设为默认" }, { timeout: 8000 });
-    await userEvent.click(button);
-
-    await waitFor(() =>
-      expect(calls.some((c) => c.path.includes("/models/12/activate"))).toBe(true),
-    );
   });
 
   it("样本不足时把后端提示原样展示（含条数）", async () => {
@@ -549,19 +506,6 @@ describe("训练页", () => {
       expect(body.models.length).toBeGreaterThan(0);
       expect(body.promote_to_global).toBe(false);
     });
-  });
-
-  it("全局兜底来源调用全局训练接口并展示生效模型", async () => {
-    const calls = stubApi();
-    renderWithState(<TrainingPage />, { view: "training", repo: 7 });
-
-    fireEvent.click(screen.getByText("全局兜底（所有仓库）"));
-    const button = await screen.findByRole("button", { name: "开始训练" });
-    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
-    await userEvent.click(button);
-
-    expect(await screen.findByText("全局模型训练完成")).toBeTruthy();
-    expect(calls.some((item) => item.path.includes("/models/global"))).toBe(true);
   });
 
 describe("训练页 —— 样本标签来源", () => {

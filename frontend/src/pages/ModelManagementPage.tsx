@@ -5,7 +5,6 @@ import {
   Checkbox,
   Empty,
   Modal,
-  Space,
   Table,
   Tag,
 } from "antd";
@@ -19,10 +18,8 @@ import {
   modelLabel,
 } from "../api/models";
 import type { MetricKey, ModelRun } from "../api/models";
-import { activateModel } from "../api/training";
 import { PageFrame } from "../components/console/PageFrame";
 import { SectionCard } from "../components/console/SectionCard";
-import { WorkflowNext } from "../components/console/WorkflowNext";
 import { StateHint } from "../components/StateHint";
 import { ModelFilterToolbar } from "../components/model/ModelFilterToolbar";
 import type { ModelSourceFilter } from "../components/model/ModelFilterToolbar";
@@ -135,7 +132,6 @@ export function ModelManagementPage({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<number[]>([]);
-  const [activating, setActivating] = useState<number | null>(null);
   const [deleting, setDeleting] = useState<number | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ModelRun | null>(null);
   const [showHistory, setShowHistory] = useState(false);
@@ -179,27 +175,7 @@ export function ModelManagementPage({
     setRepositoryFilter(repo === null ? "all" : String(repo));
   }, [repo]);
 
-  const handleActivate = async (modelRunId: number) => {
-    setActivating(modelRunId);
-    setError(null);
-    try {
-      await activateModel(modelRunId);
-      message.success("默认模型已切换");
-      // 生效标记是全局唯一的，重新拉清单比本地打补丁更可靠
-      await load();
-    } catch (cause) {
-      // 失败时不动界面上的生效标记：先改界面再失败会让人以为切成功了
-      setError(asApiError(cause).message);
-    } finally {
-      setActivating(null);
-    }
-  };
-
   const handleDelete = (model: ModelRun) => {
-    if (model.is_active) {
-      message.warning("当前默认模型不能直接删除，请先把其他模型设为默认");
-      return;
-    }
     setPendingDelete(model);
   };
 
@@ -243,7 +219,6 @@ export function ModelManagementPage({
             <span className="sr-only">{modelLabel(row.model_type)}</span>
             <strong>{modelDisplayName(row)}</strong>
             <Tag>{featureSetLabel(row.feature_set)}</Tag>
-            {row.is_active && <Tag color="blue">默认</Tag>}
           </span>
         ),
       },
@@ -318,37 +293,21 @@ export function ModelManagementPage({
         align: "center" as const,
         className: "model-action-column",
         render: (_: unknown, row: ModelRun) => (
-          <Space direction="vertical" size={0} className="model-actions">
-            {row.is_active ? (
-              <span className="muted">当前默认</span>
-            ) : (
-              <Button
-                size="small"
-                type="link"
-                loading={activating === row.id}
-                onClick={() => void handleActivate(row.id)}
-              >
-                设为默认
-              </Button>
-            )}
-            <Button
-              size="small"
-              type="link"
-              danger
-              loading={deleting === row.id}
-              disabled={row.is_active}
-              title={row.is_active ? "请先切换默认模型" : undefined}
-              onClick={() => handleDelete(row)}
-            >
-              删除
-            </Button>
-          </Space>
+          <Button
+            size="small"
+            type="link"
+            danger
+            loading={deleting === row.id}
+            onClick={() => handleDelete(row)}
+          >
+            删除
+          </Button>
         ),
       },
     ],
-    // handleActivate 只依赖 activating 与 load；指标列随勾选增删
+    // 指标列随勾选增删
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [activating, deleting, visibleMetrics, repositoryStore.items],
+    [deleting, visibleMetrics, repositoryStore.items],
   );
 
   /** 对比区：把选中模型按指标横向排开。 */
@@ -471,19 +430,16 @@ export function ModelManagementPage({
   const activeMetrics = MODEL_METRIC_COLUMNS;
 
   const picked = models.filter((model) => selected.includes(model.id));
-  const activeCount = models.filter((model) => model.is_active).length;
-  const activeModel = models.find((model) => model.is_active) ?? null;
 
   return (
     <PageFrame
       eyebrow="模型与评估"
       title="模型管理"
-      description="查看全部已训练模型及其所属仓库，按指标横向对比，并为仓库或全局设置默认模型。"
+      description="查看全部已训练模型及其所属仓库，按指标横向对比；预测时在预测页显式选择模型。"
       actions={
         !loading && models.length > 0 ? (
           <span className="muted">
-            共 {models.length} 个模型 · 当前显示 {displayModels.length} 条 ·{" "}
-            {activeCount === 1 ? "1 个默认" : `${activeCount} 个默认`}
+            共 {models.length} 个模型 · 当前显示 {displayModels.length} 条
           </span>
         ) : undefined
       }
@@ -520,8 +476,13 @@ export function ModelManagementPage({
             <ModelFilterToolbar
               repositoryOptions={repositoryOptions}
               repositoryValue={repositoryFilter}
+              repositoryLabel="仓库（仅仓库模型）"
+              repositoryDisabled={
+                sourceFilter === "global" || sourceFilter === "public_dataset"
+              }
               onRepositoryChange={(value) => {
                 setRepositoryFilter(value);
+                if (value !== "all") setSourceFilter("repository");
                 setConsoleState({
                   repo: value === "all" ? null : Number(value),
                 });
@@ -531,7 +492,12 @@ export function ModelManagementPage({
               featureSetFilter={featureSetFilter}
               onFeatureSetFilterChange={setFeatureSetFilter}
               sourceFilter={sourceFilter}
-              onSourceFilterChange={setSourceFilter}
+              onSourceFilterChange={(value) => {
+                setSourceFilter(value);
+                if (value === "global" || value === "public_dataset") {
+                  setRepositoryFilter("all");
+                }
+              }}
               visibleMetrics={visibleMetrics}
               onVisibleMetricsChange={setVisibleMetrics}
               showHistory={showHistory}
@@ -758,32 +724,11 @@ export function ModelManagementPage({
 
       <SectionCard>
         <p className="muted">
-          删除模型会连带移除它的预测结果；当前默认模型需要先切换到其他模型。
+          删除模型会连带移除它的预测结果；若删除的是当前内部生效模型，后端会自动选同作用域 AUC 次优模型接替。
           训练新模型请前往训练页，本页不重复提供训练表单。
-          默认模型用于该仓库没有预测结果时的审查兜底；预测页实际选择的模型会成为该仓库当前的审查模型。
         </p>
       </SectionCard>
 
-      {activeModel && (
-        <WorkflowNext
-          step="05 · 预测与审查"
-          title="默认模型已就绪，进入风险审查"
-          description={`当前默认模型：${activeModel.name}。风险列表会优先使用该仓库最近一次预测的模型，并展示 Recall@20%LOC 与 Popt。`}
-          actions={
-            <>
-              <Button type="primary" onClick={() => goTo({ view: "risks" })}>
-                查看风险提交
-              </Button>
-              <Button
-                className="soft-button"
-                onClick={() => goTo({ view: "training" })}
-              >
-                继续训练模型
-              </Button>
-            </>
-          }
-        />
-      )}
 
       <Modal
         open={pendingDelete !== null}

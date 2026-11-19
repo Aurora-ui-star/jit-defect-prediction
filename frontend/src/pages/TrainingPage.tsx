@@ -7,7 +7,6 @@ import {
   Radio,
   Segmented,
   Select,
-  Space,
   Switch,
   Table,
   Tag,
@@ -18,10 +17,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { asApiError } from "../api/client";
 import { fetchDatasetStats, fetchDatasets } from "../api/datasets";
 import type { DatasetSummary } from "../api/datasets";
-import { modelLabel, trainGlobalModel } from "../api/models";
+import { modelLabel } from "../api/models";
 import type { FeatureSet } from "../api/samples";
 import {
-  activateModel,
   fetchAlgorithms,
   fetchTrainingBatch,
   fetchTrainingComparison,
@@ -252,7 +250,6 @@ export function TrainingPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [pollStopped, setPollStopped] = useState<string | null>(null);
-  const [activating, setActivating] = useState<number | null>(null);
 
   // 标签来源：默认走仓库 SZZ，切到数据集时必须选中一个具体数据集才允许提交
   const [labelSource, setLabelSource] = useState<LabelSource>("szz");
@@ -261,16 +258,18 @@ export function TrainingPage() {
   const [datasetsLoading, setDatasetsLoading] = useState(true);
   const [datasetsError, setDatasetsError] = useState<string | null>(null);
   const [trainingSource, setTrainingSource] = usePersistedSetting<
-    "repo" | "dataset" | "global"
+    "repo" | "dataset"
   >("training.source", "repo");
   const [datasetProjects, setDatasetProjects] = useState<string[]>([]);
   const [benchmarkProjects, setBenchmarkProjects] = useState<string[]>([]);
   const [promoteToGlobal, setPromoteToGlobal] = useState(false);
-  const [globalResult, setGlobalResult] = useState<
-    Awaited<ReturnType<typeof trainGlobalModel>> | null
-  >(null);
 
   const failuresRef = useRef(0);
+
+  // 旧版本曾把「全局兜底」作为训练来源；升级后回落到仓库训练。
+  useEffect(() => {
+    if ((trainingSource as string) === "global") setTrainingSource("repo");
+  }, [trainingSource, setTrainingSource]);
 
   // 数据集清单：只在挂载时拉一次；切页面回来会重新挂载，足够跟上新上传的数据集
   useEffect(() => {
@@ -363,9 +362,7 @@ export function TrainingPage() {
     selected.length > 0 &&
     !ratioInvalid &&
     paramsInvalid.size === 0 &&
-    (trainingSource === "global"
-      ? true
-      : trainingSource === "dataset"
+    (trainingSource === "dataset"
       ? datasetId !== null
       : repositoryId !== null && (labelSource === "szz" || datasetId !== null));
 
@@ -497,16 +494,6 @@ export function TrainingPage() {
       const hyperparams = Object.fromEntries(
         selected.map((key) => [key, params[key] ?? {}]),
       );
-      if (trainingSource === "global") {
-        setGlobalResult(null);
-        setBatch(null);
-        const result = await trainGlobalModel({
-          models: selected,
-          train_ratio: trainRatio,
-        });
-        setGlobalResult(result);
-        return;
-      }
       if (trainingSource === "dataset") {
         const benchmarkDatasetId = datasetId as number;
         const started = await startDatasetTraining(benchmarkDatasetId, {
@@ -617,21 +604,6 @@ export function TrainingPage() {
     }
   };
 
-  const handleActivate = async (modelRunId: number) => {
-    setActivating(modelRunId);
-    setError(null);
-    try {
-      await activateModel(modelRunId);
-      setConsoleState({ model: modelRunId });
-      // 生效状态是全局唯一的，重新拉一次批次比本地打补丁更可靠
-      if (batch) setBatch(await fetchTrainingBatch(batch.batch_id));
-    } catch (cause) {
-      setError(asApiError(cause).message);
-    } finally {
-      setActivating(null);
-    }
-  };
-
   const columns = useMemo<ColumnsType<TrainingModelState>>(
     () => [
       {
@@ -668,29 +640,8 @@ export function TrainingPage() {
         render: (_: unknown, row: TrainingModelState) =>
           metricText(row.metrics?.[metric.key]),
       })),
-      {
-        title: "生效",
-        key: "active",
-        width: 110,
-        align: "center" as const,
-        render: (_: unknown, row: TrainingModelState) =>
-          row.is_active ? (
-            <Tag color="blue">当前默认</Tag>
-          ) : (
-            <Button
-              size="small"
-              disabled={row.model_run_id === null || row.status !== "DONE"}
-              loading={activating === row.model_run_id}
-              onClick={() => row.model_run_id !== null && void handleActivate(row.model_run_id)}
-            >
-              {batch?.repository_id == null ? "设为全局默认" : "设为默认"}
-            </Button>
-          ),
-      },
     ],
-    // handleActivate 只依赖 batch 与 activating，随下面两个依赖即可
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [batch, activating],
+    [],
   );
 
   const comparisonPairs = useMemo<ComparisonPair[]>(() => {
@@ -824,13 +775,12 @@ export function TrainingPage() {
     batch?.models.some(
       (model) => model.status === "DONE" && model.model_run_id !== null,
     ) ?? false;
-  const hasActiveModel = batch?.models.some((model) => model.is_active) ?? false;
 
   return (
     <PageFrame
         eyebrow="模型与评估"
         title="模型训练"
-        description="选择训练数据来源（仓库样本 / 公开数据集），配置算法、预处理与训练集比例；完成后可比较模型并设为默认。"
+        description="选择训练数据来源（仓库样本 / 公开数据集），配置算法、预处理与训练集比例；完成后自动评定本批最优模型。"
         actions={
           batch?.split && (
             <span className="muted">
@@ -862,14 +812,13 @@ export function TrainingPage() {
               style={{ width: "100%" }}
               value={trainingSource}
               onChange={(value) => {
-                const next = value as "repo" | "dataset" | "global";
+                const next = value as "repo" | "dataset";
                 setTrainingSource(next);
                 if (next === "repo") setConsoleState({ dataset: null });
               }}
               options={[
                 { value: "repo", label: "仓库样本 + SZZ" },
                 { value: "dataset", label: "公开数据集" },
-                { value: "global", label: "全局兜底（所有仓库）" },
               ]}
             />
           </label>
@@ -960,7 +909,7 @@ export function TrainingPage() {
               <Alert
                 type="info"
                 showIcon
-                message="全局兜底模型使用所有仓库的已标注样本训练；训练完成后最优模型会自动成为全局默认模型。"
+                message="全局兜底模型使用所有仓库的已标注样本训练；训练完成后最优模型会自动用于全局兜底。"
               />
             </div>
           )}
@@ -980,8 +929,6 @@ export function TrainingPage() {
               允许 {TRAIN_RATIO_MIN} ~ {TRAIN_RATIO_MAX}
             </span>
           </label>
-          {trainingSource !== "global" && (
-          <>
           <label className="ui-field">
             <span className="ui-field-label">缺失值策略</span>
             <Select
@@ -1036,8 +983,6 @@ export function TrainingPage() {
                 onChange={(next) => next !== null && setFeatureKeep(next)}
               />
             </label>
-          )}
-          </>
           )}
         </div>
 
@@ -1156,9 +1101,7 @@ export function TrainingPage() {
           <div className="training-submit-copy">
             <strong>准备开始训练</strong>
             <span className="muted">
-              {trainingSource === "global"
-                ? `将用全部仓库样本训练 ${selected.length} 个模型`
-                : trainingSource === "dataset"
+              {trainingSource === "dataset"
                 ? datasetId === null
                   ? "请选择公开数据集"
                   : `将用数据集自带特征训练 ${selected.length} 个模型`
@@ -1179,7 +1122,7 @@ export function TrainingPage() {
                 checked={promoteToGlobal}
                 onChange={(event) => setPromoteToGlobal(event.target.checked)}
               >
-                训练后把最优模型设为全局默认
+                训练后把最优模型用于全局兜底
               </Checkbox>
             )}
           </div>
@@ -1210,7 +1153,7 @@ export function TrainingPage() {
           </div>
         </div>
         <p className="muted training-submit-note">
-          每次训练都会新增一批模型记录；历史模型可在「模型管理」中对比、设为默认或删除。
+          每次训练都会新增一批模型记录；历史模型可在「模型管理」中对比或删除。
         </p>
 
         {error && <Alert type="error" showIcon message={error} style={{ marginTop: 12 }} />}
@@ -1303,7 +1246,7 @@ export function TrainingPage() {
           {comparison && comparison.batches[0]?.split && (
             <p className="muted">
               共同切分：训练 {comparison.batches[0].split.train_samples} 条 / 测试{" "}
-              {comparison.batches[0].split.test_samples} 条。对比训练不会改变仓库默认模型。
+              {comparison.batches[0].split.test_samples} 条。对比训练不会改变预测页当前选择的模型。
             </p>
           )}
           {comparisonStarting || comparisonPairs.length === 0 ? (
@@ -1363,52 +1306,20 @@ export function TrainingPage() {
         </Card>
       )}
 
-      {globalResult && (
-        <Card
-          className="panel-card"
-          title="全局模型训练完成"
-          extra={<Tag color="blue">已设为全局默认</Tag>}
-        >
-          <p>
-            最优模型：<strong>{modelDisplayName(globalResult)}</strong>
-          </p>
-          <Space wrap size="middle">
-            <Tag>AUC {metricText(globalResult.auc)}</Tag>
-            <Tag>F1 {metricText(globalResult.f1)}</Tag>
-            <Tag>MCC {metricText(globalResult.mcc)}</Tag>
-            <Tag>Popt {metricText(globalResult.popt)}</Tag>
-            <Tag>Recall@20%LOC {metricText(globalResult.recall_at_20pct_loc)}</Tag>
-          </Space>
-          <p className="muted" style={{ marginTop: 10 }}>
-            仓库没有可用模型时，风险列表会回退到这个全局模型。
-          </p>
-        </Card>
-      )}
-
       {hasCompletedModel && (
         <WorkflowNext
           step="03 · 模型构建"
-          title={hasActiveModel ? "默认模型已就绪，开始风险审查" : "训练完成，先比较并设置默认模型"}
-          description={
-            hasActiveModel
-              ? "当前默认模型已就绪，风险列表会优先展示最近一次预测使用的模型；也可以先去模型管理比较同批训练的其他算法。"
-              : "训练结果已经落库。到模型管理比较 AUC、F1、Recall@20%LOC 与 Popt，并把最适合的模型设为默认。"
-          }
+          title="训练完成，选择模型开始预测"
+          description="训练结果已经落库。可以先在模型管理比较 AUC、F1、Recall@20%LOC 与 Popt，再到预测页显式选择本次要使用的模型。"
           actions={
-            hasActiveModel ? (
-              <>
-                <Button type="primary" onClick={() => goTo({ view: "risks" })}>
-                  查看风险提交
-                </Button>
-                <Button className="soft-button" onClick={() => goTo({ view: "models" })}>
-                  比较全部模型
-                </Button>
-              </>
-            ) : (
-              <Button type="primary" onClick={() => goTo({ view: "models" })}>
-                去模型管理
+            <>
+              <Button type="primary" onClick={() => goTo({ view: "predict" })}>
+                去预测
               </Button>
-            )
+              <Button className="soft-button" onClick={() => goTo({ view: "models" })}>
+                比较全部模型
+              </Button>
+            </>
           }
         />
       )}
