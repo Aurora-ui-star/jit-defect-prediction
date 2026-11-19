@@ -258,8 +258,6 @@ export default function App() {
                 ? "偏好仅保存在本机"
                 : null
             }
-            demoMode={state.demo}
-            onToggleDemo={() => writeConsoleState({ demo: !state.demo })}
             user={user}
             onSignOut={authEnabled ? handleSignOut : undefined}
           >

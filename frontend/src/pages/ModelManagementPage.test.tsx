@@ -14,7 +14,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ModelManagementPage } from "./ModelManagementPage";
 import {
   currentConsoleState,
-  renderWithState,
   resetConsole,
 } from "../test/consoleTestUtils";
 
@@ -376,22 +375,6 @@ describe("模型管理页", () => {
     expect(new URLSearchParams(window.location.search).get("view")).toBe(
       "training",
     );
-  });
-
-  it("演示模式展示 8 个算法 × 2 类特征集且不请求模型接口", async () => {
-    const calls = stubApi();
-    renderWithState(
-      <AntApp>
-        <ModelManagementPage />
-      </AntApp>,
-      { demo: true },
-    );
-
-    expect(await screen.findByText("XGBoost · 3")).toBeTruthy();
-    expect(screen.getByText(/共 16 个模型/)).toBeTruthy();
-    expect(screen.getAllByText("可对比")).toHaveLength(8);
-    expect(screen.queryByText("单侧")).toBeNull();
-    expect(calls.filter((call) => call.endsWith("/models"))).toHaveLength(0);
   });
 
   it("按算法配对两类特征集并展示指标差值（8.1）", async () => {

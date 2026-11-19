@@ -44,7 +44,6 @@ import { goTo, setConsoleState, useConsoleState } from "../state/consoleState";
 import { useRepositories } from "../state/repositories";
 import { StateHint } from "../components/StateHint";
 import { usePersistedSetting } from "../hooks/usePersistedSetting";
-import { buildDemoTrainingBatch } from "../demo/mockConsoleData";
 import { modelOrderIndex } from "../utils/modelOrder";
 import {
   MODEL_METRIC_COLUMNS,
@@ -494,10 +493,6 @@ export function TrainingPage() {
         selected.map((key) => [key, params[key] ?? {}]),
       );
       if (trainingSource === "global") {
-        if (consoleState.demo) {
-          setError("演示模式只展示仓库训练样例，全局模型训练请关闭演示模式。");
-          return;
-        }
         setGlobalResult(null);
         setBatch(null);
         const result = await trainGlobalModel({
@@ -508,10 +503,6 @@ export function TrainingPage() {
         return;
       }
       if (trainingSource === "dataset") {
-        if (consoleState.demo) {
-          setError("演示模式只展示仓库训练样例，公开数据集训练请关闭演示模式。");
-          return;
-        }
         const benchmarkDatasetId = datasetId as number;
         const started = await startDatasetTraining(benchmarkDatasetId, {
           models: selected,
@@ -550,18 +541,6 @@ export function TrainingPage() {
         return;
       }
       if (repositoryId === null) return;
-      if (consoleState.demo) {
-        setBatch(
-          buildDemoTrainingBatch({
-            repositoryId,
-            featureSet,
-            models: selected,
-            trainRatio,
-          }),
-        );
-        setPollStopped("finished");
-        return;
-      }
       // 只有「上传数据集」模式才带 dataset_id；缺省即后端按 SZZ 标签训练，
       // 不能传 null 冒充——后端会把 None 当成 SZZ 模式。
       const trainingDatasetId = labelSource === "dataset" ? datasetId : null;
@@ -613,25 +592,6 @@ export function TrainingPage() {
     setComparisonError(null);
     setComparison(null);
     try {
-      if (consoleState.demo) {
-        const expert = buildDemoTrainingBatch({
-          repositoryId,
-          featureSet: "kamei14",
-          models: selected,
-          trainRatio,
-        });
-        const semantic = buildDemoTrainingBatch({
-          repositoryId,
-          featureSet: "kamei14+semantic",
-          models: selected,
-          trainRatio,
-        });
-        setComparison({
-          comparison_id: "demo-comparison",
-          batches: [expert, semantic],
-        });
-        return;
-      }
       const hyperparams = Object.fromEntries(
         selected.map((key) => [key, params[key] ?? {}]),
       );
@@ -653,21 +613,6 @@ export function TrainingPage() {
   };
 
   const handleActivate = async (modelRunId: number) => {
-    if (consoleState.demo) {
-      setBatch((current) =>
-        current
-          ? {
-              ...current,
-              models: current.models.map((model) => ({
-                ...model,
-                is_active: model.model_run_id === modelRunId,
-              })),
-            }
-          : current,
-      );
-      setConsoleState({ model: modelRunId });
-      return;
-    }
     setActivating(modelRunId);
     setError(null);
     try {
@@ -917,8 +862,8 @@ export function TrainingPage() {
               }}
               options={[
                 { value: "repo", label: "仓库样本 + SZZ" },
-                { value: "dataset", label: "公开数据集", disabled: consoleState.demo },
-                { value: "global", label: "全局兜底（所有仓库）", disabled: consoleState.demo },
+                { value: "dataset", label: "公开数据集" },
+                { value: "global", label: "全局兜底（所有仓库）" },
               ]}
             />
           </label>

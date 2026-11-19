@@ -56,8 +56,6 @@ export interface ConsoleState {
   size: number;
   granularity: TrendGranularity;
   featureSet: FeatureSet;
-  /** 显式演示模式：仅前端样例数据，不调用缺失接口 */
-  demo: boolean;
 }
 
 /** 默认状态：仓库管理页、不筛等级、按概率降序、第一页。 */
@@ -73,7 +71,6 @@ export const DEFAULT_CONSOLE_STATE: ConsoleState = {
   size: DEFAULT_PAGE_SIZE,
   granularity: "month",
   featureSet: "kamei14",
-  demo: false,
 };
 
 const VIEWS: readonly ConsoleView[] = [
@@ -117,7 +114,6 @@ export function parseConsoleState(search: string): ConsoleState {
   const sort = params.get("sort");
   const granularity = params.get("granularity");
   const featureSet = params.get("featureSet");
-  const demo = params.get("demo") === "1";
 
   const repoId = repo === null ? null : toInt(repo, 0, 1, Number.MAX_SAFE_INTEGER);
   const commitHash = commit && commit.trim() ? commit.trim() : null;
@@ -143,7 +139,6 @@ export function parseConsoleState(search: string): ConsoleState {
     size: toInt(params.get("size"), DEFAULT_PAGE_SIZE, 1, MAX_SIZE),
     granularity: granularity === "week" ? "week" : "month",
     featureSet: featureSet === "kamei14+semantic" ? "kamei14+semantic" : "kamei14",
-    demo,
   };
 }
 
@@ -166,8 +161,6 @@ export function stringifyConsoleState(state: ConsoleState): string {
   if (state.featureSet !== DEFAULT_CONSOLE_STATE.featureSet) {
     params.set("featureSet", state.featureSet);
   }
-  if (state.demo) params.set("demo", "1");
-
   return params.toString();
 }
 

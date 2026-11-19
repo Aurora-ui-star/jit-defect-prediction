@@ -45,7 +45,6 @@ import {
   formatRepositoryLabelById,
 } from "../utils/repositoryLabel";
 import { DEFECT_THRESHOLD } from "../utils/risk";
-import { DemoEvaluationPage } from "./DemoEvaluationPage";
 
 /** 模型来源：无归属仓库是全局模型，其余都是本仓库训练出来的。 */
 function scopeOf(model: ModelRun): "repo" | "global" {
@@ -56,8 +55,6 @@ function scopeOf(model: ModelRun): "repo" | "global" {
 
 /** 评估页（九宫格 ⑥）：设置缺陷阈值，按勾选的指标查看模型评估结果。 */
 export function EvaluationPage() {
-  const { demo } = useConsoleState();
-  if (demo) return <DemoEvaluationPage />;
   return <EvaluationPageInner />;
 }
 

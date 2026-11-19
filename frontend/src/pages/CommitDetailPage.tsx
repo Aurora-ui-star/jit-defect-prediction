@@ -16,7 +16,6 @@ import { RiskLevelTag } from "../components/RiskLevelTag";
 import { ShapChart } from "../components/ShapChart";
 import { StateHint } from "../components/StateHint";
 import { goTo, useConsoleState } from "../state/consoleState";
-import { DEMO_COMMIT_DETAIL, DEMO_LOCALIZATION } from "../demo/mockConsoleData";
 import { RISK_COLOR } from "../theme/tokens";
 import { FEATURE_META, formatFeatureValue } from "../utils/features";
 import { formatAuthor, formatDateTime } from "../utils/format";
@@ -33,7 +32,7 @@ interface DetailError {
  * 风险因素同时展示贡献图和自然语言说明，避免评审员只看到一组抽象数字。
  */
 export function CommitDetailPage() {
-  const { commit: commitHash, repo: repositoryId, demo } = useConsoleState();
+  const { commit: commitHash, repo: repositoryId } = useConsoleState();
 
   /**
    * 返回风险列表：只改 view，**不动 level / sort / page**。
@@ -67,15 +66,6 @@ export function CommitDetailPage() {
 
   useEffect(() => {
     let cancelled = false;
-    if (demo) {
-      setDetail(DEMO_COMMIT_DETAIL);
-      setError(null);
-      setLoading(false);
-      setMethodLoading(false);
-      setLocalization(DEMO_LOCALIZATION);
-      setLocalizationError(null);
-      return;
-    }
     // 地址栏只有 view=detail 而没有 commit（手改 URL 或旧链接）时，给出提示而不是拿 null 去请求
     if (commitHash === null) {
       setDetail(null);
@@ -108,15 +98,10 @@ export function CommitDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, [commitHash, method, demo]);
+  }, [commitHash, method]);
 
   const handleLocalize = async () => {
     if (commitHash === null) return;
-    if (demo) {
-      setLocalization(DEMO_LOCALIZATION);
-      setLocalizationError(null);
-      return;
-    }
     setLocalizationLoading(true);
     setLocalizationError(null);
     try {
@@ -368,7 +353,6 @@ export function CommitDetailPage() {
                 <SzzTracePanel
                   commitHash={detail.commit_hash}
                   repositoryId={repositoryId ?? undefined}
-                  demo={demo}
                 />
               </Card>
 
@@ -442,7 +426,6 @@ export function CommitDetailPage() {
                 commitHash={detail.commit_hash}
                 repositoryId={repositoryId ?? undefined}
                 localization={localization}
-                demo={demo}
               />
             </div>
 

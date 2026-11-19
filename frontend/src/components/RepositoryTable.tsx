@@ -97,7 +97,8 @@ export function RepositoryTable({
     {
       title: "仓库",
       dataIndex: "url",
-      // 不设宽度：表格填满卡片，仓库列只吸收剩余空间并省略长 URL。
+      // 固定上限宽度：仓库列曾吸收全部余量，长 URL 把整行拉得很散。
+      width: 320,
       ellipsis: true,
       render: (url: string, repo) => (
         <div className="cell-stack">

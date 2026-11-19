@@ -100,15 +100,6 @@ describe("AppLayout", () => {
     expect(topbar?.classList.contains("is-hidden")).toBe(false);
   });
 
-  it("演示模式有持续标识并可关闭", () => {
-    const onToggleDemo = vi.fn();
-    renderLayout({ demoMode: true, onToggleDemo });
-
-    expect(screen.getByText(/演示模式：训练、评估、预测和模型管理/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "关闭演示模式" }));
-    expect(onToggleDemo).toHaveBeenCalledTimes(1);
-  });
-
   it("受控侧栏把收起/展开意图交给外层偏好", () => {
     const onToggleCollapsed = vi.fn();
     renderLayout({ collapsed: true, onToggleCollapsed });

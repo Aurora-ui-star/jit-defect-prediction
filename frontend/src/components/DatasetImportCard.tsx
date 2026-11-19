@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 
 import { asApiError } from "../api/client";
 import {
-  DATASET_OPTIONS,
   fetchAvailableDatasets,
   importDataset,
 } from "../api/datasets";
@@ -29,7 +28,7 @@ interface DatasetImportCardProps {
 }
 
 export function DatasetImportCard({ onImported }: DatasetImportCardProps = {}) {
-  const [datasetKey, setDatasetKey] = useState<string>(DATASET_OPTIONS[0].key);
+  const [datasetKey, setDatasetKey] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<ImportedDataset | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -39,7 +38,18 @@ export function DatasetImportCard({ onImported }: DatasetImportCardProps = {}) {
     let cancelled = false;
     fetchAvailableDatasets()
       .then((list) => {
-        if (!cancelled) setAvailable(list.items);
+        if (cancelled) return;
+        // 只展示文件已就绪或已经导入的数据集；未放置文件的注册项
+        // 点了只会报错，属于无效选项。
+        const ready = list.items.filter(
+          (item) => item.file_exists || item.imported,
+        );
+        setAvailable(ready);
+        setDatasetKey((current) =>
+          current && ready.some((item) => item.key === current)
+            ? current
+            : (ready[0]?.key ?? null),
+        );
       })
       .catch(() => {
         // 可用性查询失败不阻塞导入；点击导入时后端仍会给出具体错误。
@@ -50,6 +60,7 @@ export function DatasetImportCard({ onImported }: DatasetImportCardProps = {}) {
   }, []);
 
   const handleImport = async () => {
+    if (datasetKey === null) return;
     setSubmitting(true);
     setError(null);
     try {
@@ -64,17 +75,15 @@ export function DatasetImportCard({ onImported }: DatasetImportCardProps = {}) {
     }
   };
 
-  // 后端注册表可能包含按项目拆分的 Kamei 数据集；优先用接口返回值，
-  // 加载完成前用本地兜底列表，避免首屏空白。
   const options =
     available?.map((item) => ({
       key: item.key,
       label: item.name,
       hint: item.label_scheme,
-    })) ?? DATASET_OPTIONS;
+    })) ?? [];
   const selectedOption = options.find((item) => item.key === datasetKey);
   const selectedAvailability = available?.find((item) => item.key === datasetKey);
-  const fileMissing = selectedAvailability ? !selectedAvailability.file_exists : false;
+  const fileMissing = selectedAvailability ? !selectedAvailability.file_exists : true;
   const alreadyImported = selectedAvailability?.imported ?? false;
 
   return (
@@ -83,6 +92,16 @@ export function DatasetImportCard({ onImported }: DatasetImportCardProps = {}) {
       description="导入已有的公开缺陷数据集，登记来源、标签口径与质量结论。"
       extra={<span className="panel-kicker">API-07</span>}
     >
+      {available === null ? (
+        <p className="muted">正在检查可导入的公开数据集…</p>
+      ) : options.length === 0 ? (
+        <Alert
+          type="info"
+          showIcon
+          message="没有可直接导入的公开数据集"
+          description="请先把数据文件放到仓库根目录 datasets/ 下，或直接使用 CSV/Excel 上传。"
+        />
+      ) : (
       <div className="dataset-option-list" role="listbox" aria-label="公开数据集">
         {options.map((item) => {
           const state = available?.find((entry) => entry.key === item.key);
@@ -119,12 +138,13 @@ export function DatasetImportCard({ onImported }: DatasetImportCardProps = {}) {
           );
         })}
       </div>
+      )}
 
       <div className="dataset-import-actions">
         <Button
           type="primary"
           loading={submitting}
-          disabled={fileMissing || alreadyImported}
+          disabled={datasetKey === null || fileMissing || alreadyImported}
           onClick={() => void handleImport()}
         >
           导入数据集
@@ -147,7 +167,7 @@ export function DatasetImportCard({ onImported }: DatasetImportCardProps = {}) {
         type="info"
         showIcon
         message="公开数据集通常会暴露三个问题"
-        description="标签粒度常常只有「有/无缺陷」；多数样本来自 Java 项目；不同来源的缺失值与重复提交口径不一致。导入后会落库样本并给出质量明细，但只有提交哈希能在当前仓库中找到的样本，才可用于该仓库的训练。"
+        description="标签粒度常常只有「有/无缺陷」；多数样本来自 Java 项目；不同来源的缺失值与重复提交口径不一致。导入后会落库样本并给出质量明细，用于跨仓库基准训练。"
       />
 
       {result && (

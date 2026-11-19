@@ -114,24 +114,6 @@ describe("CommitDetailPage —— 正常展示", () => {
     expect(await screen.findByText(/暂无可用的风险因素归因数据/)).toBeTruthy();
   });
 
-  it("演示模式完整展示风险因素、修复建议、可疑行与理由", async () => {
-    const calls = stubFetch(detailEnvelope());
-    renderWithState(<CommitDetailPage />, {
-      view: "detail",
-      commit: "abc1234def",
-      demo: true,
-    });
-
-    expect(await screen.findByText("abc1234def")).toBeTruthy();
-    expect(screen.getAllByText("LA 新增代码行数").length).toBeGreaterThan(0);
-    expect(screen.getByText("可疑理由")).toBeTruthy();
-    expect(
-      screen.getByText(/该行位于高风险提交的核心改动区/),
-    ).toBeTruthy();
-    expect(screen.getByText(/把 321 行新增代码拆成/)).toBeTruthy();
-    expect(calls).toHaveLength(0);
-  });
-
   it("加载过程中提示加载中", () => {
     vi.stubGlobal("fetch", () => new Promise(() => {}));
     renderWithState(<CommitDetailPage />, { view: "detail", commit: "abc" });

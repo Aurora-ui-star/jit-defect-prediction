@@ -28,7 +28,6 @@ import { ModelFilterToolbar } from "../components/model/ModelFilterToolbar";
 import type { ModelSourceFilter } from "../components/model/ModelFilterToolbar";
 import { goTo, setConsoleState, useConsoleState } from "../state/consoleState";
 import { useRepositories } from "../state/repositories";
-import { DEMO_MODELS } from "../demo/mockConsoleData";
 import { formatDateTime } from "../utils/format";
 import {
   CLASSIC_MODEL_TYPES,
@@ -130,7 +129,7 @@ export function ModelManagementPage({
   onGoTraining,
 }: ModelManagementPageProps) {
   const { message } = AntApp.useApp();
-  const { demo, repo } = useConsoleState();
+  const { repo } = useConsoleState();
   const repositoryStore = useRepositories({ autoSelect: false });
   const [models, setModels] = useState<ModelRun[]>([]);
   const [loading, setLoading] = useState(true);
@@ -161,11 +160,6 @@ export function ModelManagementPage({
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
-    if (demo) {
-      setModels(DEMO_MODELS);
-      setLoading(false);
-      return;
-    }
     try {
       const data = await fetchModels();
       setModels(data.items);
@@ -175,7 +169,7 @@ export function ModelManagementPage({
     } finally {
       setLoading(false);
     }
-  }, [demo]);
+  }, []);
 
   useEffect(() => {
     void load();
@@ -186,16 +180,6 @@ export function ModelManagementPage({
   }, [repo]);
 
   const handleActivate = async (modelRunId: number) => {
-    if (demo) {
-      setModels((current) =>
-        current.map((model) => ({
-          ...model,
-          is_active: model.id === modelRunId,
-        })),
-      );
-      message.success("演示模式：仅在前端切换默认模型");
-      return;
-    }
     setActivating(modelRunId);
     setError(null);
     try {
@@ -221,14 +205,6 @@ export function ModelManagementPage({
 
   const confirmDelete = async () => {
     if (!pendingDelete) return;
-    if (demo) {
-      setModels((current) =>
-        current.filter((model) => model.id !== pendingDelete.id),
-      );
-      setPendingDelete(null);
-      message.success("演示模式：模型已从前端样例清单移除");
-      return;
-    }
     setDeleting(pendingDelete.id);
     setError(null);
     try {

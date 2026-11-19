@@ -17,7 +17,6 @@ import {
 } from "../utils/repositoryLabel";
 import { modelDisplayName } from "../utils/modelTable";
 import { modelOrderIndex } from "../utils/modelOrder";
-import { DemoPredictPage } from "./DemoPredictPage";
 
 /** 预测页（九宫格 ⑤）：选模型 + 选待预测仓库，发起预测并展示风险分布。 */
 function scopeLabel(result: PredictionRunResult): string {
@@ -41,8 +40,6 @@ function modelSourceLabel(
 }
 
 export function PredictPage() {
-  const { demo } = useConsoleState();
-  if (demo) return <DemoPredictPage />;
   return <PredictPageInner />;
 }
 

@@ -444,6 +444,11 @@
   white-space: nowrap;
 }
 
+/* 仓库表头统一居中；正文仍按各自列的内容对齐。 */
+.repository-table .ant-table-thead > tr > th {
+  text-align: center;
+}
+
 .branch-pill {
   display: inline-flex;
   align-items: center;

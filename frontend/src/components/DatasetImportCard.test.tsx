@@ -45,6 +45,7 @@ describe("DatasetImportCard", () => {
     });
 
     render(<DatasetImportCard />);
+    await screen.findByText("Kamei JIT (2013)");
     fireEvent.click(screen.getByRole("button", { name: "导入数据集" }));
 
     await waitFor(() => expect(screen.getByText("128")).toBeTruthy());
@@ -59,6 +60,7 @@ describe("DatasetImportCard", () => {
     importMock.mockRejectedValue(new ApiError("DATASET_ALREADY_IMPORTED", "已登记"));
 
     render(<DatasetImportCard />);
+    await screen.findByText("Kamei JIT (2013)");
     fireEvent.click(screen.getByRole("button", { name: "导入数据集" }));
 
     await waitFor(() => expect(screen.getByText(/已经导入过/)).toBeTruthy());
@@ -69,12 +71,13 @@ describe("DatasetImportCard", () => {
     importMock.mockRejectedValue(new ApiError("DATASET_QUALITY_CHECK_FAILED", "文件不存在"));
 
     render(<DatasetImportCard />);
+    await screen.findByText("Kamei JIT (2013)");
     fireEvent.click(screen.getByRole("button", { name: "导入数据集" }));
 
     await waitFor(() => expect(screen.getByText(/datasets\/ 目录/)).toBeTruthy());
   });
 
-  it("数据集文件未就绪时禁用导入并提示放置位置", async () => {
+  it("没有就绪文件时不展示空选项并提示放置位置", async () => {
     availableMock.mockResolvedValue({
       total: 1,
       items: [{ ...availableItem, file_exists: false }],
@@ -82,10 +85,12 @@ describe("DatasetImportCard", () => {
 
     render(<DatasetImportCard />);
 
-    await waitFor(() => expect(screen.getByText("未放置文件")).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByText("没有可直接导入的公开数据集")).toBeTruthy(),
+    );
+    expect(screen.queryByText("Kamei JIT (2013)")).toBeNull();
     const button = screen.getByRole("button", { name: "导入数据集" }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
-    expect(screen.getByText(/kamei2013_jit\.csv/)).toBeTruthy();
   });
 
   it("数据集已导入时禁用导入并引导查看数据集资产", async () => {

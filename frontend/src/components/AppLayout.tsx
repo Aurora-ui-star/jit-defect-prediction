@@ -54,9 +54,6 @@ interface AppLayoutProps {
   onToggleCollapsed?: (collapsed: boolean) => void;
   /** 用户偏好暂时无法同步时的非阻塞提示 */
   preferencesNotice?: string | null;
-  /** 是否处于显式演示模式 */
-  demoMode?: boolean;
-  onToggleDemo?: () => void;
   /** 已登录用户；未启用登录或未登录时为 null */
   user?: AuthUser | null;
   /** 退出登录；未启用登录时不传，侧栏不显示退出入口 */
@@ -415,8 +412,6 @@ export function AppLayout({
   collapsed: controlledCollapsed,
   onToggleCollapsed,
   preferencesNotice,
-  demoMode = false,
-  onToggleDemo,
   user,
   onSignOut,
   children,
@@ -624,21 +619,6 @@ export function AppLayout({
             ) : (
               <span className="topbar-context-pill">{context ?? "未选择仓库"}</span>
             )}
-            {onToggleDemo && (
-              <button
-                type="button"
-                className={
-                  demoMode
-                    ? "topbar-demo-button is-active"
-                    : "topbar-demo-button"
-                }
-                aria-pressed={demoMode}
-                aria-label={demoMode ? "关闭演示模式" : "开启演示模式"}
-                onClick={onToggleDemo}
-              >
-                {demoMode ? "演示数据" : "演示模式"}
-              </button>
-            )}
             <button
               type="button"
               className="topbar-icon-button"
@@ -663,12 +643,6 @@ export function AppLayout({
             )}
           </div>
         </header>
-
-        {demoMode && (
-          <div className="demo-mode-banner" role="status">
-            演示模式：训练、评估、预测和模型管理正在展示前端样例数据，不代表真实模型结果。
-          </div>
-        )}
 
         <main className="app-content">
           <div className="app-content-inner">
