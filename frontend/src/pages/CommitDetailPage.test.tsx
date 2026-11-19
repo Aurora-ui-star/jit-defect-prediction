@@ -177,7 +177,9 @@ describe("CommitDetailPage —— 导航", () => {
   it("提交哈希会做 URL 编码，避免特殊字符破坏路径", async () => {
     const calls = stubFetch(detailEnvelope());
     renderWithState(<CommitDetailPage />, { view: "detail", commit: "a b/c" });
-    await waitFor(() => expect(calls).toHaveLength(1));
+    await waitFor(() =>
+      expect(calls.some((call) => call.includes("/localization"))).toBe(true),
+    );
     expect(calls[0]).toBe("/api/v1/commits/a%20b%2Fc?method=shap");
   });
 });

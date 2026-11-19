@@ -321,6 +321,11 @@ export function TrainingPage() {
     };
   }, [trainingSource, datasetId]);
 
+  // 切换数据集后清空项目范围，避免上一个数据集的项目名残留。
+  useEffect(() => {
+    setBenchmarkProjects([]);
+  }, [datasetId]);
+
   // 算法清单：拿到后用默认值预填参数，并默认全选（与后端「不传即全部」的行为一致）
   useEffect(() => {
     fetchAlgorithms()
@@ -853,6 +858,7 @@ export function TrainingPage() {
           <label className="ui-field is-full">
             <span className="ui-field-label">训练数据来源</span>
             <Segmented
+              block
               style={{ width: "100%" }}
               value={trainingSource}
               onChange={(value) => {
@@ -917,17 +923,36 @@ export function TrainingPage() {
               <label className="ui-field">
                 <span className="ui-field-label">项目范围</span>
                 <Select
+                  className="project-range-select"
                   mode="multiple"
                   allowClear
                   style={{ width: "100%" }}
-                  placeholder="全部项目"
-                  value={benchmarkProjects}
+                  disabled={datasetId === null}
+                  placeholder={
+                    datasetId === null
+                      ? "先选择公开数据集"
+                      : datasetProjects.length === 0
+                        ? "该数据集没有项目分布"
+                        : "全部项目"
+                  }
+                  value={
+                    datasetId === null ? undefined : benchmarkProjects
+                  }
                   onChange={setBenchmarkProjects}
-                  options={datasetProjects.map((project) => ({
-                    value: project,
-                    label: project,
-                  }))}
+                  options={
+                    datasetId === null
+                      ? []
+                      : datasetProjects.map((project) => ({
+                          value: project,
+                          label: project,
+                        }))
+                  }
                 />
+                <span className="ui-field-hint">
+                  {datasetId === null
+                    ? "先选择上方的公开数据集，项目范围才会加载。"
+                    : `已选 ${benchmarkProjects.length} 个；不选则使用全部 ${datasetProjects.length} 个项目，可多选。`}
+                </span>
               </label>
             </>
           ) : (

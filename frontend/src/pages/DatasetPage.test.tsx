@@ -570,7 +570,7 @@ describe("数据集页", () => {
     await userEvent.click(
       document.querySelector(".table-pagination .ant-select-selector") as HTMLElement,
     );
-    await userEvent.click(await screen.findByTitle("50 条 / 页"));
+    await userEvent.click(await screen.findByTitle("50 / 页"));
 
     await waitFor(() =>
       expect(

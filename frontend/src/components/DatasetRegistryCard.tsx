@@ -356,6 +356,7 @@ export function DatasetRegistryCard({ refreshKey = 0 }: DatasetRegistryCardProps
                 pageSize: 10,
                 total: samples?.total ?? 0,
                 showSizeChanger: false,
+                showQuickJumper: true,
                 onChange: setPage,
               }}
             />

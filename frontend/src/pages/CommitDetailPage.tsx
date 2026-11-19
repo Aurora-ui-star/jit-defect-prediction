@@ -64,6 +64,27 @@ export function CommitDetailPage() {
     setLocalizationError(null);
   }, [commitHash]);
 
+  // 可疑代码行是详情页的核心证据，进入页面即自动定位，不再要求用户先点按钮。
+  useEffect(() => {
+    if (!detail) return;
+    let cancelled = false;
+    setLocalizationLoading(true);
+    setLocalizationError(null);
+    fetchLocalization(detail.commit_hash, repositoryId ?? undefined)
+      .then((result) => {
+        if (!cancelled) setLocalization(result);
+      })
+      .catch((cause) => {
+        if (!cancelled) setLocalizationError(asApiError(cause).message);
+      })
+      .finally(() => {
+        if (!cancelled) setLocalizationLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [detail, repositoryId]);
+
   useEffect(() => {
     let cancelled = false;
     // 地址栏只有 view=detail 而没有 commit（手改 URL 或旧链接）时，给出提示而不是拿 null 去请求
@@ -368,11 +389,6 @@ export function CommitDetailPage() {
           <Card
             title="可疑代码行定位"
             className="panel-card"
-            extra={
-              <Button size="small" onClick={() => void handleLocalize()} loading={localizationLoading}>
-                查看可疑代码行
-              </Button>
-            }
           >
             <p className="muted">
               {localization?.note ??
@@ -380,7 +396,20 @@ export function CommitDetailPage() {
             </p>
 
             {localizationError && (
-              <Alert type="error" showIcon message={`定位失败：${localizationError}`} />
+              <Alert
+                type="error"
+                showIcon
+                message={`定位失败：${localizationError}`}
+                action={
+                  <Button size="small" onClick={() => void handleLocalize()}>
+                    重试
+                  </Button>
+                }
+              />
+            )}
+
+            {localizationLoading && (
+              <StateHint kind="loading" message="正在定位可疑代码行…" />
             )}
 
             {localization && !localization.available && (
@@ -392,7 +421,11 @@ export function CommitDetailPage() {
                 rowKey={(row) => `${row.file}:${row.line}`}
                 size="small"
                 dataSource={localization.lines}
-                pagination={localization.lines.length > 10 ? { pageSize: 10 } : false}
+                pagination={
+                  localization.lines.length > 10
+                    ? { pageSize: 10, showQuickJumper: true }
+                    : false
+                }
                 columns={[
                   { title: "文件", dataIndex: "file" },
                   { title: "行号", dataIndex: "line", width: 100, align: "center" },
@@ -429,9 +462,6 @@ export function CommitDetailPage() {
               />
             </div>
 
-            {!localization && !localizationLoading && !localizationError && (
-              <p className="muted">点击右上角按钮，按风险归因分摊出本次提交的可疑行。</p>
-            )}
           </Card>
 
           <WorkflowNext

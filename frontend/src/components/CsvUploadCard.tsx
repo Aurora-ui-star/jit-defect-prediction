@@ -84,6 +84,7 @@ export function CsvUploadCard({ onUploaded }: CsvUploadCardProps = {}) {
       description="支持 CSV / Excel：commit_hash、is_defect_introducing 两列；空标签会保留为“未标注”。"
       extra={<span className="panel-kicker">B5</span>}
       className="csv-upload-card"
+      bodyClassName="dataset-import-body"
     >
       <div className="csv-upload-grid">
         <label className="file-picker" htmlFor="csv-file">
@@ -116,12 +117,8 @@ export function CsvUploadCard({ onUploaded }: CsvUploadCardProps = {}) {
           />
           <span className="ui-field-hint">默认使用文件名；可改成更容易识别的名称。</span>
           <div className="csv-upload-checklist">
-            <span>上传时会自动校验</span>
-            <ul>
-              <li>提交哈希必须是 7~40 位十六进制字符</li>
-              <li>重复提交只保留第一条，并计入质量结论</li>
-              <li>标签支持 1/0、true/false、yes/no</li>
-            </ul>
+            <span>自动校验</span>
+            <span>提交哈希 · 重复提交 · 标签格式</span>
           </div>
         </div>
       </div>

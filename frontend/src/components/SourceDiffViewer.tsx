@@ -64,7 +64,7 @@ export function SourceDiffViewer({
         compact
         kind="blocked"
         title="先定位可疑行"
-        message="源码视图需要定位结果提供的文件列表。请先点击「查看可疑代码行」。"
+        message="源码视图需要定位结果提供的文件列表。请等待自动定位完成，或在定位失败后重试。"
       />
     );
   }

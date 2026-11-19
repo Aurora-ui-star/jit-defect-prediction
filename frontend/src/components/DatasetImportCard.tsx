@@ -92,6 +92,7 @@ export function DatasetImportCard({ onImported }: DatasetImportCardProps = {}) {
       title="公开数据集"
       description="导入已有的公开缺陷数据集，登记来源、标签口径与质量结论。"
       extra={<span className="panel-kicker">API-07</span>}
+      bodyClassName="dataset-import-body"
     >
       {available === null ? (
         <p className="muted">正在检查可导入的公开数据集…</p>
@@ -141,34 +142,14 @@ export function DatasetImportCard({ onImported }: DatasetImportCardProps = {}) {
       </div>
       )}
 
-      <div className="dataset-import-actions">
-        <Button
-          type="primary"
-          loading={submitting}
-          disabled={datasetKey === null || fileMissing || alreadyImported}
-          onClick={() => void handleImport()}
-        >
-          导入数据集
-        </Button>
-        <span className="ui-field-hint">
-          {alreadyImported
-            ? "该数据集已导入，可在下方「数据集资产」中查看样本与质量明细。"
-            : fileMissing
-              ? `请把 ${selectedAvailability?.file_name ?? "数据集 CSV"} 放到仓库根目录 datasets/ 下，或改用右侧 CSV 上传。`
-              : selectedOption
-                ? `当前选择：${selectedOption.label}；导入后样本会落库，可浏览并用于基准训练。`
-                : "导入后样本会落库。"}
-        </span>
-      </div>
-
       {error && <Alert style={{ marginTop: 16 }} type="error" showIcon message={error} />}
 
       <Alert
         style={{ marginTop: 16 }}
         type="info"
         showIcon
-        message="公开数据集通常会暴露三个问题"
-        description="标签粒度常常只有「有/无缺陷」；多数样本来自 Java 项目；不同来源的缺失值与重复提交口径不一致。导入后会落库样本并给出质量明细，用于跨仓库基准训练。"
+        message="公开数据集的口径差异"
+        description="标签通常只有「有/无缺陷」，且以 Java 项目为主；导入后会落库并给出质量明细，用于跨仓库基准训练。"
       />
 
       {result && (
@@ -210,6 +191,26 @@ export function DatasetImportCard({ onImported }: DatasetImportCardProps = {}) {
           />
         </>
       )}
+
+      <div className="dataset-import-actions">
+        <Button
+          type="primary"
+          loading={submitting}
+          disabled={datasetKey === null || fileMissing || alreadyImported}
+          onClick={() => void handleImport()}
+        >
+          导入数据集
+        </Button>
+        <span className="ui-field-hint">
+          {alreadyImported
+            ? "该数据集已导入，可在下方「数据集资产」中查看样本与质量明细。"
+            : fileMissing
+              ? `请把 ${selectedAvailability?.file_name ?? "数据集 CSV"} 放到仓库根目录 datasets/ 下，或改用右侧 CSV 上传。`
+              : selectedOption
+                ? `当前选择：${selectedOption.label}；导入后样本会落库，可浏览并用于基准训练。`
+                : "导入后样本会落库。"}
+        </span>
+      </div>
     </SectionCard>
   );
 }

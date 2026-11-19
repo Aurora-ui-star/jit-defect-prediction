@@ -259,7 +259,6 @@ export function RiskListPage() {
     : "none";
   const pageItems = data?.items ?? [];
   const highOnPage = pageItems.filter((item) => item.risk_level === "HIGH").length;
-  const lowOnPage = pageItems.filter((item) => item.risk_level === "LOW").length;
   // 阈值以仓库配置为准，未配置时沿用全局 0.5；文案跟着它走，避免和后端判定对不上
   const defectThreshold = currentRepository?.threshold ?? DEFECT_THRESHOLD;
   const averageProbability =
@@ -270,6 +269,22 @@ export function RiskListPage() {
   const priorityItems = [...pageItems]
     .sort((left, right) => right.risk_probability - left.risk_probability)
     .slice(0, 3);
+  // 本页概率分布比“有/无缺陷”更有信息量：能看出本页是集中在高概率，
+  // 还是大量临界样本；按 20% 一档分桶，最高档排在最上面。
+  const probabilityBuckets = [
+    { label: "80–100%", min: 0.8, max: 1.0001 },
+    { label: "60–80%", min: 0.6, max: 0.8 },
+    { label: "40–60%", min: 0.4, max: 0.6 },
+    { label: "20–40%", min: 0.2, max: 0.4 },
+    { label: "0–20%", min: 0, max: 0.2 },
+  ].map((bucket) => ({
+    ...bucket,
+    count: pageItems.filter(
+      (item) =>
+        item.risk_probability >= bucket.min && item.risk_probability < bucket.max,
+    ).length,
+  }));
+  const maxBucketCount = Math.max(1, ...probabilityBuckets.map((bucket) => bucket.count));
   const formatMetric = (value: number | null | undefined) =>
     value === null || value === undefined ? "—" : value.toFixed(3);
 
@@ -607,33 +622,22 @@ export function RiskListPage() {
         <div className="risk-insight-grid">
           <SectionCard
             className="risk-insight-card"
-            title="本页缺陷构成"
-            description="颜色只表示结论；长度对应当前页的提交数量。"
-            extra={<span className="panel-kicker">PAGE MIX</span>}
+            title="本页概率分布"
+            description="按缺陷概率分桶；越靠上越应优先审查。"
+            extra={<span className="panel-kicker">PROBABILITY</span>}
           >
-            <div className="risk-composition">
-              <div
-                className="risk-composition-track"
-                role="img"
-                aria-label={`本页缺陷构成：有缺陷 ${highOnPage} 条，无缺陷 ${lowOnPage} 条`}
-              >
-                {highOnPage > 0 && (
-                  <span
-                    className="is-high"
-                    style={{ width: `${(highOnPage / pageItems.length) * 100}%` }}
-                  />
-                )}
-                {lowOnPage > 0 && (
-                  <span
-                    className="is-low"
-                    style={{ width: `${(lowOnPage / pageItems.length) * 100}%` }}
-                  />
-                )}
-              </div>
-              <div className="risk-composition-legend">
-                <span><i className="is-high" />有缺陷 {highOnPage}</span>
-                <span><i className="is-low" />无缺陷 {lowOnPage}</span>
-              </div>
+            <div className="risk-probability-chart">
+              {probabilityBuckets.map((bucket) => (
+                <div className="risk-probability-row" key={bucket.label}>
+                  <span className="risk-probability-label">{bucket.label}</span>
+                  <span className="risk-probability-track">
+                    <span
+                      style={{ width: `${(bucket.count / maxBucketCount) * 100}%` }}
+                    />
+                  </span>
+                  <strong>{bucket.count}</strong>
+                </div>
+              ))}
             </div>
           </SectionCard>
 

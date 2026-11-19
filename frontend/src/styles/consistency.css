@@ -623,6 +623,17 @@ body {
   border-radius: var(--md-shape-md);
 }
 
+.ant-pagination-options-quick-jumper {
+  white-space: nowrap;
+}
+
+.ant-pagination-options-quick-jumper input {
+  width: 48px;
+  min-width: 48px;
+  height: 32px;
+  margin-inline: 4px;
+}
+
 .ant-segmented {
   border-radius: var(--md-shape-md);
 }

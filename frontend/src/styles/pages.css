@@ -647,68 +647,44 @@
   align-items: start;
 }
 
-.risk-composition {
+.risk-probability-chart {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 10px;
 }
 
-.risk-composition-track {
-  display: flex;
-  gap: 4px;
-  height: 14px;
+.risk-probability-row {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr) 32px;
+  gap: 10px;
+  align-items: center;
+}
+
+.risk-probability-label {
+  font-size: var(--text-xs);
+  color: var(--md-on-surface-variant);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.risk-probability-track {
+  height: 10px;
   overflow: hidden;
   background: var(--md-surface-container);
   border-radius: var(--md-shape-full);
 }
 
-.risk-composition-track > span {
+.risk-probability-track > span {
+  display: block;
   height: 100%;
-  min-width: 4px;
+  background: var(--md-primary);
+  border-radius: inherit;
 }
 
-.risk-composition-track .is-high {
-  background: var(--md-error);
-}
-
-.risk-composition-track .is-medium {
-  background: var(--md-warning);
-}
-
-.risk-composition-track .is-low {
-  background: var(--md-success);
-}
-
-.risk-composition-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 20px;
-}
-
-.risk-composition-legend span {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
+.risk-probability-row strong {
   font-size: var(--text-xs);
-  color: var(--md-on-surface-variant);
-}
-
-.risk-composition-legend i {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-}
-
-.risk-composition-legend i.is-high {
-  background: var(--md-error);
-}
-
-.risk-composition-legend i.is-medium {
-  background: var(--md-warning);
-}
-
-.risk-composition-legend i.is-low {
-  background: var(--md-success);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 
 .risk-review-list {
@@ -1761,6 +1737,16 @@
   flex: 1;
 }
 
+.dataset-import-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.dataset-import-body .dataset-import-actions {
+  padding-top: 16px;
+  margin-top: auto;
+}
+
 .dataset-option-list {
   display: flex;
   flex-direction: column;
@@ -1980,6 +1966,12 @@
   gap: 12px;
 }
 
+/* 训练按钮旁的说明推到右侧，避免和按钮挤在一起、右侧留下大块空白。 */
+.cleaning-actions .muted {
+  margin-left: auto;
+  text-align: right;
+}
+
 .cleaning-result {
   display: flex;
   flex-wrap: wrap;
@@ -2181,6 +2173,36 @@
 
 .training-config-grid .ui-field {
   align-self: start;
+  min-width: 0;
+}
+
+.training-config-grid .ant-segmented,
+.training-config-grid .ant-segmented-group {
+  width: 100%;
+}
+
+.training-config-grid .ant-segmented-item {
+  flex: 1;
+  text-align: center;
+}
+
+.project-range-select .ant-select-selector {
+  position: relative;
+  padding-inline-end: 32px;
+}
+
+.project-range-select .ant-select-selection-overflow {
+  align-items: center;
+}
+
+/* 多选 Select 的占位符用绝对定位铺满内容区并 flex 居中，
+   既保证上下居中，也不会把“全部项目”挤成省略号。 */
+.project-range-select .ant-select-selection-placeholder {
+  inset: 0 32px 0 11px;
+  display: flex;
+  align-items: center;
+  line-height: normal;
+  transform: none;
 }
 
 .training-config-grid .field-error,
@@ -2635,8 +2657,24 @@
 
 .table-pagination-controls {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 8px;
+}
+
+/* Ant 默认给“跳至”输入框套了全局 input 宽度；这里收回固定宽度，
+   否则分页条会被撑歪。 */
+.table-pagination-controls .ant-pagination-options-quick-jumper {
+  margin-inline-start: 4px;
+  white-space: nowrap;
+}
+
+.table-pagination-controls .ant-pagination-options-quick-jumper input {
+  width: 48px;
+  min-width: 48px;
+  height: 32px;
+  margin-inline: 4px;
 }
 
 .status-track {
@@ -3207,12 +3245,16 @@
 
 .csv-upload-card .file-picker {
   justify-content: center;
-  min-height: 140px;
+  min-height: 104px;
 }
 
 .csv-upload-checklist {
-  padding: 12px 14px;
-  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 8px 12px;
+  margin-top: 8px;
   background: var(--md-surface-container-low);
   border: 1px solid var(--md-outline-variant);
   border-radius: var(--md-shape-md);
@@ -3225,10 +3267,9 @@
   color: var(--md-on-surface);
 }
 
-.csv-upload-checklist ul {
-  padding-left: 18px;
-  margin: 6px 0 0;
-  line-height: 1.7;
+.csv-upload-checklist span:last-child {
+  font-weight: 400;
+  color: var(--md-on-surface-variant);
 }
 
 .csv-upload-actions {
@@ -3251,6 +3292,3 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-.csv-upload-card .file-picker {
-  min-height: 120px;
-}

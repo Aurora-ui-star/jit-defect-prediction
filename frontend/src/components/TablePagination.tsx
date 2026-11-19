@@ -44,11 +44,11 @@ export function TablePagination({
         <Select
           value={size}
           disabled={disabled}
-          style={{ width: 104 }}
+          style={{ width: 112 }}
           onChange={(value) => onChangeSize(value)}
           options={PAGE_SIZE_OPTIONS.map((value) => ({
             value,
-            label: `${value} 条 / 页`,
+            label: `${value} / 页`,
           }))}
         />
         <AntPagination
@@ -56,6 +56,7 @@ export function TablePagination({
           pageSize={size}
           total={total}
           showSizeChanger={false}
+          showQuickJumper
           disabled={disabled}
           onChange={(next) => onChangePage(next)}
           // 页数很少时也保留页码按钮，便于直接跳转
