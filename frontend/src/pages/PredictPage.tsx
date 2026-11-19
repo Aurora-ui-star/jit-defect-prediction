@@ -141,16 +141,6 @@ function PredictPageInner() {
     ];
   }, [models, repo, latestByAlgorithm]);
 
-  useEffect(() => {
-    if (
-      model !== null &&
-      !visibleModels.some((item) => item.id === model) &&
-      models.some((item) => item.id === model)
-    ) {
-      setShowHistory(true);
-    }
-  }, [model, models, visibleModels]);
-
   const selectedModel = useMemo(() => {
     if (model !== null) return model;
     const repoModel =
@@ -227,8 +217,17 @@ function PredictPageInner() {
           .map((item) => toOption(item, true)),
       });
     }
+    // URL 里可能带着上一次选中的旧模型；即使它不在「每算法最新」里，
+    // 也单独放进一个分组，保证下拉框能显示名称，而不是靠自动打开历史列表。
+    const knownIds = new Set(groups.flatMap((group) => group.options.map((item) => item.value)));
+    if (model !== null && !knownIds.has(model)) {
+      const selected = models.find((item) => item.id === model);
+      if (selected) {
+        groups.unshift({ label: "当前选择", options: [toOption(selected, true)] });
+      }
+    }
     return groups.filter((group) => group.options.length > 0);
-  }, [models, repo, repositories, showHistory, splitLatest]);
+  }, [models, repo, repositories, showHistory, splitLatest, model]);
 
   const handleRun = async () => {
     if (repo === null || selectedModel === null) return;

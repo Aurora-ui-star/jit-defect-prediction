@@ -48,14 +48,14 @@ const MODEL = {
   repository_id: 2,
 };
 
-function stubApi() {
+function stubApi(items: unknown[] = [MODEL]) {
   vi.stubGlobal("fetch", (url: string) => {
     const path = String(url);
     let data: unknown = null;
     if (path.includes("/repositories?")) {
       data = { total: 1, page: 1, size: 100, items: [REPOSITORY] };
     } else if (path.includes("/models")) {
-      data = { total: 1, items: [MODEL] };
+      data = { total: items.length, items };
     }
     return Promise.resolve({
       ok: true,
@@ -65,6 +65,20 @@ function stubApi() {
     });
   });
 }
+
+it("URL 里带旧模型时不会自动勾选“显示历史”", async () => {
+  const older = { ...MODEL, id: 9, name: "xgboost-2-9", is_active: false, trained_at: "2026-11-12T00:30:00" };
+  stubApi([older, MODEL]);
+
+  renderWithState(<PredictPage />, { view: "predict", repo: 2, model: 9 });
+
+  const checkbox = await screen.findByRole("checkbox", {
+    name: /显示其他仓库与历史版本/,
+  });
+  expect((checkbox as HTMLInputElement).checked).toBe(false);
+  // 旧模型仍然作为一个可识别选项存在，下拉框不会显示成裸 id
+  expect(await screen.findByText(/xgboost-2-9|XGBoost/)).toBeTruthy();
+});
 
 describe("预测页 —— 结果去向说明", () => {
   it("提示发起预测后风险列表会展示该模型的结果", async () => {
