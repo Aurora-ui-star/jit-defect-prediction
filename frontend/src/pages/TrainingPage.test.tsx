@@ -491,7 +491,7 @@ describe("训练页", () => {
 
 });
 
-  it("公开数据集来源提交到数据集训练接口，并带上项目范围", async () => {
+  it("公开数据集来源提交到数据集训练接口", async () => {
     const calls = stubApi({ datasets: DATASETS_ONE });
     renderWithState(<TrainingPage />, { view: "training", dataset: 9 });
 
@@ -500,125 +500,11 @@ describe("训练页", () => {
     await userEvent.click(button);
 
     await waitFor(() => {
-      const call = calls.find((item) => item.path.includes("/datasets/9/train"));
+      const call = calls.find((item) => item.path.includes("/models/dataset"));
       expect(call).toBeTruthy();
-      const body = call?.body as { models: string[]; promote_to_global: boolean };
+      const body = call?.body as { dataset_id: number; models: string[] };
+      expect(body.dataset_id).toBe(9);
       expect(body.models.length).toBeGreaterThan(0);
-      expect(body.promote_to_global).toBe(false);
     });
   });
 
-describe("训练页 —— 样本标签来源", () => {
-  /** antd Select 的展开挂在 `.ant-select-selector` 上，点外层 div 不会打开下拉。 */
-  async function openDatasetSelect() {
-    const select = screen.getByTestId("dataset-select");
-    const selector = select.querySelector(".ant-select-selector");
-    expect(selector).toBeTruthy();
-    await userEvent.click(selector as HTMLElement);
-  }
-
-  it("默认用仓库 SZZ 标签，请求体里不带 dataset_id", async () => {
-    const calls = stubApi({ datasets: DATASETS_ONE });
-    renderWithState(<TrainingPage />, { view: "training", repo: 7 });
-
-    await screen.findByLabelText("树的数量");
-    await userEvent.click(screen.getByRole("button", { name: "开始训练" }));
-
-    await waitFor(() => expect(calls.some((c) => c.path.includes("/train"))).toBe(true));
-    const body = calls.find((c) => c.path.includes("/train"))?.body as Record<string, unknown>;
-    expect(body).not.toHaveProperty("dataset_id");
-  });
-
-  it("切到上传数据集后必须先选数据集才允许提交", async () => {
-    stubApi({ datasets: DATASETS_ONE });
-    renderWithState(<TrainingPage />, { view: "training", repo: 7 });
-
-    await screen.findByLabelText("树的数量");
-    await userEvent.click(screen.getByRole("radio", { name: "上传数据集" }));
-
-    expect((screen.getByRole("button", { name: "开始训练" }) as HTMLButtonElement).disabled).toBe(
-      true,
-    );
-    expect(screen.getByText("请选择用于标注训练样本的数据集")).toBeTruthy();
-
-    await openDatasetSelect();
-    const option = await screen.findByText("team-labels（12 条样本）");
-    await userEvent.click(option);
-
-    await waitFor(() =>
-      expect(
-        (screen.getByRole("button", { name: "开始训练" }) as HTMLButtonElement).disabled,
-      ).toBe(false),
-    );
-  });
-
-  it("选定数据集后请求体带上 dataset_id，并在批次里展示匹配条数", async () => {
-    const calls = stubApi({
-      datasets: DATASETS_ONE,
-      batch: {
-        code: 0,
-        message: "ok",
-        traceId: "t",
-        data: {
-          batch_id: "batch-1",
-          status: "DONE",
-          progress: 100,
-          stage: "TRAINING",
-          error: null,
-          config: {
-            models: ["random_forest"],
-            train_ratio: 0.8,
-            split_strategy: "time",
-            dataset_id: 9,
-            uploaded_matched: 8,
-          },
-          models: [
-            {
-              model_run_id: 12,
-              model_type: "random_forest",
-              status: "DONE",
-              auc: 0.812,
-              f1: 0.7,
-              precision: 0.66,
-              recall_at_20pct_loc: 0.5,
-              popt: 0.31,
-              mcc: 0.42,
-              is_active: true,
-              error: null,
-              history: [],
-            },
-          ],
-          train_count: 40,
-          test_count: 11,
-        },
-      },
-    });
-    renderWithState(<TrainingPage />, { view: "training", repo: 7 });
-
-    await screen.findByLabelText("树的数量");
-    await userEvent.click(screen.getByRole("radio", { name: "上传数据集" }));
-    await openDatasetSelect();
-    await userEvent.click(await screen.findByText("team-labels（12 条样本）"));
-    await userEvent.click(screen.getByRole("button", { name: "开始训练" }));
-
-    await waitFor(() => expect(calls.some((c) => c.path.includes("/train"))).toBe(true));
-    const body = calls.find((c) => c.path.includes("/train"))?.body as Record<string, unknown>;
-    expect(body.dataset_id).toBe(9);
-
-    const summary = await screen.findByTestId("batch-label-source");
-    expect(summary.textContent).toContain("team-labels");
-    // 匹配条数由训练线程写入 config，第一次渲染可能还在「正在统计」，要等到轮询回来
-    await waitFor(() => expect(summary.textContent).toContain("匹配 8 条"), { timeout: 8000 });
-  });
-
-  it("没有任何数据集时提示先去上传，而不是给一个空下拉", async () => {
-    stubApi({ datasets: DATASETS_EMPTY });
-    renderWithState(<TrainingPage />, { view: "training", repo: 7 });
-
-    await screen.findByLabelText("树的数量");
-    await userEvent.click(screen.getByRole("radio", { name: "上传数据集" }));
-
-    expect(await screen.findByText(/还没有上传任何数据集/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "前往数据集页上传 CSV" })).toBeTruthy();
-  });
-});

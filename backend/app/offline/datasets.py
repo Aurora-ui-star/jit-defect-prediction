@@ -17,8 +17,6 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError, ErrorCode
 from app.models.dataset import Dataset
-from app.models.dataset_sample import DatasetSample as DatasetSampleRow
-from app.offline.features import FEATURE_TO_COLUMN
 from app.repositories import DatasetRepo
 
 
@@ -44,7 +42,6 @@ class DatasetSample:
     commit_hash: str
     is_defect_introducing: bool
     defect_type: str | None = None
-    source_project: str | None = None
     committed_at: datetime | None = None
     features: dict[str, float] = field(default_factory=dict)
 
@@ -56,8 +53,6 @@ class ImportReport:
     sample_count: int
     dropped_invalid: int
     dropped_duplicate: int
-    rows_total: int = 0
-    positives: int = 0
 
     def quality_note(self) -> str:
         parts = [f"导入 {self.sample_count} 条样本"]
@@ -108,8 +103,6 @@ _COMMIT_ALIASES: tuple[str, ...] = ("commit_hash", "transactionid", "commit")
 _LABEL_ALIASES: tuple[str, ...] = ("is_buggy", "is_defect_introducing", "bug")
 #: 提交时间列：原始 Kamei 用 `commitdate`。
 _DATE_ALIASES: tuple[str, ...] = ("committed_at", "commitdate", "commit_date", "date")
-#: 公开数据集的项目列：合并版 Kamei 用它区分 bugzilla / jdt 等项目。
-_PROJECT_ALIASES: tuple[str, ...] = ("source_project", "project", "project_name", "repo")
 
 
 def detect_layout(columns: Iterable[str]) -> CsvLayout:
@@ -132,14 +125,12 @@ def detect_layout(columns: Iterable[str]) -> CsvLayout:
             "无法识别标签列，请提供 is_buggy、is_defect_introducing 或 bug",
         )
     date = next((name for name in _DATE_ALIASES if name in present), None)
-    project = next((name for name in _PROJECT_ALIASES if name in present), None)
     features = {column: name for column, name in FEATURE_ALIASES.items() if column in present}
     return CsvLayout(
         commit_column=commit,
         label_column=label,
         defect_type_column="defect_type" if "defect_type" in present else None,
         date_column=date,
-        project_column=project,
         feature_columns=features or None,
     )
 
@@ -151,8 +142,6 @@ class CsvLayout:
     commit_column: str = "commit_hash"
     label_column: str = "is_buggy"
     defect_type_column: str | None = "defect_type"
-    #: 项目/仓库列；合并版公开数据集用它区分来源项目
-    project_column: str | None = None
     #: 提交时间列；给出后才能按时间切分训练/测试集
     date_column: str | None = None
     #: 特征列映射：CSV 列名 → 本项目特征名（如 ``{"ns": "NS"}``）
@@ -201,10 +190,7 @@ class CsvDatasetLoader:
         seen: set[str] = set()
         dropped_invalid = 0
         dropped_duplicate = 0
-        positives = 0
-        rows_total = 0
         for row in reader:
-            rows_total += 1
             commit_hash = (row.get(layout.commit_column) or "").strip()
             label = self._parse_label(row.get(layout.label_column), layout)
             if not commit_hash or label is None:
@@ -214,14 +200,11 @@ class CsvDatasetLoader:
                 dropped_duplicate += 1
                 continue
             seen.add(commit_hash)
-            if label:
-                positives += 1
             rows.append(
                 DatasetSample(
                     commit_hash=commit_hash,
                     is_defect_introducing=label,
                     defect_type=self._defect_type(row, layout),
-                    source_project=self._source_project(row, layout),
                     committed_at=self._committed_at(row, layout),
                     features=self._features(row, layout),
                 )
@@ -232,8 +215,6 @@ class CsvDatasetLoader:
                 sample_count=len(rows),
                 dropped_invalid=dropped_invalid,
                 dropped_duplicate=dropped_duplicate,
-                rows_total=rows_total,
-                positives=positives,
             ),
         )
 
@@ -252,12 +233,6 @@ class CsvDatasetLoader:
             return None
         return (row.get(column) or "").strip() or None
 
-    def _source_project(self, row: dict[str, str], layout: CsvLayout) -> str | None:
-        column = layout.project_column
-        if not column:
-            return None
-        return (row.get(column) or "").strip() or None
-
     def _committed_at(self, row: dict[str, str], layout: CsvLayout) -> datetime | None:
         """解析提交时间列；缺列或格式不认识时返回 None（无法按时间切分）。"""
         column = layout.date_column
@@ -271,12 +246,9 @@ class CsvDatasetLoader:
         features: dict[str, float] = {}
         for column, name in mapping.items():
             try:
-                value = float(str(row.get(column) or "0").strip() or 0.0)
+                features[name] = float(str(row.get(column) or "0").strip() or 0.0)
             except ValueError:
-                value = 0.0
-            # 同时写入两种口径：训练链路用 NS，dataset_sample 持久化用 f1_ns。
-            features[name] = value
-            features[FEATURE_TO_COLUMN.get(name, name)] = value
+                features[name] = 0.0
         return features
 
 
@@ -295,12 +267,6 @@ def parse_commit_date(raw: str | None) -> datetime | None:
     value = (raw or "").strip()
     if not value:
         return None
-    # 本系统导出的合并 CSV 用 ISO 格式（2001-12-12T17:41:00），
-    # 也可能带时区或 Z 后缀，优先交给 fromisoformat。
-    try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        pass
     for fmt in _DATE_FORMATS:
         try:
             return datetime.strptime(value, fmt)
@@ -327,11 +293,6 @@ def supported_keys() -> tuple[str, ...]:
     return tuple(sorted(_REGISTRY))
 
 
-def available_specs() -> tuple[DatasetSpec, ...]:
-    """返回当前注册的数据集清单，供「可导入公开数据集」接口展示。"""
-    return tuple(loader.spec for loader in _REGISTRY.values())
-
-
 def get_loader(dataset_key: str) -> DatasetLoader:
     """按标识取插件；未注册即视为「标识不受支持」。"""
     try:
@@ -353,12 +314,10 @@ def import_dataset(
     source_url: str | None = None,
     label_scheme: str | None = None,
     clean: bool = True,
-) -> tuple[Dataset, ImportReport]:
-    """导入一个受支持的公开数据集，落库样本并返回质量报告。
+) -> Dataset:
+    """导入一个受支持的公开数据集并登记（3.9 的业务逻辑 ①~④）。
 
-    与 CSV 上传共用 ``dataset_sample`` 表，因此导入后可以浏览样本、统计标签分布，
-    并在提交哈希匹配时直接作为训练标签来源。重复导入、标识不受支持、质量校验
-    未通过分别抛对应错误码。
+    重复导入返回既有登记的提示；标识不受支持、质量校验未通过分别抛对应错误码。
     """
     existing = DatasetRepo(session).get_by_key(dataset_key)
     if existing is not None:
@@ -375,28 +334,9 @@ def import_dataset(
             source_url=source_url or loader.spec.source_url,
             label_scheme=label_scheme or loader.spec.label_scheme,
             sample_count=result.report.sample_count,
-            rows_total=result.report.rows_total,
-            rows_invalid=result.report.dropped_invalid,
-            rows_duplicate=result.report.dropped_duplicate,
-            positives=result.report.positives,
             quality_note=result.report.quality_note(),
         )
     )
-    rows = [
-        {
-            "dataset_id": dataset.id,
-            "commit_hash": sample.commit_hash,
-            "is_defect_introducing": sample.is_defect_introducing,
-            "defect_type": sample.defect_type,
-            "source_project": sample.source_project,
-            "committed_at": sample.committed_at,
-            "features": sample.features or None,
-        }
-        for sample in result.samples
-    ]
-    # 公开数据集可能到 20 万行，分批 bulk insert 避免 ORM 单条 flush 过慢。
-    for start in range(0, len(rows), 5000):
-        session.bulk_insert_mappings(DatasetSampleRow, rows[start : start + 5000])
     session.commit()
     session.refresh(dataset)
-    return dataset, result.report
+    return dataset

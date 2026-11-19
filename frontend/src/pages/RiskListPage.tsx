@@ -211,15 +211,14 @@ export function RiskListPage() {
    * 只带 sort 与 risk_level，不带分页——导出的是「整个筛选结果」而非当前页，
    * 这一点与后端的导出契约一致。
    */
-  const handleExport = async (format: "csv" | "xlsx" = "csv") => {
+  const handleExport = async () => {
     if (repositoryId === null || exporting) return;
     setExporting(true);
     try {
-      const result = await exportRiskList(
-        repositoryId,
-        { sort, risk_level: level ?? undefined },
-        format,
-      );
+      const result = await exportRiskList(repositoryId, {
+        sort,
+        risk_level: level ?? undefined,
+      });
       saveBlob(result.blob, sanitizeFilename(result.filename));
       message.success(
         result.rowCount === null
@@ -486,22 +485,10 @@ export function RiskListPage() {
               disabled={loading || exporting || repositoryId === null || (data?.total ?? 0) === 0}
               title={(data?.total ?? 0) === 0 ? "当前筛选条件下没有可导出的提交" : undefined}
               onClick={() => {
-                void handleExport("csv");
+                void handleExport();
               }}
             >
               {exporting ? "导出中…" : "导出 CSV"}
-            </Button>
-            <Button
-              type="text"
-              size="small"
-              className="inline-action"
-              disabled={loading || exporting || repositoryId === null || (data?.total ?? 0) === 0}
-              title={(data?.total ?? 0) === 0 ? "当前筛选条件下没有可导出的提交" : undefined}
-              onClick={() => {
-                void handleExport("xlsx");
-              }}
-            >
-              导出 Excel
             </Button>
             <Button
               type="text"

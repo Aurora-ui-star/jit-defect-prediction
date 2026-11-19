@@ -150,8 +150,10 @@ def start_dataset_training(session: Session, payload: dict) -> dict:
     batch_id = uuid.uuid4().hex
     config["split"] = {"train_samples": len(train), "test_samples": len(test)}
     config["scope"] = SCOPE
+    config["data_source"] = "public_dataset"
     config["dataset_id"] = dataset.id
     config["dataset_key"] = dataset.dataset_key
+    config["dataset_name"] = dataset.name
 
     runs: dict[str, ModelRun] = {}
     for model_type in config["models"]:

@@ -110,8 +110,22 @@ function PredictPageInner() {
     );
   }, []);
 
+  /** 每个来源池拆成「每算法最新」与「其余历史」两组，避免历史版本淹没主列表。 */
+  const splitLatest = useCallback(
+    (pool: ModelItem[]) => {
+      const latest = latestByAlgorithm(pool);
+      const latestIds = new Set(latest.map((item) => item.id));
+      const history = pool
+        .filter((item) => !latestIds.has(item.id))
+        .sort((left, right) =>
+          (right.trained_at ?? "").localeCompare(left.trained_at ?? ""),
+        );
+      return { latest, history };
+    },
+    [latestByAlgorithm],
+  );
+
   const visibleModels = useMemo(() => {
-    if (showHistory) return models;
     return [
       ...latestByAlgorithm(
         repo === null ? [] : models.filter((item) => item.repository_id === repo),
@@ -125,7 +139,7 @@ function PredictPageInner() {
         models.filter((item) => item.data_source === "public_dataset"),
       ),
     ];
-  }, [models, repo, showHistory, latestByAlgorithm]);
+  }, [models, repo, latestByAlgorithm]);
 
   useEffect(() => {
     if (
@@ -167,62 +181,54 @@ function PredictPageInner() {
   }, [model, visibleModels, repo]);
 
   const modelOptions = useMemo(() => {
-    const toOption = (item: ModelItem) => ({
+    const toOption = (item: ModelItem, withTime = false) => ({
       value: item.id,
       label: `${modelDisplayName(item)}（${modelSourceLabel(item, repositories)} · AUC ${
         item.auc === null ? "—" : item.auc.toFixed(3)
-      }）`,
+      }${withTime ? ` · ${(item.trained_at ?? "").replace("T", " ").slice(0, 16)}` : ""}）`,
     });
-    const groups = [
+    const groups: { label: string; options: { value: number; label: string }[] }[] = [];
+    const pools = [
       {
         label: "本仓库模型",
-        options: (showHistory
-          ? repo === null
-            ? []
-            : models.filter((item) => item.repository_id === repo)
-          : latestByAlgorithm(
-              repo === null ? [] : models.filter((item) => item.repository_id === repo),
-            )
-        ).map(toOption),
+        pool: repo === null ? [] : models.filter((item) => item.repository_id === repo),
       },
       {
         label: "全局兜底",
-        options: (showHistory
-          ? models.filter(
-              (item) =>
-                item.repository_id == null && item.data_source !== "public_dataset",
-            )
-          : latestByAlgorithm(
-              models.filter(
-                (item) =>
-                  item.repository_id == null && item.data_source !== "public_dataset",
-              ),
-            )
-        ).map(toOption),
+        pool: models.filter(
+          (item) => item.repository_id == null && item.data_source !== "public_dataset",
+        ),
       },
       {
         label: "公开数据集基准",
-        options: (showHistory
-          ? models.filter((item) => item.data_source === "public_dataset")
-          : latestByAlgorithm(
-              models.filter((item) => item.data_source === "public_dataset"),
-            )
-        ).map(toOption),
+        pool: models.filter((item) => item.data_source === "public_dataset"),
       },
     ];
+    for (const { label, pool } of pools) {
+      const { latest, history } = splitLatest(pool);
+      if (latest.length > 0) {
+        groups.push({ label, options: latest.map((item) => toOption(item)) });
+      }
+      if (showHistory && history.length > 0) {
+        groups.push({
+          label: `${label} · 历史版本`,
+          options: history.map((item) => toOption(item, true)),
+        });
+      }
+    }
     if (showHistory) {
       groups.push({
-        label: "其他仓库 / 历史版本",
+        label: "其他仓库",
         options: models
           .filter(
             (item) =>
               item.repository_id !== repo && item.repository_id != null,
           )
-          .map(toOption),
+          .map((item) => toOption(item, true)),
       });
     }
     return groups.filter((group) => group.options.length > 0);
-  }, [models, repo, repositories, showHistory, latestByAlgorithm]);
+  }, [models, repo, repositories, showHistory, splitLatest]);
 
   const handleRun = async () => {
     if (repo === null || selectedModel === null) return;

@@ -9,7 +9,7 @@ import {
   Tag,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { asApiError } from "../api/client";
 import {
@@ -36,10 +36,9 @@ import { DistributionCompare } from "../components/charts/DistributionCompare";
 import { LabelRateChart } from "../components/charts/LabelRateChart";
 import { CsvUploadCard } from "../components/CsvUploadCard";
 import { DatasetImportCard } from "../components/DatasetImportCard";
-import { DatasetRegistryCard } from "../components/DatasetRegistryCard";
+import { ImportedDatasetTable } from "../components/ImportedDatasetTable";
 import { FilterBar } from "../components/console/FilterBar";
 import { PageFrame } from "../components/console/PageFrame";
-import { StatTile } from "../components/console/StatTile";
 import { formatRepositoryLabel } from "../utils/repositoryLabel";
 import { SectionCard } from "../components/console/SectionCard";
 import { WorkflowNext } from "../components/console/WorkflowNext";
@@ -51,6 +50,7 @@ import { FEATURE_META, formatFeatureValue } from "../utils/features";
 import { formatAuthor, formatDateTime } from "../utils/format";
 import { sanitizeFilename, saveBlob } from "../utils/download";
 import { usePersistedSetting } from "../hooks/usePersistedSetting";
+import { useAutoRefresh } from "../hooks/useAutoRefresh";
 
 /** 每页条数，与后端分页约定一致。 */
 const PAGE_SIZE = 20;
@@ -62,7 +62,7 @@ const CLEANING_STEPS: { value: CleaningStep; label: string; hint: string }[] = [
   {
     value: "resolve_inconsistent",
     label: "处理不一致标注",
-    hint: "14 维特征相同、标注却相反的样本（标签噪声），整组排除",
+    hint: "14 维特征完全相同、标注却相反的样本（标签噪声），整组排除",
   },
 ];
 
@@ -91,6 +91,17 @@ function LabelTag({ label }: { label: boolean | null }) {
 /** 百分比格式化；null 显示「—」而不是 0%。 */
 function formatRate(rate: number | null): string {
   return rate === null ? "—" : `${(rate * 100).toFixed(1)}%`;
+}
+
+/** 统计数字卡片。 */
+function StatTile({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  return (
+    <div className="stat-tile ui-kpi">
+      <span className="stat-tile-label ui-kpi-label">{label}</span>
+      <strong className="stat-tile-value ui-kpi-value">{value}</strong>
+      {hint && <span className="stat-tile-hint ui-kpi-hint">{hint}</span>}
+    </div>
+  );
 }
 
 /** 展开行里的 14 维特征表。 */
@@ -167,13 +178,10 @@ export function DatasetPage() {
   const consoleState = useConsoleState();
   const repositoryId = consoleState.repo;
   const featureSet = consoleState.featureSet;
-  const { items: repositories } = useRepositories();
+  const { items: repositories, reload: reloadRepositories } = useRepositories();
   const [labeledOnly, setLabeledOnly] = useState(false);
+  const [datasetMode, setDatasetMode] = useState<"repo" | "public">("repo");
   const [datasetRefresh, setDatasetRefresh] = useState(0);
-  const [datasetMode, setDatasetMode] = usePersistedSetting<"repo" | "public">(
-    "dataset.mode",
-    "repo",
-  );
 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(PAGE_SIZE);
@@ -235,6 +243,39 @@ export function DatasetPage() {
     if (repositoryId === null) return;
     void loadSamples(page);
   }, [repositoryId, page, loadSamples]);
+
+  /** 当前仓库的离线分析状态：解析中要自己轮询，否则用户必须手动刷新才能看到样本。 */
+  const currentRepository = useMemo(
+    () => repositories.find((item) => item.id === repositoryId) ?? null,
+    [repositories, repositoryId],
+  );
+  const analyzing =
+    currentRepository?.status === "QUEUED" || currentRepository?.status === "RUNNING";
+  const wasAnalyzingRef = useRef(false);
+
+  // 分析中每 5 秒刷新一次仓库状态与样本（提交边解析边入库，数字会一直涨）
+  useEffect(() => {
+    if (!analyzing || repositoryId === null) return;
+    const timer = window.setInterval(() => {
+      void reloadRepositories();
+      void loadSamples(page);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [analyzing, repositoryId, reloadRepositories, loadSamples, page]);
+
+  // 分析刚结束（DONE / FAILED）时再补一次，保证最后一批提交的样本不落下
+  useEffect(() => {
+    if (wasAnalyzingRef.current && !analyzing && repositoryId !== null) {
+      void loadSamples(page);
+    }
+    wasAnalyzingRef.current = analyzing;
+  }, [analyzing, repositoryId, loadSamples, page]);
+
+  // 训练、预测等操作完成后会广播数据变更；回到本页或窗口重新聚焦时也自动刷新
+  useAutoRefresh(() => {
+    void reloadRepositories();
+    void loadSamples(page);
+  });
 
   // 按年正例率与样本表分开加载：它是概览，不该拖慢主表
   useEffect(() => {
@@ -324,11 +365,11 @@ export function DatasetPage() {
     }
   };
 
-  const handleExport = async (format: "csv" | "xlsx" = "csv") => {
+  const handleExport = async () => {
     if (repositoryId === null || exporting) return;
     setExporting(true);
     try {
-      const result = await exportSamples(repositoryId, featureSet, format);
+      const result = await exportSamples(repositoryId, featureSet);
       saveBlob(result.blob, sanitizeFilename(result.filename));
       message.success(
         result.rowCount === null
@@ -385,7 +426,7 @@ export function DatasetPage() {
         description={
           datasetMode === "repo"
             ? "自己收集：接入 Git 仓库，用 SZZ 回溯缺陷并计算 Kamei 14 维特征。"
-            : "公开数据集：导入 Kamei JIT / JIT-Defects4J 或上传 CSV/Excel，做质量分析与基准训练。"
+            : "公开数据集：导入 Kamei JIT / JIT-Defects4J 或上传 CSV，查看样本与质量。"
         }
         actions={
           datasetMode === "repo" ? (
@@ -403,14 +444,6 @@ export function DatasetPage() {
               onClick={() => void handleExport()}
             >
               导出样本 CSV
-            </Button>
-            <Button
-              className="soft-button"
-              loading={exporting}
-              disabled={repositoryId === null}
-              onClick={() => void handleExport("xlsx")}
-            >
-              导出样本 Excel
             </Button>
           </>
           ) : null
@@ -453,62 +486,51 @@ export function DatasetPage() {
       </SectionCard>
 
       {datasetMode === "repo" && (
-        <SectionCard>
-          <FilterBar className="dataset-filter">
-            <div className="filter-block">
-              <span className="filter-label">仓库</span>
-              <Select
-                aria-label="仓库"
-                style={{ minWidth: 280 }}
-                value={repositoryId ?? undefined}
-                placeholder="选择仓库"
-                onChange={handleRepositoryChange}
-                options={repositories.map((repo) => ({
-                  value: repo.id,
-                  label: formatRepositoryLabel(repo),
-                }))}
-              />
-            </div>
-            <div className="filter-block">
-              <span className="filter-label">特征集</span>
-              <Select
-                aria-label="特征集"
-                style={{ minWidth: 180 }}
-                value={featureSet}
-                onChange={handleFeatureSetChange}
-                options={FEATURE_SET_OPTIONS}
-              />
-            </div>
-            <div className="filter-block filter-check">
-              <Checkbox
-                checked={labeledOnly}
-                onChange={(event) => {
-                  setLabeledOnly(event.target.checked);
-                  setPage(1);
-                }}
-              >
-                只看已标注
-              </Checkbox>
-            </div>
-          </FilterBar>
-        </SectionCard>
-      )}
-
-      {datasetMode === "public" && (
         <>
-          <div className="dataset-import-grid">
-            <DatasetImportCard onImported={() => setDatasetRefresh((value) => value + 1)} />
-            <CsvUploadCard onUploaded={() => setDatasetRefresh((value) => value + 1)} />
+
+      <SectionCard>
+        <FilterBar className="dataset-filter">
+          <div className="filter-block">
+            <span className="filter-label">仓库</span>
+            <Select
+              aria-label="仓库"
+              style={{ minWidth: 280 }}
+              value={repositoryId ?? undefined}
+              placeholder="选择仓库"
+              onChange={handleRepositoryChange}
+              options={repositories.map((repo) => ({
+                value: repo.id,
+                label: formatRepositoryLabel(repo),
+              }))}
+            />
           </div>
-          <DatasetRegistryCard refreshKey={datasetRefresh} />
-        </>
-      )}
+          <div className="filter-block">
+            <span className="filter-label">特征集</span>
+            <Select
+              aria-label="特征集"
+              style={{ minWidth: 180 }}
+              value={featureSet}
+              onChange={handleFeatureSetChange}
+              options={FEATURE_SET_OPTIONS}
+            />
+          </div>
+          <div className="filter-block filter-check">
+            <Checkbox
+              checked={labeledOnly}
+              onChange={(event) => {
+                setLabeledOnly(event.target.checked);
+                setPage(1);
+              }}
+            >
+              只看已标注
+            </Checkbox>
+          </div>
+        </FilterBar>
+      </SectionCard>
 
-      {datasetMode === "repo" && (
-        <>
-          {error && (
-            <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />
-          )}
+      {error && (
+        <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />
+      )}
 
       <div className="stat-row">
         <StatTile label="样本总数" value={stats ? String(stats.total) : "—"} hint="该仓库已构建样本" />
@@ -718,6 +740,18 @@ export function DatasetPage() {
           </>
         }
       />
+        </>
+      )}
+
+      {datasetMode === "public" && (
+        <>
+          <div className="dataset-import-grid">
+            <DatasetImportCard
+              onImported={() => setDatasetRefresh((value) => value + 1)}
+            />
+            <CsvUploadCard onUploaded={() => setDatasetRefresh((value) => value + 1)} />
+          </div>
+          <ImportedDatasetTable refreshKey={datasetRefresh} />
         </>
       )}
     </PageFrame>

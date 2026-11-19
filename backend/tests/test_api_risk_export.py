@@ -10,7 +10,6 @@ import csv
 import io
 from datetime import datetime
 
-from openpyxl import load_workbook
 from sqlalchemy.orm import Session
 
 from app.models.commit import Commit
@@ -78,24 +77,6 @@ def test_export_returns_header_and_rows(client, session: Session) -> None:
     assert rows[1][1] == "dev2"
     assert rows[1][2] == "2026-01-02T00:00:00"
     assert rows[1][3] == "0.900000"
-
-
-def test_export_returns_xlsx(client, session: Session) -> None:
-    repository = _seed(session, [("HIGH", 0.9, 2)])
-
-    response = client.get(
-        f"/api/v1/repositories/{repository.id}/predictions/export",
-        params={"format": "xlsx"},
-    )
-
-    assert response.status_code == 200
-    assert response.headers["content-type"].startswith(
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    )
-    workbook = load_workbook(io.BytesIO(response.content), read_only=True)
-    rows = list(workbook.active.iter_rows(values_only=True))
-    assert list(rows[0]) == HEADER
-    assert rows[1][4] == "HIGH"
 
 
 def test_export_applies_risk_level_filter(client, session: Session) -> None:

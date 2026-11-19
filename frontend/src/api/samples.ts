@@ -182,12 +182,10 @@ export function fetchLabelStats(
 export function exportSamples(
   repositoryId: number,
   featureSet: FeatureSet,
-  format: "csv" | "xlsx" = "csv",
 ): Promise<DownloadResult> {
   const params = new URLSearchParams({ feature_set: featureSet });
-  if (format !== "csv") params.set("format", format);
   return apiDownload(`/repositories/${repositoryId}/samples/export?${params.toString()}`, {
-    fallbackFilename: `samples_${repositoryId}_${featureSet.replace("+", "_")}.${format}`,
+    fallbackFilename: `samples_${repositoryId}_${featureSet.replace("+", "_")}.csv`,
     countHeader: "X-Sample-Count",
   });
 }

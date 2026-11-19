@@ -6,7 +6,8 @@ import {
   fetchAvailableDatasets,
   importDataset,
 } from "../api/datasets";
-import type { AvailableDataset, ImportedDataset } from "../api/types";
+import type { AvailableDataset } from "../api/datasets";
+import type { ImportedDataset } from "../api/types";
 import { SectionCard } from "./console/SectionCard";
 
 /** 把后端错误码翻译成用户能照着做的提示。 */
@@ -165,26 +166,6 @@ export function DatasetImportCard({ onImported }: DatasetImportCardProps = {}) {
               { key: "source", label: "来源", children: result.source_url ?? "—" },
               { key: "label", label: "标签口径", children: result.label_scheme ?? "—" },
               { key: "count", label: "有效样本", children: result.sample_count },
-              {
-                key: "rows",
-                label: "原始行数",
-                children: result.quality?.rows ?? result.rows_total ?? "—",
-              },
-              {
-                key: "invalid",
-                label: "无效行",
-                children: result.quality?.invalid ?? result.rows_invalid ?? "—",
-              },
-              {
-                key: "duplicates",
-                label: "重复行",
-                children: result.quality?.duplicates ?? result.rows_duplicate ?? "—",
-              },
-              {
-                key: "positives",
-                label: "正例数",
-                children: result.quality?.positives ?? result.positives ?? "—",
-              },
               { key: "quality", label: "质量结论", children: result.quality_note },
               { key: "at", label: "导入时间", children: result.imported_at },
             ]}
@@ -205,7 +186,7 @@ export function DatasetImportCard({ onImported }: DatasetImportCardProps = {}) {
           {alreadyImported
             ? "该数据集已导入，可在下方「数据集资产」中查看样本与质量明细。"
             : fileMissing
-              ? `请把 ${selectedAvailability?.file_name ?? "数据集 CSV"} 放到仓库根目录 datasets/ 下，或改用右侧 CSV 上传。`
+              ? "请把数据集 CSV 放到仓库根目录 datasets/ 下，或改用右侧 CSV 上传。"
               : selectedOption
                 ? `当前选择：${selectedOption.label}；导入后样本会落库，可浏览并用于基准训练。`
                 : "导入后样本会落库。"}

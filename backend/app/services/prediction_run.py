@@ -74,15 +74,8 @@ def run_prediction(session: Session, *, model_run_id: int, repository_id: int) -
         )
 
     names = input_feature_names(model.feature_set, semantic_dim)
-    selected = (model.config or {}).get("selected_features")
-    if isinstance(selected, list) and selected:
-        names = [str(name) for name in selected]
-    history_names = [name for name in names if not name.startswith("s")] or list(ALL_FEATURES)
-    windows = history_windows(
-        [_sample_for_history(commit) for _, commit in vectors],
-        feature_names=history_names,
-    )
-    pad = [0.0] * (HISTORY_STEPS * len(history_names))
+    windows = history_windows([_sample_for_history(commit) for _, commit in vectors])
+    pad = [0.0] * (HISTORY_STEPS * len(ALL_FEATURES))
 
     commit_ids: list[int] = []
     features: list[list[float]] = []

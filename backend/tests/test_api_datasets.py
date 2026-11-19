@@ -36,6 +36,19 @@ def csv_dataset(tmp_path: Path):
     clear_registry()
 
 
+def test_available_datasets_lists_builtin_keys(client) -> None:
+    response = client.get("/api/v1/datasets/available")
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    keys = {item["key"] for item in data["items"]}
+    assert {"kamei2013_jit", "kamei2013_jit_mozilla", "jit_defects4j"} <= keys
+    assert all(
+        {"key", "name", "file_exists", "imported"} <= set(item)
+        for item in data["items"]
+    )
+
+
 def test_import_dataset_endpoint_success(client, csv_dataset) -> None:
     response = client.post("/api/v1/datasets/import", json={"dataset_key": KEY})
 
@@ -46,9 +59,6 @@ def test_import_dataset_endpoint_success(client, csv_dataset) -> None:
     assert body["data"]["sample_count"] == 2
     assert body["data"]["label_scheme"] == "binary"
     assert body["data"]["imported_at"]
-    assert body["data"]["quality"]["rows"] == 2
-    assert body["data"]["quality"]["valid"] == 2
-    assert body["data"]["quality"]["positives"] == 1
 
 
 def test_import_dataset_endpoint_unknown_key(client, csv_dataset) -> None:
@@ -72,7 +82,7 @@ def test_import_dataset_endpoint_duplicate(client, csv_dataset) -> None:
 def test_import_dataset_endpoint_quality_failure(client, tmp_path: Path) -> None:
     clear_registry()
     path = tmp_path / "bad.csv"
-    path.write_text("ident,value\nx,1\n", encoding="utf-8")
+    path.write_text("sha,label\nx,1\n", encoding="utf-8")
     _register(path, "bad")
 
     response = client.post("/api/v1/datasets/import", json={"dataset_key": "bad"})
@@ -90,79 +100,6 @@ def test_list_datasets_empty(client) -> None:
     body = response.json()
     assert body["code"] == 0
     assert body["data"] == {"total": 0, "items": []}
-
-
-def test_list_available_datasets_reports_file_state(client, csv_dataset) -> None:
-    response = client.get("/api/v1/datasets/available")
-
-    assert response.status_code == 200
-    items = response.json()["data"]["items"]
-    assert items == [
-        {
-            "key": KEY,
-            "name": "API 数据集",
-            "source_url": "https://example.com/api.csv",
-            "label_scheme": "binary",
-            "file_name": "api.csv",
-            "file_exists": True,
-            "imported": False,
-            "dataset_id": None,
-        }
-    ]
-
-
-HASH_A = "a" * 40
-HASH_B = "b" * 40
-
-
-@pytest.fixture()
-def matched_dataset(tmp_path: Path):
-    """注册一个包含 40 位提交哈希的公开数据集。"""
-    clear_registry()
-    path = tmp_path / "public.csv"
-    path.write_text(
-        "\n".join(
-            [
-                "commit,is_buggy,defect_type",
-                f"{HASH_A},1,空指针",
-                f"{HASH_B},0,",
-                f"{HASH_B},1,重复提交",
-            ]
-        )
-        + "\n",
-        encoding="utf-8",
-    )
-    _register(path, KEY)
-    yield
-    clear_registry()
-
-
-def test_import_persists_samples_and_exposes_quality(client, matched_dataset) -> None:
-    response = client.post("/api/v1/datasets/import", json={"dataset_key": KEY})
-
-    assert response.status_code == 200
-    data = response.json()["data"]
-    assert data["sample_count"] == 2
-    assert data["quality"] == {
-        "rows": 3,
-        "valid": 2,
-        "invalid": 0,
-        "duplicates": 1,
-        "positives": 1,
-        "quality_note": data["quality"]["quality_note"],
-    }
-
-    dataset_id = client.get("/api/v1/datasets").json()["data"]["items"][0]["id"]
-    samples = client.get(f"/api/v1/datasets/{dataset_id}/samples?page=1&size=10").json()["data"]
-    assert samples["total"] == 2
-    assert samples["stats"]["labeled"] == 2
-    assert samples["stats"]["positives"] == 1
-    assert samples["stats"]["defect_types"] == {"空指针": 1}
-    assert samples["items"][0]["defect_type"] == "空指针"
-
-    stats = client.get(f"/api/v1/datasets/{dataset_id}/stats").json()["data"]
-    assert stats["total"] == 2
-    assert stats["projects"] == {"未标注项目": {"total": 2, "positives": 1}}
 
 
 def test_list_datasets_returns_uploaded_metadata(client) -> None:

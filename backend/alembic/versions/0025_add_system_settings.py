@@ -1,7 +1,7 @@
 """新增系统级设置表。
 
 Revision ID: 0025_add_system_settings
-Revises: 0024_dataset_quality_details
+Revises: 0023_drop_cleaning_normalization
 Create Date: 2026-11-19
 
 新增 system_setting，解决全局缺陷阈值没有仓库时丢失、新建仓库回落到 0.5 的问题。
@@ -16,7 +16,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0025_add_system_settings"
-down_revision: str | None = "0024_dataset_quality_details"
+down_revision: str | None = "0023_drop_cleaning_normalization"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

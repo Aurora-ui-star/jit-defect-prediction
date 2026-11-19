@@ -4,7 +4,6 @@ import {
   Card,
   Checkbox,
   InputNumber,
-  Radio,
   Segmented,
   Select,
   Switch,
@@ -15,7 +14,7 @@ import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { asApiError } from "../api/client";
-import { fetchDatasetStats, fetchDatasets } from "../api/datasets";
+import { fetchDatasets } from "../api/datasets";
 import type { DatasetSummary } from "../api/datasets";
 import { modelLabel } from "../api/models";
 import type { FeatureSet } from "../api/samples";
@@ -60,8 +59,6 @@ const TRAIN_RATIO_MIN = 0.5;
 const TRAIN_RATIO_MAX = 0.9;
 
 /** 样本标签来源：仓库自身 SZZ 标签，或某个已上传数据集（变更 wire-dataset-labels-into-training）。 */
-type LabelSource = "szz" | "dataset";
-
 const FEATURE_SET_OPTIONS: { value: FeatureSet; label: string }[] = [
   { value: "kamei14", label: "仅 Kamei 14 维" },
   { value: "kamei14+semantic", label: "14 维 + 代码语义" },
@@ -215,22 +212,6 @@ export function TrainingPage() {
     "training.train_ratio",
     0.8,
   );
-  const [missingStrategy, setMissingStrategy] = usePersistedSetting<
-    "drop" | "zero" | "median" | "mean"
-  >("training.missing_strategy", "drop");
-  const [scaling, setScaling] = usePersistedSetting<"minmax" | "standardize">(
-    "training.scaling",
-    "minmax",
-  );
-  const [featureSelection, setFeatureSelection] = usePersistedSetting<"none" | "variance">(
-    "training.feature_selection",
-    "none",
-  );
-  const [featureKeep, setFeatureKeep] = usePersistedSetting<number>(
-    "training.feature_keep",
-    10,
-  );
-
   const [batch, setBatch] = useState<TrainingBatch | null>(null);
   const [lastBatches, setLastBatches] = usePersistedSetting<Record<string, string>>(
     "training.last_batches",
@@ -251,8 +232,6 @@ export function TrainingPage() {
   const [submitting, setSubmitting] = useState(false);
   const [pollStopped, setPollStopped] = useState<string | null>(null);
 
-  // 标签来源：默认走仓库 SZZ，切到数据集时必须选中一个具体数据集才允许提交
-  const [labelSource, setLabelSource] = useState<LabelSource>("szz");
   const [datasetId, setDatasetId] = useState<number | null>(null);
   const [datasets, setDatasets] = useState<DatasetSummary[]>([]);
   const [datasetsLoading, setDatasetsLoading] = useState(true);
@@ -260,10 +239,6 @@ export function TrainingPage() {
   const [trainingSource, setTrainingSource] = usePersistedSetting<
     "repo" | "dataset"
   >("training.source", "repo");
-  const [datasetProjects, setDatasetProjects] = useState<string[]>([]);
-  const [benchmarkProjects, setBenchmarkProjects] = useState<string[]>([]);
-  const [promoteToGlobal, setPromoteToGlobal] = useState(false);
-
   const failuresRef = useRef(0);
 
   // 旧版本曾把「全局兜底」作为训练来源；升级后回落到仓库训练。
@@ -300,30 +275,6 @@ export function TrainingPage() {
       setDatasetId(consoleState.dataset);
     }
   }, [consoleState.dataset, setTrainingSource]);
-
-  // 公开数据集来源下读取项目分布，供项目范围多选使用。
-  useEffect(() => {
-    if (trainingSource !== "dataset" || datasetId === null) {
-      setDatasetProjects([]);
-      return;
-    }
-    let cancelled = false;
-    fetchDatasetStats(datasetId)
-      .then((stats) => {
-        if (!cancelled) setDatasetProjects(Object.keys(stats.projects));
-      })
-      .catch(() => {
-        if (!cancelled) setDatasetProjects([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [trainingSource, datasetId]);
-
-  // 切换数据集后清空项目范围，避免上一个数据集的项目名残留。
-  useEffect(() => {
-    setBenchmarkProjects([]);
-  }, [datasetId]);
 
   // 算法清单：拿到后用默认值预填参数，并默认全选（与后端「不传即全部」的行为一致）
   useEffect(() => {
@@ -364,7 +315,7 @@ export function TrainingPage() {
     paramsInvalid.size === 0 &&
     (trainingSource === "dataset"
       ? datasetId !== null
-      : repositoryId !== null && (labelSource === "szz" || datasetId !== null));
+      : repositoryId !== null);
 
   /** 当前选中的数据集；数据集被删除后仍是 null，页面只显示 id。 */
   const selectedDataset = useMemo(
@@ -499,12 +450,6 @@ export function TrainingPage() {
         const started = await startDatasetTraining(benchmarkDatasetId, {
           models: selected,
           train_ratio: trainRatio,
-          projects: benchmarkProjects.length > 0 ? benchmarkProjects : undefined,
-          missing_strategy: missingStrategy,
-          scaling,
-          feature_selection: featureSelection,
-          feature_keep: featureKeep,
-          promote_to_global: promoteToGlobal,
           hyperparams,
         });
         setBatch({
@@ -516,15 +461,9 @@ export function TrainingPage() {
             feature_set: "kamei14",
             models: selected,
             train_ratio: trainRatio,
-            missing_strategy: missingStrategy,
-            scaling,
-            feature_selection: featureSelection,
-            feature_keep: featureKeep,
             hyperparams,
             dataset_id: benchmarkDatasetId,
             dataset_name: selectedDataset?.name,
-            dataset_projects:
-              benchmarkProjects.length > 0 ? benchmarkProjects : datasetProjects,
             data_source: "public_dataset",
           },
           split: null,
@@ -533,20 +472,12 @@ export function TrainingPage() {
         return;
       }
       if (repositoryId === null) return;
-      // 只有「上传数据集」模式才带 dataset_id；缺省即后端按 SZZ 标签训练，
-      // 不能传 null 冒充——后端会把 None 当成 SZZ 模式。
-      const trainingDatasetId = labelSource === "dataset" ? datasetId : null;
-      setBatchDatasetName(trainingDatasetId !== null ? (selectedDataset?.name ?? null) : null);
+      setBatchDatasetName(null);
       const started = await startTraining(repositoryId, {
         feature_set: featureSet,
         models: selected,
         train_ratio: trainRatio,
-        missing_strategy: missingStrategy,
-        scaling,
-        feature_selection: featureSelection,
-        feature_keep: featureKeep,
         hyperparams,
-        ...(trainingDatasetId !== null ? { dataset_id: trainingDatasetId } : {}),
       });
       setLastBatches((current) => ({
         ...current,
@@ -561,12 +492,8 @@ export function TrainingPage() {
           feature_set: featureSet,
           models: selected,
           train_ratio: trainRatio,
-          missing_strategy: missingStrategy,
-          scaling,
-          feature_selection: featureSelection,
-          feature_keep: featureKeep,
           hyperparams,
-          dataset_id: trainingDatasetId,
+          dataset_id: null,
         },
         split: null,
         models: [],
@@ -579,7 +506,7 @@ export function TrainingPage() {
   };
 
   const handleCompare = async () => {
-    if (repositoryId === null || !canSubmit || labelSource !== "szz") return;
+    if (repositoryId === null || !canSubmit) return;
     setComparisonStarting(true);
     setComparisonError(null);
     setComparison(null);
@@ -855,6 +782,14 @@ export function TrainingPage() {
             </>
           ) : trainingSource === "dataset" ? (
             <>
+              {datasetsError && (
+                <Alert
+                  type="error"
+                  showIcon
+                  style={{ gridColumn: "1 / -1" }}
+                  message={`读取数据集失败：${datasetsError}`}
+                />
+              )}
               <label className="ui-field">
                 <span className="ui-field-label">公开数据集</span>
                 <Select
@@ -869,28 +804,6 @@ export function TrainingPage() {
                   }))}
                 />
               </label>
-              {datasetId !== null && datasetProjects.length > 0 && (
-                <label className="ui-field">
-                  <span className="ui-field-label">项目范围</span>
-                  <Select
-                    className="project-range-select"
-                    mode="multiple"
-                    allowClear
-                    style={{ width: "100%" }}
-                    placeholder="全部项目"
-                    value={benchmarkProjects}
-                    onChange={setBenchmarkProjects}
-                    options={datasetProjects.map((project) => ({
-                      value: project,
-                      label: project,
-                    }))}
-                  />
-                  <span className="ui-field-hint">
-                    已选 {benchmarkProjects.length} 个；不选则使用全部{" "}
-                    {datasetProjects.length} 个项目，可多选。
-                  </span>
-                </label>
-              )}
             </>
           ) : (
             <div className="ui-field" style={{ gridColumn: "1 / -1" }}>
@@ -917,125 +830,7 @@ export function TrainingPage() {
               允许 {TRAIN_RATIO_MIN} ~ {TRAIN_RATIO_MAX}
             </span>
           </label>
-          <label className="ui-field">
-            <span className="ui-field-label">缺失值策略</span>
-            <Select
-              aria-label="缺失值策略"
-              style={{ width: "100%" }}
-              value={missingStrategy}
-              onChange={setMissingStrategy}
-              options={[
-                { value: "drop", label: "跳过缺失样本（默认）" },
-                { value: "zero", label: "缺失填 0" },
-                { value: "median", label: "缺失填中位数" },
-                { value: "mean", label: "缺失填均值" },
-              ]}
-            />
-          </label>
-          <label className="ui-field">
-            <span className="ui-field-label">特征缩放</span>
-            <Select
-              aria-label="特征缩放"
-              style={{ width: "100%" }}
-              value={scaling}
-              onChange={setScaling}
-              options={[
-                { value: "minmax", label: "Min-max（默认）" },
-                { value: "standardize", label: "Z-score 标准化" },
-              ]}
-            />
-          </label>
-          <label className="ui-field">
-            <span className="ui-field-label">特征选择</span>
-            <Select
-              aria-label="特征选择"
-              style={{ width: "100%" }}
-              value={featureSelection}
-              onChange={setFeatureSelection}
-              options={[
-                { value: "none", label: "使用全部特征（默认）" },
-                { value: "variance", label: "按方差保留 Top-K" },
-              ]}
-            />
-          </label>
-          {featureSelection === "variance" && (
-            <label className="ui-field">
-              <span className="ui-field-label">保留特征数</span>
-              <InputNumber
-                aria-label="保留特征数"
-                style={{ width: "100%" }}
-                min={1}
-                max={20}
-                precision={0}
-                value={featureKeep}
-                onChange={(next) => next !== null && setFeatureKeep(next)}
-              />
-            </label>
-          )}
         </div>
-
-        {trainingSource === "repo" && (
-        <div className="label-source-block">
-          <span className="ui-field-label">样本标签来源</span>
-          <Radio.Group
-            aria-label="样本标签来源"
-            value={labelSource}
-            onChange={(event) => setLabelSource(event.target.value as LabelSource)}
-            options={[
-              { value: "szz", label: "仓库 SZZ 标签（默认）" },
-              { value: "dataset", label: "上传数据集" },
-            ]}
-          />
-          {labelSource === "dataset" && (
-            <div className="label-source-detail">
-              {datasetsLoading ? (
-                <span className="muted">正在读取数据集…</span>
-              ) : datasetsError ? (
-                <Alert
-                  type="error"
-                  showIcon
-                  message={`读取数据集失败：${datasetsError}`}
-                  action={
-                    <Button size="small" onClick={() => goTo({ view: "datasets" })}>
-                      去数据集页
-                    </Button>
-                  }
-                />
-              ) : datasets.length === 0 ? (
-                <Alert
-                  type="info"
-                  showIcon
-                  message="还没有上传任何数据集，无法使用 CSV 标签训练。"
-                  action={
-                    <Button size="small" onClick={() => goTo({ view: "datasets" })}>
-                      前往数据集页上传 CSV
-                    </Button>
-                  }
-                />
-              ) : (
-                <>
-                  <Select
-                    data-testid="dataset-select"
-                    aria-label="选择数据集"
-                    style={{ width: "100%" }}
-                    placeholder="选择数据集"
-                    value={datasetId ?? undefined}
-                    onChange={(value) => setDatasetId(value)}
-                    options={datasets.map((dataset) => ({
-                      value: dataset.id,
-                      label: `${dataset.name}（${dataset.sample_count} 条样本）`,
-                    }))}
-                  />
-                  <span className="muted">
-                    上传 CSV 只提供标签，特征仍取本仓库已算好的特征；只有提交哈希能在本仓库特征中
-                    找到的样本会参与训练，其余样本会被跳过。
-                  </span>
-                </>
-              )}
-            </div>
-          )}
-        </div>
-        )}
 
         <div className="algo-groups">
           {[
@@ -1101,18 +896,8 @@ export function TrainingPage() {
                     ? "有参数取值不合法，请先修正"
                     : ratioInvalid
                       ? "训练集比例超出允许区间"
-                      : labelSource === "dataset" && datasetId === null
-                        ? "请选择用于标注训练样本的数据集"
-                        : `将训练 ${selected.length} 个模型`}
+                    : `将训练 ${selected.length} 个模型`}
             </span>
-            {trainingSource === "dataset" && (
-              <Checkbox
-                checked={promoteToGlobal}
-                onChange={(event) => setPromoteToGlobal(event.target.checked)}
-              >
-                训练后把最优模型用于全局兜底
-              </Checkbox>
-            )}
           </div>
           <div className="training-submit-actions">
             <Button
@@ -1129,7 +914,6 @@ export function TrainingPage() {
                 loading={comparisonStarting || comparisonId !== null}
                 disabled={
                   !canSubmit ||
-                  labelSource !== "szz" ||
                   comparisonStarting ||
                   comparisonId !== null
                 }

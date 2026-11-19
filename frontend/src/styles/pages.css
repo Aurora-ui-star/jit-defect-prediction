@@ -3486,3 +3486,19 @@
   }
 }
 
+
+/* 数据集导入：公开数据集面板 */
+.public-dataset-import-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+.public-dataset-import-row .ant-select {
+  min-width: 240px;
+}
+
+.public-dataset-table {
+  margin-top: 16px;
+}

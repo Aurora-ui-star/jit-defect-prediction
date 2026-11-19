@@ -41,16 +41,14 @@ export function fetchRiskPredictions(
 export function exportRiskList(
   repositoryId: number,
   query: Pick<RiskListQuery, "sort" | "risk_level"> = {},
-  format: "csv" | "xlsx" = "csv",
 ): Promise<DownloadResult> {
   const params = new URLSearchParams();
   if (query.sort) params.set("sort", query.sort);
   if (query.risk_level) params.set("risk_level", query.risk_level);
-  if (format !== "csv") params.set("format", format);
   const search = params.toString();
   const path = `/repositories/${repositoryId}/predictions/export${search ? `?${search}` : ""}`;
   return apiDownload(path, {
-    fallbackFilename: `risk_commits_${repositoryId}.${format}`,
+    fallbackFilename: `risk_commits_${repositoryId}.csv`,
     countHeader: "X-Risk-Count",
   });
 }

@@ -2,10 +2,6 @@
 
 from __future__ import annotations
 
-import io
-
-from openpyxl import Workbook
-
 from app.services import dataset_upload
 
 HEADER = "commit_hash,is_defect_introducing\n"
@@ -61,31 +57,6 @@ def test_upload_counts_invalid_and_duplicates(client) -> None:
     assert data["quality"]["valid"] == 1
     assert data["quality"]["duplicates"] == 1
     assert data["quality"]["invalid"] == 2
-    assert data["quality"]["positives"] == 1
-
-
-def test_upload_xlsx_uses_same_quality_pipeline(client) -> None:
-    workbook = Workbook()
-    sheet = workbook.active
-    sheet.append(["commit_hash", "is_defect_introducing"])
-    sheet.append(["a" * 40, True])
-    sheet.append(["b" * 40, False])
-    buffer = io.BytesIO()
-    workbook.save(buffer)
-
-    response = client.post(
-        "/api/v1/datasets/upload",
-        params={"name": "demo.xlsx", "source": "本地 Excel", "format": "xlsx"},
-        content=buffer.getvalue(),
-        headers={
-            "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        },
-    )
-
-    assert response.status_code == 201
-    data = response.json()["data"]
-    assert data["dataset"]["sample_count"] == 2
-    assert data["quality"]["valid"] == 2
     assert data["quality"]["positives"] == 1
 
 

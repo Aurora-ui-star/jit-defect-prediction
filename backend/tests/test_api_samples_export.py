@@ -11,7 +11,6 @@ import io
 from datetime import datetime
 
 import pytest
-from openpyxl import load_workbook
 from sqlalchemy.orm import Session
 
 from app.models.commit import Commit
@@ -257,27 +256,6 @@ def test_api_export_defaults_to_kamei14(client, session: Session) -> None:
 
     assert response.status_code == 200
     assert response.headers["x-sample-count"] == "1"
-
-
-def test_api_export_returns_xlsx_stream(client, session: Session) -> None:
-    repository = _repository(session, slug="lucene-core")
-    commit = _commit(session, repository, "a" * 40)
-    _feature(session, commit)
-    session.commit()
-
-    response = client.get(
-        f"/api/v1/repositories/{repository.id}/samples/export",
-        params={"feature_set": "kamei14", "format": "xlsx"},
-    )
-
-    assert response.status_code == 200
-    assert response.headers["content-type"].startswith(
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    )
-    workbook = load_workbook(io.BytesIO(response.content), read_only=True)
-    rows = list(workbook.active.iter_rows(values_only=True))
-    assert rows[0] == tuple(build_header(FeatureSet.KAMEI14))
-    assert rows[1][0] == "a" * 40
 
 
 def test_api_export_invalid_feature_set(client, session: Session) -> None:

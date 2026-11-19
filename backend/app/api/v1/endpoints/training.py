@@ -10,7 +10,6 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError, ErrorCode, success
 from app.db.session import get_db
-from app.models.dataset import Dataset
 from app.models.repository import Repository
 from app.services import training_batches
 
@@ -25,10 +24,6 @@ class TrainRequest(BaseModel):
     feature_set: str = Field(default="kamei14", max_length=40)
     models: list[str] | None = None
     train_ratio: float = 0.8
-    missing_strategy: str = "drop"
-    scaling: str = "minmax"
-    feature_selection: str = "none"
-    feature_keep: int = 10
     epochs: int | None = None
     learning_rate: float | None = None
     hidden: int | None = None
@@ -40,24 +35,6 @@ class ComparisonRequest(BaseModel):
 
     models: list[str] | None = None
     train_ratio: float = 0.8
-    epochs: int | None = None
-    learning_rate: float | None = None
-    hidden: int | None = None
-    hyperparams: dict[str, dict[str, Any]] | None = None
-
-
-class DatasetTrainRequest(BaseModel):
-    """公开数据集基准训练请求：模型、切分比例、项目范围与超参。"""
-
-    models: list[str] | None = None
-    train_ratio: float = 0.8
-    projects: list[str] | None = None
-    missing_strategy: str = "drop"
-    scaling: str = "minmax"
-    feature_selection: str = "none"
-    feature_keep: int = 10
-    #: 训练完成后是否把本批最优模型提升为全局默认模型
-    promote_to_global: bool = False
     epochs: int | None = None
     learning_rate: float | None = None
     hidden: int | None = None
@@ -76,21 +53,6 @@ def train(
         raise ApiError(ErrorCode.REPOSITORY_NOT_FOUND, f"仓库 {repository_id} 不存在")
     return success(
         training_batches.start_training(db, repository, payload.model_dump(), background=True)
-    )
-
-
-@router.post("/datasets/{dataset_id}/train", summary="用公开数据集训练基准模型")
-def train_on_dataset(
-    payload: DatasetTrainRequest,
-    db: DbSession,
-    dataset_id: Annotated[int, Path(ge=1, description="数据集标识")],
-) -> dict:
-    """用数据集自带的 14 维特征训练所选模型，模型不绑定仓库。"""
-    dataset = db.get(Dataset, dataset_id)
-    if dataset is None:
-        raise ApiError(ErrorCode.DATASET_NOT_FOUND, f"数据集 {dataset_id} 不存在")
-    return success(
-        training_batches.start_dataset_training(db, dataset, payload.model_dump(), background=True)
     )
 
 

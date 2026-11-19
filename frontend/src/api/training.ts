@@ -217,9 +217,14 @@ export function startDatasetTraining(
   datasetId: number,
   payload: DatasetTrainRequest = {},
 ): Promise<{ batch_id: string; status: TrainingStatus }> {
+  // 训练接口在 #84 中是 POST /models/dataset，只接受数据集标识、算法与切分比例。
   return apiPost<{ batch_id: string; status: TrainingStatus }>(
-    `/datasets/${datasetId}/train`,
-    payload,
+    "/models/dataset",
+    {
+      dataset_id: datasetId,
+      models: payload.models,
+      train_ratio: payload.train_ratio,
+    },
   );
 }
 

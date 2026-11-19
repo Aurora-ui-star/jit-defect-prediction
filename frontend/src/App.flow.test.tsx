@@ -25,6 +25,8 @@ const MODEL = {
   id: 1,
   name: "random_forest-7-1",
   model_type: "random_forest",
+  repository_id: 7,
+  scope: "repo",
   feature_set: "kamei14",
   trained_at: "2026-10-29T08:25:00+00:00",
   auc: 0.81,
@@ -209,7 +211,9 @@ describe("前端主链路", () => {
       expect(new URLSearchParams(window.location.search).get("view")).toBe("models"),
     );
     expect(await findHeading("模型管理")).toBeTruthy();
-    expect(await findText("随机森林")).toBeTruthy();
+    expect(
+      (await screen.findAllByText(/随机森林/, {}, { timeout: 5000 })).length,
+    ).toBeGreaterThan(0);
 
     expect(calls.some((path) => path.includes("/repositories/7/predictions"))).toBe(true);
     expect(calls.some((path) => path.includes("/commits/abc1234def/szz"))).toBe(true);

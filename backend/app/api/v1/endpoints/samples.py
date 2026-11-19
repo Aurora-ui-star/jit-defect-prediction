@@ -174,11 +174,8 @@ def export_sample_set(
     feature_set: Annotated[
         str, Query(description="特征集类型：kamei14 或 kamei14+semantic")
     ] = "kamei14",
-    export_format: Annotated[
-        Literal["csv", "xlsx"], Query(alias="format", description="导出格式")
-    ] = "csv",
 ) -> StreamingResponse:
-    """按特征集类型导出样本集，返回可下载的 CSV / XLSX 文件流。"""
+    """按特征集类型导出样本集，返回可下载的 CSV 文件流。"""
     try:
         feature_set_enum = parse_feature_set(feature_set)
     except InvalidFeatureSetError as exc:
@@ -193,22 +190,13 @@ def export_sample_set(
     except FeatureNotReadyError as exc:
         raise ApiError(ErrorCode.FEATURE_NOT_READY, str(exc)) from exc
 
-    if export_format == "xlsx":
-        from app.services.excel_io import csv_text_to_xlsx
-
-        payload = io.BytesIO(csv_text_to_xlsx(result.content, sheet_title="样本集"))
-        filename = result.filename.rsplit(".", 1)[0] + ".xlsx"
-        media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    else:
-        payload = io.BytesIO(result.content.encode("utf-8"))
-        filename = result.filename
-        media_type = "text/csv; charset=utf-8"
+    payload = io.BytesIO(result.content.encode("utf-8"))
     headers = {
-        "Content-Disposition": f'attachment; filename="{filename}"',
+        "Content-Disposition": f'attachment; filename="{result.filename}"',
         "X-Sample-Count": str(result.row_count),
     }
     return StreamingResponse(
         payload,
-        media_type=media_type,
+        media_type="text/csv; charset=utf-8",
         headers=headers,
     )

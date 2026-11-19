@@ -127,37 +127,25 @@ def export_predictions(
     repository_id: Annotated[int, Path(ge=1)],
     sort: Annotated[SortLiteral, Query()] = SORT_RISK_DESC,
     risk_level: Annotated[RiskLevelLiteral | None, Query()] = None,
-    export_format: Annotated[
-        Literal["csv", "xlsx"], Query(alias="format", description="导出格式")
-    ] = "csv",
 ) -> StreamingResponse:
-    """按当前筛选条件导出风险清单 CSV/XLSX，行集与风险列表一致（导出不分页）。
+    """按当前筛选条件导出风险清单 CSV，行集与风险列表一致（导出不分页）。
 
-    响应是 `text/csv` 或 xlsx 文件流，不套 JSON 信封；失败时仍返回 JSON 错误信封。
-    筛选结果为空时返回表头完整的空文件。
+    响应是 `text/csv` 文件流，不套 JSON 信封；失败时仍返回 JSON 错误信封。
+    筛选结果为空时返回表头完整的空 CSV。
     """
     repository = _load_repository(db, repository_id)
     result = export_risk_list(db, repository, sort=sort, risk_level=risk_level)
 
-    if export_format == "xlsx":
-        from app.services.excel_io import csv_text_to_xlsx
-
-        payload = io.BytesIO(csv_text_to_xlsx(result.content, sheet_title="风险清单"))
-        filename = result.filename.rsplit(".", 1)[0] + ".xlsx"
-        media_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    else:
-        payload = io.BytesIO(result.content.encode("utf-8"))
-        filename = result.filename
-        media_type = "text/csv; charset=utf-8"
+    payload = io.BytesIO(result.content.encode("utf-8"))
     headers = {
-        "Content-Disposition": f'attachment; filename="{filename}"',
+        "Content-Disposition": f'attachment; filename="{result.filename}"',
         "X-Risk-Count": str(result.row_count),
         "X-Model-Run-Id": "" if result.model_run_id is None else str(result.model_run_id),
         "X-Model-Scope": result.model_scope or "",
     }
     return StreamingResponse(
         payload,
-        media_type=media_type,
+        media_type="text/csv; charset=utf-8",
         headers=headers,
     )
 

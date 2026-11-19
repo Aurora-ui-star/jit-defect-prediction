@@ -170,116 +170,6 @@ const SZZ_WITH_CHAIN = {
   },
 };
 
-const DATASETS = {
-  code: 0,
-  message: "ok",
-  traceId: "t",
-  data: {
-    total: 1,
-    items: [
-      {
-        id: 3,
-        dataset_key: "kamei2013_jit",
-        name: "Kamei JIT (2013)",
-        source_url: "https://doi.org/10.1109/TSE.2012.70",
-        label_scheme: "is_buggy",
-        sample_count: 2,
-        rows_total: 3,
-        rows_invalid: 0,
-        rows_duplicate: 1,
-        positives: 1,
-        quality_note: "导入 2 条样本",
-        imported_at: "2026-11-01T10:00:00",
-      },
-    ],
-  },
-};
-
-const DATASET_SAMPLES = {
-  code: 0,
-  message: "ok",
-  traceId: "t",
-  data: {
-    total: 2,
-    page: 1,
-    size: 10,
-    stats: {
-      total: 2,
-      labeled: 2,
-      positives: 1,
-      negatives: 1,
-      unlabeled: 0,
-      defect_types: { 空指针: 1 },
-      projects: { jdt: { total: 2, positives: 1 } },
-    },
-    items: [
-      {
-        commit_hash: "a".repeat(40),
-        is_defect_introducing: true,
-        defect_type: "空指针",
-        source_project: "jdt",
-        committed_at: "2003-10-10T16:10:00",
-        features: { f1_ns: 1, f8_fix: 1 },
-      },
-      {
-        commit_hash: "b".repeat(40),
-        is_defect_introducing: false,
-        defect_type: null,
-        source_project: "jdt",
-        committed_at: null,
-        features: null,
-      },
-    ],
-  },
-};
-
-const DATASET_TRAIN_START = {
-  code: 0,
-  message: "ok",
-  traceId: "t",
-  data: { batch_id: "bench-1", status: "PENDING" },
-};
-
-const DATASET_BATCH = {
-  code: 0,
-  message: "ok",
-  traceId: "t",
-  data: {
-    batch_id: "bench-1",
-    repository_id: null,
-    status: "DONE",
-    message: null,
-    config: {
-      feature_set: "kamei14",
-      models: ["logistic"],
-      train_ratio: 0.8,
-      hyperparams: {},
-      data_source: "public_dataset",
-      dataset_name: "Kamei JIT (2013)",
-    },
-    split: { train_samples: 2, test_samples: 1 },
-    models: [
-      {
-        model_run_id: 1,
-        key: "logistic",
-        name: "logistic-dataset-3-abc",
-        status: "DONE",
-        error: null,
-        metrics: {
-          auc: 0.8,
-          f1: 0.6,
-          precision: 0.5,
-          mcc: 0.4,
-          recall_at_20pct_loc: 0.7,
-          popt: 0.75,
-        },
-        history: [],
-        is_active: false,
-      },
-    ],
-  },
-};
-
 /** 按路径分发响应；返回被请求的路径列表供断言。 */
 function stubApi(overrides: Record<string, unknown> = {}): string[] {
   const paths: string[] = [];
@@ -288,10 +178,6 @@ function stubApi(overrides: Record<string, unknown> = {}): string[] {
     paths.push(path);
     let payload: unknown = STATS;
     if (path.includes("/repositories?")) payload = REPOSITORIES;
-    else if (path.includes("/datasets/3/samples")) payload = DATASET_SAMPLES;
-    else if (path.includes("/datasets/3/train")) payload = DATASET_TRAIN_START;
-    else if (path.includes("/training-batches/bench-1")) payload = DATASET_BATCH;
-    else if (path.includes("/datasets")) payload = DATASETS;
     else if (path.includes("/samples")) payload = SAMPLES;
     else if (path.includes("/sample-stats")) payload = STATS;
     else if (path.includes("/feature-distribution")) {
@@ -312,19 +198,6 @@ function stubApi(overrides: Record<string, unknown> = {}): string[] {
   return paths;
 }
 
-/** 展开「样本浏览」里的第一条样本；页面里现在还有一个数据集资产的预览表。 */
-async function expandFirstRepositorySample() {
-  const section = screen.getByText("样本浏览").closest(".ui-section-card");
-  const icon = section?.querySelector(".ant-table-row-expand-icon") as HTMLElement | null;
-  if (!icon) throw new Error("未找到样本浏览的展开按钮");
-  await userEvent.click(icon);
-}
-
-/** 切到「公开数据集」模式；该模式下才渲染导入卡片与数据集资产。 */
-async function switchToPublicMode() {
-  await userEvent.click(screen.getByRole("button", { name: /使用公开数据集/ }));
-}
-
 describe("数据集页", () => {
   it("跨页面进入后展示统计与样本，且未标注样本显示「未标注」", async () => {
     stubApi();
@@ -343,44 +216,11 @@ describe("数据集页", () => {
     stubApi();
     render(<DatasetPage />);
 
-    await switchToPublicMode();
-    expect(await screen.findByText("样本文件上传")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /使用公开数据集/ }));
+
+    expect(await screen.findByText("公开数据集")).toBeTruthy();
+    expect(await screen.findByText("上传公开数据集")).toBeTruthy();
     expect(screen.getByLabelText("选择 CSV 文件")).toBeTruthy();
-  });
-
-  it("可在自己收集与公开数据集之间切换，互不干扰", async () => {
-    stubApi();
-    render(<DatasetPage />);
-
-    expect(await screen.findByText("数据清洗")).toBeTruthy();
-    await switchToPublicMode();
-    expect(await screen.findByText("样本文件上传")).toBeTruthy();
-    expect(screen.queryByText("数据清洗")).toBeNull();
-  });
-
-  it("点击查看样本打开抽屉展示项目分布与样本", async () => {
-    stubApi();
-    render(<DatasetPage />);
-
-    await switchToPublicMode();
-    await screen.findAllByText("Kamei JIT (2013)");
-    await userEvent.click(screen.getByRole("button", { name: "查看样本" }));
-
-    expect(await screen.findByText("样本预览 · Kamei JIT (2013)")).toBeTruthy();
-    expect(await screen.findByText(/jdt · 2 条 · 正例 50.0%/)).toBeTruthy();
-    expect(await screen.findByText("a".repeat(40))).toBeTruthy();
-  });
-
-  it("数据集预览提供去模型训练页的入口", async () => {
-    stubApi();
-    render(<DatasetPage />);
-
-    await switchToPublicMode();
-    await screen.findAllByText("Kamei JIT (2013)");
-    await userEvent.click(screen.getByRole("button", { name: "查看样本" }));
-
-    expect(await screen.findByText("训练基准模型")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "去模型训练" })).toBeTruthy();
   });
 
   it("已标注数为 0 时正例率显示「—」而不是 0%", async () => {
@@ -439,15 +279,41 @@ describe("数据集页", () => {
     expect((button as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("清洗步骤不包含归一化，并说明冲突标注会被排除", async () => {
+  it("清洗步骤包含冲突标注处理，并说明排除规则", async () => {
     stubApi();
     render(<DatasetPage />);
 
     await screen.findByText("8405");
 
     expect(screen.getByLabelText("去除重复样本")).toBeTruthy();
-    expect(screen.queryByLabelText("归一化处理")).toBeNull();
-    expect(screen.getByText(/14 维特征相同、标注却相反的样本/)).toBeTruthy();
+    expect(screen.getByLabelText("处理缺失特征")).toBeTruthy();
+    expect(screen.getByLabelText("处理不一致标注")).toBeTruthy();
+    expect(screen.getByText(/14 维特征完全相同、标注却相反的样本/)).toBeTruthy();
+  });
+
+  it("清洗后展示冲突标注的前后计数与实际执行的步骤", async () => {
+    stubApi({
+      "/clean": {
+        code: 0,
+        message: "ok",
+        traceId: "t",
+        data: {
+          steps: ["dedupe"],
+          before: { total: 100, labeled: 40, defects: 10, inconsistent: 3 },
+          after: { total: 88, labeled: 40, defects: 10, inconsistent: 3 },
+          executed_at: "2026-11-12T12:00:00+00:00",
+        },
+      },
+    });
+    render(<DatasetPage />);
+
+    await screen.findByText("8405");
+    await userEvent.click(screen.getByLabelText("去除重复样本"));
+    await userEvent.click(screen.getByRole("button", { name: "执行清洗" }));
+
+    expect(await screen.findByLabelText("本次已执行清洗步骤")).toBeTruthy();
+    expect(screen.getByText(/冲突标注 3 → 3/)).toBeTruthy();
+    expect(screen.getAllByText("去除重复样本").length).toBeGreaterThan(1);
   });
 
   it("未清洗时分布图给出说明而不是空白", async () => {
@@ -463,7 +329,8 @@ describe("数据集页", () => {
     render(<DatasetPage />);
 
     await screen.findByText("e02e001090");
-    await expandFirstRepositorySample();
+    const expand = document.querySelectorAll(".ant-table-row-expand-icon")[0];
+    await userEvent.click(expand as HTMLElement);
 
     expect(await screen.findByText("修改子系统数")).toBeTruthy();
     expect(screen.getByText("变更熵")).toBeTruthy();
@@ -474,7 +341,7 @@ describe("数据集页", () => {
     render(<DatasetPage />);
 
     await screen.findByText("e02e001090");
-    await expandFirstRepositorySample();
+    await userEvent.click(document.querySelectorAll(".ant-table-row-expand-icon")[0] as HTMLElement);
     await userEvent.click(await screen.findByRole("button", { name: "查看标注溯源" }));
 
     expect(await screen.findByText("功能缺陷")).toBeTruthy();
@@ -499,7 +366,7 @@ describe("数据集页", () => {
     render(<DatasetPage />);
 
     await screen.findByText("e02e001090");
-    await expandFirstRepositorySample();
+    await userEvent.click(document.querySelectorAll(".ant-table-row-expand-icon")[0] as HTMLElement);
     await userEvent.click(await screen.findByRole("button", { name: "查看标注溯源" }));
 
     expect(await screen.findByText(/无溯源链路/)).toBeTruthy();

@@ -93,7 +93,6 @@ def _model_payload(
     payload["data_source"] = config.get("data_source", "repository")
     payload["dataset_id"] = config.get("dataset_id")
     payload["dataset_name"] = config.get("dataset_name")
-    payload["dataset_projects"] = config.get("dataset_projects")
     if computed is not None:
         values["f1"] = computed["f1"]
         values["precision"] = computed["precision"]
