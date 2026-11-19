@@ -161,7 +161,9 @@ def import_csv_samples(
             else None
         )
         defect_type = (
-            (row.get(headers.get(layout.defect_type_column, layout.defect_type_column)) or "").strip()
+            (
+                row.get(headers.get(layout.defect_type_column, layout.defect_type_column)) or ""
+            ).strip()
             if layout.defect_type_column
             else ""
         ) or None

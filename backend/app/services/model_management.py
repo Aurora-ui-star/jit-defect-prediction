@@ -67,9 +67,7 @@ def activate_model(session: Session, model_id: int) -> ModelRun:
 
         target_scope = scope_of(model)
         target_key = dataset_key_of(model)
-        siblings = session.scalars(
-            select(ModelRun).where(ModelRun.repository_id.is_(None))
-        ).all()
+        siblings = session.scalars(select(ModelRun).where(ModelRun.repository_id.is_(None))).all()
         for sibling in siblings:
             if scope_of(sibling) == target_scope and dataset_key_of(sibling) == target_key:
                 sibling.is_active = False
