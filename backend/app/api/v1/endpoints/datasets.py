@@ -12,10 +12,8 @@ from sqlalchemy.orm import Session
 from app.core.errors import ApiError, ErrorCode, success
 from app.db.session import get_db
 from app.models.dataset import Dataset
-from app.models.repository import Repository
 from app.offline.datasets import available_specs, import_dataset
 from app.services.dataset_upload import (
-    dataset_match_stats,
     dataset_samples,
     dataset_stats,
     import_csv_samples,
@@ -205,24 +203,6 @@ def get_dataset_stats(
     if db.get(Dataset, dataset_id) is None:
         raise ApiError(ErrorCode.DATASET_NOT_FOUND)
     return success(dataset_stats(db, dataset_id))
-
-
-@router.get("/datasets/{dataset_id}/match", summary="数据集与仓库的提交匹配度")
-def match_dataset(
-    db: DbSession,
-    dataset_id: Annotated[int, Path(ge=1, description="数据集标识")],
-    repository_id: Annotated[int, Query(ge=1, description="目标仓库标识")],
-) -> dict:
-    """返回数据集样本与目标仓库提交的匹配数。
-
-    只有匹配上的样本才能作为该仓库的训练标签；公开数据集跨项目导入时，
-    这个数字通常远小于总样本数，页面需要提前说明。
-    """
-    if db.get(Dataset, dataset_id) is None:
-        raise ApiError(ErrorCode.DATASET_NOT_FOUND)
-    if db.get(Repository, repository_id) is None:
-        raise ApiError(ErrorCode.REPOSITORY_NOT_FOUND)
-    return success(dataset_match_stats(db, dataset_id, repository_id))
 
 
 @router.delete("/datasets/{dataset_id}", summary="删除数据集登记")

@@ -5,13 +5,10 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
-from app.models.commit import Commit
-from app.models.repository import Repository
 from app.offline import DatasetSpec, clear_registry, register_csv_dataset
 
 KEY = "kamei2013_api"
@@ -166,33 +163,6 @@ def test_import_persists_samples_and_exposes_quality(client, matched_dataset) ->
     stats = client.get(f"/api/v1/datasets/{dataset_id}/stats").json()["data"]
     assert stats["total"] == 2
     assert stats["projects"] == {"未标注项目": {"total": 2, "positives": 1}}
-
-
-def test_dataset_match_reports_commit_overlap(client, session, matched_dataset) -> None:
-    client.post("/api/v1/datasets/import", json={"dataset_key": KEY})
-    dataset_id = client.get("/api/v1/datasets").json()["data"]["items"][0]["id"]
-
-    repository = Repository(url="https://github.com/apache/demo", status="DONE")
-    session.add(repository)
-    session.flush()
-    session.add(
-        Commit(
-            repository_id=repository.id,
-            commit_hash=HASH_A,
-            committed_at=datetime(2026, 1, 1, tzinfo=UTC),
-        )
-    )
-    session.commit()
-
-    response = client.get(f"/api/v1/datasets/{dataset_id}/match?repository_id={repository.id}")
-
-    assert response.status_code == 200
-    assert response.json()["data"] == {
-        "total": 2,
-        "matched": 1,
-        "unmatched": 1,
-        "matched_positives": 1,
-    }
 
 
 def test_list_datasets_returns_uploaded_metadata(client) -> None:

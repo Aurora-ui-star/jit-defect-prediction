@@ -4,27 +4,24 @@
 - [x] 1.2 `dataset_sample` 增加可选 `defect_type`、来源项目、提交时间与 14 维特征
 - [x] 1.3 公开数据集导入时把样本写入 `dataset_sample`
 - [x] 1.4 CSV 加载器支持 commit / commit_id / sha / transactionid、buggy / label / bug、bug_type / type 等列名别名，并映射 Kamei 14 维特征
-- [x] 1.5 新增 Alembic 迁移 `0022_dataset_quality_details`
+- [x] 1.5 新增 Alembic 迁移 `0024_dataset_quality_details`
 - [x] 1.6 新增 `scripts/prepare_kamei_dataset.py` 合并 jit.zip 的 6 个项目
 
 ## 2. 查询接口
 
 - [x] 2.1 导入接口返回结构化质量明细
 - [x] 2.2 数据集样本接口返回 `defect_type`、标签分布与缺陷类型分布
-- [x] 2.3 新增 `GET /datasets/{id}/match` 返回与指定仓库的提交匹配度
 
 ## 3. 前端数据集资产视图
 
 - [x] 3.1 导入卡片展示原始行数、无效行、重复行、正例数
 - [x] 3.2 新增 `DatasetRegistryCard`：数据集列表、质量明细、页面内联样本预览、删除
-- [x] 3.3 选择仓库后展示匹配度；匹配为 0 时提示只能浏览、不能训练
 - [x] 3.4 导入与上传成功后自动刷新数据集列表
 - [x] 3.5 数据集页改为「自己收集 / 公开数据集」双模式切换，只渲染当前模式相关操作
-- [x] 3.6 公开数据集模式移除顶部仓库选择，改为样本预览区内可选的「仓库匹配」检查
 
 ## 4. 验证
 
-- [x] 4.1 后端数据集导入、样本查询、匹配度用例通过
+- [x] 4.1 后端数据集导入、样本查询与分布统计用例通过
 - [x] 4.2 前端数据集页与导入卡片用例通过
 - [x] 4.3 用真实公开数据集（Kamei JIT，227417 条）走查导入、项目/标签分布、样本与 14 维特征浏览
 

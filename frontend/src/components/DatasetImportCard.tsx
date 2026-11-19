@@ -135,7 +135,7 @@ export function DatasetImportCard({ onImported }: DatasetImportCardProps = {}) {
             : fileMissing
               ? `请把 ${selectedAvailability?.file_name ?? "数据集 CSV"} 放到仓库根目录 datasets/ 下，或改用右侧 CSV 上传。`
               : selectedOption
-                ? `当前选择：${selectedOption.label}；导入后样本会落库，可浏览与匹配仓库。`
+                ? `当前选择：${selectedOption.label}；导入后样本会落库，可浏览并用于基准训练。`
                 : "导入后样本会落库。"}
         </span>
       </div>

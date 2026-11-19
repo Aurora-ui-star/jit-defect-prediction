@@ -16,11 +16,10 @@ import io
 from dataclasses import dataclass, field
 from uuid import uuid4
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError, ErrorCode
-from app.models.commit import Commit
 from app.models.dataset import Dataset
 from app.models.dataset_sample import DatasetSample
 from app.offline.datasets import CsvLayout, detect_layout, parse_commit_date
@@ -311,59 +310,4 @@ def dataset_stats(session: Session, dataset_id: int) -> dict:
             }
             for project, count in project_totals
         },
-    }
-
-
-def dataset_match_stats(session: Session, dataset_id: int, repository_id: int) -> dict:
-    """统计数据集里有多少提交能和指定仓库的特征样本按哈希匹配。
-
-    公开数据集通常来自多个项目，未匹配的样本不能用于该仓库的训练；
-    页面用这组数字提前告诉用户「导入成功」不等于「可用于本仓库」。
-    """
-    total = (
-        session.scalar(
-            select(func.count())
-            .select_from(DatasetSample)
-            .where(DatasetSample.dataset_id == dataset_id)
-        )
-        or 0
-    )
-    matched = (
-        session.scalar(
-            select(func.count())
-            .select_from(DatasetSample)
-            .join(
-                Commit,
-                and_(
-                    Commit.commit_hash == DatasetSample.commit_hash,
-                    Commit.repository_id == repository_id,
-                ),
-            )
-            .where(DatasetSample.dataset_id == dataset_id)
-        )
-        or 0
-    )
-    matched_positives = (
-        session.scalar(
-            select(func.count())
-            .select_from(DatasetSample)
-            .join(
-                Commit,
-                and_(
-                    Commit.commit_hash == DatasetSample.commit_hash,
-                    Commit.repository_id == repository_id,
-                ),
-            )
-            .where(
-                DatasetSample.dataset_id == dataset_id,
-                DatasetSample.is_defect_introducing.is_(True),
-            )
-        )
-        or 0
-    )
-    return {
-        "total": total,
-        "matched": matched,
-        "unmatched": total - matched,
-        "matched_positives": matched_positives,
     }

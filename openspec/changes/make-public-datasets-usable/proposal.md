@@ -10,7 +10,6 @@
 - CSV 加载器支持公开数据集常见列名（`commit` / `commit_id` / `sha` / `transactionid`、`buggy` / `label` / `bug`、`bug_type` / `type`），并识别 Kamei 的 `ns…sexp` 14 维特征列。
 - 新增 `scripts/prepare_kamei_dataset.py`：把老师提供的 `jit.zip`（6 个项目）合并成本系统可导入的 CSV。
 - 数据集页新增「数据集资产」视图：列表、质量明细、标签与缺陷类型分布、样本预览、删除。
-- 新增数据集与仓库的提交匹配度接口，提前说明公开数据集能否用于当前仓库训练。
 - 公开数据集可以作为与「仓库 + SZZ」并列的训练数据源：用数据集自带的 14 维特征按时间切分，训练 8 种模型并记录两类指标。
 - 数据集页明确展示两条数据来源路径（自己收集 / 公开数据集）；基准训练入口收口到模型训练页，并支持把最优模型提升为全局默认。
 
@@ -22,12 +21,12 @@
 
 ### Modified Capabilities
 
-- `dataset-upload`: 公开数据集导入落库样本、质量明细与缺陷类型；新增样本分布统计与仓库匹配度查询。
+- `dataset-upload`: 公开数据集导入落库样本、质量明细与缺陷类型；新增样本分布统计。
 - `model-training`: 新增公开数据集基准训练，模型不绑定仓库，默认不参与生效模型竞争。
-- `web-console`: 数据集页新增数据来源引导、已导入数据集资产视图、匹配度提示与基准训练面板。
+- `web-console`: 数据集页新增数据来源引导、已导入数据集资产视图与基准训练面板。
 
 ## Impact
 
-- 后端：新增 Alembic 迁移 `0022_dataset_quality_details`；`Dataset` 与 `DatasetSample` 增加字段；导入接口返回质量明细；新增 `GET /datasets/{id}/match`。
-- 前端：`DatasetImportCard` 展示质量明细；新增 `DatasetRegistryCard`；数据集页接入列表、样本预览与匹配度。
-- 测试：补充样本落库、缺陷类型、分布统计、仓库匹配与前端数据集资产视图用例。
+- 后端：新增 Alembic 迁移 `0024_dataset_quality_details`；`Dataset` 与 `DatasetSample` 增加字段；导入接口返回质量明细。
+- 前端：`DatasetImportCard` 展示质量明细；新增 `DatasetRegistryCard`；数据集页接入列表与样本预览。
+- 测试：补充样本落库、缺陷类型、分布统计与前端数据集资产视图用例。

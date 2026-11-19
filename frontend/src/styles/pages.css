@@ -3161,17 +3161,6 @@
   font-size: var(--text-sm);
 }
 
-.dataset-match-filter {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 12px;
-}
-
-.dataset-match-filter .muted {
-  font-size: var(--text-xs);
-}
-
 .dataset-benchmark-cta {
   display: flex;
   align-items: center;

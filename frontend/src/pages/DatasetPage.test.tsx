@@ -233,13 +233,6 @@ const DATASET_SAMPLES = {
   },
 };
 
-const DATASET_MATCH = {
-  code: 0,
-  message: "ok",
-  traceId: "t",
-  data: { total: 2, matched: 1, unmatched: 1, matched_positives: 1 },
-};
-
 const DATASET_TRAIN_START = {
   code: 0,
   message: "ok",
@@ -296,7 +289,6 @@ function stubApi(overrides: Record<string, unknown> = {}): string[] {
     let payload: unknown = STATS;
     if (path.includes("/repositories?")) payload = REPOSITORIES;
     else if (path.includes("/datasets/3/samples")) payload = DATASET_SAMPLES;
-    else if (path.includes("/datasets/3/match")) payload = DATASET_MATCH;
     else if (path.includes("/datasets/3/train")) payload = DATASET_TRAIN_START;
     else if (path.includes("/training-batches/bench-1")) payload = DATASET_BATCH;
     else if (path.includes("/datasets")) payload = DATASETS;
