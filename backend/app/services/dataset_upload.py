@@ -72,6 +72,13 @@ def _normalize_header(name: str) -> str:
     return name.strip().lstrip("\ufeff")
 
 
+def _is_commit_hash(raw: str) -> bool:
+    """提交标识接受 git 短/长哈希与 Kamei 的纯数字 transactionid（十六进制字符集）。"""
+    if not raw or len(raw) > 40:
+        return False
+    return all(char in "0123456789abcdefABCDEF" for char in raw)
+
+
 def _parse_label(raw: str, layout: CsvLayout) -> tuple[bool | None, bool]:
     """返回 (标签, 是否合法)；空值合法且表示未标注。"""
     value = raw.strip().lower()
@@ -108,7 +115,11 @@ def import_csv_samples(
         raise ApiError(ErrorCode.DATASET_UPLOAD_INVALID, "CSV 为空")
 
     headers = {_normalize_header(field): field for field in reader.fieldnames if field}
-    layout = detect_layout(headers.keys())
+    try:
+        layout = detect_layout(headers.keys())
+    except ApiError as exc:
+        # 上传接口把「缺列」当作格式错误（400），与质量校验失败（422）区分开
+        raise ApiError(ErrorCode.DATASET_UPLOAD_INVALID, exc.message) from exc
     feature_columns = dict(layout.feature_columns or {})
 
     report = QualityReport()
@@ -123,7 +134,7 @@ def import_csv_samples(
         raw_hash = (row.get(headers[layout.commit_column]) or "").strip()
         raw_label = row.get(headers[layout.label_column]) or ""
 
-        if not raw_hash or len(raw_hash) > 40:
+        if not _is_commit_hash(raw_hash):
             report.invalid += 1
             if len(report.errors) < MAX_REPORTED_ERRORS:
                 report.errors.append(f"第 {line_number} 行提交标识非法：{raw_hash!r}")

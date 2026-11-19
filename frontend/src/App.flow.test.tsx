@@ -34,6 +34,8 @@ const MODEL = {
   recall_at_20pct_loc: 0.4,
   popt: 0.62,
   is_active: true,
+  repository_id: 7,
+  scope: "repo",
 };
 
 function envelope(data: unknown): unknown {
@@ -202,7 +204,7 @@ describe("前端主链路", () => {
     fireEvent.click(screen.getByRole("button", { name: /^数据集/ }));
     expect(await findHeading("数据集")).toBeTruthy();
     expect(await findText("100.0%")).toBeTruthy();
-    expect(screen.getByText("CSV 样本上传")).toBeTruthy();
+    expect(screen.getByText("上传公开数据集")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /^模型管理/ }));
     await waitFor(() =>
