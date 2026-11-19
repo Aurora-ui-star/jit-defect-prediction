@@ -40,16 +40,23 @@ def upgrade() -> None:
         "dataset_sample",
         sa.Column("source_project", sa.String(length=40), nullable=True),
     )
-    op.create_index(
-        "ix_dataset_sample_commit_hash",
-        "dataset_sample",
-        ["commit_hash"],
-        if_not_exists=True,
-    )
+    # MySQL 不支持 CREATE INDEX IF NOT EXISTS；先查再建，兼容已经手工执行过
+    # 旧版 0022 迁移的本地库。
+    inspector = sa.inspect(op.get_bind())
+    existing = {index["name"] for index in inspector.get_indexes("dataset_sample")}
+    if "ix_dataset_sample_commit_hash" not in existing:
+        op.create_index(
+            "ix_dataset_sample_commit_hash",
+            "dataset_sample",
+            ["commit_hash"],
+        )
 
 
 def downgrade() -> None:
-    op.drop_index("ix_dataset_sample_commit_hash", table_name="dataset_sample")
+    inspector = sa.inspect(op.get_bind())
+    existing = {index["name"] for index in inspector.get_indexes("dataset_sample")}
+    if "ix_dataset_sample_commit_hash" in existing:
+        op.drop_index("ix_dataset_sample_commit_hash", table_name="dataset_sample")
     op.drop_column("dataset_sample", "source_project")
     op.drop_column("dataset_sample", "defect_type")
     with op.batch_alter_table("dataset") as batch:
