@@ -869,40 +869,28 @@ export function TrainingPage() {
                   }))}
                 />
               </label>
-              <label className="ui-field">
-                <span className="ui-field-label">项目范围</span>
-                <Select
-                  className="project-range-select"
-                  mode="multiple"
-                  allowClear
-                  style={{ width: "100%" }}
-                  disabled={datasetId === null}
-                  placeholder={
-                    datasetId === null
-                      ? "先选择公开数据集"
-                      : datasetProjects.length === 0
-                        ? "该数据集没有项目分布"
-                        : "全部项目"
-                  }
-                  value={
-                    datasetId === null ? undefined : benchmarkProjects
-                  }
-                  onChange={setBenchmarkProjects}
-                  options={
-                    datasetId === null
-                      ? []
-                      : datasetProjects.map((project) => ({
-                          value: project,
-                          label: project,
-                        }))
-                  }
-                />
-                <span className="ui-field-hint">
-                  {datasetId === null
-                    ? "先选择上方的公开数据集，项目范围才会加载。"
-                    : `已选 ${benchmarkProjects.length} 个；不选则使用全部 ${datasetProjects.length} 个项目，可多选。`}
-                </span>
-              </label>
+              {datasetId !== null && datasetProjects.length > 0 && (
+                <label className="ui-field">
+                  <span className="ui-field-label">项目范围</span>
+                  <Select
+                    className="project-range-select"
+                    mode="multiple"
+                    allowClear
+                    style={{ width: "100%" }}
+                    placeholder="全部项目"
+                    value={benchmarkProjects}
+                    onChange={setBenchmarkProjects}
+                    options={datasetProjects.map((project) => ({
+                      value: project,
+                      label: project,
+                    }))}
+                  />
+                  <span className="ui-field-hint">
+                    已选 {benchmarkProjects.length} 个；不选则使用全部{" "}
+                    {datasetProjects.length} 个项目，可多选。
+                  </span>
+                </label>
+              )}
             </>
           ) : (
             <div className="ui-field" style={{ gridColumn: "1 / -1" }}>
