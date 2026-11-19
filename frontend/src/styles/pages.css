@@ -647,44 +647,8 @@
   align-items: start;
 }
 
-.risk-probability-chart {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.risk-probability-row {
-  display: grid;
-  grid-template-columns: 74px minmax(0, 1fr) 32px;
-  gap: 10px;
-  align-items: center;
-}
-
-.risk-probability-label {
-  font-size: var(--text-xs);
-  color: var(--md-on-surface-variant);
-  text-align: right;
-  white-space: nowrap;
-}
-
-.risk-probability-track {
-  height: 10px;
-  overflow: hidden;
-  background: var(--md-surface-container);
-  border-radius: var(--md-shape-full);
-}
-
-.risk-probability-track > span {
-  display: block;
-  height: 100%;
-  background: var(--md-primary);
-  border-radius: inherit;
-}
-
-.risk-probability-row strong {
-  font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
+.risk-insight-grid > :only-child {
+  grid-column: 1 / -1;
 }
 
 .risk-review-list {
@@ -926,7 +890,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) 220px;
   gap: 28px;
-  align-items: stretch;
+  align-items: center;
   padding: 26px 28px;
   background: var(--md-surface-container-lowest);
   border: 1px solid var(--md-outline-variant);
@@ -991,6 +955,34 @@
   color: var(--md-on-surface);
 }
 
+.detail-hero-hint {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  margin-top: 16px;
+  background: var(--md-surface-container-low);
+  border-left: 3px solid var(--md-primary);
+  border-radius: var(--md-shape-sm);
+}
+
+.detail-hero-hint span {
+  font-size: var(--text-2xs);
+  color: var(--md-outline);
+}
+
+.detail-hero-hint strong {
+  font-size: var(--text-sm);
+  color: var(--md-on-surface);
+}
+
+.detail-hero-hint p {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.55;
+  color: var(--md-on-surface-variant);
+}
+
 .detail-score {
   display: flex;
   flex-direction: column;
@@ -998,6 +990,12 @@
   padding: 20px;
   background: var(--md-primary-container);
   border-radius: var(--md-shape-xl);
+}
+
+.detail-score .threshold-list {
+  gap: 6px;
+  padding-top: 10px;
+  margin-top: 10px;
 }
 
 .detail-score strong {
@@ -1096,7 +1094,14 @@
 .feature-name-cell {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 3px;
+}
+
+.feature-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
 }
 
 .feature-short {
@@ -1109,6 +1114,20 @@
 .feature-cn {
   font-size: var(--text-xs);
   color: var(--md-on-surface-variant);
+}
+
+.feature-desc {
+  font-size: var(--text-2xs);
+  line-height: 1.5;
+  color: var(--md-outline);
+}
+
+.feature-table .ant-table-tbody > tr > td {
+  padding-block: 9px;
+}
+
+.feature-table .ant-table-thead > tr > th {
+  text-align: center;
 }
 
 .verdict-card > .ant-card-body {
@@ -2709,6 +2728,11 @@
   justify-content: flex-end;
   align-items: center;
   gap: 8px;
+}
+
+.table-pagination-controls .ant-pagination {
+  gap: 2px;
+  min-height: 32px;
 }
 
 /* Ant 默认给“跳至”输入框套了全局 input 宽度；这里收回固定宽度，

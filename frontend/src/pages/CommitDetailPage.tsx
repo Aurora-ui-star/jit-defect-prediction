@@ -138,24 +138,25 @@ export function CommitDetailPage() {
   const riskColor = detail ? RISK_COLOR[detail.risk_level] : RISK_COLOR.LOW;
   const probability = detail ? Math.round(detail.risk_probability * 100) : 0;
 
-  /** Kamei 14 维表：特征 / 含义 / 本次取值 */
+  /** Kamei 14 维表：特征（含说明）/ 本次取值 */
   const featureColumns: ColumnsType<(typeof FEATURE_META)[number]> = [
     {
       title: "特征",
       dataIndex: "short",
-      width: 190,
       render: (short: string, meta) => (
-        <span className="feature-name-cell">
-          <span className="feature-short">{short}</span>
-          <span className="feature-cn">{meta.name}</span>
-        </span>
+        <div className="feature-name-cell">
+          <span className="feature-heading">
+            <span className="feature-short">{short}</span>
+            <span className="feature-cn">{meta.name}</span>
+          </span>
+          <span className="feature-desc">{meta.desc}</span>
+        </div>
       ),
     },
-    { title: "含义", dataIndex: "desc" },
     {
       title: "本次取值",
       key: "value",
-      width: 140,
+      width: 120,
       align: "right",
       className: "num-cell",
       render: (_, meta) => formatFeatureValue(detail?.features?.[meta.key], meta.kind),
@@ -227,6 +228,17 @@ export function CommitDetailPage() {
                   )}
                 </div>
               )}
+              <div className="detail-hero-hint">
+                <span>审查建议</span>
+                <strong>
+                  {detail.risk_level === "HIGH" ? "优先审查" : "常规审查"}
+                </strong>
+                <p>
+                  {detail.risk_level === "HIGH"
+                    ? "先核对贡献最高的风险因素，再结合可疑代码行确认是否引入缺陷。"
+                    : "重点确认归因最高的两三个因素；未发现异常时可按常规流程放行。"}
+                </p>
+              </div>
             </div>
 
             <div className="detail-score" style={{ color: riskColor }}>
@@ -236,6 +248,25 @@ export function CommitDetailPage() {
                 <span>%</span>
               </strong>
               <RiskLevelTag level={detail.risk_level} />
+              <Progress
+                percent={probability}
+                strokeColor={riskColor}
+                showInfo={false}
+                size={["100%", 6]}
+                style={{ marginTop: 12 }}
+              />
+              <div className="threshold-list">
+                <div>
+                  <span className="threshold-dot threshold-dot-high" />
+                  <span>有缺陷</span>
+                  <strong>≥ 50%</strong>
+                </div>
+                <div>
+                  <span className="threshold-dot threshold-dot-low" />
+                  <span>无缺陷</span>
+                  <strong>&lt; 50%</strong>
+                </div>
+              </div>
             </div>
           </section>
 
@@ -324,48 +355,17 @@ export function CommitDetailPage() {
               >
                 <Table
                   rowKey="key"
+                  className="feature-table"
                   columns={featureColumns}
                   dataSource={[...FEATURE_META]}
                   pagination={false}
                   size="small"
+                  tableLayout="fixed"
                 />
               </Card>
             </div>
 
             <aside className="detail-column detail-column-side">
-              <Card
-                title="风险结论"
-                className="panel-card verdict-card"
-                extra={<span className="panel-kicker">VERDICT</span>}
-              >
-                <div className="verdict-score" style={{ color: riskColor }}>
-                  {probability}
-                  <span className="verdict-unit">%</span>
-                </div>
-                <div className="verdict-level">
-                  <RiskLevelTag level={detail.risk_level} />
-                  <span className="muted">该提交引入缺陷的概率</span>
-                </div>
-                <Progress
-                  percent={probability}
-                  strokeColor={riskColor}
-                  showInfo={false}
-                  size={["100%", 8]}
-                />
-                <div className="threshold-list">
-                  <div>
-                    <span className="threshold-dot threshold-dot-high" />
-                    <span>有缺陷</span>
-                    <strong>≥ 50%</strong>
-                  </div>
-                  <div>
-                    <span className="threshold-dot threshold-dot-low" />
-                    <span>无缺陷</span>
-                    <strong>&lt; 50%</strong>
-                  </div>
-                </div>
-              </Card>
-
               <Card
                 title="SZZ 标注溯源"
                 className="panel-card"

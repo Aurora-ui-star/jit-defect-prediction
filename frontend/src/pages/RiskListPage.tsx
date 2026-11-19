@@ -269,22 +269,6 @@ export function RiskListPage() {
   const priorityItems = [...pageItems]
     .sort((left, right) => right.risk_probability - left.risk_probability)
     .slice(0, 3);
-  // 本页概率分布比“有/无缺陷”更有信息量：能看出本页是集中在高概率，
-  // 还是大量临界样本；按 20% 一档分桶，最高档排在最上面。
-  const probabilityBuckets = [
-    { label: "80–100%", min: 0.8, max: 1.0001 },
-    { label: "60–80%", min: 0.6, max: 0.8 },
-    { label: "40–60%", min: 0.4, max: 0.6 },
-    { label: "20–40%", min: 0.2, max: 0.4 },
-    { label: "0–20%", min: 0, max: 0.2 },
-  ].map((bucket) => ({
-    ...bucket,
-    count: pageItems.filter(
-      (item) =>
-        item.risk_probability >= bucket.min && item.risk_probability < bucket.max,
-    ).length,
-  }));
-  const maxBucketCount = Math.max(1, ...probabilityBuckets.map((bucket) => bucket.count));
   const formatMetric = (value: number | null | undefined) =>
     value === null || value === undefined ? "—" : value.toFixed(3);
 
@@ -620,27 +604,6 @@ export function RiskListPage() {
 
       {data && emptyKind === "none" && (
         <div className="risk-insight-grid">
-          <SectionCard
-            className="risk-insight-card"
-            title="本页概率分布"
-            description="按缺陷概率分桶；越靠上越应优先审查。"
-            extra={<span className="panel-kicker">PROBABILITY</span>}
-          >
-            <div className="risk-probability-chart">
-              {probabilityBuckets.map((bucket) => (
-                <div className="risk-probability-row" key={bucket.label}>
-                  <span className="risk-probability-label">{bucket.label}</span>
-                  <span className="risk-probability-track">
-                    <span
-                      style={{ width: `${(bucket.count / maxBucketCount) * 100}%` }}
-                    />
-                  </span>
-                  <strong>{bucket.count}</strong>
-                </div>
-              ))}
-            </div>
-          </SectionCard>
-
           <SectionCard
             className="risk-insight-card"
             title="优先审查建议"
