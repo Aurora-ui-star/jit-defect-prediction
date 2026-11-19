@@ -35,8 +35,7 @@ import type {
 import { DistributionCompare } from "../components/charts/DistributionCompare";
 import { LabelRateChart } from "../components/charts/LabelRateChart";
 import { CsvUploadCard } from "../components/CsvUploadCard";
-import { DatasetImportCard } from "../components/DatasetImportCard";
-import { ImportedDatasetTable } from "../components/ImportedDatasetTable";
+import { PublicDatasetView } from "../components/PublicDatasetView";
 import { FilterBar } from "../components/console/FilterBar";
 import { PageFrame } from "../components/console/PageFrame";
 import { formatRepositoryLabel } from "../utils/repositoryLabel";
@@ -745,13 +744,8 @@ export function DatasetPage() {
 
       {datasetMode === "public" && (
         <>
-          <div className="dataset-import-grid">
-            <DatasetImportCard
-              onImported={() => setDatasetRefresh((value) => value + 1)}
-            />
-            <CsvUploadCard onUploaded={() => setDatasetRefresh((value) => value + 1)} />
-          </div>
-          <ImportedDatasetTable refreshKey={datasetRefresh} />
+          <CsvUploadCard onUploaded={() => setDatasetRefresh((value) => value + 1)} />
+          <PublicDatasetView refreshKey={datasetRefresh} />
         </>
       )}
     </PageFrame>

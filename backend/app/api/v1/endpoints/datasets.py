@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import io
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query, Request, status
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -12,8 +14,13 @@ from sqlalchemy.orm import Session
 from app.core.errors import ApiError, ErrorCode, success
 from app.db.session import get_db
 from app.models.dataset import Dataset
-from app.offline.builtin_datasets import builtin_specs
 from app.offline.datasets import import_dataset
+from app.services.dataset_analytics import (
+    dataset_feature_distribution,
+    dataset_label_stats,
+    dataset_stats,
+    export_dataset,
+)
 from app.services.dataset_upload import dataset_samples, import_csv_samples
 from app.services.model_management import delete_dataset
 
@@ -52,27 +59,6 @@ def list_datasets(db: DbSession) -> dict:
             "imported_at": dataset.imported_at.isoformat(),
         }
         for dataset in datasets
-    ]
-    return success({"total": len(items), "items": items})
-
-
-@router.get("/datasets/available", summary="查询可导入的公开数据集")
-def available_datasets(db: DbSession) -> dict:
-    """列出内置公开数据集，并标记文件是否就绪、是否已经导入。
-
-    前端据此渲染「公开数据集」导入面板，避免把未放置文件的注册项当成可选项。
-    """
-    imported = {dataset.dataset_key for dataset in db.scalars(select(Dataset))}
-    items = [
-        {
-            "key": spec.key,
-            "name": spec.name,
-            "source_url": spec.source_url,
-            "label_scheme": spec.label_scheme,
-            "file_exists": spec.data_path.exists(),
-            "imported": spec.key in imported,
-        }
-        for spec in builtin_specs()
     ]
     return success({"total": len(items), "items": items})
 
@@ -140,11 +126,12 @@ def list_dataset_samples(
     dataset_id: Annotated[int, Path(ge=1, description="数据集标识")],
     page: Annotated[int, Query(ge=1)] = 1,
     size: Annotated[int, Query(ge=1, le=200)] = 20,
+    labeled_only: Annotated[bool, Query()] = False,
 ) -> dict:
     """分页返回某上传数据集解析出的样本。"""
     if db.get(Dataset, dataset_id) is None:
         raise ApiError(ErrorCode.DATASET_NOT_FOUND)
-    total, items = dataset_samples(db, dataset_id, page=page, size=size)
+    total, items = dataset_samples(db, dataset_id, page=page, size=size, labeled_only=labeled_only)
     return success(
         {
             "total": total,
@@ -153,11 +140,66 @@ def list_dataset_samples(
             "items": [
                 {
                     "commit_hash": item.commit_hash,
-                    "is_defect_introducing": item.is_defect_introducing,
+                    "label": item.is_defect_introducing,
+                    "committed_at": (
+                        None if item.committed_at is None else item.committed_at.isoformat()
+                    ),
+                    "features": item.features or {},
                 }
                 for item in items
             ],
         }
+    )
+
+
+@router.get("/datasets/{dataset_id}/sample-stats", summary="数据集样本统计")
+def get_dataset_stats(
+    db: DbSession,
+    dataset_id: Annotated[int, Path(ge=1, description="数据集标识")],
+) -> dict:
+    """返回数据集的总数、已标注、缺陷数与正例率。"""
+    return success(dataset_stats(db, dataset_id))
+
+
+@router.get("/datasets/{dataset_id}/label-stats", summary="数据集按年标签统计")
+def get_dataset_label_stats(
+    db: DbSession,
+    dataset_id: Annotated[int, Path(ge=1, description="数据集标识")],
+) -> dict:
+    """按提交时间统计每年的样本数与正例率。"""
+    return success(dataset_label_stats(db, dataset_id))
+
+
+@router.get("/datasets/{dataset_id}/feature-distribution", summary="数据集特征分布")
+def get_dataset_feature_distribution(
+    db: DbSession,
+    dataset_id: Annotated[int, Path(ge=1, description="数据集标识")],
+    feature: Annotated[str, Query(min_length=1, description="14 维特征键")],
+    bins: Annotated[int, Query(ge=2, le=50)] = 10,
+) -> dict:
+    """返回某特征在该数据集内的分桶分布。"""
+    return success(dataset_feature_distribution(db, dataset_id, feature=feature, bins=bins))
+
+
+@router.get(
+    "/datasets/{dataset_id}/samples/export",
+    summary="导出数据集样本（CSV）",
+    response_class=StreamingResponse,
+)
+def export_dataset_samples(
+    db: DbSession,
+    dataset_id: Annotated[int, Path(ge=1, description="数据集标识")],
+) -> StreamingResponse:
+    """把数据集样本导出为 CSV 文件流。"""
+    result = export_dataset(db, dataset_id)
+    headers = {
+        "Content-Disposition": f'attachment; filename="{result.filename}"',
+        "X-Sample-Count": str(result.row_count),
+    }
+    return StreamingResponse(
+        io.BytesIO(result.content.encode("utf-8")),
+        media_type="text/csv; charset=utf-8",
+        headers=headers,
     )
 
 

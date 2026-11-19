@@ -3502,3 +3502,11 @@
 .public-dataset-table {
   margin-top: 16px;
 }
+
+/* 数据集分析工具栏：选择数据集 / 只看已标注 / 导出 */
+.dataset-analysis-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}

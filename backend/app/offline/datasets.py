@@ -112,6 +112,8 @@ def detect_layout(columns: Iterable[str]) -> CsvLayout:
     没有则退化为「仅登记标签」的数据集（不能独立训练，但能导入与统计）。
     """
     present = {str(column).strip() for column in columns}
+    # 特征列名大小写不敏感：Kamei 原始文件用小写，导出文件可能用大写。
+    present_lower = {name.lower(): name for name in present}
     commit = next((name for name in _COMMIT_ALIASES if name in present), None)
     if commit is None:
         raise ApiError(
@@ -125,7 +127,9 @@ def detect_layout(columns: Iterable[str]) -> CsvLayout:
             "无法识别标签列，请提供 is_buggy、is_defect_introducing 或 bug",
         )
     date = next((name for name in _DATE_ALIASES if name in present), None)
-    features = {column: name for column, name in FEATURE_ALIASES.items() if column in present}
+    features = {
+        present_lower[key]: name for key, name in FEATURE_ALIASES.items() if key in present_lower
+    }
     return CsvLayout(
         commit_column=commit,
         label_column=label,

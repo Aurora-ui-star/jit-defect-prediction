@@ -218,7 +218,6 @@ describe("数据集页", () => {
 
     await userEvent.click(screen.getByRole("button", { name: /使用公开数据集/ }));
 
-    expect(await screen.findByText("公开数据集")).toBeTruthy();
     expect(await screen.findByText("上传公开数据集")).toBeTruthy();
     expect(screen.getByLabelText("选择 CSV 文件")).toBeTruthy();
   });

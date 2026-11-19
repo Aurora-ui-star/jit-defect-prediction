@@ -1,8 +1,10 @@
-import { Alert, Button, Checkbox, Select, Space, Tag } from "antd";
+import { Alert, Button, Checkbox, Segmented, Select, Space, Tag } from "antd";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { asApiError } from "../api/client";
 import { fetchModels } from "../api/models";
+import { fetchDatasets } from "../api/datasets";
+import type { DatasetSummary } from "../api/datasets";
 import { runPrediction } from "../api/predictions";
 import { fetchRepositories } from "../api/repositories";
 import type { PredictionRunResult } from "../api/predictions";
@@ -53,6 +55,9 @@ function PredictPageInner() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PredictionRunResult | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  const [sourceKind, setSourceKind] = useState<SourceKind>("repo");
+  const [datasetKey, setDatasetKey] = useState<string | null>(null);
+  const [datasets, setDatasets] = useState<DatasetSummary[]>([]);
 
   const loadRepositories = useCallback(async () => {
     try {
@@ -86,7 +91,38 @@ function PredictPageInner() {
     void loadModels();
   }, [loadModels]);
 
+  useEffect(() => {
+    fetchDatasets()
+      .then((data) => setDatasets(data.items ?? []))
+      .catch(() => setDatasets([]));
+  }, []);
+
   type ModelItem = (typeof models)[number];
+  type SourceKind = "repo" | "global" | "dataset" | "cross";
+
+  /** 当前目标仓库下的模型来源：本仓库 / 全局 / 数据集 / 其他仓库。 */
+  const scopeOfModel = useCallback(
+    (item: ModelItem): SourceKind => {
+      if (item.repository_id != null) {
+        return item.repository_id === repo ? "repo" : "cross";
+      }
+      return item.scope === "dataset" || item.data_source === "public_dataset"
+        ? "dataset"
+        : "global";
+    },
+    [repo],
+  );
+
+  const pools = useMemo(() => {
+    const groups: Record<SourceKind, ModelItem[]> = {
+      repo: [],
+      global: [],
+      dataset: [],
+      cross: [],
+    };
+    for (const item of models) groups[scopeOfModel(item)].push(item);
+    return groups;
+  }, [models, scopeOfModel]);
 
   const latestByAlgorithm = useCallback((pool: ModelItem[]) => {
     const picked = new Map<string, ModelItem>();
@@ -125,50 +161,65 @@ function PredictPageInner() {
     [latestByAlgorithm],
   );
 
-  const visibleModels = useMemo(() => {
-    return [
-      ...latestByAlgorithm(
-        repo === null ? [] : models.filter((item) => item.repository_id === repo),
-      ),
-      ...latestByAlgorithm(
-        models.filter(
-          (item) => item.repository_id == null && item.data_source !== "public_dataset",
-        ),
-      ),
-      ...latestByAlgorithm(
-        models.filter((item) => item.data_source === "public_dataset"),
-      ),
+  const datasetOptions = useMemo(() => {
+    const names = new Map(datasets.map((item) => [item.dataset_key, item.name]));
+    const keys = new Set(
+      pools.dataset
+        .map((item) => item.dataset_key)
+        .filter((key): key is string => Boolean(key)),
+    );
+    return [...keys].map((key) => ({
+      value: key,
+      label: names.get(key) ?? key,
+    }));
+  }, [pools.dataset, datasets]);
+
+  const sourceOptions = useMemo(() => {
+    const options: { value: SourceKind; label: string }[] = [
+      { value: "repo", label: "仓库模型" },
+      { value: "global", label: "全局模型" },
+      { value: "dataset", label: "数据集模型" },
     ];
-  }, [models, repo, latestByAlgorithm]);
+    if (pools.cross.length > 0) {
+      options.push({ value: "cross", label: "其他仓库" });
+    }
+    return options;
+  }, [pools]);
+
+  const currentPool = useMemo(() => {
+    if (sourceKind !== "dataset") return pools[sourceKind];
+    if (datasetKey === null) return [];
+    return pools.dataset.filter((item) => item.dataset_key === datasetKey);
+  }, [pools, sourceKind, datasetKey]);
+
+  const visibleModels = useMemo(
+    () => latestByAlgorithm(currentPool),
+    [currentPool, latestByAlgorithm],
+  );
+
+  // 没有本仓库模型时默认退到全局模型；用户仍可手动切回。
+  useEffect(() => {
+    if (repo === null || models.length === 0) return;
+    if (sourceKind === "repo" && pools.repo.length === 0 && pools.global.length > 0) {
+      setSourceKind("global");
+    }
+  }, [repo, models, pools, sourceKind]);
+
+  // 切到数据集来源时自动选中第一个可用数据集。
+  useEffect(() => {
+    if (sourceKind !== "dataset") return;
+    const keys = datasetOptions.map((item) => item.value);
+    if (datasetKey === null || !keys.includes(datasetKey)) {
+      setDatasetKey(keys[0] ?? null);
+    }
+  }, [sourceKind, datasetOptions, datasetKey]);
 
   const selectedModel = useMemo(() => {
     if (model !== null) return model;
-    const repoModel =
-      repo === null
-        ? undefined
-        : (visibleModels.find((item) => item.repository_id === repo && item.is_active) ??
-          visibleModels.find((item) => item.repository_id === repo));
-    const globalModel =
-      visibleModels.find(
-        (item) =>
-          item.repository_id == null &&
-          item.data_source !== "public_dataset" &&
-          item.is_active,
-      ) ??
-      visibleModels.find(
-        (item) => item.repository_id == null && item.data_source !== "public_dataset",
-      );
-    const benchmarkModel = visibleModels.find(
-      (item) => item.data_source === "public_dataset",
-    );
     return (
-      repoModel?.id ??
-      globalModel?.id ??
-      benchmarkModel?.id ??
-      visibleModels[0]?.id ??
-      null
+      (visibleModels.find((item) => item.is_active) ?? visibleModels[0])?.id ?? null
     );
-  }, [model, visibleModels, repo]);
+  }, [model, visibleModels]);
 
   const modelOptions = useMemo(() => {
     const toOption = (item: ModelItem, withTime = false) => ({
@@ -178,43 +229,14 @@ function PredictPageInner() {
       }${withTime ? ` · ${(item.trained_at ?? "").replace("T", " ").slice(0, 16)}` : ""}）`,
     });
     const groups: { label: string; options: { value: number; label: string }[] }[] = [];
-    const pools = [
-      {
-        label: "本仓库模型",
-        pool: repo === null ? [] : models.filter((item) => item.repository_id === repo),
-      },
-      {
-        label: "全局兜底",
-        pool: models.filter(
-          (item) => item.repository_id == null && item.data_source !== "public_dataset",
-        ),
-      },
-      {
-        label: "公开数据集基准",
-        pool: models.filter((item) => item.data_source === "public_dataset"),
-      },
-    ];
-    for (const { label, pool } of pools) {
-      const { latest, history } = splitLatest(pool);
-      if (latest.length > 0) {
-        groups.push({ label, options: latest.map((item) => toOption(item)) });
-      }
-      if (showHistory && history.length > 0) {
-        groups.push({
-          label: `${label} · 历史版本`,
-          options: history.map((item) => toOption(item, true)),
-        });
-      }
+    const { latest, history } = splitLatest(currentPool);
+    if (latest.length > 0) {
+      groups.push({ label: "可选模型", options: latest.map((item) => toOption(item)) });
     }
-    if (showHistory) {
+    if (showHistory && history.length > 0) {
       groups.push({
-        label: "其他仓库",
-        options: models
-          .filter(
-            (item) =>
-              item.repository_id !== repo && item.repository_id != null,
-          )
-          .map((item) => toOption(item, true)),
+        label: "历史版本",
+        options: history.map((item) => toOption(item, true)),
       });
     }
     // URL 里可能带着上一次选中的旧模型；即使它不在「每算法最新」里，
@@ -227,7 +249,7 @@ function PredictPageInner() {
       }
     }
     return groups.filter((group) => group.options.length > 0);
-  }, [models, repo, repositories, showHistory, splitLatest, model]);
+  }, [currentPool, models, repositories, showHistory, splitLatest, model]);
 
   const handleRun = async () => {
     if (repo === null || selectedModel === null) return;
@@ -269,7 +291,30 @@ function PredictPageInner() {
               label: formatRepositoryLabel(item),
             }))}
           />
-          <span className="muted">使用模型（来源）</span>
+          <span className="muted">模型来源</span>
+          <Segmented
+            aria-label="模型来源"
+            value={sourceKind}
+            onChange={(value) => {
+              setSourceKind(value as SourceKind);
+              setConsoleState({ model: null });
+            }}
+            options={sourceOptions}
+          />
+          {sourceKind === "dataset" && (
+            <Select
+              aria-label="选择数据集"
+              style={{ minWidth: 220 }}
+              placeholder="选择数据集"
+              value={datasetKey ?? undefined}
+              onChange={(value) => {
+                setDatasetKey(value ?? null);
+                setConsoleState({ model: null });
+              }}
+              options={datasetOptions}
+            />
+          )}
+          <span className="muted">使用模型</span>
           <Select
             style={{ minWidth: 360 }}
             placeholder="选择模型"

@@ -210,7 +210,12 @@ def import_csv_samples(
 
 
 def dataset_samples(
-    session: Session, dataset_id: int, *, page: int, size: int
+    session: Session,
+    dataset_id: int,
+    *,
+    page: int,
+    size: int,
+    labeled_only: bool = False,
 ) -> tuple[int, list[DatasetSample]]:
     """分页返回某数据集的上传样本。"""
     query = (
@@ -218,6 +223,8 @@ def dataset_samples(
         .filter(DatasetSample.dataset_id == dataset_id)
         .order_by(DatasetSample.id)
     )
+    if labeled_only:
+        query = query.filter(DatasetSample.is_defect_introducing.is_not(None))
     total = query.count()
     items = query.offset((page - 1) * size).limit(size).all()
     return total, items

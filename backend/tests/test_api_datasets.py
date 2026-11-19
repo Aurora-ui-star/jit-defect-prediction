@@ -36,16 +36,6 @@ def csv_dataset(tmp_path: Path):
     clear_registry()
 
 
-def test_available_datasets_lists_builtin_keys(client) -> None:
-    response = client.get("/api/v1/datasets/available")
-
-    assert response.status_code == 200
-    data = response.json()["data"]
-    keys = {item["key"] for item in data["items"]}
-    assert {"kamei2013_jit", "kamei2013_jit_mozilla", "jit_defects4j"} <= keys
-    assert all({"key", "name", "file_exists", "imported"} <= set(item) for item in data["items"])
-
-
 def test_import_dataset_endpoint_success(client, csv_dataset) -> None:
     response = client.post("/api/v1/datasets/import", json={"dataset_key": KEY})
 
@@ -133,3 +123,45 @@ def test_list_datasets_orders_newest_first(client) -> None:
     items = client.get("/api/v1/datasets").json()["data"]["items"]
 
     assert [item["name"] for item in items] == ["second", "first"]
+
+
+def test_dataset_analytics_endpoints(client) -> None:
+    """数据集分析：统计、样本、按年标签、特征分布与导出。"""
+    content = (
+        "commit_hash,is_buggy,commitdate,NS,NF\n"
+        "aaa,1,2020/01/02 03:04,3,5\n"
+        "bbb,0,2021/02/03 04:05,1,2\n"
+    )
+    upload = client.post(
+        "/api/v1/datasets/upload?name=分析集",
+        content=content,
+        headers={"content-type": "text/csv"},
+    )
+    dataset_id = upload.json()["data"]["dataset"]["id"]
+
+    stats = client.get(f"/api/v1/datasets/{dataset_id}/sample-stats").json()["data"]
+    assert stats["total"] == 2
+    assert stats["labeled"] == 2
+    assert stats["defects"] == 1
+    assert stats["positive_rate"] == 0.5
+
+    samples = client.get(
+        f"/api/v1/datasets/{dataset_id}/samples?page=1&size=10&labeled_only=true"
+    ).json()["data"]
+    assert samples["total"] == 2
+    assert samples["items"][0]["label"] is True
+    assert samples["items"][0]["features"]
+
+    labels = client.get(f"/api/v1/datasets/{dataset_id}/label-stats").json()["data"]
+    assert [bucket["period"] for bucket in labels["buckets"]] == ["2020", "2021"]
+
+    distribution = client.get(
+        f"/api/v1/datasets/{dataset_id}/feature-distribution?feature=NS&bins=5"
+    ).json()["data"]
+    assert distribution["available"] is True
+    assert distribution["total"] == 2
+
+    export = client.get(f"/api/v1/datasets/{dataset_id}/samples/export")
+    assert export.status_code == 200
+    assert "commit_hash" in export.text
+    assert "aaa" in export.text

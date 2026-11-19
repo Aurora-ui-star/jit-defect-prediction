@@ -34,7 +34,10 @@ export interface ModelRun {
   data_source?: "repository" | "public_dataset" | "global";
   dataset_id?: number | null;
   dataset_name?: string | null;
+  dataset_key?: string | null;
   dataset_projects?: string[] | null;
+  /** 作用域：仓库 / 全局 / 数据集；后端按 config 推断 */
+  scope?: ModelScope;
 }
 
 export interface ModelList {
