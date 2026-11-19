@@ -89,11 +89,72 @@ def scale_for_model(
     features: Features,
     model_run: object,
 ) -> Features:
-    """推理阶段按模型自带的区间变换特征；模型没有记录区间时原样返回。"""
-    bounds = bounds_from_config(getattr(model_run, "config", None))
+    """推理阶段按模型自带的统计量变换特征；模型没有记录时原样返回。"""
+    config = getattr(model_run, "config", None)
+    block = config.get("normalization") if isinstance(config, Mapping) else None
+    method = block.get("method") if isinstance(block, Mapping) else None
+    if method == "z-score":
+        stats = standardizer_from_config(config)
+        return standardize_rows(feature_names, features, stats) if stats else features
+    bounds = bounds_from_config(config)
     if bounds is None:
         return features
     return scale_rows(feature_names, features, bounds)
+
+
+def fit_standardizer(
+    feature_names: Sequence[str], features: Features
+) -> dict[str, tuple[float, float]]:
+    """按训练集拟合每一维的均值与标准差；标准差为 0 时置 1。"""
+    stats: dict[str, tuple[float, float]] = {}
+    for index, name in enumerate(feature_names):
+        column = [row[index] for row in features if index < len(row)]
+        if not column:
+            stats[name] = (0.0, 1.0)
+            continue
+        mean = sum(column) / len(column)
+        variance = sum((value - mean) ** 2 for value in column) / len(column)
+        stats[name] = (mean, variance**0.5 or 1.0)
+    return stats
+
+
+def standardize_rows(
+    feature_names: Sequence[str],
+    features: Features,
+    stats: Mapping[str, tuple[float, float]],
+) -> list[list[float]]:
+    """按 z-score 变换特征矩阵。"""
+    scaled: list[list[float]] = []
+    for row in features:
+        values: list[float] = []
+        for index, name in enumerate(feature_names):
+            value = row[index] if index < len(row) else 0.0
+            mean, std = stats.get(name, (0.0, 1.0))
+            values.append(0.0 if std == 0 else (value - mean) / std)
+        scaled.append(values)
+    return scaled
+
+
+def standardizer_to_config(stats: Mapping[str, tuple[float, float]]) -> dict:
+    """把 z-score 统计量转成可写入 JSON 列的结构。"""
+    return {"features": {name: [mean, std] for name, (mean, std) in stats.items()}}
+
+
+def standardizer_from_config(config: Mapping | None) -> dict[str, tuple[float, float]] | None:
+    """从模型配置读取 z-score 统计量；没有该键时返回 None。"""
+    if not config:
+        return None
+    block = config.get("normalization")
+    if not isinstance(block, Mapping):
+        return None
+    raw = block.get("features")
+    if not isinstance(raw, Mapping) or not raw:
+        return None
+    stats: dict[str, tuple[float, float]] = {}
+    for name, pair in raw.items():
+        if isinstance(pair, (list, tuple)) and len(pair) == 2:
+            stats[str(name)] = (float(pair[0]), float(pair[1]))
+    return stats or None
 
 
 def describe(

@@ -22,6 +22,11 @@ class Dataset(Base):
     source_url: Mapped[str | None] = mapped_column(String(255))
     label_scheme: Mapped[str | None] = mapped_column(String(40))
     sample_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # 导入质量明细：保留原始行数与被跳过的行数，页面不必再解析 quality_note 文本。
+    rows_total: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    rows_invalid: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    rows_duplicate: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    positives: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     quality_note: Mapped[str | None] = mapped_column(Text)
     imported_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, server_default=func.now()

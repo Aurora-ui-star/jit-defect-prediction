@@ -429,6 +429,9 @@
 }
 
 .cell-stack-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-weight: 500;
   color: var(--md-on-surface);
 }
@@ -516,7 +519,10 @@
   display: flex;
   flex-wrap: nowrap;
   gap: 4px;
+  width: 100%;
   align-items: center;
+  justify-content: flex-end;
+  padding-right: 14px;
   white-space: nowrap;
 }
 
@@ -1377,8 +1383,8 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 260px;
-  padding: 32px;
+  min-height: 160px;
+  padding: 24px;
   text-align: center;
   background: var(--md-surface-container-low);
   border-radius: var(--md-shape-lg);
@@ -1735,13 +1741,19 @@
 
 .dataset-import-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 24px;
-  align-items: start;
+  align-items: stretch;
 }
 
 .dataset-import-grid > .ui-section-card {
-  height: auto;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.dataset-import-grid > .ui-section-card .ui-section-body {
+  flex: 1;
 }
 
 .dataset-option-list {
@@ -1820,28 +1832,11 @@
   min-width: 0;
 }
 
-.upload-strip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
+.csv-upload-grid {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.9fr) minmax(220px, 1.1fr);
   gap: 16px;
-}
-
-.upload-strip .file-picker {
-  flex: 1 1 260px;
-  max-width: 360px;
-}
-
-.upload-strip-name {
-  flex: 1 1 260px;
-  min-width: 220px;
-}
-
-.upload-strip-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-bottom: 2px;
+  align-items: end;
 }
 
 .file-picker {
@@ -1931,9 +1926,14 @@
 }
 
 .cleaning-form {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
+}
+
+.cleaning-counts,
+.cleaning-actions {
+  grid-column: 1 / -1;
 }
 
 .cleaning-counts {
@@ -1999,6 +1999,40 @@
 .cleaning-conflicts {
   color: var(--text-2);
   font-size: 13px;
+}
+
+.cleaning-normalization {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--radius-panel);
+}
+
+.cleaning-normalization-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+
+.cleaning-normalization-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.cleaning-normalization-table th,
+.cleaning-normalization-table td {
+  padding: 6px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--md-outline-variant);
+}
+
+.cleaning-normalization-table th {
+  font-weight: 600;
+  color: var(--text-2);
 }
 
 .distribution-head {
@@ -2130,10 +2164,14 @@
 
 .training-config-grid {
   display: grid;
-  grid-template-columns: minmax(240px, 1.35fr) minmax(180px, 0.8fr) 160px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 18px;
   align-items: start;
   margin-bottom: 24px;
+}
+
+.training-config-grid .is-full {
+  grid-column: 1 / -1;
 }
 
 .training-config-grid .ui-field {
@@ -2146,26 +2184,26 @@
   font-size: var(--text-xs);
 }
 
-/* 公开数据集训练：数据集下拉、按钮与提示排成一行 */
-.training-source-switch {
+/* 标签来源：单选组在左，选中数据集后的说明与下拉在下一行展开 */
+.label-source-block {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 16px;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 24px;
 }
 
-.train-global-row {
+.label-source-detail {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  margin-top: 12px;
-  padding: 10px 14px;
-  border: 1px dashed var(--md-outline-variant);
-  border-radius: 12px;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 640px;
 }
-/* 批次详情里标注「训练来源：公开数据集」 */
+
+.label-source-detail .muted {
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+
 .label-source-summary {
   margin: 0 0 12px;
   font-size: var(--text-sm);
@@ -2283,8 +2321,10 @@
 .model-actions {
   display: flex;
   flex-wrap: nowrap;
+  width: 100%;
+  padding-right: 8px;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
   gap: 4px;
   white-space: nowrap;
 }
@@ -2293,7 +2333,31 @@
 .model-table .model-algorithm-column,
 .model-table .model-feature-column,
 .model-table .model-time-column {
-  white-space: nowrap;
+  white-space: normal;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.model-trained-at {
+  display: inline-flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.model-trained-at small {
+  color: var(--md-on-surface-variant);
+  font-size: var(--text-2xs);
+}
+
+.model-table .ant-table-thead > tr > th {
+  white-space: normal;
+  line-height: 1.3;
+  padding-inline: 10px;
+  font-size: var(--text-2xs);
+}
+
+.model-table .ant-table-tbody > tr > td {
+  padding-inline: 10px;
 }
 
 .model-table .model-algorithm-column,
@@ -2738,7 +2802,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .dataset-import-grid {
+  .dataset-import-grid,
+  .csv-upload-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -2755,6 +2820,10 @@
 
   .training-config-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cleaning-form {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .repo-form {
@@ -2856,61 +2925,338 @@
   }
 }
 
-.model-source-cell {
-  display: inline-flex;
-  flex-wrap: wrap;
+/* 数据集资产：已导入公开数据集 / 上传 CSV 的列表与样本预览 */
+.dataset-registry-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dataset-registry-name code,
+.dataset-registry-quality {
+  color: var(--md-on-surface-variant);
+  font-size: var(--text-xs);
+}
+
+.dataset-registry-actions {
+  display: flex;
   align-items: center;
   gap: 6px;
 }
 
-/* 预测页：目标仓库 / 模型来源 / 数据集 三列，模型与按钮单独一行 */
-.predict-form {
+.dataset-registry-row.is-selected > td {
+  background: var(--md-primary-container) !important;
+}
+
+.dataset-registry-detail {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  margin-bottom: 16px;
+  gap: 14px;
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--md-outline-variant);
+  scroll-margin-top: 96px;
 }
 
-.predict-form-grid {
+.dataset-registry-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.dataset-registry-detail-head h3 {
+  margin: 0 0 4px;
+  font-size: var(--text-lg);
+  letter-spacing: -0.01em;
+}
+
+.dataset-registry-detail-head p {
+  margin: 0;
+  color: var(--md-on-surface-variant);
+  font-size: var(--text-sm);
+}
+
+.dataset-registry-detail-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 900px) {
+  .dataset-registry-detail-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+.dataset-option-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.dataset-option-status {
+  padding: 1px 8px;
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  white-space: nowrap;
+  border-radius: 999px;
+}
+
+.dataset-option-status.is-ready {
+  color: var(--md-on-success-container);
+  background: var(--md-success-container);
+}
+
+.dataset-option-status.is-missing {
+  color: var(--md-on-warning-container);
+  background: var(--md-warning-container);
+}
+
+.dataset-project-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dataset-feature-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 8px 16px;
+  padding: 12px 16px;
+  background: var(--md-surface-container-low);
+  border-radius: var(--md-shape-md);
+}
+
+.dataset-feature-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--text-xs);
+}
+
+.dataset-feature-item span {
+  color: var(--md-on-surface-variant);
+}
+
+.dataset-option-status.is-imported {
+  color: var(--md-on-primary-container);
+  background: var(--md-primary-container);
+}
+
+.dataset-benchmark {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  background: var(--md-surface-container-low);
+  border-radius: var(--md-shape-md);
+}
+
+.dataset-benchmark-head h4 {
+  margin: 0 0 4px;
+  font-size: var(--text-md);
+}
+
+.dataset-benchmark-head p {
+  margin: 0;
+  color: var(--md-on-surface-variant);
+  font-size: var(--text-xs);
+}
+
+.dataset-benchmark-form {
+  display: grid;
+  grid-template-columns: minmax(170px, 1fr) minmax(240px, 1.3fr) 140px auto;
+  gap: 12px;
   align-items: end;
 }
 
-.predict-form-actions {
+.dataset-benchmark-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--text-xs);
+  color: var(--md-on-surface-variant);
+}
+
+@media (max-width: 900px) {
+  .dataset-benchmark-form {
+    grid-template-columns: 1fr;
+  }
+}
+
+.data-source-paths {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.data-source-path {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 16px 18px;
+  color: var(--md-on-surface);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: var(--md-surface-container-low);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-md);
+  transition:
+    background-color var(--md-motion-short) var(--md-ease-standard),
+    border-color var(--md-motion-short) var(--md-ease-standard),
+    box-shadow var(--md-motion-short) var(--md-ease-standard);
+}
+
+.data-source-path:hover {
+  background: var(--md-surface-container-high);
+}
+
+.data-source-path.is-public {
+  background: var(--md-surface-container-low);
+  border-color: var(--md-outline-variant);
+}
+
+.data-source-path.is-active {
+  background: var(--md-primary-container);
+  border-color: var(--md-primary);
+  box-shadow: inset 0 0 0 1px var(--md-primary);
+}
+
+.data-source-path h3 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.data-source-path p {
+  margin: 0;
+  color: var(--md-on-surface-variant);
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 900px) {
+  .data-source-paths {
+    grid-template-columns: 1fr;
+  }
+}
+
+.dataset-mode-switch {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dataset-mode-switch .ant-segmented {
+  width: min(560px, 100%);
+}
+
+.dataset-mode-switch p {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.dataset-match-filter {
   display: flex;
   flex-wrap: wrap;
-  gap: 16px;
-  align-items: end;
+  align-items: center;
+  gap: 10px 12px;
 }
 
-.predict-form-model {
-  flex: 1 1 320px;
-  max-width: 560px;
+.dataset-match-filter .muted {
+  font-size: var(--text-xs);
 }
 
-.predict-form-actions .ant-btn {
-  height: 36px;
-  padding-inline: 28px;
-}
-
-.predict-form-source {
-  max-width: 460px;
-}
-
-.predict-form-repo {
-  max-width: 420px;
-}
-
-.predict-form-source-row {
+.dataset-benchmark-cta {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: 16px;
-  align-items: end;
+  padding: 16px;
+  background: var(--md-surface-container-low);
+  border-radius: var(--md-shape-md);
 }
 
-.predict-form-dataset {
-  flex: 1 1 260px;
-  max-width: 420px;
+.dataset-benchmark-cta h4 {
+  margin: 0 0 4px;
+  font-size: var(--text-md);
+}
+
+.dataset-benchmark-cta p {
+  margin: 0;
+  color: var(--md-on-surface-variant);
+  font-size: var(--text-xs);
+}
+
+@media (max-width: 720px) {
+  .dataset-benchmark-cta {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+.csv-upload-card .ui-section-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.csv-upload-card .csv-upload-grid {
+  flex: 1;
+  align-items: stretch;
+}
+
+.csv-upload-card .file-picker {
+  justify-content: center;
+  min-height: 140px;
+}
+
+.csv-upload-checklist {
+  padding: 12px 14px;
+  margin-top: 12px;
+  background: var(--md-surface-container-low);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-md);
+  font-size: var(--text-xs);
+  color: var(--md-on-surface-variant);
+}
+
+.csv-upload-checklist span {
+  font-weight: 600;
+  color: var(--md-on-surface);
+}
+
+.csv-upload-checklist ul {
+  padding-left: 18px;
+  margin: 6px 0 0;
+  line-height: 1.7;
+}
+
+.csv-upload-actions {
+  padding-top: 14px;
+  margin-top: auto;
+}
+
+.data-source-path-note {
+  width: 100%;
+  padding-top: 10px;
+  margin-top: 4px;
+  color: var(--md-on-surface-variant);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  border-top: 1px solid color-mix(in srgb, var(--md-outline-variant) 72%, transparent);
+}
+
+/* 左右两栏卡片内部宽度有限，上传表单改为单列，避免输入框和清单被挤压 */
+.csv-upload-card .csv-upload-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.csv-upload-card .file-picker {
+  min-height: 120px;
 }

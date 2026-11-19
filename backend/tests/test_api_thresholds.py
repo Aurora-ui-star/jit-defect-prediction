@@ -149,3 +149,17 @@ def test_threshold_for_prefers_repository_override(session: Session) -> None:
     session.commit()
 
     assert threshold_for(repository) == pytest.approx(0.6)
+
+
+def test_global_threshold_persists_without_repositories(session: Session) -> None:
+    """没有仓库时也要保存全局阈值，新仓库应继承而不是回落到 0.5。"""
+    from app.services.thresholds import apply_global_threshold, current_threshold, threshold_for
+
+    apply_global_threshold(session, 0.7)
+    session.commit()
+
+    assert current_threshold(session) == pytest.approx(0.7)
+
+    repository = RepositoryRepo(session).upsert("https://github.com/a/new-after-threshold")
+    session.commit()
+    assert threshold_for(repository) == pytest.approx(0.7)

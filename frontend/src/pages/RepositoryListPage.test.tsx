@@ -170,7 +170,7 @@ describe("RepositoryListPage —— 进度轮询（任务 8.1 的核心验收点
     // 触发一轮：RUNNING，仍继续轮询
     callbacks[0]();
     expect(await screen.findByText("解析中")).toBeTruthy();
-    expect(callbacks).toHaveLength(2);
+    await waitFor(() => expect(callbacks).toHaveLength(2));
 
     // 再触发一轮：DONE
     callbacks[1]();

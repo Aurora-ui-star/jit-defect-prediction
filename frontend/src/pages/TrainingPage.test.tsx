@@ -212,27 +212,16 @@ interface StubOptions {
   batchFails?: boolean;
   activate?: unknown;
   datasets?: unknown;
+  datasetStats?: unknown;
   datasetTrain?: unknown;
+  globalModel?: unknown;
 }
 
 const DATASETS_EMPTY = { code: 0, message: "ok", traceId: "t", data: { total: 0, items: [] } };
 
-const DATASET_TRAIN_START = {
-  code: 0,
-  message: "ok",
-  traceId: "t",
-  data: {
-    batch_id: "batch-dataset-1",
-    dataset_id: 9,
-    dataset_name: "team-labels",
-    status: "RUNNING",
-    models: ["logistic", "random_forest", "xgboost", "naive_bayes"],
-    split: { train_samples: 9, test_samples: 3 },
-  },
-};
-
 const DATASETS_ONE = {
   code: 0,
+  message: "ok",
   traceId: "t",
   data: {
     total: 1,
@@ -251,6 +240,43 @@ const DATASETS_ONE = {
   },
 };
 
+const DATASET_STATS = {
+  code: 0,
+  message: "ok",
+  traceId: "t",
+  data: {
+    total: 12,
+    labeled: 12,
+    positives: 3,
+    negatives: 9,
+    unlabeled: 0,
+    defect_types: {},
+    projects: { jgit: { total: 12, positives: 3 } },
+  },
+};
+
+const GLOBAL_TRAINED = {
+  code: 0,
+  message: "ok",
+  traceId: "t",
+  data: {
+    id: 99,
+    name: "global-logistic-abc123",
+    model_type: "logistic",
+    feature_set: "kamei14",
+    trained_at: "2026-11-17T00:00:00",
+    auc: 0.71,
+    f1: 0.5,
+    precision: 0.4,
+    mcc: 0.3,
+    recall_at_20pct_loc: 0.6,
+    popt: 0.7,
+    is_active: true,
+    batch_id: "global-1",
+    repository_id: null,
+  },
+};
+
 /** 按路径分发响应；返回被请求的路径与请求体记录。 */
 function stubApi(options: StubOptions = {}) {
   const calls: { path: string; body?: unknown }[] = [];
@@ -261,15 +287,24 @@ function stubApi(options: StubOptions = {}) {
     let payload: unknown = { code: 0, message: "ok", traceId: "t", data: null };
     if (path.includes("/repositories?")) payload = options.repositories ?? REPOSITORIES;
     else if (path.includes("/algorithms")) payload = options.algorithms ?? ALGORITHMS;
+    else if (path.includes("/datasets/9/stats")) payload = options.datasetStats ?? DATASET_STATS;
+    else if (path.includes("/datasets/9/train")) {
+      payload =
+        options.datasetTrain ?? {
+          code: 0,
+          message: "ok",
+          traceId: "t",
+          data: { batch_id: "bench-1", status: "QUEUED" },
+        };
+    }
     else if (path.includes("/datasets")) payload = options.datasets ?? DATASETS_EMPTY;
+    else if (path.includes("/models/global")) payload = options.globalModel ?? GLOBAL_TRAINED;
     else if (path.includes("/training-comparisons/")) {
       payload = options.comparison ?? COMPARISON_DONE;
     } else if (path.includes("/train-comparison")) {
       payload = options.comparisonStart ?? COMPARISON_START;
     }
-    else if (path.includes("/models/dataset")) {
-      payload = options.datasetTrain ?? DATASET_TRAIN_START;
-    } else if (path.includes("/training-batches/")) {
+    else if (path.includes("/training-batches/")) {
       // 必须放在 /train 之前：`training-batches` 里含 `train`，顺序反了会被误判
       payload = options.batch ?? BATCH_DONE;
     } else if (path.includes("/train")) {
@@ -409,6 +444,7 @@ describe("训练页", () => {
       expect(screen.getAllByText("仅专家特征").length).toBeGreaterThan(0),
     );
     expect(screen.getAllByText("专家 + 语义").length).toBeGreaterThan(0);
+    expect(screen.getByText(/对比训练不会改变仓库默认模型/)).toBeTruthy();
     expect(screen.getByText("语义提升模型")).toBeTruthy();
     expect(
       screen.getByRole("columnheader", { name: "仅专家特征" }),
@@ -451,15 +487,14 @@ describe("训练页", () => {
     expect(await screen.findByLabelText(/共 3 轮/)).toBeTruthy();
   });
 
-  it("轮询连续失败后降速重试并给出提示", async () => {
+  it("轮询连续失败 5 次后停止并给出提示", async () => {
     stubApi({ batchFails: true });
     renderWithState(<TrainingPage />, { view: "training", repo: 7 });
 
     await screen.findByLabelText("树的数量");
     await userEvent.click(screen.getByRole("button", { name: "开始训练" }));
 
-    // 读取失败不再让页面假死：只提示连接不稳定，并降速继续重试
-    await waitFor(() => expect(screen.getByText(/连接不稳定，正在自动重试/)).toBeTruthy(), {
+    await waitFor(() => expect(screen.getByText(/已停止读取进度/)).toBeTruthy(), {
       timeout: 15000,
     });
   });
@@ -512,13 +547,37 @@ describe("训练页", () => {
   });
 });
 
-describe("训练页 —— 公开数据集训练", () => {
-  /** 切到「公开数据集训练」：训练配置卡片顶部的来源切换。 */
-  async function switchToDataset() {
-    await userEvent.click(screen.getByText("公开数据集训练"));
-    await screen.findByTestId("dataset-select");
-  }
+  it("公开数据集来源提交到数据集训练接口，并带上项目范围", async () => {
+    const calls = stubApi({ datasets: DATASETS_ONE });
+    renderWithState(<TrainingPage />, { view: "training", dataset: 9 });
 
+    const button = await screen.findByRole("button", { name: "开始训练" });
+    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+    await userEvent.click(button);
+
+    await waitFor(() => {
+      const call = calls.find((item) => item.path.includes("/datasets/9/train"));
+      expect(call).toBeTruthy();
+      const body = call?.body as { models: string[]; promote_to_global: boolean };
+      expect(body.models.length).toBeGreaterThan(0);
+      expect(body.promote_to_global).toBe(false);
+    });
+  });
+
+  it("全局兜底来源调用全局训练接口并展示生效模型", async () => {
+    const calls = stubApi();
+    renderWithState(<TrainingPage />, { view: "training", repo: 7 });
+
+    fireEvent.click(screen.getByText("全局兜底（所有仓库）"));
+    const button = await screen.findByRole("button", { name: "开始训练" });
+    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+    await userEvent.click(button);
+
+    expect(await screen.findByText("全局模型训练完成")).toBeTruthy();
+    expect(calls.some((item) => item.path.includes("/models/global"))).toBe(true);
+  });
+
+describe("训练页 —— 样本标签来源", () => {
   /** antd Select 的展开挂在 `.ant-select-selector` 上，点外层 div 不会打开下拉。 */
   async function openDatasetSelect() {
     const select = screen.getByTestId("dataset-select");
@@ -527,42 +586,7 @@ describe("训练页 —— 公开数据集训练", () => {
     await userEvent.click(selector as HTMLElement);
   }
 
-  it("切到数据集模式后，未选数据集时禁用，选定后向 /models/dataset 提交 dataset_id", async () => {
-    const calls = stubApi({ datasets: DATASETS_ONE });
-    renderWithState(<TrainingPage />, { view: "training", repo: 7 });
-
-    await screen.findByLabelText("树的数量");
-    await switchToDataset();
-
-    const trainButton = () =>
-      screen.getByRole("button", { name: "开始训练" }) as HTMLButtonElement;
-    expect(trainButton().disabled).toBe(true);
-
-    await openDatasetSelect();
-    await userEvent.click(await screen.findByText(/team-labels/));
-    expect(trainButton().disabled).toBe(false);
-    await userEvent.click(trainButton());
-
-    await waitFor(() => expect(calls.some((c) => c.path.includes("/models/dataset"))).toBe(true));
-    const body = calls.find((c) => c.path.includes("/models/dataset"))
-      ?.body as Record<string, unknown>;
-    expect(body.dataset_id).toBe(9);
-    // 数据集训练不碰仓库训练接口
-    expect(calls.some((c) => c.path.includes("/repositories/7/train"))).toBe(false);
-  });
-
-  it("没有数据集时提示先去导入，而不是给一个空下拉", async () => {
-    stubApi({ datasets: DATASETS_EMPTY });
-    renderWithState(<TrainingPage />, { view: "training", repo: 7 });
-
-    await screen.findByLabelText("树的数量");
-    await switchToDataset();
-
-    expect(await screen.findByText(/还没有导入任何公开数据集/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "前往数据集页" })).toBeTruthy();
-  });
-
-  it("仓库训练不再带上 dataset_id", async () => {
+  it("默认用仓库 SZZ 标签，请求体里不带 dataset_id", async () => {
     const calls = stubApi({ datasets: DATASETS_ONE });
     renderWithState(<TrainingPage />, { view: "training", repo: 7 });
 
@@ -572,5 +596,98 @@ describe("训练页 —— 公开数据集训练", () => {
     await waitFor(() => expect(calls.some((c) => c.path.includes("/train"))).toBe(true));
     const body = calls.find((c) => c.path.includes("/train"))?.body as Record<string, unknown>;
     expect(body).not.toHaveProperty("dataset_id");
+  });
+
+  it("切到上传数据集后必须先选数据集才允许提交", async () => {
+    stubApi({ datasets: DATASETS_ONE });
+    renderWithState(<TrainingPage />, { view: "training", repo: 7 });
+
+    await screen.findByLabelText("树的数量");
+    await userEvent.click(screen.getByRole("radio", { name: "上传数据集" }));
+
+    expect((screen.getByRole("button", { name: "开始训练" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    expect(screen.getByText("请选择用于标注训练样本的数据集")).toBeTruthy();
+
+    await openDatasetSelect();
+    const option = await screen.findByText("team-labels（12 条样本）");
+    await userEvent.click(option);
+
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: "开始训练" }) as HTMLButtonElement).disabled,
+      ).toBe(false),
+    );
+  });
+
+  it("选定数据集后请求体带上 dataset_id，并在批次里展示匹配条数", async () => {
+    const calls = stubApi({
+      datasets: DATASETS_ONE,
+      batch: {
+        code: 0,
+        message: "ok",
+        traceId: "t",
+        data: {
+          batch_id: "batch-1",
+          status: "DONE",
+          progress: 100,
+          stage: "TRAINING",
+          error: null,
+          config: {
+            models: ["random_forest"],
+            train_ratio: 0.8,
+            split_strategy: "time",
+            dataset_id: 9,
+            uploaded_matched: 8,
+          },
+          models: [
+            {
+              model_run_id: 12,
+              model_type: "random_forest",
+              status: "DONE",
+              auc: 0.812,
+              f1: 0.7,
+              precision: 0.66,
+              recall_at_20pct_loc: 0.5,
+              popt: 0.31,
+              mcc: 0.42,
+              is_active: true,
+              error: null,
+              history: [],
+            },
+          ],
+          train_count: 40,
+          test_count: 11,
+        },
+      },
+    });
+    renderWithState(<TrainingPage />, { view: "training", repo: 7 });
+
+    await screen.findByLabelText("树的数量");
+    await userEvent.click(screen.getByRole("radio", { name: "上传数据集" }));
+    await openDatasetSelect();
+    await userEvent.click(await screen.findByText("team-labels（12 条样本）"));
+    await userEvent.click(screen.getByRole("button", { name: "开始训练" }));
+
+    await waitFor(() => expect(calls.some((c) => c.path.includes("/train"))).toBe(true));
+    const body = calls.find((c) => c.path.includes("/train"))?.body as Record<string, unknown>;
+    expect(body.dataset_id).toBe(9);
+
+    const summary = await screen.findByTestId("batch-label-source");
+    expect(summary.textContent).toContain("team-labels");
+    // 匹配条数由训练线程写入 config，第一次渲染可能还在「正在统计」，要等到轮询回来
+    await waitFor(() => expect(summary.textContent).toContain("匹配 8 条"), { timeout: 8000 });
+  });
+
+  it("没有任何数据集时提示先去上传，而不是给一个空下拉", async () => {
+    stubApi({ datasets: DATASETS_EMPTY });
+    renderWithState(<TrainingPage />, { view: "training", repo: 7 });
+
+    await screen.findByLabelText("树的数量");
+    await userEvent.click(screen.getByRole("radio", { name: "上传数据集" }));
+
+    expect(await screen.findByText(/还没有上传任何数据集/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "前往数据集页上传 CSV" })).toBeTruthy();
   });
 });

@@ -102,7 +102,9 @@ def resolve_review_model(session: Session, repository_id: int) -> ResolvedModel 
         if latest.repository_id == repository_id:
             scope = "repo"
         elif latest.repository_id is None:
-            scope = "global"
+            from app.services.model_scope import SCOPE_DATASET, scope_of
+
+            scope = "dataset" if scope_of(latest) == SCOPE_DATASET else "global"
         else:
             scope = "cross"
         return ResolvedModel(latest, scope)

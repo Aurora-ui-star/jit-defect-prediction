@@ -54,12 +54,25 @@ def activate_model(session: Session, model_id: int) -> ModelRun:
     if model is None:
         raise ApiError(ErrorCode.MODEL_RUN_NOT_FOUND)
 
-    stmt = sql_update(ModelRun).values(is_active=False)
-    if model.repository_id is None:
-        stmt = stmt.where(ModelRun.repository_id.is_(None))
+    if model.repository_id is not None:
+        session.execute(
+            sql_update(ModelRun)
+            .where(ModelRun.repository_id == model.repository_id)
+            .values(is_active=False)
+        )
     else:
-        stmt = stmt.where(ModelRun.repository_id == model.repository_id)
-    session.execute(stmt)
+        # repository_id 为空有两种作用域：global 与 dataset。
+        # 只有同一作用域（数据集模型还要同一 dataset_key）才互相取消生效。
+        from app.services.model_scope import dataset_key_of, scope_of
+
+        target_scope = scope_of(model)
+        target_key = dataset_key_of(model)
+        siblings = session.scalars(
+            select(ModelRun).where(ModelRun.repository_id.is_(None))
+        ).all()
+        for sibling in siblings:
+            if scope_of(sibling) == target_scope and dataset_key_of(sibling) == target_key:
+                sibling.is_active = False
     model.is_active = True
     session.commit()
     session.refresh(model)

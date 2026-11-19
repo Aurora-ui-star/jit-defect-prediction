@@ -65,6 +65,7 @@ class LogisticRegressionModel(_SklearnModel):
             C=float(self.hyperparams.get("C", 1.0)),
             max_iter=1000,
             random_state=RANDOM_STATE,
+            class_weight="balanced",
         )
 
 
@@ -78,6 +79,7 @@ class RandomForestModel(_SklearnModel):
             n_estimators=int(self.hyperparams.get("n_estimators", N_ESTIMATORS)),
             random_state=RANDOM_STATE,
             n_jobs=1,
+            class_weight="balanced_subsample",
         )
 
 
@@ -97,6 +99,23 @@ class XGBoostModel(_SklearnModel):
             verbosity=0,
         )
 
+    def fit(
+        self,
+        features: Features,
+        labels: Labels,
+        *,
+        history: Features | None = None,
+        on_epoch: object = None,
+    ) -> None:
+        """按训练集负正比设置 scale_pos_weight，缓解缺陷样本稀少的问题。"""
+        self._estimator = self._build_estimator()
+        target = as_labels(labels)
+        positives = int(sum(target))
+        negatives = len(target) - positives
+        if positives > 0:
+            self._estimator.set_params(scale_pos_weight=negatives / positives)
+        self._estimator.fit(as_features(features), target)
+
 
 class NaiveBayesModel(_SklearnModel):
     """高斯朴素贝叶斯：计算开销小，作为对照基线。"""
@@ -107,6 +126,8 @@ class NaiveBayesModel(_SklearnModel):
         # GaussianNB 的可调项是方差平滑；此前误写成 MultinomialNB 的 alpha，实际没生效
         return require("sklearn.naive_bayes").GaussianNB(
             var_smoothing=float(self.hyperparams.get("var_smoothing", 1e-9)),
+            # 固定均衡先验，避免 90% 负例时先验把后验整体推向「无缺陷」。
+            priors=[0.5, 0.5],
         )
 
 

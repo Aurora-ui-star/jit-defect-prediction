@@ -15,7 +15,6 @@ import {
   ALL_METRIC_KEYS,
   describeModelScope,
   fetchModels,
-  modelLabel,
 } from "../api/models";
 import type { MetricKey, ModelRun } from "../api/models";
 import {
@@ -27,20 +26,13 @@ import type { Repository } from "../api/types";
 import { PageFrame } from "../components/console/PageFrame";
 import { SectionCard } from "../components/console/SectionCard";
 import { DataState } from "../components/console/DataState";
-import { fetchDatasets } from "../api/datasets";
-import type { DatasetSummary } from "../api/datasets";
 import { ModelFilterToolbar } from "../components/model/ModelFilterToolbar";
-import type { ModelSourceKind } from "../components/model/ModelFilterToolbar";
-import {
-  FeatureSetGainCard,
-  MultiModelCompareCard,
-} from "../components/model/ModelInsightCards";
+import type { ModelSourceFilter } from "../components/model/ModelFilterToolbar";
 import { setConsoleState, useConsoleState } from "../state/consoleState";
 import {
   CLASSIC_MODEL_TYPES,
   compareModelsByDefault,
   featureSetOrder,
-  modelOrderIndex,
 } from "../utils/modelOrder";
 import {
   MODEL_METRIC_COLUMNS,
@@ -52,22 +44,14 @@ import {
   formatRepositoryLabel,
   formatRepositoryLabelById,
 } from "../utils/repositoryLabel";
-import type { ModelScope } from "../api/types";
 import { DEFECT_THRESHOLD } from "../utils/risk";
 import { DemoEvaluationPage } from "./DemoEvaluationPage";
-import { useAutoRefresh } from "../hooks/useAutoRefresh";
 
-const SOURCE_TAG_COLORS: Record<ModelScope, string | undefined> = {
-  repo: undefined,
-  global: "blue",
-  dataset: "geekblue",
-  cross: "orange",
-};
-
-/** 模型来源：优先用后端给的 scope，缺省时按是否有归属仓库推断。 */
-function scopeOf(model: ModelRun): ModelScope {
-  if (model.scope) return model.scope;
-  return model.repository_id == null ? "global" : "repo";
+/** 模型来源：无归属仓库是全局模型，其余都是本仓库训练出来的。 */
+function scopeOf(model: ModelRun): "repo" | "global" {
+  return model.repository_id === null || model.repository_id === undefined
+    ? "global"
+    : "repo";
 }
 
 /** 评估页（九宫格 ⑥）：设置缺陷阈值，按勾选的指标查看模型评估结果。 */
@@ -89,15 +73,11 @@ function EvaluationPageInner() {
   const [featureSetFilter, setFeatureSetFilter] = useState<
     "all" | "kamei14" | "kamei14+semantic"
   >("all");
+  const [sourceFilter, setSourceFilter] = useState<ModelSourceFilter>("all");
   const [threshold, setThreshold] = useState<number>(DEFECT_THRESHOLD);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const [selected, setSelected] = useState<number[]>([]);
-  /** 模型来源：仓库模型 / 全局模型 / 数据集模型，配合右侧下拉选择具体仓库或数据集。 */
-  const [sourceKind, setSourceKind] = useState<ModelSourceKind>("repo");
-  const [datasets, setDatasets] = useState<DatasetSummary[]>([]);
-  const [datasetKey, setDatasetKey] = useState<string | null>(null);
 
   useEffect(() => {
     fetchRepositories(1, 100)
@@ -105,19 +85,16 @@ function EvaluationPageInner() {
       .catch((cause) => setError(asApiError(cause).message));
   }, []);
 
-  useEffect(() => {
-    fetchDatasets()
-      .then((data) => {
-        setDatasets(data.items);
-        setDatasetKey((current) => current ?? data.items[0]?.dataset_key ?? null);
-      })
-      .catch(() => setDatasets([]));
-  }, []);
-
-  /** 一次拉全量模型，来源、算法与特征集的筛选都在前端做，勾选指标只裁剪列。 */
-  const loadModels = () =>
-    fetchModels()
-      .then((data) => setModels(data.items))
+  /** 拉取本仓库模型与全局兜底模型；F1 / Precision / Recall 由后端按当前阈值实时重算（C8）。 */
+  const loadModels = (repositoryId: number, keys: MetricKey[] = visibleMetrics) =>
+    fetchModels(keys)
+      .then((data) =>
+        setModels(
+          data.items.filter(
+            (item) => item.repository_id === repositoryId || item.repository_id == null,
+          ),
+        ),
+      )
       .catch((cause) => setError(asApiError(cause).message));
 
   useEffect(() => {
@@ -132,34 +109,12 @@ function EvaluationPageInner() {
       .catch((cause) => setError(asApiError(cause).message));
   }, [repo]);
 
-  // 只按仓库重拉：指标列由前端按勾选裁剪，不需要为勾选变化再请求一次
+  // 勾选的指标变化时只拉需要的列；模型清单同时包含本仓库模型与全局兜底模型
   useEffect(() => {
     if (repo === null) return;
-    void loadModels();
-  }, [repo]);
-
-  // 训练/阈值变更后会自动重算指标；其它页面广播或回到本页时重拉一次
-  useAutoRefresh(() => {
-    if (repo !== null) void loadModels();
-  });
-
-  /** 先按「来源」筛出模型：仓库模型只看本仓库，全局/数据集模型各看自己的。 */
-  const sourceModels = useMemo(
-    () =>
-      models.filter((model) => {
-        const scope =
-          model.scope ?? (model.repository_id == null ? "global" : "repo");
-        if (sourceKind === "global") return scope === "global";
-        if (sourceKind === "dataset") {
-          return (
-            scope === "dataset" &&
-            (datasetKey === null || model.dataset_key === datasetKey)
-          );
-        }
-        return scope !== "dataset" && model.repository_id === repo;
-      }),
-    [models, sourceKind, datasetKey, repo],
-  );
+    void loadModels(repo, visibleMetrics);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [repo, visibleMetrics]);
 
   /**
    * 每次训练都会追加 8 条模型记录，对比训练再追加 16 条；评估页过去把所有历史
@@ -168,7 +123,7 @@ function EvaluationPageInner() {
    */
   const filteredModels = useMemo(
     () =>
-      sourceModels.filter((model) => {
+      models.filter((model) => {
         const categoryMatches =
           algorithmCategory === "all" ||
           (algorithmCategory === "classic"
@@ -176,15 +131,22 @@ function EvaluationPageInner() {
             : !CLASSIC_MODEL_TYPES.has(model.model_type));
         const featureSetMatches =
           featureSetFilter === "all" || model.feature_set === featureSetFilter;
-        return categoryMatches && featureSetMatches;
+        const sourceMatches =
+          sourceFilter === "all" ||
+          (sourceFilter === "public_dataset"
+            ? model.data_source === "public_dataset"
+            : sourceFilter === "global"
+              ? model.repository_id == null && model.data_source !== "public_dataset"
+              : model.repository_id != null);
+        return categoryMatches && featureSetMatches && sourceMatches;
       }),
-    [sourceModels, algorithmCategory, featureSetFilter],
+    [models, algorithmCategory, featureSetFilter, sourceFilter],
   );
 
   const latestModels = useMemo(() => {
     const latest = new Map<string, ModelRun>();
     for (const model of filteredModels) {
-      const key = `${model.repository_id ?? model.dataset_key ?? "global"}:${model.model_type}:${model.feature_set}`;
+      const key = `${model.repository_id ?? "global"}:${model.model_type}:${model.feature_set}`;
       const previous = latest.get(key);
       const currentTime = model.trained_at ?? "";
       const previousTime = previous?.trained_at ?? "";
@@ -215,38 +177,23 @@ function EvaluationPageInner() {
       })),
     [repositories],
   );
-  const datasetOptions = useMemo(
-    () =>
-      datasets.map((item) => ({
-        value: item.dataset_key,
-        label: `${item.name}（${item.sample_count} 条）`,
-      })),
-    [datasets],
-  );
 
   const columns = useMemo<ColumnsType<ModelRun>>(
     () => [
       {
         title: "模型",
         dataIndex: "name",
-        width: 220,
+        width: 200,
         sorter: compareModelsByDefault,
         render: (_: unknown, row: ModelRun) => (
           <strong>{modelDisplayName(row)}</strong>
         ),
       },
       {
-        title: "算法",
-        dataIndex: "model_type",
-        width: 140,
-        sorter: (left: ModelRun, right: ModelRun) =>
-          modelOrderIndex(left.model_type) - modelOrderIndex(right.model_type),
-        render: (type: string) => modelLabel(type),
-      },
-      {
         title: "特征集",
         dataIndex: "feature_set",
-        width: 150,
+        width: 140,
+        className: "eval-feature-column",
         sorter: (left: ModelRun, right: ModelRun) =>
           featureSetOrder(left.feature_set) - featureSetOrder(right.feature_set),
         render: (value: string) => (
@@ -258,26 +205,30 @@ function EvaluationPageInner() {
       {
         title: "来源",
         key: "scope",
-        width: 130,
+        width: 120,
+        className: "eval-source-column",
         sorter: (left: ModelRun, right: ModelRun) =>
           scopeOf(left).localeCompare(scopeOf(right)),
-        render: (_: unknown, row: ModelRun) => (
-          <Tag color={SOURCE_TAG_COLORS[scopeOf(row)]}>
-            {describeModelScope(
-              scopeOf(row),
-              row.repository_id == null
-                ? null
-                : formatRepositoryLabelById(row.repository_id, repositories),
-            )}
-          </Tag>
-        ),
+        render: (_: unknown, row: ModelRun) =>
+          row.data_source === "public_dataset" ? (
+            <Tag color="purple">{row.dataset_name ?? "公开数据集"}</Tag>
+          ) : (
+            <Tag color={scopeOf(row) === "global" ? "blue" : undefined}>
+              {describeModelScope(
+                scopeOf(row),
+                row.repository_id == null
+                  ? null
+                  : formatRepositoryLabelById(row.repository_id, repositories),
+              )}
+            </Tag>
+          ),
       },
       ...MODEL_METRIC_COLUMNS.filter((item) =>
         visibleMetrics.includes(item.key),
       ).map((item) => ({
         title: item.label,
         key: item.key,
-        width: 110,
+        width: 88,
         sorter: (left: ModelRun, right: ModelRun) => {
           const leftValue = left[item.key] as number | null;
           const rightValue = right[item.key] as number | null;
@@ -289,45 +240,25 @@ function EvaluationPageInner() {
         render: (_: unknown, row: ModelRun) =>
           metricText(row[item.key] as number | null),
       })),
-      {
-        // 与 Recall@20%LOC 区分：这一列按缺陷阈值判定正类（C8），随阈值变化
-        title: "Recall（阈值）",
-        key: "recall",
-        width: 120,
-        render: (_: unknown, row: ModelRun) => metricText(row.recall),
-      },
-      {
-        title: "评估阈值",
-        key: "threshold",
-        width: 100,
-        render: (_: unknown, row: ModelRun) =>
-          row.threshold === null || row.threshold === undefined
-            ? "—"
-            : row.threshold.toFixed(2),
-      },
     ],
     [repositories, visibleMetrics],
   );
 
   const handleSave = async () => {
+    if (repo === null) return;
     if (!(threshold > 0 && threshold < 1)) {
       setError("阈值需满足 0 < 阈值 < 1");
-      return;
-    }
-    const target = repo ?? repositories[0]?.id ?? null;
-    if (target === null) {
-      setError("还没有接入任何仓库，无法保存阈值");
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      const result = await updateThreshold(target, { threshold });
+      const result = await updateThreshold(repo, { threshold });
       setNote(
-        `已保存阈值 ${threshold.toFixed(2)}，${result.repositories} 个仓库、${result.regraded} 条预测已重算`,
+        `已保存阈值 ${threshold.toFixed(2)}，重算 ${result.regraded} 条既有预测的结论，模型指标已按新阈值更新`,
       );
       // 指标是后端按新阈值实时重算的，这里必须重新拉一次才能看到变化
-      await loadModels();
+      await loadModels(repo, visibleMetrics);
     } catch (cause) {
       setError(asApiError(cause).message);
     } finally {
@@ -339,7 +270,7 @@ function EvaluationPageInner() {
     <PageFrame
       eyebrow="模型与评估"
       title="模型评估"
-      description="设置缺陷阈值并查看模型指标；改阈值后全部仓库的预测结论与分类指标都会立即重算。"
+      description="按仓库设置缺陷阈值并查看模型指标；改阈值后既有预测结论与分类指标会立即重算。"
     >
       <SectionCard title="缺陷阈值" description="⑥ 预测性能评估">
         <Space wrap size="middle" style={{ marginBottom: 12 }}>
@@ -362,7 +293,12 @@ function EvaluationPageInner() {
             value={threshold}
             onChange={(v) => setThreshold(Number(v ?? DEFECT_THRESHOLD))}
           />
-          <Button type="primary" loading={busy} onClick={() => void handleSave()}>
+          <Button
+            type="primary"
+            loading={busy}
+            disabled={repo === null}
+            onClick={() => void handleSave()}
+          >
             保存阈值
           </Button>
         </Space>
@@ -372,12 +308,23 @@ function EvaluationPageInner() {
         {note && (
           <Alert type="success" showIcon message={note} style={{ marginBottom: 12 }} />
         )}
+        <p className="muted">
+          缺陷概率 ≥ 阈值判为「有缺陷」，否则「无缺陷」；未单独设置的仓库沿用全局 0.50。
+          F1 / Precision / Recall / MCC 由后端按这组模型的评估阈值实时重算，改阈值后自动刷新；
+          AUC 只依赖概率排序，不随阈值变化；本变更之前训练的模型没有留存测试集打分，
+          显示训练时的 0.50 口径值。
+        </p>
       </SectionCard>
 
       <SectionCard
         title="模型指标"
+        description={
+          showHistory
+            ? `全部历史模型，共 ${filteredModels.length} 条，按算法顺序排列`
+            : `每个算法 × 特征集只显示最新一条${hiddenHistoryCount > 0 ? `，已隐藏 ${hiddenHistoryCount} 条历史记录` : ""}`
+        }
       >
-        {sourceKind === "repo" && repo === null ? (
+        {repo === null ? (
           <DataState
             kind="empty"
             title="先选择仓库"
@@ -386,39 +333,17 @@ function EvaluationPageInner() {
         ) : (
           <>
             <ModelFilterToolbar
-              sourceKind={sourceKind}
-              onSourceKindChange={(kind) => {
-                setSourceKind(kind);
-                setSelected([]);
-              }}
-              sourceOptions={
-                sourceKind === "dataset" ? datasetOptions : repositoryOptions
-              }
-              sourceValue={
-                sourceKind === "global"
-                  ? undefined
-                  : sourceKind === "dataset"
-                    ? (datasetKey ?? undefined)
-                    : repo === null
-                      ? undefined
-                      : String(repo)
-              }
-              onSourceChange={(value) => {
-                if (sourceKind === "dataset") {
-                  setDatasetKey(value);
-                } else {
-                  setConsoleState({ repo: Number(value) });
-                }
-                setSelected([]);
-              }}
-              sourceDisabled={sourceKind === "global"}
-              sourcePlaceholder={
-                sourceKind === "global" ? "全局模型无需选择" : "请选择"
+              repositoryOptions={repositoryOptions}
+              repositoryValue={repo === null ? undefined : String(repo)}
+              onRepositoryChange={(value) =>
+                setConsoleState({ repo: Number(value) })
               }
               algorithmCategory={algorithmCategory}
               onAlgorithmCategoryChange={setAlgorithmCategory}
               featureSetFilter={featureSetFilter}
               onFeatureSetFilterChange={setFeatureSetFilter}
+              sourceFilter={sourceFilter}
+              onSourceFilterChange={setSourceFilter}
               visibleMetrics={visibleMetrics}
               onVisibleMetricsChange={setVisibleMetrics}
               showHistory={showHistory}
@@ -427,6 +352,7 @@ function EvaluationPageInner() {
               onReset={() => {
                 setAlgorithmCategory("all");
                 setFeatureSetFilter("all");
+                setSourceFilter("all");
                 setVisibleMetrics([...ALL_METRIC_KEYS]);
                 setShowHistory(false);
               }}
@@ -454,23 +380,12 @@ function EvaluationPageInner() {
               dataSource={displayModels}
               columns={columns}
               pagination={false}
-              scroll={{ x: 1180 }}
-              locale={{ emptyText: "当前来源下还没有训练过模型" }}
-              rowSelection={{
-                selectedRowKeys: selected,
-                onChange: (keys) => setSelected(keys as number[]),
-              }}
+              scroll={{ x: 980 }}
+              locale={{ emptyText: "该仓库还没有训练过模型" }}
             />
           </>
         )}
       </SectionCard>
-
-      {sourceModels.length > 0 && (
-        <>
-          <FeatureSetGainCard models={sourceModels} />
-          <MultiModelCompareCard models={sourceModels} selected={selected} />
-        </>
-      )}
     </PageFrame>
   );
 }

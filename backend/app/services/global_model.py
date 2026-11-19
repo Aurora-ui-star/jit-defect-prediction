@@ -127,6 +127,7 @@ def train_global_model(session: Session, payload: dict) -> dict:
     batch_id = uuid.uuid4().hex
     config["split"] = {"train_samples": len(train), "test_samples": len(test)}
     config["scope"] = "global"
+    config["data_source"] = "global"
     models_map = _models_map()
     registry = ModelRegistry()
     for model_type in config["models"]:
@@ -221,6 +222,11 @@ def global_model(session: Session) -> ModelRun | None:
 
     只认 `is_active`：仓库里可能残留历史全局模型（未生效），它们不应被兜底使用。
     """
-    return session.scalar(
+    # 数据集模型的 repository_id 同样为空，但它是 scope=dataset 的基准模型，
+    # 不能被当成全局兜底。这里按 scope 过滤，避免数据集模型劫持兜底链路。
+    from app.services.model_scope import SCOPE_GLOBAL, scope_of
+
+    candidates = session.scalars(
         select(ModelRun).where(ModelRun.is_active.is_(True)).where(ModelRun.repository_id.is_(None))
     )
+    return next((model for model in candidates if scope_of(model) == SCOPE_GLOBAL), None)

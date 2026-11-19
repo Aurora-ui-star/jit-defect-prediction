@@ -259,6 +259,70 @@ export interface ImportedDataset {
   source_url: string | null;
   label_scheme: string | null;
   sample_count: number;
+  rows_total?: number;
+  rows_invalid?: number;
+  rows_duplicate?: number;
+  positives?: number;
   quality_note: string;
   imported_at: string;
+  quality?: DatasetQuality;
+}
+
+/** 一次导入的质量明细；公开数据集与 CSV 上传共用同一口径。 */
+export interface DatasetQuality {
+  rows: number;
+  valid: number;
+  invalid: number;
+  duplicates: number;
+  positives: number;
+  quality_note: string;
+}
+
+/** 数据集里的一条样本。 */
+export interface DatasetSampleItem {
+  commit_hash: string;
+  is_defect_introducing: boolean | null;
+  defect_type: string | null;
+  source_project: string | null;
+  committed_at: string | null;
+  features: Record<string, number> | null;
+}
+
+/** 数据集标签与缺陷类型分布。 */
+export interface DatasetSampleStats {
+  total: number;
+  labeled: number;
+  positives: number;
+  negatives: number;
+  unlabeled: number;
+  defect_types: Record<string, number>;
+  projects: Record<string, { total: number; positives: number }>;
+}
+
+export interface DatasetSamplesPage {
+  total: number;
+  page: number;
+  size: number;
+  stats: DatasetSampleStats;
+  items: DatasetSampleItem[];
+}
+
+/** 数据集与某个仓库的提交哈希匹配度。 */
+export interface DatasetMatch {
+  total: number;
+  matched: number;
+  unmatched: number;
+  matched_positives: number;
+}
+
+/** 可导入的公开数据集及文件就绪状态。 */
+export interface AvailableDataset {
+  key: string;
+  name: string;
+  source_url: string;
+  label_scheme: string;
+  file_name: string;
+  file_exists: boolean;
+  imported: boolean;
+  dataset_id: number | null;
 }

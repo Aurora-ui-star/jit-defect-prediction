@@ -15,16 +15,21 @@ function formatBytes(value: number): string {
 }
 
 function defaultDatasetName(filename: string): string {
-  return filename.replace(/\.csv$/i, "") || "上传数据集";
+  return filename.replace(/\.(csv|xlsx)$/i, "") || "上传数据集";
 }
 
 /**
- * 上传公开数据集（原来只收两列的 CSV 上传，现在自动识别列名）。
+ * CSV 样本上传（B5）。
  *
- * 提交标识、标签、提交时间与 14 维特征列都由后端自动识别，因此 Kamei 这类
- * 「一个项目一份 CSV」的原始文件可以直接拖进来；带齐特征与时间的样本可以直接训练。
+ * 上传两列：commit_hash 与 is_defect_introducing，支持 CSV / XLSX。后端返回质量报告，
+ * 页面立即展示源文件、大小、有效/无效/重复与正例数，不需要刷新。
  */
-export function CsvUploadCard() {
+interface CsvUploadCardProps {
+  /** 上传成功后通知页面刷新数据集列表。 */
+  onUploaded?: () => void;
+}
+
+export function CsvUploadCard({ onUploaded }: CsvUploadCardProps = {}) {
   const [file, setFile] = useState<File | null>(null);
   const [name, setName] = useState("");
   const [result, setResult] = useState<DatasetUploadResult | null>(null);
@@ -44,13 +49,22 @@ export function CsvUploadCard() {
       return;
     }
     if (file.size > MAX_BYTES) {
-      setError(`文件超过 ${MAX_BYTES / (1024 * 1024)} MB 上限，请拆分后再上传`);
+      setError("文件超过 100 MB 上限，请拆分后再上传");
       return;
     }
     setUploading(true);
     setError(null);
     try {
-      setResult(await uploadDatasetCsv(file, name.trim() || defaultDatasetName(file.name)));
+      const format = file.name.toLowerCase().endsWith(".xlsx") ? "xlsx" : "csv";
+      setResult(
+        await uploadDatasetCsv(
+          file,
+          name.trim() || defaultDatasetName(file.name),
+          undefined,
+          format,
+        ),
+      );
+      onUploaded?.();
     } catch (cause) {
       const apiError = asApiError(cause);
       setError(
@@ -66,19 +80,20 @@ export function CsvUploadCard() {
 
   return (
     <SectionCard
-      title="上传公开数据集"
-      description="拖入任意项目的原始 CSV，程序自动识别提交标识、缺陷标签、提交时间与 14 维特征；带特征的样本可以直接训练。"
-      extra={<span className="panel-kicker">API-07</span>}
+      title="样本文件上传"
+      description="支持 CSV / Excel：commit_hash、is_defect_introducing 两列；空标签会保留为“未标注”。"
+      extra={<span className="panel-kicker">B5</span>}
+      className="csv-upload-card"
     >
-      <div className="upload-strip">
+      <div className="csv-upload-grid">
         <label className="file-picker" htmlFor="csv-file">
           <span className="file-picker-title">选择 CSV 文件</span>
-          <span className="file-picker-hint">CSV · 最大 100 MB</span>
+          <span className="file-picker-hint">CSV / XLSX · 最大 100 MB</span>
           <input
             id="csv-file"
             aria-label="选择 CSV 文件"
             type="file"
-            accept=".csv,text/csv"
+            accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             onChange={(event) => chooseFile(event.target.files?.[0] ?? null)}
           />
           {file && (
@@ -88,28 +103,41 @@ export function CsvUploadCard() {
           )}
         </label>
 
-        <label className="ui-field upload-strip-name">
-          <span className="ui-field-label">数据集名称</span>
+        <div className="ui-field">
+          <label className="ui-field-label" htmlFor="csv-name">
+            数据集名称
+          </label>
           <Input
             id="csv-name"
             value={name}
-            placeholder="上传后用于识别这份数据集"
+            placeholder="上传后用于识别这批样本"
             onChange={(event) => setName(event.target.value)}
             disabled={!file || uploading}
           />
-        </label>
-
-        <div className="upload-strip-actions">
-          <Button
-            type="primary"
-            loading={uploading}
-            disabled={!file || uploading}
-            onClick={() => void handleUpload()}
-          >
-            上传并校验
-          </Button>
-          {file && !uploading && <Button onClick={() => chooseFile(null)}>清除文件</Button>}
+          <span className="ui-field-hint">默认使用文件名；可改成更容易识别的名称。</span>
+          <div className="csv-upload-checklist">
+            <span>上传时会自动校验</span>
+            <ul>
+              <li>提交哈希必须是 7~40 位十六进制字符</li>
+              <li>重复提交只保留第一条，并计入质量结论</li>
+              <li>标签支持 1/0、true/false、yes/no</li>
+            </ul>
+          </div>
         </div>
+      </div>
+
+      <div className="ui-actions-row csv-upload-actions">
+        <Button
+          type="primary"
+          loading={uploading}
+          disabled={!file || uploading}
+          onClick={() => void handleUpload()}
+        >
+          上传并校验
+        </Button>
+        {file && !uploading && (
+          <Button onClick={() => chooseFile(null)}>清除文件</Button>
+        )}
       </div>
 
       {error && <Alert type="error" showIcon message={error} style={{ marginTop: 14 }} />}
@@ -136,10 +164,8 @@ export function CsvUploadCard() {
             <span>
               正例 <strong>{result.quality.positives}</strong>
             </span>
-            <span>
-              可训练 <strong>{result.quality.trainable ?? 0}</strong>
-            </span>
           </div>
+          <p className="muted">{result.quality.quality_note}</p>
         </div>
       )}
     </SectionCard>

@@ -68,6 +68,10 @@ def prune_models(session: Session, *, keep: int = KEEP_PER_GROUP) -> int:
     for group in groups.values():
         if len(group) <= keep:
             continue
+        # 并发训练时另一批模型可能仍是 PENDING/RUNNING；此时整组跳过，
+        # 避免把尚未写入指标和 .pkl 的记录提前清掉。
+        if any(model.status in {"PENDING", "RUNNING"} for model in group):
+            continue
         keepers: dict[int, ModelRun] = {}
         active = next((model for model in group if model.is_active), None)
         if active is not None:

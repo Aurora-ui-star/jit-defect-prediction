@@ -21,13 +21,13 @@ from app.core.config import get_settings
 from app.models.model_run import ModelRun
 from app.models.repository import Repository
 from app.offline.metrics import effort_unaware_metrics
-from app.services.thresholds import threshold_for
+from app.services.thresholds import current_threshold, threshold_for
 
 
 def threshold_for_run(session: Session, run: ModelRun) -> float:
     """返回该模型评估时使用的判定阈值：仓库模型取仓库阈值，全局模型取默认值。"""
     if run.repository_id is None:
-        return float(get_settings().defect_threshold)
+        return current_threshold(session)
     repository = session.get(Repository, run.repository_id)
     if repository is None:
         # 仓库被删除后模型记录仍在（repository_id 置空），按全局默认口径展示

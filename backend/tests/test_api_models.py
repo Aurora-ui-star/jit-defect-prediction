@@ -260,3 +260,28 @@ def test_dataset_training_without_features_is_rejected(client, session: Session)
 
     assert response.status_code == 422
     assert response.json()["code"] == "DATASET_FEATURES_MISSING"
+
+
+def test_activating_dataset_model_keeps_global_model_active(session: Session) -> None:
+    """数据集模型与全局模型都以 repository_id=NULL 存储，生效切换不能互相覆盖。"""
+    from app.services.global_model import global_model
+    from app.services.model_management import activate_model
+
+    global_run = _model(session, name="global", auc=0.8, active=True)
+    dataset_run = ModelRun(
+        name="dataset-kamei",
+        model_type="logistic",
+        feature_set="kamei14",
+        repository_id=None,
+        config={"scope": "dataset", "dataset_key": "kamei2013_jit"},
+    )
+    session.add(dataset_run)
+    session.commit()
+
+    activate_model(session, dataset_run.id)
+    session.refresh(global_run)
+    session.refresh(dataset_run)
+
+    assert dataset_run.is_active is True
+    assert global_run.is_active is True
+    assert global_model(session).id == global_run.id

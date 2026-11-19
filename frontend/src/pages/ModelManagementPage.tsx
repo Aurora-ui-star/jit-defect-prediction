@@ -1,4 +1,14 @@
-import { Alert, App as AntApp, Button, Empty, Modal, Table, Tag } from "antd";
+import {
+  Alert,
+  App as AntApp,
+  Button,
+  Checkbox,
+  Empty,
+  Modal,
+  Space,
+  Table,
+  Tag,
+} from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -8,14 +18,14 @@ import {
   fetchModels,
   modelLabel,
 } from "../api/models";
-import type { ModelRun } from "../api/models";
+import type { MetricKey, ModelRun } from "../api/models";
 import { activateModel } from "../api/training";
 import { PageFrame } from "../components/console/PageFrame";
 import { SectionCard } from "../components/console/SectionCard";
 import { WorkflowNext } from "../components/console/WorkflowNext";
 import { StateHint } from "../components/StateHint";
 import { ModelFilterToolbar } from "../components/model/ModelFilterToolbar";
-import type { ModelSourceKind } from "../components/model/ModelFilterToolbar";
+import type { ModelSourceFilter } from "../components/model/ModelFilterToolbar";
 import { goTo, setConsoleState, useConsoleState } from "../state/consoleState";
 import { useRepositories } from "../state/repositories";
 import { DEMO_MODELS } from "../demo/mockConsoleData";
@@ -23,16 +33,84 @@ import { formatDateTime } from "../utils/format";
 import {
   CLASSIC_MODEL_TYPES,
   compareModelsByDefault,
-  featureSetOrder,
   modelOrderIndex,
 } from "../utils/modelOrder";
 import {
+  MODEL_METRIC_COLUMNS,
   featureSetLabel,
   metricText,
   modelDisplayName,
 } from "../utils/modelTable";
 import { formatRepositoryLabelById } from "../utils/repositoryLabel";
-import { useAutoRefresh } from "../hooks/useAutoRefresh";
+
+interface FeatureSetPair {
+  modelType: string;
+  expert: ModelRun | null;
+  semantic: ModelRun | null;
+}
+
+type ComparablePair = FeatureSetPair & {
+  expert: ModelRun;
+  semantic: ModelRun;
+};
+
+function isComparablePair(pair: FeatureSetPair): pair is ComparablePair {
+  return pair.expert !== null && pair.semantic !== null;
+}
+
+/** 同一算法同一特征集可能训练多次，只取最新一条，避免把历史记录混进对照。 */
+function latestRun(runs: ModelRun[]): ModelRun | null {
+  return runs.reduce<ModelRun | null>((latest, run) => {
+    if (latest === null) return run;
+    const latestTime = latest.trained_at ?? "";
+    const runTime = run.trained_at ?? "";
+    if (runTime !== latestTime) return runTime > latestTime ? run : latest;
+    return run.id > latest.id ? run : latest;
+  }, null);
+}
+
+/**
+ * 按算法配对两类特征集。
+ *
+ * 需求只要求「同一批模型」在两类特征集上训练，因此这里以 model_type 为配对键；
+ * 任一侧缺失也保留该算法，交给界面明确标注「未参与对比」。
+ */
+function buildFeatureSetPairs(models: ModelRun[]): FeatureSetPair[] {
+  const grouped = new Map<string, ModelRun[]>();
+  for (const model of models) {
+    const runs = grouped.get(model.model_type) ?? [];
+    runs.push(model);
+    grouped.set(model.model_type, runs);
+  }
+
+  return [...grouped.entries()]
+    .map(([modelType, runs]) => ({
+      modelType,
+      expert: latestRun(runs.filter((run) => run.feature_set === "kamei14")),
+      semantic: latestRun(
+        runs.filter((run) => run.feature_set === "kamei14+semantic"),
+      ),
+    }))
+    .sort((left, right) => {
+      const leftIndex = modelOrderIndex(left.modelType);
+      const rightIndex = modelOrderIndex(right.modelType);
+      if (leftIndex === -1 && rightIndex === -1) {
+        return left.modelType.localeCompare(right.modelType);
+      }
+      return leftIndex - rightIndex;
+    });
+}
+
+type DeltaTone = "up" | "down" | "flat" | "none";
+
+function deltaMeta(delta: number | null): { text: string; tone: DeltaTone } {
+  if (delta === null) return { text: "—", tone: "none" };
+  if (Math.abs(delta) < 0.0005) return { text: "持平", tone: "flat" };
+  return {
+    text: `${delta > 0 ? "+" : ""}${delta.toFixed(3)}`,
+    tone: delta > 0 ? "up" : "down",
+  };
+}
 
 interface ModelManagementPageProps {
   /** 前往训练页的入口；未提供时只显示文字提示 */
@@ -57,18 +135,28 @@ export function ModelManagementPage({
   const [models, setModels] = useState<ModelRun[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<number[]>([]);
   const [activating, setActivating] = useState<number | null>(null);
   const [deleting, setDeleting] = useState<number | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ModelRun | null>(null);
   const [showHistory, setShowHistory] = useState(false);
-  const [sourceKind, setSourceKind] = useState<ModelSourceKind>("repo");
-  const [sourceValue, setSourceValue] = useState<string>("");
+  const [repositoryFilter, setRepositoryFilter] = useState<string>(
+    repo === null ? "all" : String(repo),
+  );
   const [algorithmCategory, setAlgorithmCategory] = useState<
     "all" | "classic" | "deep"
   >("all");
   const [featureSetFilter, setFeatureSetFilter] = useState<
     "all" | "kamei14" | "kamei14+semantic"
   >("all");
+  const [sourceFilter, setSourceFilter] = useState<ModelSourceFilter>("all");
+  // 勾选显示的指标列；默认全选，去勾选后表格与对比区只保留勾选的列。
+  const [visibleMetrics, setVisibleMetrics] = useState<MetricKey[]>([
+    "auc",
+    "f1",
+    "precision",
+    "recall_at_20pct_loc",
+  ]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -93,13 +181,8 @@ export function ModelManagementPage({
     void load();
   }, [load]);
 
-  // 训练完成后会广播数据变更；重新聚焦或回到本页时也自动重拉模型清单
-  useAutoRefresh(() => {
-    void load();
-  });
-
   useEffect(() => {
-    if (repo !== null) setSourceValue(String(repo));
+    setRepositoryFilter(repo === null ? "all" : String(repo));
   }, [repo]);
 
   const handleActivate = async (modelRunId: number) => {
@@ -165,92 +248,101 @@ export function ModelManagementPage({
       {
         title: "模型",
         dataIndex: "name",
-        width: 220,
-        fixed: "left",
+        width: 240,
         className: "model-name-column",
         sorter: compareModelsByDefault,
         render: (_name: string, row) => (
           <span className="model-name">
+            <Checkbox
+              checked={selected.includes(row.id)}
+              aria-label={`选择 ${modelDisplayName(row)}`}
+              onChange={(event) =>
+                setSelected((current) =>
+                  event.target.checked
+                    ? [...current, row.id]
+                    : current.filter((id) => id !== row.id),
+                )
+              }
+            />
+            <span className="sr-only">{modelLabel(row.model_type)}</span>
             <strong>{modelDisplayName(row)}</strong>
+            <Tag>{featureSetLabel(row.feature_set)}</Tag>
             {row.is_active && <Tag color="blue">默认</Tag>}
           </span>
         ),
       },
       {
-        title: "算法",
-        dataIndex: "model_type",
-        width: 140,
-        className: "model-algorithm-column",
-        sorter: (left: ModelRun, right: ModelRun) =>
-          modelOrderIndex(left.model_type) - modelOrderIndex(right.model_type),
-        render: (type: string) => modelLabel(type),
-      },
-      {
-        title: "特征集",
-        dataIndex: "feature_set",
-        width: 160,
-        className: "model-feature-column",
-        sorter: (left: ModelRun, right: ModelRun) =>
-          featureSetOrder(left.feature_set) - featureSetOrder(right.feature_set),
-        render: (value: string) => featureSetLabel(value),
-      },
-      {
         title: "来源",
         dataIndex: "repository_id",
-        width: 150,
+        width: 130,
+        ellipsis: true,
+        className: "model-source-column",
         sorter: (left: ModelRun, right: ModelRun) => {
           const sequenceOf = (repositoryId: number | null | undefined) =>
             repositoryStore.items.find((item) => item.id === repositoryId)
               ?.sequence_no ?? Number.MAX_SAFE_INTEGER;
           return sequenceOf(left.repository_id) - sequenceOf(right.repository_id);
         },
-        render: (value: number | null | undefined, row: ModelRun) => {
-          const scope = row.scope ?? (value == null ? "global" : "repo");
-          if (scope === "dataset") {
-            return (
-              <span className="model-source-cell">
-                <Tag color="geekblue">数据集模型</Tag>
-                <span className="muted">{row.dataset_key ?? "数据集"}</span>
-              </span>
-            );
-          }
-          if (scope === "global") return <Tag color="blue">全局模型</Tag>;
-          return formatRepositoryLabelById(value, repositoryStore.items);
-        },
+        render: (value: number | null | undefined, row) =>
+          row.data_source === "public_dataset" ? (
+            <Tag color="purple">{row.dataset_name ?? "公开数据集"}</Tag>
+          ) : (
+            <span title={formatRepositoryLabelById(value, repositoryStore.items)}>
+              {formatRepositoryLabelById(value, repositoryStore.items)}
+            </span>
+          ),
       },
       {
         title: "训练时间",
         dataIndex: "trained_at",
-        width: 132,
+        width: 120,
         align: "center" as const,
         className: "time-cell model-time-column",
         sorter: (left: ModelRun, right: ModelRun) =>
           (left.trained_at ?? "").localeCompare(right.trained_at ?? ""),
-        render: (value: string | null) => (value ? formatDateTime(value) : "—"),
+        render: (value: string | null) => {
+          if (!value) return "—";
+          const [date, time] = formatDateTime(value).split(" ");
+          return (
+            <span className="model-trained-at">
+              {date}
+              {time ? <small>{time}</small> : null}
+            </span>
+          );
+        },
       },
-      {
-        title: "AUC",
-        dataIndex: "auc",
-        width: 100,
+      ...MODEL_METRIC_COLUMNS.filter((column) =>
+        visibleMetrics.includes(column.key),
+      ).map((column) => ({
+        title:
+          column.key === "precision"
+            ? "精确率"
+            : column.key === "recall_at_20pct_loc"
+              ? "R@20%"
+              : column.label,
+        key: column.key,
+        width: 96,
         align: "right" as const,
         className: "num-cell",
-        sorter: (left: ModelRun, right: ModelRun) => {
-          if (left.auc === null && right.auc === null) return 0;
-          if (left.auc === null) return 1;
-          if (right.auc === null) return -1;
-          return left.auc - right.auc;
+        // 排序在前端做：模型数量是个位到几十的量级，不值得为此改接口
+        sorter: (a: ModelRun, b: ModelRun) => {
+          const left = a[column.key];
+          const right = b[column.key];
+          if (left === null && right === null) return 0;
+          if (left === null) return 1;
+          if (right === null) return -1;
+          return left - right;
         },
-        render: (_: unknown, row: ModelRun) => metricText(row.auc),
-      },
+        render: (_: unknown, row: ModelRun) => metricText(row[column.key]),
+      })),
       {
         title: "操作",
         key: "actions",
-        width: 170,
+        width: 100,
         align: "center" as const,
-        fixed: "right",
         className: "model-action-column",
         render: (_: unknown, row: ModelRun) => (
-          <span className="model-actions">
+          <Space direction="vertical" size={0} className="model-actions">
             {row.is_active ? (
               <span className="muted">当前默认</span>
             ) : (
@@ -260,11 +352,7 @@ export function ModelManagementPage({
                 loading={activating === row.id}
                 onClick={() => void handleActivate(row.id)}
               >
-                {row.scope === "dataset"
-                  ? "设为默认"
-                  : row.repository_id == null
-                    ? "设为全局默认"
-                    : "设为仓库默认"}
+                设为默认
               </Button>
             )}
             <Button
@@ -278,30 +366,44 @@ export function ModelManagementPage({
             >
               删除
             </Button>
-          </span>
+          </Space>
         ),
       },
     ],
-    // handleActivate 只依赖 activating 与 load
+    // handleActivate 只依赖 activating 与 load；指标列随勾选增删
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [activating, deleting, repositoryStore.items],
+    [activating, deleting, visibleMetrics, repositoryStore.items],
   );
 
+  /** 对比区：把选中模型按指标横向排开。 */
+  const compareRows = useMemo(() => {
+    const picked = models.filter((model) => selected.includes(model.id));
+    return MODEL_METRIC_COLUMNS.filter((column) =>
+      visibleMetrics.includes(column.key),
+    ).map((column) => ({
+      key: column.key,
+      label: column.label,
+      hint: column.hint,
+      values: picked.map((model) => ({
+        id: model.id,
+        name: modelDisplayName(model),
+        value: model[column.key],
+      })),
+    }));
+  }, [models, selected, visibleMetrics]);
 
   // 每次训练都会追加一批模型；模型管理的“全部历史”保留用于删除/追溯，
   // 但默认视图只展示每个算法 × 特征集的最新版本，避免同一算法重复几十行。
   const filteredModels = useMemo(
     () =>
       models.filter((model) => {
-        const scope = model.scope ?? (model.repository_id == null ? "global" : "repo");
         const repositoryMatches =
-          sourceKind === "global"
-            ? scope === "global"
-            : sourceKind === "dataset"
-              ? scope === "dataset"
-              : scope !== "dataset" &&
-                (sourceValue === "" ||
-                  model.repository_id === Number(sourceValue));
+          repositoryFilter === "all"
+            ? true
+            : repositoryFilter === "global"
+              ? model.repository_id == null
+              : model.repository_id === Number(repositoryFilter) ||
+                model.repository_id === undefined;
         const categoryMatches =
           algorithmCategory === "all" ||
           (algorithmCategory === "classic"
@@ -309,17 +411,22 @@ export function ModelManagementPage({
             : !CLASSIC_MODEL_TYPES.has(model.model_type));
         const featureSetMatches =
           featureSetFilter === "all" || model.feature_set === featureSetFilter;
-        return repositoryMatches && categoryMatches && featureSetMatches;
+        const sourceMatches =
+          sourceFilter === "all" ||
+          (sourceFilter === "public_dataset"
+            ? model.data_source === "public_dataset"
+            : sourceFilter === "global"
+              ? model.repository_id == null && model.data_source !== "public_dataset"
+              : model.repository_id != null);
+        return repositoryMatches && categoryMatches && featureSetMatches && sourceMatches;
       }),
-    [models, sourceKind, sourceValue, algorithmCategory, featureSetFilter],
+    [models, repositoryFilter, algorithmCategory, featureSetFilter, sourceFilter],
   );
 
   const latestModels = useMemo(() => {
     const latest = new Map<string, ModelRun>();
     for (const model of filteredModels) {
-      const scope = model.scope ?? (model.repository_id == null ? "global" : "repo");
-      const owner = scope === "dataset" ? (model.dataset_key ?? "dataset") : scope;
-      const key = `${owner}:${model.repository_id ?? "-"}:${model.model_type}:${model.feature_set}`;
+      const key = `${model.repository_id ?? "global"}:${model.model_type}:${model.feature_set}`;
       const previous = latest.get(key);
       const currentTime = model.trained_at ?? "";
       const previousTime = previous?.trained_at ?? "";
@@ -340,13 +447,17 @@ export function ModelManagementPage({
     .sort(compareModelsByDefault);
   const hiddenHistoryCount = filteredModels.length - latestModels.length;
 
-  const repositoryOptions = useMemo(
-    () =>
-      [...new Set(
+  const repositoryOptions = useMemo(() => {
+    const ids = [
+      ...new Set(
         models
           .map((model) => model.repository_id)
           .filter((id): id is number => id !== null && id !== undefined),
-      )]
+      ),
+    ];
+    return [
+      { value: "all", label: "全部仓库" },
+      ...ids
         .sort((left, right) => {
           const leftRepo = repositoryStore.items.find((item) => item.id === left);
           const rightRepo = repositoryStore.items.find((item) => item.id === right);
@@ -358,19 +469,32 @@ export function ModelManagementPage({
           value: String(id),
           label: formatRepositoryLabelById(id, repositoryStore.items),
         })),
-    [models, repositoryStore.items],
-  );
+    ];
+  }, [models, repositoryStore.items]);
 
-  const datasetOptions = useMemo(
-    () =>
-      [...new Set(
-        models
-          .filter((model) => model.scope === "dataset" && model.dataset_key)
-          .map((model) => model.dataset_key as string),
-      )].map((key) => ({ value: key, label: key })),
-    [models],
+  const featureSetPairs = useMemo(
+    () => buildFeatureSetPairs(filteredModels),
+    [filteredModels],
   );
+  const comparablePairs = featureSetPairs.filter(isComparablePair);
+  const aucComparable = comparablePairs.filter(
+    (pair) => pair.expert.auc !== null && pair.semantic.auc !== null,
+  );
+  const aucWins = aucComparable.filter((pair) => {
+    const expertAuc = pair.expert.auc;
+    const semanticAuc = pair.semantic.auc;
+    return (
+      expertAuc !== null &&
+      semanticAuc !== null &&
+      semanticAuc > expertAuc
+    );
+  }).length;
+  const singleSidedCount = featureSetPairs.length - comparablePairs.length;
+  // 特征集对照卡固定展示全部指标：它回答「语义特征有没有增益」，
+  // 不受表格列显隐影响，避免用户隐藏某列后误以为对比少了一项。
+  const activeMetrics = MODEL_METRIC_COLUMNS;
 
+  const picked = models.filter((model) => selected.includes(model.id));
   const activeCount = models.filter((model) => model.is_active).length;
   const activeModel = models.find((model) => model.is_active) ?? null;
 
@@ -378,7 +502,7 @@ export function ModelManagementPage({
     <PageFrame
       eyebrow="模型与评估"
       title="模型管理"
-      description="按指标横向对比，并为仓库或全局设置默认模型。"
+      description="查看全部已训练模型及其所属仓库，按指标横向对比，并为仓库或全局设置默认模型。"
       actions={
         !loading && models.length > 0 ? (
           <span className="muted">
@@ -418,48 +542,37 @@ export function ModelManagementPage({
               点击任一指标列头可排序；指标为「—」表示该模型尚未评估，排序时统一排在末尾。
             </p>
             <ModelFilterToolbar
-              sourceKind={sourceKind}
-              onSourceKindChange={(kind) => {
-                setSourceKind(kind);
-                setSourceValue(
-                  kind === "repo"
-                    ? repositoryOptions[0]?.value ?? ""
-                    : kind === "dataset"
-                      ? datasetOptions[0]?.value ?? ""
-                      : "",
-                );
+              repositoryOptions={repositoryOptions}
+              repositoryValue={repositoryFilter}
+              onRepositoryChange={(value) => {
+                setRepositoryFilter(value);
+                setConsoleState({
+                  repo: value === "all" ? null : Number(value),
+                });
               }}
-              sourceOptions={
-                sourceKind === "dataset" ? datasetOptions : repositoryOptions
-              }
-              sourceValue={sourceKind === "global" ? undefined : sourceValue}
-              onSourceChange={(value) => {
-                setSourceValue(value);
-                if (sourceKind === "repo" && value !== "") {
-                  setConsoleState({ repo: Number(value) });
-                }
-              }}
-              sourceDisabled={sourceKind === "global"}
-              sourcePlaceholder={
-                sourceKind === "global" ? "全局模型无需选择" : "请选择"
-              }
               algorithmCategory={algorithmCategory}
               onAlgorithmCategoryChange={setAlgorithmCategory}
               featureSetFilter={featureSetFilter}
               onFeatureSetFilterChange={setFeatureSetFilter}
+              sourceFilter={sourceFilter}
+              onSourceFilterChange={setSourceFilter}
+              visibleMetrics={visibleMetrics}
+              onVisibleMetricsChange={setVisibleMetrics}
               showHistory={showHistory}
               onShowHistoryChange={(checked) => {
                 setShowHistory(checked);
+                setSelected([]);
               }}
               hiddenHistoryCount={hiddenHistoryCount}
               onReset={() => {
-                setSourceKind("repo");
-                setSourceValue(
-                  repo === null ? repositoryOptions[0]?.value ?? "" : String(repo),
-                );
+                setRepositoryFilter("all");
+                setConsoleState({ repo: null });
                 setAlgorithmCategory("all");
                 setFeatureSetFilter("all");
+                setSourceFilter("all");
+                setVisibleMetrics(["auc", "f1", "precision", "recall_at_20pct_loc"]);
                 setShowHistory(false);
+                setSelected([]);
               }}
             />
             <Table<ModelRun>
@@ -470,11 +583,202 @@ export function ModelManagementPage({
               columns={columns}
               pagination={false}
               tableLayout="fixed"
-              scroll={{ x: 940 }}
+              scroll={{ x: 970 }}
             />
           </>
         )}
       </SectionCard>
+
+      {models.length > 0 && (
+        <SectionCard
+          title="语义特征增益"
+          description="同一算法分别使用「仅专家特征」与「专家 + 语义」训练后的指标对照，用于回答语义特征是否带来增益。"
+          extra={<span className="panel-kicker">FEATURE SET A/B</span>}
+        >
+          <div className="feature-compare-summary">
+            <div className="stat-tile">
+              <span className="stat-tile-label">可比算法</span>
+              <span className="stat-tile-value">{comparablePairs.length}</span>
+              <span className="stat-tile-hint">
+                共 {featureSetPairs.length} 个算法有模型记录
+              </span>
+            </div>
+            <div className="stat-tile">
+              <span className="stat-tile-label">AUC 提升</span>
+              <span className="stat-tile-value">
+                {aucWins} / {aucComparable.length}
+              </span>
+              <span className="stat-tile-hint">
+                仅统计两侧 AUC 均可用的算法
+              </span>
+            </div>
+            <div className="stat-tile">
+              <span className="stat-tile-label">单侧缺失</span>
+              <span className="stat-tile-value">{singleSidedCount}</span>
+              <span className="stat-tile-hint">
+                缺一侧时只展示已有结果，不计算差值
+              </span>
+            </div>
+          </div>
+
+          {comparablePairs.length === 0 && (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 16 }}
+              message="当前没有算法同时具备两类特征集记录，只能查看单侧结果。请在训练页用同一批算法分别训练两类特征集。"
+            />
+          )}
+
+          <div className="feature-compare-meta">
+            <span>差值 = 专家 + 语义 − 仅专家；↑ 表示该指标更高。</span>
+            <span className="feature-compare-legend">
+              <span>
+                <i className="feature-compare-dot is-expert" />
+                仅专家特征
+              </span>
+              <span>
+                <i className="feature-compare-dot is-semantic" />
+                专家 + 语义
+              </span>
+              <span>
+                <i className="feature-compare-dot is-delta" />
+                差值
+              </span>
+            </span>
+          </div>
+
+          {activeMetrics.length === 0 ? (
+            <p className="muted">
+              当前没有勾选任何指标。请在上方「显示指标」中至少选择一个指标。
+            </p>
+          ) : (
+            <div className="feature-compare-grid">
+              {featureSetPairs.map((pair) => {
+                const both = isComparablePair(pair);
+                return (
+                  <article
+                    className="feature-compare-card"
+                    key={pair.modelType}
+                    aria-label={`${modelLabel(pair.modelType)} 特征集对比`}
+                  >
+                    <header className="feature-compare-card-head">
+                      <div>
+                        <h3 className="feature-compare-card-title">
+                          {modelLabel(pair.modelType)} · 特征集对照
+                        </h3>
+                        <p className="feature-compare-card-note">
+                          {both
+                            ? "两类特征集均已评估，可直接查看差值"
+                            : "仅单侧有模型记录，不计算差值"}
+                        </p>
+                      </div>
+                      <Tag color={both ? "green" : "orange"}>
+                        {both ? "可对比" : "单侧"}
+                      </Tag>
+                    </header>
+
+                    <div className="feature-compare-metrics">
+                      {activeMetrics.map((column) => {
+                        const left = pair.expert?.[column.key] ?? null;
+                        const right = pair.semantic?.[column.key] ?? null;
+                        const delta =
+                          left !== null && right !== null ? right - left : null;
+                        const meta = deltaMeta(delta);
+                        return (
+                          <div
+                            className="feature-compare-metric"
+                            key={column.key}
+                          >
+                            <span className="feature-compare-metric-label">
+                              {column.label}
+                            </span>
+                            <div className="feature-compare-values">
+                              <span
+                                className="feature-compare-value is-expert"
+                                title="仅专家特征"
+                              >
+                                {metricText(left)}
+                              </span>
+                              <span
+                                className="feature-compare-arrow"
+                                aria-hidden="true"
+                              >
+                                →
+                              </span>
+                              <span
+                                className="feature-compare-value is-semantic"
+                                title="专家 + 语义"
+                              >
+                                {metricText(right)}
+                              </span>
+                              <span
+                                className={`feature-compare-delta is-${meta.tone}`}
+                              >
+                                {meta.text}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {!both && (
+                      <p className="feature-compare-missing">
+                        {pair.expert
+                          ? "专家 + 语义：未参与对比，该算法尚无含语义特征集的模型记录。"
+                          : "仅专家特征：未参与对比，该算法尚无专家特征集的模型记录。"}
+                      </p>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </SectionCard>
+      )}
+
+      {models.length > 0 && (
+        <SectionCard
+          title="多模型对比"
+          extra={<span className="panel-kicker">④ 多算法对比</span>}
+        >
+          {picked.length < 2 ? (
+            <p className="muted">
+              勾选两个及以上模型即可横向对比；当前已选 {picked.length} 个。
+            </p>
+          ) : (
+            <div className="compare-wrap">
+              <table className="compare-table">
+                <thead>
+                  <tr>
+                    <th>指标</th>
+                    {picked.map((model) => (
+                      <th key={model.id}>
+                        {modelLabel(model.model_type)}
+                        <span className="compare-sub">{modelDisplayName(model)}</span>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {compareRows.map((row) => (
+                    <tr key={row.key}>
+                      <th scope="row">
+                        {row.label}
+                        <span className="compare-hint">{row.hint}</span>
+                      </th>
+                      {row.values.map((item) => (
+                        <td key={item.id}>{metricText(item.value)}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </SectionCard>
+      )}
 
       <SectionCard>
         <p className="muted">

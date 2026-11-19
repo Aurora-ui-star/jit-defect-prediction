@@ -5,7 +5,7 @@
  * 用户看不出是哪个算法打的分。本文件补齐这一环。
  */
 
-import { apiDelete, apiGet } from "./client";
+import { apiDelete, apiGet, apiPost } from "./client";
 import type { ModelScope } from "./types";
 
 /** 一条模型记录。指标可能为 null（训练失败或尚未评估），原样保留不省略。 */
@@ -28,14 +28,13 @@ export interface ModelRun {
   /** 上面四项分类指标对应的判定阈值；null 表示历史模型未记录（按 0.50 理解） */
   threshold: number | null;
   is_active: boolean;
-  /** 模型所属仓库；null 表示跨仓库模型（全局 / 数据集） */
+  /** 模型所属仓库；null 表示全局模型 */
   repository_id?: number | null;
-  /** 作用域：本仓库 / 全局 / 数据集；老接口没有该字段时按本仓库处理 */
-  scope?: ModelScope;
-  /** 数据集模型的来源数据集（如 `upload-1a2b3c4d`）；其它作用域为 null */
-  dataset_key?: string | null;
-  /** 所属训练批次 id，用于识别「最近一批」 */
-  batch_id?: string | null;
+  /** 训练数据来源：仓库 SZZ 标签 / 公开数据集自带特征 */
+  data_source?: "repository" | "public_dataset" | "global";
+  dataset_id?: number | null;
+  dataset_name?: string | null;
+  dataset_projects?: string[] | null;
 }
 
 export interface ModelList {
@@ -60,12 +59,12 @@ export function modelLabel(modelType: string): string {
   return MODEL_LABELS[modelType] ?? modelType;
 }
 
-/** 模型来源的中文口径：本仓库模型 / 跨仓库模型 / 全局模型 / 数据集模型。 */
+/** 模型来源的中文口径：本仓库模型 / 跨仓库模型 / 全局模型。 */
 export const MODEL_SCOPE_LABELS: Record<ModelScope, string> = {
   repo: "本仓库模型",
   cross: "跨仓库模型",
   global: "全局模型",
-  dataset: "数据集模型",
+  dataset: "公开数据集模型",
 };
 
 /**
@@ -77,9 +76,8 @@ export function describeModelScope(
   scope: ModelScope | undefined,
   sourceRepositoryLabel?: string | null,
 ): string {
-  const resolved = scope ?? "repo";
-  const label = MODEL_SCOPE_LABELS[resolved];
-  if (resolved === "repo" || resolved === "global") return label;
+  const label = MODEL_SCOPE_LABELS[scope ?? "repo"];
+  if ((scope ?? "repo") === "repo") return label;
   return sourceRepositoryLabel ? `${label}（${sourceRepositoryLabel}）` : label;
 }
 
@@ -98,6 +96,14 @@ export function fetchModels(metrics?: MetricKey[]): Promise<ModelList> {
       ? `/models?metrics=${metrics.join(",")}`
       : "/models";
   return apiGet<ModelList>(path);
+}
+
+/** 用所有仓库的已标注样本训练全局兜底模型；完成后最优模型自动生效。 */
+export function trainGlobalModel(payload: {
+  models?: string[];
+  train_ratio?: number;
+}): Promise<ModelRun> {
+  return apiPost<ModelRun>("/models/global", payload);
 }
 
 /** 在模型列表中按 id 找出当前生效的那条；找不到返回 null。 */

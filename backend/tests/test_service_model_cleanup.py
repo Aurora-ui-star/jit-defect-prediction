@@ -23,6 +23,7 @@ def _model(
     batch_id: str | None = None,
     active: bool = False,
     repository_id: int | None = None,
+    status: str = "DONE",
 ) -> ModelRun:
     model = ModelRun(
         name=name,
@@ -33,6 +34,7 @@ def _model(
         batch_id=batch_id,
         trained_at=trained_at,
         repository_id=repository_id,
+        status=status,
     )
     session.add(model)
     session.flush()
@@ -104,3 +106,21 @@ def test_prune_without_batch_keeps_active_and_best(session: Session, models_dir:
     kept = {model.name for model in session.query(ModelRun).all()}
     assert kept == {active.name, best.name}
     assert worse_one.id is not None and worse_two.id is not None
+
+
+def test_prune_skips_group_with_running_batch(session: Session, models_dir: Path) -> None:
+    """并发训练时，另一批 PENDING/RUNNING 模型不能被提前清理。"""
+    base = datetime(2026, 11, 1, 8, 0, 0)
+    for index in range(4):
+        _model(session, name=f"done-{index}", auc=0.6 + index / 100, trained_at=base, batch_id="b1")
+    _model(
+        session,
+        name="still-running",
+        auc=None,
+        trained_at=base,
+        batch_id="b2",
+        status="RUNNING",
+    )
+
+    assert prune_models(session) == 0
+    assert session.query(ModelRun).count() == 5
