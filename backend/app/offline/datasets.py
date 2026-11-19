@@ -295,6 +295,12 @@ def parse_commit_date(raw: str | None) -> datetime | None:
     value = (raw or "").strip()
     if not value:
         return None
+    # 本系统导出的合并 CSV 用 ISO 格式（2001-12-12T17:41:00），
+    # 也可能带时区或 Z 后缀，优先交给 fromisoformat。
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        pass
     for fmt in _DATE_FORMATS:
         try:
             return datetime.strptime(value, fmt)

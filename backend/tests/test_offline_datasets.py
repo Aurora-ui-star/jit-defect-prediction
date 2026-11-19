@@ -166,6 +166,14 @@ def test_import_kamei_layout_maps_project_time_and_features(
     clear_registry()
 
 
+def test_parse_commit_date_accepts_iso_format() -> None:
+    """本系统导出的合并 CSV 用 ISO 时间，不能因为格式差异丢掉提交时间。"""
+    from app.offline.datasets import parse_commit_date
+
+    assert parse_commit_date("2001-12-12T17:41:00") == datetime(2001, 12, 12, 17, 41)
+    assert parse_commit_date("2001/12/12 17:41") == datetime(2001, 12, 12, 17, 41)
+
+
 def test_all_rows_invalid_fails_quality_check(session: Session, tmp_path: Path) -> None:
     clear_registry()
     path = tmp_path / "empty.csv"
