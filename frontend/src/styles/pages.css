@@ -387,7 +387,7 @@
 }
 
 .repo-form .ant-form-item-label > label {
-  height: auto;
+  height: 100% !important;
   font-size: var(--text-xs);
   font-weight: 500;
   color: var(--md-on-surface-variant);
@@ -2263,35 +2263,9 @@
   text-align: center;
 }
 
-.project-range-select .ant-select-selector {
-  position: relative;
-  display: flex;
-  align-items: center;
-  padding-inline-end: 32px;
-}
-
-.project-range-select .ant-select-selection-overflow {
-  flex: 1 1 auto;
-  align-items: center;
-  min-height: 0;
-}
-
-.project-range-select .ant-select-selection-search {
-  align-self: center;
-}
-
-/* 多选 Select 的占位符用绝对定位铺满内容区并 flex 居中，
-   既保证上下居中，也不会把“全部项目”挤成省略号。 */
+/* Ant 多选占位符的 50% 基于内容盒，实测比选择器中心高约 4px。 */
 .project-range-select .ant-select-selection-placeholder {
-  position: absolute;
-  top: 0;
-  right: 32px;
-  bottom: 0;
-  left: 11px;
-  display: flex;
-  align-items: center;
-  line-height: normal;
-  transform: none;
+  transform: translateY(calc(-50% + 4px));
 }
 
 .training-config-grid .field-error,
