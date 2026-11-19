@@ -1152,59 +1152,64 @@ export function TrainingPage() {
           ))}
         </div>
 
-        <div className="cleaning-actions">
-          {trainingSource === "dataset" && (
-            <Checkbox
-              checked={promoteToGlobal}
-              onChange={(event) => setPromoteToGlobal(event.target.checked)}
-            >
-              训练后把最优模型设为全局默认
-            </Checkbox>
-          )}
-          <Button
-            type="primary"
-            loading={submitting}
-            disabled={!canSubmit}
-            onClick={() => void handleTrain()}
-          >
-            开始训练
-          </Button>
-          {trainingSource === "repo" && (
+        <div className="training-submit-bar">
+          <div className="training-submit-copy">
+            <strong>准备开始训练</strong>
+            <span className="muted">
+              {trainingSource === "global"
+                ? `将用全部仓库样本训练 ${selected.length} 个模型`
+                : trainingSource === "dataset"
+                ? datasetId === null
+                  ? "请选择公开数据集"
+                  : `将用数据集自带特征训练 ${selected.length} 个模型`
+                : repositoryId === null
+                ? "请先选择仓库"
+                : selected.length === 0
+                  ? "请至少勾选一个算法"
+                  : paramsInvalid.size > 0
+                    ? "有参数取值不合法，请先修正"
+                    : ratioInvalid
+                      ? "训练集比例超出允许区间"
+                      : labelSource === "dataset" && datasetId === null
+                        ? "请选择用于标注训练样本的数据集"
+                        : `将训练 ${selected.length} 个模型`}
+            </span>
+            {trainingSource === "dataset" && (
+              <Checkbox
+                checked={promoteToGlobal}
+                onChange={(event) => setPromoteToGlobal(event.target.checked)}
+              >
+                训练后把最优模型设为全局默认
+              </Checkbox>
+            )}
+          </div>
+          <div className="training-submit-actions">
             <Button
-              className="soft-button"
-              loading={comparisonStarting || comparisonId !== null}
-              disabled={
-                !canSubmit ||
-                labelSource !== "szz" ||
-                comparisonStarting ||
-                comparisonId !== null
-              }
-              onClick={() => void handleCompare()}
+              type="primary"
+              loading={submitting}
+              disabled={!canSubmit}
+              onClick={() => void handleTrain()}
             >
-              对比两类特征集
+              开始训练
             </Button>
-          )}
-          <span className="muted">
-            {trainingSource === "global"
-              ? `将用全部仓库样本训练 ${selected.length} 个模型`
-              : trainingSource === "dataset"
-              ? datasetId === null
-                ? "请选择公开数据集"
-                : `将用数据集自带特征训练 ${selected.length} 个模型`
-              : repositoryId === null
-              ? "请先选择仓库"
-              : selected.length === 0
-                ? "请至少勾选一个算法"
-                : paramsInvalid.size > 0
-                  ? "有参数取值不合法，请先修正"
-                  : ratioInvalid
-                    ? "训练集比例超出允许区间"
-                    : labelSource === "dataset" && datasetId === null
-                      ? "请选择用于标注训练样本的数据集"
-                      : `将训练 ${selected.length} 个模型`}
-          </span>
+            {trainingSource === "repo" && (
+              <Button
+                className="soft-button"
+                loading={comparisonStarting || comparisonId !== null}
+                disabled={
+                  !canSubmit ||
+                  labelSource !== "szz" ||
+                  comparisonStarting ||
+                  comparisonId !== null
+                }
+                onClick={() => void handleCompare()}
+              >
+                对比两类特征集
+              </Button>
+            )}
+          </div>
         </div>
-        <p className="muted" style={{ marginTop: 10 }}>
+        <p className="muted training-submit-note">
           每次训练都会新增一批模型记录；历史模型可在「模型管理」中对比、设为默认或删除。
         </p>
 

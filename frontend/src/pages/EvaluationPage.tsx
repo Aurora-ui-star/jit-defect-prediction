@@ -3,7 +3,6 @@ import {
   Button,
   InputNumber,
   Slider,
-  Space,
   Table,
   Tag,
 } from "antd";
@@ -270,42 +269,49 @@ function EvaluationPageInner() {
       description="按仓库设置缺陷阈值并查看模型指标；改阈值后既有预测结论与分类指标会立即重算。"
     >
       <SectionCard title="缺陷阈值" description="⑥ 预测性能评估">
-        <Space wrap size="middle" style={{ marginBottom: 12 }}>
-          <span className="muted">缺陷阈值</span>
-          <Slider
-            ariaLabelForHandle="缺陷阈值滑块"
-            min={0.1}
-            max={0.9}
-            step={0.01}
-            value={threshold}
-            onChange={setThreshold}
-            style={{ width: 180 }}
-          />
-          <InputNumber
-            aria-label="缺陷阈值"
-            min={0.01}
-            max={0.99}
-            step={0.01}
-            precision={2}
-            value={threshold}
-            onChange={(v) => setThreshold(Number(v ?? DEFECT_THRESHOLD))}
-          />
-          <Button
-            type="primary"
-            loading={busy}
-            disabled={repo === null}
-            onClick={() => void handleSave()}
-          >
-            保存阈值
-          </Button>
-        </Space>
-        {error && (
-          <Alert type="error" showIcon message={error} style={{ marginBottom: 12 }} />
-        )}
-        {note && (
-          <Alert type="success" showIcon message={note} style={{ marginBottom: 12 }} />
-        )}
-        <p className="muted">
+        <div className="threshold-layout">
+          <div className="threshold-controls">
+            <div className="threshold-row">
+              <Slider
+                ariaLabelForHandle="缺陷阈值滑块"
+                min={0.1}
+                max={0.9}
+                step={0.01}
+                value={threshold}
+                onChange={setThreshold}
+              />
+              <InputNumber
+                aria-label="缺陷阈值"
+                min={0.01}
+                max={0.99}
+                step={0.01}
+                precision={2}
+                value={threshold}
+                onChange={(v) => setThreshold(Number(v ?? DEFECT_THRESHOLD))}
+              />
+              <Button
+                type="primary"
+                loading={busy}
+                disabled={repo === null}
+                onClick={() => void handleSave()}
+              >
+                保存阈值
+              </Button>
+            </div>
+            {error && <Alert type="error" showIcon message={error} />}
+            {note && <Alert type="success" showIcon message={note} />}
+          </div>
+          <div className="threshold-summary">
+            <span className="threshold-summary-label">当前判定线</span>
+            <strong>{threshold.toFixed(2)}</strong>
+            <p>概率达到该值判为「有缺陷」，保存后立即重算既有预测与分类指标。</p>
+            <div className="threshold-summary-facts">
+              <span>影响 F1 / Precision / Recall / MCC</span>
+              <span>AUC 不随阈值变化</span>
+            </div>
+          </div>
+        </div>
+        <p className="muted threshold-note">
           缺陷概率 ≥ 阈值判为「有缺陷」，否则「无缺陷」；未单独设置的仓库沿用全局 0.50。
           F1 / Precision / Recall / MCC 由后端按这组模型的评估阈值实时重算，改阈值后自动刷新；
           AUC 只依赖概率排序，不随阈值变化；本变更之前训练的模型没有留存测试集打分，

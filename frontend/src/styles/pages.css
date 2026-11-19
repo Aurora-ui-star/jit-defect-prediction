@@ -1966,12 +1966,6 @@
   gap: 12px;
 }
 
-/* 训练按钮旁的说明推到右侧，避免和按钮挤在一起、右侧留下大块空白。 */
-.cleaning-actions .muted {
-  margin-left: auto;
-  text-align: right;
-}
-
 .cleaning-result {
   display: flex;
   flex-wrap: wrap;
@@ -2188,17 +2182,29 @@
 
 .project-range-select .ant-select-selector {
   position: relative;
+  display: flex;
+  align-items: center;
   padding-inline-end: 32px;
 }
 
 .project-range-select .ant-select-selection-overflow {
+  flex: 1 1 auto;
   align-items: center;
+  min-height: 0;
+}
+
+.project-range-select .ant-select-selection-search {
+  align-self: center;
 }
 
 /* 多选 Select 的占位符用绝对定位铺满内容区并 flex 居中，
    既保证上下居中，也不会把“全部项目”挤成省略号。 */
 .project-range-select .ant-select-selection-placeholder {
-  inset: 0 32px 0 11px;
+  position: absolute;
+  top: 0;
+  right: 32px;
+  bottom: 0;
+  left: 11px;
   display: flex;
   align-items: center;
   line-height: normal;
@@ -2242,6 +2248,48 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 24px;
   align-items: start;
+}
+
+.training-submit-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+  padding: 16px 18px;
+  background: var(--md-surface-container-low);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-md);
+}
+
+.training-submit-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.training-submit-copy strong {
+  font-size: var(--text-sm);
+  color: var(--md-on-surface);
+}
+
+.training-submit-copy .muted {
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+
+.training-submit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.training-submit-note {
+  margin: 10px 0 0;
+  font-size: var(--text-xs);
 }
 
 .algo-group {
@@ -3290,5 +3338,89 @@
 /* 左右两栏卡片内部宽度有限，上传表单改为单列，避免输入框和清单被挤压 */
 .csv-upload-card .csv-upload-grid {
   grid-template-columns: minmax(0, 1fr);
+}
+
+/* ==========================================================================
+   Evaluation threshold
+   ========================================================================== */
+
+.threshold-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.65fr);
+  gap: 24px;
+  align-items: stretch;
+}
+
+.threshold-controls {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.threshold-row {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) 104px auto;
+  gap: 14px;
+  align-items: center;
+}
+
+.threshold-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 18px;
+  background: var(--md-surface-container-low);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-md);
+}
+
+.threshold-summary-label {
+  font-size: var(--text-xs);
+  color: var(--md-on-surface-variant);
+}
+
+.threshold-summary strong {
+  font-size: var(--text-2xl);
+  font-variant-numeric: tabular-nums;
+  color: var(--md-primary);
+  line-height: 1.1;
+}
+
+.threshold-summary p {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  color: var(--md-on-surface-variant);
+}
+
+.threshold-summary-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding-top: 8px;
+  margin-top: 4px;
+  font-size: var(--text-2xs);
+  color: var(--md-outline);
+  border-top: 1px solid var(--md-outline-variant);
+}
+
+.threshold-note {
+  margin: 14px 0 0;
+  font-size: var(--text-xs);
+  line-height: 1.7;
+}
+
+@media (max-width: 900px) {
+  .threshold-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .threshold-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
