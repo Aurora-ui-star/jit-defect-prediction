@@ -22,7 +22,7 @@ from app.services.global_model import train_global_model
 from app.services.model_management import delete_model
 from app.services.model_metrics import metrics_for_run
 from app.services.model_runs import list_model_evaluations
-from app.services.model_scope import dataset_key_of, scope_of
+from app.services.model_scope import SCOPE_DATASET, SCOPE_GLOBAL, dataset_key_of, scope_of
 
 router = APIRouter(tags=["models"])
 
@@ -90,9 +90,22 @@ def _model_payload(
         "trained_at": _iso(model.trained_at),
     }
     config = model.config or {}
-    payload["data_source"] = config.get("data_source", "repository")
+    scope = scope_of(model)
+    # 历史模型（早于 data_source 字段）没有该配置，按作用域推断，
+    # 避免数据集模型被前端归到「全局兜底」。
+    source = config.get("data_source")
+    if source is None:
+        if scope == SCOPE_DATASET:
+            source = "public_dataset"
+        elif scope == SCOPE_GLOBAL:
+            source = "global"
+        else:
+            source = "repository"
+    payload["data_source"] = source
     payload["dataset_id"] = config.get("dataset_id")
-    payload["dataset_name"] = config.get("dataset_name")
+    payload["dataset_name"] = config.get("dataset_name") or (
+        config.get("dataset_key") if scope == SCOPE_DATASET else None
+    )
     if computed is not None:
         values["f1"] = computed["f1"]
         values["precision"] = computed["precision"]
@@ -105,7 +118,7 @@ def _model_payload(
     payload["repository_id"] = model.repository_id
     # 作用域：仓库模型 / 全局模型 / 数据集模型。前端据此分组展示，
     # 避免把数据集模型当成全局模型塞进每个仓库的评估页。
-    payload["scope"] = scope_of(model)
+    payload["scope"] = scope
     payload["dataset_key"] = dataset_key_of(model)
     payload["batch_id"] = model.batch_id
     return payload

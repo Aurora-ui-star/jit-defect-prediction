@@ -260,3 +260,17 @@ def test_dataset_training_without_features_is_rejected(client, session: Session)
 
     assert response.status_code == 422
     assert response.json()["code"] == "DATASET_FEATURES_MISSING"
+
+
+def test_dataset_model_without_data_source_falls_back_to_scope(client, session: Session) -> None:
+    """历史数据集模型没有 data_source 时，按 scope 推断为公开数据集模型。"""
+    model = _model(session, name="dataset-legacy")
+    model.config = {"scope": "dataset", "dataset_key": "kamei2013_jit"}
+    session.commit()
+
+    body = client.get("/api/v1/models").json()
+    item = next(entry for entry in body["data"]["items"] if entry["id"] == model.id)
+
+    assert item["scope"] == "dataset"
+    assert item["data_source"] == "public_dataset"
+    assert item["dataset_name"] == "kamei2013_jit"
