@@ -25,24 +25,32 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    for column in (
-        sa.Column("rows_total", sa.Integer(), nullable=False, server_default="0"),
-        sa.Column("rows_invalid", sa.Integer(), nullable=False, server_default="0"),
-        sa.Column("rows_duplicate", sa.Integer(), nullable=False, server_default="0"),
-        sa.Column("positives", sa.Integer(), nullable=False, server_default="0"),
+    inspector = sa.inspect(op.get_bind())
+    dataset_columns = {column["name"] for column in inspector.get_columns("dataset")}
+    for name, column in (
+        ("rows_total", sa.Column("rows_total", sa.Integer(), nullable=False, server_default="0")),
+        ("rows_invalid", sa.Column("rows_invalid", sa.Integer(), nullable=False, server_default="0")),
+        (
+            "rows_duplicate",
+            sa.Column("rows_duplicate", sa.Integer(), nullable=False, server_default="0"),
+        ),
+        ("positives", sa.Column("positives", sa.Integer(), nullable=False, server_default="0")),
     ):
-        op.add_column("dataset", column)
-    op.add_column(
-        "dataset_sample",
-        sa.Column("defect_type", sa.String(length=60), nullable=True),
-    )
-    op.add_column(
-        "dataset_sample",
-        sa.Column("source_project", sa.String(length=40), nullable=True),
-    )
+        if name not in dataset_columns:
+            op.add_column("dataset", column)
+    sample_columns = {column["name"] for column in inspector.get_columns("dataset_sample")}
+    if "defect_type" not in sample_columns:
+        op.add_column(
+            "dataset_sample",
+            sa.Column("defect_type", sa.String(length=60), nullable=True),
+        )
+    if "source_project" not in sample_columns:
+        op.add_column(
+            "dataset_sample",
+            sa.Column("source_project", sa.String(length=40), nullable=True),
+        )
     # MySQL 不支持 CREATE INDEX IF NOT EXISTS；先查再建，兼容已经手工执行过
     # 旧版 0022 迁移的本地库。
-    inspector = sa.inspect(op.get_bind())
     existing = {index["name"] for index in inspector.get_indexes("dataset_sample")}
     if "ix_dataset_sample_commit_hash" not in existing:
         op.create_index(
