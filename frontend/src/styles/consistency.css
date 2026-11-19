@@ -198,11 +198,7 @@ body {
 }
 
 .detail-page .feature-panel .ant-card-body {
-  padding: 0;
-}
-
-.detail-page .feature-panel .ant-table-wrapper {
-  padding: 0 4px 4px;
+  padding: 8px 24px 24px;
 }
 
 .detail-page .panel-card {
