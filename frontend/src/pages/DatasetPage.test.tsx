@@ -216,8 +216,7 @@ describe("数据集页", () => {
     stubApi();
     render(<DatasetPage />);
 
-    expect(await screen.findByText("公开数据集")).toBeTruthy();
-    expect(screen.getByText("CSV 样本上传")).toBeTruthy();
+    expect(await screen.findByText("上传公开数据集")).toBeTruthy();
     expect(screen.getByLabelText("选择 CSV 文件")).toBeTruthy();
   });
 
@@ -277,56 +276,41 @@ describe("数据集页", () => {
     expect((button as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("清洗步骤包含归一化，且说明冲突标注会被排除", async () => {
+  it("清洗步骤包含冲突标注处理，并说明排除规则", async () => {
     stubApi();
     render(<DatasetPage />);
 
     await screen.findByText("8405");
 
     expect(screen.getByLabelText("去除重复样本")).toBeTruthy();
-    expect(screen.getByLabelText("归一化处理")).toBeTruthy();
-    expect(screen.getByText(/同一提交被 SZZ 与上传数据集给出相反标注时，排除该样本/)).toBeTruthy();
+    expect(screen.getByLabelText("处理缺失特征")).toBeTruthy();
+    expect(screen.getByLabelText("处理不一致标注")).toBeTruthy();
+    expect(screen.getByText(/14 维特征完全相同、标注却相反的样本/)).toBeTruthy();
   });
 
-  it("清洗后展示归一化前后的均值与标准差", async () => {
+  it("清洗后展示冲突标注的前后计数与实际执行的步骤", async () => {
     stubApi({
       "/clean": {
         code: 0,
         message: "ok",
         traceId: "t",
         data: {
-          steps: ["dedupe", "normalize"],
+          steps: ["dedupe"],
           before: { total: 100, labeled: 40, defects: 10, inconsistent: 3 },
           after: { total: 88, labeled: 40, defects: 10, inconsistent: 3 },
           executed_at: "2026-11-12T12:00:00+00:00",
-          normalization: {
-            method: "min-max",
-            scope: "all_included",
-            samples: 88,
-            features: {
-              f5_la: {
-                min: 0,
-                max: 20,
-                mean_before: 10,
-                std_before: 5,
-                mean_after: 0.5,
-                std_after: 0.25,
-              },
-            },
-          },
         },
       },
     });
     render(<DatasetPage />);
 
     await screen.findByText("8405");
-    await userEvent.click(screen.getByLabelText("归一化处理"));
+    await userEvent.click(screen.getByLabelText("去除重复样本"));
     await userEvent.click(screen.getByRole("button", { name: "执行清洗" }));
 
-    expect(await screen.findByLabelText("归一化前后统计")).toBeTruthy();
-    expect(screen.getByText("10.000 → 0.500")).toBeTruthy();
-    expect(screen.getByText("5.000 → 0.250")).toBeTruthy();
+    expect(await screen.findByLabelText("本次已执行清洗步骤")).toBeTruthy();
     expect(screen.getByText(/冲突标注 3 → 3/)).toBeTruthy();
+    expect(screen.getAllByText("去除重复样本").length).toBeGreaterThan(1);
   });
 
   it("未清洗时分布图给出说明而不是空白", async () => {

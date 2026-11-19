@@ -14,7 +14,7 @@ export interface RiskPredictionItem {
 }
 
 /** 产出预测的模型来源：本仓库模型 / 跨仓库模型 / 全局模型。 */
-export type ModelScope = "repo" | "cross" | "global";
+export type ModelScope = "repo" | "cross" | "global" | "dataset";
 
 /** API-03 的分页响应数据。 */
 export interface RiskPredictionPage {

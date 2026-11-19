@@ -1,13 +1,13 @@
 ## Why
 
-后端早已支持「用上传数据集的标签训练」（`backend/app/services/training_batches.py:246-275` 读取 `dataset_id`、按提交哈希匹配本仓库特征并记录 `uploaded_matched`），但工作台的训练表单没有任何入口，用户上传 CSV 后无法把它用于训练——九宫格里的「数据收集 → 模型训练」链路在界面上是断的。
+工作台需要列出已登记的数据集（标识、名称、样本数、登记时间），用户才能在选择数据集时看到有哪些可选。当前后端只有导入、上传、样本查询与删除四类接口，没有任何「列出数据集」的只读接口，前端只能靠猜 id 去查样本。
 
 ## What Changes
 
-- 训练表单新增「样本标签来源」：默认「仓库 SZZ 标签」，可切换为某个已上传数据集；切换后展示该数据集的样本数与说明（只有提交哈希能在本仓库特征中找到的样本参与训练）。
-- `POST /repositories/{id}/train` 的请求体按后端既有契约透传 `dataset_id`；训练批次返回的 `config.dataset_id` 与 `config.uploaded_matched` 在页面上展示为「匹配 N 条」。
-- 数据集列表为空时给出「先到数据集页上传 CSV」的可行动引导，不发起带空 `dataset_id` 的请求。
-- 上传数据集导致样本不足时，页面直接展示后端 `INSUFFICIENT_LABELED_SAMPLES` 的可读原因。
+- 新增 `GET /datasets` 只读列表接口：按登记时间倒序返回 `{ total, items }`，每项含 `id`、`dataset_key`、`name`、`source_url`、`label_scheme`、`sample_count`、`quality_note`、`imported_at`，不分页。
+- 前端新增 `fetchDatasets()` 对接该接口，供数据集相关页面列举数据集。
+
+> 说明：原计划的「训练页用上传数据集标签」部分已由 `add-dataset-model-training` 取代（该能力整体移除），本变更只保留数据集列表查询。
 
 ## Capabilities
 
@@ -17,11 +17,10 @@
 
 ### Modified Capabilities
 
-- `web-console`: 训练页必须提供样本标签来源选择，并展示匹配条数与失败原因。
-- `dataset-upload`: 新增「数据集列表查询」，训练页据此列出可选数据集。
+- `dataset-upload`: 新增「数据集列表查询」。
 
 ## Impact
 
-- 前端：`frontend/src/api/training.ts`（`TrainRequest.dataset_id`、`TrainingConfig.dataset_id` / `uploaded_matched`）、`frontend/src/pages/TrainingPage.tsx`、`frontend/src/api/datasets.ts`（数据集列表查询）、对应测试。
-- 后端：新增 `GET /datasets` 列表路由（`backend/app/api/v1/endpoints/datasets.py`）与测试；训练侧 `uploaded_matched` 已实现，只做核对。
-- 不改变：预测链路；上传数据集本身不含特征值，因此不能直接用于预测。
+- 后端：`backend/app/api/v1/endpoints/datasets.py` 新增列表路由与测试。
+- 前端：`frontend/src/api/datasets.ts` 新增 `DatasetSummary` / `DatasetList` / `fetchDatasets()`。
+- 不改变：上传、导入、样本查询、删除的既有行为。

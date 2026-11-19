@@ -13,6 +13,7 @@ import { PageFrame } from "../components/console/PageFrame";
 import { SectionCard } from "../components/console/SectionCard";
 import { WorkflowNext } from "../components/console/WorkflowNext";
 import { goTo } from "../state/consoleState";
+import { loadRepositories } from "../state/repositories";
 import { formatRepositoryLabel } from "../utils/repositoryLabel";
 import { RepositoryForm } from "../components/RepositoryForm";
 import { RepositoryTable } from "../components/RepositoryTable";
@@ -159,6 +160,8 @@ export function RepositoryListPage() {
       if (!aliveRef.current) return;
       // 不把新仓库插入本地列表，直接重新拉取以拿到后端的初始状态
       await load();
+      // 顺带刷新全站共用的仓库缓存，否则数据集页的下拉里看不到刚接入的仓库
+      void loadRepositories(true);
     } catch (cause: unknown) {
       if (!aliveRef.current) return;
       const apiError = asApiError(cause);

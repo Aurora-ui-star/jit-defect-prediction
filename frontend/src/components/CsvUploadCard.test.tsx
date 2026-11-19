@@ -56,18 +56,18 @@ describe("CsvUploadCard", () => {
     await waitFor(() => expect(screen.getByText("8 条有效样本")).toBeTruthy());
     expect(screen.getByText("无效")).toBeTruthy();
     expect(screen.getByText("重复")).toBeTruthy();
-    expect(screen.getByText(/正例 3/)).toBeTruthy();
+    expect(screen.getByText("正例")).toBeTruthy();
     expect(uploadMock).toHaveBeenCalledTimes(1);
   });
 
-  it("超过 20 MB 时本地拦截，不调用上传接口", async () => {
+  it("超过 100 MB 时本地拦截，不调用上传接口", async () => {
     render(<CsvUploadCard />);
     const file = new File(["small"], "huge.csv", { type: "text/csv" });
-    Object.defineProperty(file, "size", { value: 21 * 1024 * 1024 });
+    Object.defineProperty(file, "size", { value: 101 * 1024 * 1024 });
     await userEvent.upload(screen.getByLabelText("选择 CSV 文件"), file);
     await userEvent.click(screen.getByRole("button", { name: "上传并校验" }));
 
-    expect(screen.getByText(/超过 20 MB/)).toBeTruthy();
+    expect(screen.getByText(/超过 100 MB/)).toBeTruthy();
     expect(uploadMock).not.toHaveBeenCalled();
   });
 

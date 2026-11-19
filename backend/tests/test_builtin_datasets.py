@@ -16,8 +16,12 @@ def test_builtin_specs_point_to_datasets_dir(monkeypatch, tmp_path: Path) -> Non
 
     specs = builtin_specs()
 
-    assert {spec.key for spec in specs} == {"kamei2013_jit", "jit_defects4j"}
-    assert all(spec.data_path.parent == tmp_path for spec in specs)
+    projects = {"bugzilla", "columba", "jdt", "mozilla", "platform", "postgres"}
+    expected = {"kamei2013_jit", "jit_defects4j"} | {
+        f"kamei2013_jit_{project}" for project in projects
+    }
+    assert {spec.key for spec in specs} == expected
+    assert all(tmp_path in spec.data_path.parents for spec in specs)
     assert all(spec.label_scheme for spec in specs)
 
 

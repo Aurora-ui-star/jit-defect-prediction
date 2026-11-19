@@ -11,6 +11,7 @@ from datetime import datetime
 import pytest
 from sqlalchemy.orm import Session
 
+from app.models.dataset import Dataset
 from app.models.model_run import ModelRun
 from app.models.repository import Repository
 
@@ -240,3 +241,22 @@ def test_models_without_test_scores_report_stored_metrics(client, session: Sessi
     assert item["precision"] == 0.38
     assert item["recall"] is None
     assert item["threshold"] is None
+
+
+def test_dataset_training_unknown_dataset(client) -> None:
+    response = client.post("/api/v1/models/dataset", json={"dataset_id": 9999})
+
+    assert response.status_code == 404
+    assert response.json()["code"] == "DATASET_NOT_FOUND"
+
+
+def test_dataset_training_without_features_is_rejected(client, session: Session) -> None:
+    """上传型数据集只有标签没有特征，不能独立训练。"""
+    dataset = Dataset(dataset_key="upload-only", name="上传标签")
+    session.add(dataset)
+    session.commit()
+
+    response = client.post("/api/v1/models/dataset", json={"dataset_id": dataset.id})
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "DATASET_FEATURES_MISSING"

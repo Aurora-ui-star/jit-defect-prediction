@@ -17,10 +17,12 @@ from sqlalchemy.orm import Session
 from app.core.errors import ApiError, ErrorCode, success
 from app.db.session import get_db
 from app.models.model_run import ModelRun
+from app.services.dataset_model import start_dataset_training
 from app.services.global_model import train_global_model
 from app.services.model_management import activate_model, delete_model
 from app.services.model_metrics import metrics_for_run
 from app.services.model_runs import list_model_evaluations
+from app.services.model_scope import dataset_key_of, scope_of
 
 router = APIRouter(tags=["models"])
 
@@ -97,6 +99,11 @@ def _model_payload(
             payload[key] = values[key]
     payload["is_active"] = model.is_active
     payload["repository_id"] = model.repository_id
+    # 作用域：仓库模型 / 全局模型 / 数据集模型。前端据此分组展示，
+    # 避免把数据集模型当成全局模型塞进每个仓库的评估页。
+    payload["scope"] = scope_of(model)
+    payload["dataset_key"] = dataset_key_of(model)
+    payload["batch_id"] = model.batch_id
     return payload
 
 
@@ -141,16 +148,34 @@ def train_global(payload: GlobalTrainRequest, db: DbSession) -> dict:
     return success(train_global_model(db, payload.model_dump()))
 
 
-@router.put("/models/{model_run_id}/activate", summary="切换生效模型")
+class DatasetTrainRequest(BaseModel):
+    """公开数据集训练请求：用数据集自带的特征与标签训练跨仓库模型。"""
+
+    dataset_id: int = Field(ge=1)
+    models: list[str] | None = None
+    train_ratio: float = 0.8
+    #: 深度模型的轮数/学习率/隐层；不传则用小一档的默认值（见 dataset_model）
+    epochs: int | None = Field(default=None, ge=1, le=200)
+    learning_rate: float | None = Field(default=None, gt=0, le=1)
+    hidden: int | None = Field(default=None, ge=8, le=256)
+
+
+@router.post("/models/dataset", summary="用公开数据集训练模型")
+def train_dataset(payload: DatasetTrainRequest, db: DbSession) -> dict:
+    """用数据集自带特征训练模型，产物作为跨仓库模型登记（不自动生效）。"""
+    return success(start_dataset_training(db, payload.model_dump()))
+
+
+@router.put("/models/{model_run_id}/activate", summary="设置默认模型")
 def activate(model_run_id: Annotated[int, Path(ge=1)], db: DbSession) -> dict:
-    """把指定模型置为生效；其余模型自动置为非生效。"""
+    """把指定模型设为默认；同一作用域内的其他模型自动取消默认。"""
     model = activate_model(db, model_run_id)
     return success(_model_payload(model, computed=metrics_for_run(db, model)))
 
 
 @router.delete("/models/{model_run_id}", summary="删除模型记录")
 def remove_model(model_run_id: Annotated[int, Path(ge=1)], db: DbSession) -> dict:
-    """删除模型记录与产物；当前生效模型需先切换（MODEL_ACTIVE）。"""
+    """删除模型记录与产物；默认模型需先切换（MODEL_ACTIVE）。"""
     delete_model(db, model_run_id)
     return success({"deleted": model_run_id})
 

@@ -74,73 +74,6 @@ const MODELS = {
   },
 };
 
-const PAIRED_MODELS = {
-  code: 0,
-  message: "ok",
-  traceId: "t",
-  data: {
-    total: 4,
-    items: [
-      {
-        id: 1,
-        name: "logistic-7-1",
-        model_type: "logistic",
-        feature_set: "kamei14",
-        trained_at: "2026-11-06T08:25:00",
-        auc: 0.7,
-        f1: 0.5,
-        precision: 0.5,
-        mcc: 0.3,
-        recall_at_20pct_loc: 0.3,
-        popt: 0.5,
-        is_active: true,
-      },
-      {
-        id: 2,
-        name: "logistic-7-9",
-        model_type: "logistic",
-        feature_set: "kamei14+semantic",
-        trained_at: "2026-11-07T08:25:00",
-        auc: 0.75,
-        f1: 0.53,
-        precision: 0.51,
-        mcc: 0.34,
-        recall_at_20pct_loc: 0.35,
-        popt: 0.55,
-        is_active: false,
-      },
-      {
-        id: 3,
-        name: "dnn-7-5",
-        model_type: "dnn",
-        feature_set: "kamei14",
-        trained_at: "2026-11-07T09:25:00",
-        auc: 0.78,
-        f1: 0.57,
-        precision: 0.55,
-        mcc: 0.38,
-        recall_at_20pct_loc: 0.36,
-        popt: 0.58,
-        is_active: false,
-      },
-      {
-        id: 4,
-        name: "logistic-7-0",
-        model_type: "logistic",
-        feature_set: "kamei14+semantic",
-        trained_at: "2026-11-05T08:25:00",
-        auc: 0.6,
-        f1: 0.45,
-        precision: 0.45,
-        mcc: 0.2,
-        recall_at_20pct_loc: 0.2,
-        popt: 0.4,
-        is_active: false,
-      },
-    ],
-  },
-};
-
 const HISTORY_MODELS = {
   code: 0,
   message: "ok",
@@ -233,9 +166,8 @@ describe("模型管理页", () => {
     renderPage();
 
     await screen.findByText("随机森林");
-    // 第 2 个模型 6 个指标全空
-    expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(6);
-    expect(screen.getAllByText("0.812").length).toBeGreaterThanOrEqual(1);
+    // 模型管理只保留 AUC 一列，缺失值统一显示「—」而不是 0
+    expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(1);
   });
 
   it("默认模型有标记，且不提供「设为默认」入口", async () => {
@@ -291,41 +223,6 @@ describe("模型管理页", () => {
     expect(await screen.findByText(/模型不存在/)).toBeTruthy();
   });
 
-  it("勾选不足两个时给出提示而不是空对比表", async () => {
-    stubApi();
-    renderPage();
-
-    await screen.findByText("随机森林");
-    expect(screen.getByText(/勾选两个及以上模型即可横向对比/)).toBeTruthy();
-  });
-
-  it("勾选两个模型后展示「指标 × 模型」对比表", async () => {
-    stubApi();
-    renderPage();
-
-    await screen.findByText("随机森林");
-    // 用 data-row-key 精确定位数据行，避免把表头的全选框算进来
-    const rows = document.querySelectorAll("tr[data-row-key]");
-    expect(rows.length).toBe(2);
-    for (const row of Array.from(rows)) {
-      await userEvent.click(
-        row.querySelector(".ant-checkbox-input") as HTMLElement,
-      );
-    }
-
-    // 对比表用自定义 table，从表头文本确认存在两列模型
-    await waitFor(() =>
-      expect(document.querySelectorAll(".compare-table thead th").length).toBe(
-        3,
-      ),
-    );
-    const headers = Array.from(
-      document.querySelectorAll(".compare-table thead th"),
-    ).map((th) => th.textContent ?? "");
-    expect(headers.length).toBe(3); // 指标 + 2 个模型
-    expect(headers[1]).toContain("随机森林");
-    expect(headers[2]).toContain("深度神经网络");
-  });
 
   it("生效模型禁止删除，非生效模型删除前说明影响", async () => {
     stubApi();
@@ -389,73 +286,23 @@ describe("模型管理页", () => {
 
     expect(await screen.findByText("XGBoost · 3")).toBeTruthy();
     expect(screen.getByText(/共 16 个模型/)).toBeTruthy();
-    expect(screen.getAllByText("可对比")).toHaveLength(8);
-    expect(screen.queryByText("单侧")).toBeNull();
     expect(calls.filter((call) => call.endsWith("/models"))).toHaveLength(0);
   });
 
-  it("按算法配对两类特征集并展示指标差值（8.1）", async () => {
-    stubApi(PAIRED_MODELS);
-    renderPage();
-
-    const logistic = await screen.findByRole("article", {
-      name: "逻辑回归 特征集对比",
-    });
-    expect(within(logistic).getByText("可对比")).toBeTruthy();
-    expect(within(logistic).getByText("0.700")).toBeTruthy();
-    expect(within(logistic).getByText("0.750")).toBeTruthy();
-    expect(within(logistic).getAllByText("+0.050")).toHaveLength(3);
-    expect(within(logistic).getByText("+0.030")).toBeTruthy();
-    expect(within(logistic).queryByText("0.600")).toBeNull();
-  });
-
-  it("缺少语义特征一侧时保留专家结果并标注未参与对比", async () => {
-    stubApi(PAIRED_MODELS);
-    renderPage();
-
-    const dnn = await screen.findByRole("article", {
-      name: "深度神经网络 特征集对比",
-    });
-    expect(within(dnn).getByText("单侧")).toBeTruthy();
-    expect(within(dnn).getByText("0.780")).toBeTruthy();
-    expect(within(dnn).getByText(/专家 \+ 语义：未参与对比/)).toBeTruthy();
-    expect(within(dnn).getAllByText("—").length).toBeGreaterThanOrEqual(6);
-  });
-
-  it("勾选两个指标后表格只显示这两列（C2）", async () => {
+  it("只保留 AUC 一列，不再提供指标勾选", async () => {
     stubApi();
-    render(<ModelManagementPage />);
+    renderPage();
 
     await screen.findByText("随机森林");
 
-    const metricHeaders = () =>
-      Array.from(document.querySelectorAll(".ant-table-thead th")).map(
-        (th) => th.textContent ?? "",
-      );
-
-    // 默认全选：6 个指标列头都在
-    expect(metricHeaders()).toEqual(
-      expect.arrayContaining([
-        "AUC",
-        "F1",
-        "Precision",
-        "MCC",
-        "Recall@20%LOC",
-        "Popt",
-      ]),
-    );
-
-    // 取消勾选除 AUC、MCC 外的 4 个指标
-    for (const name of ["F1", "Precision", "Recall@20%LOC", "Popt"]) {
-      await userEvent.click(screen.getByRole("checkbox", { name }));
-    }
-
-    const after = metricHeaders();
-    expect(after).toContain("AUC");
-    expect(after).toContain("MCC");
-    expect(after).not.toContain("F1");
-    expect(after).not.toContain("Precision");
-    expect(after).not.toContain("Recall@20%LOC");
-    expect(after).not.toContain("Popt");
+    const headers = Array.from(
+      document.querySelectorAll(".ant-table-thead th"),
+    ).map((th) => th.textContent ?? "");
+    expect(headers).toContain("AUC");
+    expect(headers).not.toContain("F1");
+    expect(headers).not.toContain("Precision");
+    expect(headers).not.toContain("MCC");
+    expect(screen.queryByRole("checkbox", { name: "F1" })).toBeNull();
+    expect(screen.queryByText("显示指标")).toBeNull();
   });
 });

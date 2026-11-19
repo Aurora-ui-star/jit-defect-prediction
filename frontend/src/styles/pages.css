@@ -1735,7 +1735,7 @@
 
 .dataset-import-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
   align-items: start;
 }
@@ -1820,11 +1820,28 @@
   min-width: 0;
 }
 
-.csv-upload-grid {
-  display: grid;
-  grid-template-columns: minmax(220px, 0.9fr) minmax(220px, 1.1fr);
+.upload-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
   gap: 16px;
-  align-items: end;
+}
+
+.upload-strip .file-picker {
+  flex: 1 1 260px;
+  max-width: 360px;
+}
+
+.upload-strip-name {
+  flex: 1 1 260px;
+  min-width: 220px;
+}
+
+.upload-strip-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 2px;
 }
 
 .file-picker {
@@ -1984,40 +2001,6 @@
   font-size: 13px;
 }
 
-.cleaning-normalization {
-  margin-top: 12px;
-  padding: 12px 14px;
-  border: 1px solid var(--md-outline-variant);
-  border-radius: var(--radius-panel);
-}
-
-.cleaning-normalization-head {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: baseline;
-  margin-bottom: 8px;
-  font-size: 13px;
-}
-
-.cleaning-normalization-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-
-.cleaning-normalization-table th,
-.cleaning-normalization-table td {
-  padding: 6px 8px;
-  text-align: left;
-  border-bottom: 1px solid var(--md-outline-variant);
-}
-
-.cleaning-normalization-table th {
-  font-weight: 600;
-  color: var(--text-2);
-}
-
 .distribution-head {
   display: flex;
   flex-wrap: wrap;
@@ -2163,26 +2146,26 @@
   font-size: var(--text-xs);
 }
 
-/* 标签来源：单选组在左，选中数据集后的说明与下拉在下一行展开 */
-.label-source-block {
+/* 公开数据集训练：数据集下拉、按钮与提示排成一行 */
+.training-source-switch {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 24px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
 }
 
-.label-source-detail {
+.train-global-row {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  max-width: 640px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 10px 14px;
+  border: 1px dashed var(--md-outline-variant);
+  border-radius: 12px;
 }
-
-.label-source-detail .muted {
-  font-size: var(--text-xs);
-  line-height: 1.6;
-}
-
+/* 批次详情里标注「训练来源：公开数据集」 */
 .label-source-summary {
   margin: 0 0 12px;
   font-size: var(--text-sm);
@@ -2755,8 +2738,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .dataset-import-grid,
-  .csv-upload-grid {
+  .dataset-import-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -2872,4 +2854,63 @@
   .dashboard-chart-grid {
     gap: 12px;
   }
+}
+
+.model-source-cell {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 预测页：目标仓库 / 模型来源 / 数据集 三列，模型与按钮单独一行 */
+.predict-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.predict-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+  align-items: end;
+}
+
+.predict-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: end;
+}
+
+.predict-form-model {
+  flex: 1 1 320px;
+  max-width: 560px;
+}
+
+.predict-form-actions .ant-btn {
+  height: 36px;
+  padding-inline: 28px;
+}
+
+.predict-form-source {
+  max-width: 460px;
+}
+
+.predict-form-repo {
+  max-width: 420px;
+}
+
+.predict-form-source-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: end;
+}
+
+.predict-form-dataset {
+  flex: 1 1 260px;
+  max-width: 420px;
 }

@@ -25,6 +25,7 @@ from app.offline.pipeline import MIN_TEST_POSITIVES, history_windows
 from app.offline.samples import InsufficientSamplesError, split_by_time
 from app.offline.training import TrainingData, train_all, training_data_from_samples
 from app.repositories import FeatureVectorRepo
+from app.services.model_cleanup import prune_models
 from app.services.model_management import models_dir
 from app.services.training_batches import (
     _feature_names,
@@ -33,7 +34,25 @@ from app.services.training_batches import (
     validate_config,
 )
 
-DEFAULT_GLOBAL_MODELS = ("logistic", "random_forest")
+#: 全局模型默认训练全部 8 个算法；样本量大时深度模型较慢，用下面的样本上限兜住
+DEFAULT_GLOBAL_MODELS = (
+    "logistic",
+    "random_forest",
+    "xgboost",
+    "naive_bayes",
+    "dnn",
+    "cnn",
+    "lstm",
+    "transformer",
+)
+
+#: 全局训练最多使用的样本数：超限时保留**最新**的样本，丢弃最旧的。
+#: 老提交的特征分布与当前代码差异大，丢弃它们对兜底模型更有利，也能保证耗时可控。
+GLOBAL_MAX_SAMPLES = 15000
+#: 全局训练不给深度模型传超参时使用的小一档默认值（与数据集训练保持一致）
+GLOBAL_DEFAULT_EPOCHS = 8
+GLOBAL_DEFAULT_LEARNING_RATE = 0.005
+GLOBAL_DEFAULT_HIDDEN = 32
 
 
 def train_global_model(session: Session, payload: dict) -> dict:
@@ -42,9 +61,9 @@ def train_global_model(session: Session, payload: dict) -> dict:
         feature_set=payload.get("feature_set", FeatureSet.KAMEI14.value),
         models=payload.get("models") or list(DEFAULT_GLOBAL_MODELS),
         train_ratio=payload.get("train_ratio", 0.8),
-        epochs=payload.get("epochs"),
-        learning_rate=payload.get("learning_rate"),
-        hidden=payload.get("hidden"),
+        epochs=payload.get("epochs") or GLOBAL_DEFAULT_EPOCHS,
+        learning_rate=payload.get("learning_rate") or GLOBAL_DEFAULT_LEARNING_RATE,
+        hidden=payload.get("hidden") or GLOBAL_DEFAULT_HIDDEN,
     )
 
     feature_set = config["feature_set"]
@@ -63,6 +82,11 @@ def train_global_model(session: Session, payload: dict) -> dict:
             ErrorCode.INSUFFICIENT_LABELED_SAMPLES,
             "没有任何仓库有已标注且特征完整的样本，无法训练全局模型",
         )
+
+    # 样本上限：按提交时间排序后保留最新的一批，避免全局训练越跑越慢
+    samples.sort(key=lambda sample: sample.committed_at)
+    if len(samples) > GLOBAL_MAX_SAMPLES:
+        samples = samples[-GLOBAL_MAX_SAMPLES:]
 
     try:
         train, test = split_by_time(samples, train_ratio=config["train_ratio"])
@@ -171,6 +195,7 @@ def train_global_model(session: Session, payload: dict) -> dict:
     if best is not None:
         best.is_active = True
     session.commit()
+    prune_models(session)
 
     result = best or next(iter(runs.values()))
     return {

@@ -1,17 +1,18 @@
-"""B5 CSV 上传：解析两列样本、校验质量并入库。
+"""上传公开数据集：自动识别列名、解析样本并入库（原 B5 CSV 上传）。
 
-CSV 必需两列：`commit_hash` 与 `is_defect_introducing`。
-- 标签接受 `true/false`、`1/0`、`yes/no`（不区分大小写）；空值视为未标注；
-- 提交哈希接受 7~40 位十六进制，统一转小写；
-- 重复提交哈希只保留首条并计数；
-- 质量结论写入 `dataset.quality_note`，供数据集页直接展示。
+列约定由 `detect_layout` 自动识别，因此原始数据集 CSV（Kamei 每个项目一份）
+可以直接拖进来：
+- 提交标识：`commit_hash` / `transactionid` / `commit`；
+- 标签：`is_buggy` / `is_defect_introducing` / `bug`；
+- 可选：提交时间列与 14 维特征列——有则可直接训练，没有则只能登记与统计。
+
+去重规则：同一提交哈希只保留首条并计数；标签无法识别的行计入无效。
 """
 
 from __future__ import annotations
 
 import csv
 import io
-import re
 from dataclasses import dataclass, field
 from uuid import uuid4
 
@@ -20,16 +21,11 @@ from sqlalchemy.orm import Session
 from app.core.errors import ApiError, ErrorCode
 from app.models.dataset import Dataset
 from app.models.dataset_sample import DatasetSample
-
-HASH_COLUMN = "commit_hash"
-LABEL_COLUMN = "is_defect_introducing"
-HASH_PATTERN = re.compile(r"^[0-9a-f]{7,40}$")
+from app.offline.datasets import CsvLayout, detect_layout, parse_commit_date
 
 #: 上传体积与行数上限：整个文件会读入内存再解析，必须有上限避免演示时卡死。
-MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+MAX_UPLOAD_BYTES = 100 * 1024 * 1024
 MAX_ROWS = 500_000
-TRUE_VALUES = {"true", "1", "yes", "y"}
-FALSE_VALUES = {"false", "0", "no", "n"}
 MAX_REPORTED_ERRORS = 5
 
 
@@ -42,6 +38,7 @@ class QualityReport:
     invalid: int = 0
     duplicates: int = 0
     positives: int = 0
+    trainable: int = 0
     errors: list[str] = field(default_factory=list)
 
     @property
@@ -53,6 +50,7 @@ class QualityReport:
             f"无效 {self.invalid}",
             f"重复 {self.duplicates}",
             f"正例 {self.positives}（{rate}）",
+            f"可训练 {self.trainable}",
         ]
         if self.errors:
             parts.append("；首个问题：" + self.errors[0])
@@ -65,22 +63,30 @@ class QualityReport:
             "invalid": self.invalid,
             "duplicates": self.duplicates,
             "positives": self.positives,
+            "trainable": self.trainable,
             "quality_note": self.note,
         }
 
 
 def _normalize_header(name: str) -> str:
-    return name.strip().lstrip("\ufeff").lower()
+    return name.strip().lstrip("\ufeff")
 
 
-def _parse_label(raw: str) -> tuple[bool | None, bool]:
+def _is_commit_hash(raw: str) -> bool:
+    """提交标识接受 git 短/长哈希与 Kamei 的纯数字 transactionid（十六进制字符集）。"""
+    if not raw or len(raw) > 40:
+        return False
+    return all(char in "0123456789abcdefABCDEF" for char in raw)
+
+
+def _parse_label(raw: str, layout: CsvLayout) -> tuple[bool | None, bool]:
     """返回 (标签, 是否合法)；空值合法且表示未标注。"""
     value = raw.strip().lower()
     if not value:
         return None, True
-    if value in TRUE_VALUES:
+    if value in layout.label_true_values:
         return True, True
-    if value in FALSE_VALUES:
+    if value in layout.label_false_values:
         return False, True
     return None, False
 
@@ -109,11 +115,12 @@ def import_csv_samples(
         raise ApiError(ErrorCode.DATASET_UPLOAD_INVALID, "CSV 为空")
 
     headers = {_normalize_header(field): field for field in reader.fieldnames if field}
-    if HASH_COLUMN not in headers or LABEL_COLUMN not in headers:
-        raise ApiError(
-            ErrorCode.DATASET_UPLOAD_INVALID,
-            f"CSV 必须包含 {HASH_COLUMN} 与 {LABEL_COLUMN} 两列",
-        )
+    try:
+        layout = detect_layout(headers.keys())
+    except ApiError as exc:
+        # 上传接口把「缺列」当作格式错误（400），与质量校验失败（422）区分开
+        raise ApiError(ErrorCode.DATASET_UPLOAD_INVALID, exc.message) from exc
+    feature_columns = dict(layout.feature_columns or {})
 
     report = QualityReport()
     seen: set[str] = set()
@@ -122,20 +129,18 @@ def import_csv_samples(
     for line_number, row in enumerate(reader, start=2):
         report.rows += 1
         if report.rows > MAX_ROWS:
-            raise ApiError(
-                ErrorCode.DATASET_UPLOAD_INVALID,
-                f"CSV 超过 {MAX_ROWS} 行上限",
-            )
-        raw_hash = (row.get(headers[HASH_COLUMN]) or "").strip().lower()
-        raw_label = row.get(headers[LABEL_COLUMN]) or ""
+            raise ApiError(ErrorCode.DATASET_UPLOAD_INVALID, f"CSV 超过 {MAX_ROWS} 行上限")
 
-        if not HASH_PATTERN.match(raw_hash):
+        raw_hash = (row.get(headers[layout.commit_column]) or "").strip()
+        raw_label = row.get(headers[layout.label_column]) or ""
+
+        if not _is_commit_hash(raw_hash):
             report.invalid += 1
             if len(report.errors) < MAX_REPORTED_ERRORS:
-                report.errors.append(f"第 {line_number} 行提交哈希非法：{raw_hash!r}")
+                report.errors.append(f"第 {line_number} 行提交标识非法：{raw_hash!r}")
             continue
 
-        label, label_ok = _parse_label(raw_label)
+        label, label_ok = _parse_label(raw_label, layout)
         if not label_ok:
             report.invalid += 1
             if len(report.errors) < MAX_REPORTED_ERRORS:
@@ -147,10 +152,36 @@ def import_csv_samples(
             continue
         seen.add(raw_hash)
 
+        committed_at = (
+            parse_commit_date(row.get(headers[layout.date_column]))
+            if layout.date_column and headers.get(layout.date_column)
+            else None
+        )
+        features: dict[str, float] = {}
+        for column, canonical in feature_columns.items():
+            raw_value = row.get(headers.get(column, column))
+            if raw_value is None or str(raw_value).strip() == "":
+                continue
+            try:
+                features[canonical] = float(raw_value)
+            except (TypeError, ValueError):
+                features = {}
+                break
+
         report.valid += 1
         if label is True:
             report.positives += 1
-        samples.append(DatasetSample(commit_hash=raw_hash, is_defect_introducing=label))
+        trainable = label is not None and committed_at is not None and bool(features)
+        if trainable:
+            report.trainable += 1
+        samples.append(
+            DatasetSample(
+                commit_hash=raw_hash,
+                is_defect_introducing=label,
+                committed_at=committed_at,
+                features=features or None,
+            )
+        )
 
     if report.valid == 0:
         raise ApiError(
@@ -162,7 +193,7 @@ def import_csv_samples(
         dataset_key=f"upload-{uuid4().hex[:12]}",
         name=name,
         source_url=source,
-        label_scheme=LABEL_COLUMN,
+        label_scheme=layout.label_column,
         sample_count=report.valid,
         quality_note=report.note,
     )
