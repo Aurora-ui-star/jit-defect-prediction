@@ -43,10 +43,7 @@ def test_available_datasets_lists_builtin_keys(client) -> None:
     data = response.json()["data"]
     keys = {item["key"] for item in data["items"]}
     assert {"kamei2013_jit", "kamei2013_jit_mozilla", "jit_defects4j"} <= keys
-    assert all(
-        {"key", "name", "file_exists", "imported"} <= set(item)
-        for item in data["items"]
-    )
+    assert all({"key", "name", "file_exists", "imported"} <= set(item) for item in data["items"])
 
 
 def test_import_dataset_endpoint_success(client, csv_dataset) -> None:
