@@ -29,7 +29,10 @@ def upgrade() -> None:
     dataset_columns = {column["name"] for column in inspector.get_columns("dataset")}
     for name, column in (
         ("rows_total", sa.Column("rows_total", sa.Integer(), nullable=False, server_default="0")),
-        ("rows_invalid", sa.Column("rows_invalid", sa.Integer(), nullable=False, server_default="0")),
+        (
+            "rows_invalid",
+            sa.Column("rows_invalid", sa.Integer(), nullable=False, server_default="0"),
+        ),
         (
             "rows_duplicate",
             sa.Column("rows_duplicate", sa.Integer(), nullable=False, server_default="0"),
