@@ -52,7 +52,8 @@ export function DatasetImportCard({ onImported }: DatasetImportCardProps = {}) {
         );
       })
       .catch(() => {
-        // 可用性查询失败不阻塞导入；点击导入时后端仍会给出具体错误。
+        // 查询失败时按“没有可用项”处理，避免一直停在检查中。
+        if (!cancelled) setAvailable([]);
       });
     return () => {
       cancelled = true;
