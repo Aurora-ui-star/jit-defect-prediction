@@ -17,6 +17,11 @@ COPY alembic.ini ./
 # 包含 scikit-learn / xgboost / shap / torch / transformers，镜像体积较大
 RUN pip install --no-cache-dir ".[ml]"
 
+# 克隆仓库依赖 git；python:3.12-slim 不自带，必须显式安装
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/*
+
 # 数据集目录由 compose 挂载；默认与内置登记（builtin_datasets）保持一致
 ENV JIT_DATASETS_DIR=/datasets
 
