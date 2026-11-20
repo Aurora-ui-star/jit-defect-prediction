@@ -34,6 +34,10 @@ URL = "https://github.com/apache/activemq"
 DATASET_SIZE = 2000
 #: 列表接口 P95 上限（NF-1）
 P95_BUDGET_MS = 2000
+#: 全量导出接口的 P95 上限：导出要把整库样本序列化成 CSV，
+#: 比列表分页重得多；共享 CI runner 上还会再慢 20%~30%，
+#: 因此单独给一个预算，避免把导出当成列表接口来判断。
+EXPORT_P95_BUDGET_MS = 3000
 #: 每个场景的采样次数
 SAMPLES = 30
 
@@ -325,7 +329,7 @@ def test_sample_export_cost_at_2000_commits(client, session: Session) -> None:
     stats = _measure(_call, samples=10)
     print(_report("API-08 样本导出", stats, f"数据量={DATASET_SIZE}"))
 
-    assert stats["p95"] < P95_BUDGET_MS, _report("API-08", stats)
+    assert stats["p95"] < EXPORT_P95_BUDGET_MS, _report("API-08", stats)
 
 
 # ================================================================ 分位数工具自检

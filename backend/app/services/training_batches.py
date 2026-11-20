@@ -23,8 +23,6 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError, ErrorCode
 from app.db.session import SessionLocal
-from app.models.dataset import Dataset
-from app.models.dataset_sample import DatasetSample
 from app.models.feature_vector import FeatureSet, FeatureVector
 from app.models.model_run import ModelRun
 from app.models.repository import Repository
@@ -48,6 +46,7 @@ from app.offline.samples import (
 )
 from app.offline.training import TrainingData, train_all, training_data_from_samples
 from app.repositories import FeatureVectorRepo
+from app.services.model_cleanup import prune_models
 from app.services.model_management import models_dir
 from app.services.model_metrics import metrics_for_run
 from app.services.model_runs import register_best_model
@@ -139,14 +138,9 @@ def validate_config(
     }
 
 
-def _sample_from_row(
-    vector: FeatureVector, commit, *, label: bool | None = None, with_semantic: bool = True
-) -> Sample | None:
-    """把一条特征向量转成训练样本；标签缺失或特征缺失时返回 None。
-
-    `label` 非 None 时优先使用（上传数据集的标签覆盖仓库标签）。
-    """
-    label_value = commit.is_defect_introducing if label is None else label
+def _sample_from_row(vector: FeatureVector, commit, *, with_semantic: bool = True) -> Sample | None:
+    """把一条特征向量转成训练样本；标签缺失或特征缺失时返回 None。"""
+    label_value = commit.is_defect_introducing
     if label_value is None:
         return None
     # 语义特征集训练要求样本真带语义向量，否则列会对不齐
@@ -201,7 +195,7 @@ def _feature_names(samples: list[Sample]) -> list[str]:
 def public_config(config: dict | None) -> dict:
     """批次详情用的配置副本。
 
-    训练配置在准备阶段会被就地补上 ``split``、``uploaded_matched``、``normalization``
+    训练配置在准备阶段会被就地补上 ``split``、``normalization``
     等派生字段；接口返回浅拷贝，避免调用方后续修改污染批次记录里的 JSON。
     """
     if not config:
@@ -288,42 +282,11 @@ def _prepare(
     )
     with_semantic = config["feature_set"] == FeatureSet.KAMEI14_SEMANTIC.value
 
-    dataset_id = config.get("dataset_id")
-    if dataset_id is not None:
-        # B5 训练接入：上传 CSV 只提供「提交哈希 + 标签」，特征仍取本仓库已算好的
-        dataset = session.get(Dataset, dataset_id)
-        if dataset is None:
-            raise ApiError(ErrorCode.DATASET_NOT_FOUND)
-        uploaded = {
-            sample.commit_hash: sample.is_defect_introducing
-            for sample in session.scalars(
-                select(DatasetSample).where(DatasetSample.dataset_id == dataset_id)
-            )
-        }
-        samples: list[Sample] = []
-        matched = 0
-        for vector, commit in rows:
-            if commit.commit_hash not in uploaded:
-                continue
-            sample = _sample_from_row(
-                vector, commit, label=uploaded[commit.commit_hash], with_semantic=with_semantic
-            )
-            if sample is None:
-                continue
-            samples.append(sample)
-            matched += 1
-        config["uploaded_matched"] = matched
-        if not samples:
-            raise ApiError(
-                ErrorCode.INSUFFICIENT_LABELED_SAMPLES,
-                "上传数据集里没有与本仓库特征匹配且已标注的提交",
-            )
-    else:
-        samples = [
-            sample
-            for vector, commit in rows
-            if (sample := _sample_from_row(vector, commit, with_semantic=with_semantic))
-        ]
+    samples = [
+        sample
+        for vector, commit in rows
+        if (sample := _sample_from_row(vector, commit, with_semantic=with_semantic))
+    ]
 
     if not samples:
         raise ApiError(
@@ -473,6 +436,8 @@ def _execute(
         session.commit()
         if config.get("auto_activate", True):
             register_best_model(session, [run for run in runs.values() if run.status == "DONE"])
+        # 每组只保留三份模型（默认 + 本批最优 + 历史最优），其余连产物清理
+        prune_models(session)
     except Exception as exc:  # noqa: BLE001 - 训练失败要落状态而不是只打日志
         session.rollback()
         for run in runs.values():
@@ -515,8 +480,6 @@ def start_training(
         hidden=payload.get("hidden"),
         hyperparams=payload.get("hyperparams"),
     )
-    if payload.get("dataset_id") is not None:
-        config["dataset_id"] = payload["dataset_id"]
 
     # 同一仓库同时只允许一个训练批次，避免并发写模型与生效标记
     running = session.scalars(

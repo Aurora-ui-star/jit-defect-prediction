@@ -55,6 +55,12 @@ export function modelDisplayName(model: { name: string; model_type: string }): s
   const modelType = model.model_type || "";
   const label = modelLabel(modelType) || "模型";
   let suffix = model.name || modelType;
+  // 数据集模型的命名是 dataset-<数据集标识>-<算法>-<批次>，标识本身可能含 "-"
+  if (suffix.startsWith("dataset-") && modelType) {
+    const marker = `-${modelType}-`;
+    const index = suffix.lastIndexOf(marker);
+    if (index >= 0) suffix = suffix.slice(index + marker.length);
+  }
   if (modelType && suffix.startsWith(`${modelType}-`)) {
     suffix = suffix.slice(modelType.length + 1);
   }

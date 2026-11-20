@@ -21,7 +21,7 @@ from app.repositories import PredictionRepo
 from app.services.model_management import delete_repository
 from app.services.prediction import resolve_review_model
 from app.services.repository import commit_count, list_repositories, register_repository
-from app.services.thresholds import regrade_repository_predictions, threshold_for
+from app.services.thresholds import apply_global_threshold, current_threshold, threshold_for
 
 router = APIRouter(tags=["repositories"])
 
@@ -111,6 +111,10 @@ def create_repository(payload: CreateRepositoryRequest, db: DbSession) -> dict:
     if payload.max_commits is not None and not 1 <= payload.max_commits <= 10000:
         raise ApiError(ErrorCode.MAX_COMMITS_OUT_OF_RANGE, "max_commits 需在 1~10000 之间")
     result = register_repository(db, payload.url, max_commits=payload.max_commits)
+    # 新仓库沿用当前全局阈值，避免新接入的仓库悄悄退回 0.5
+    if result.repository.defect_threshold is None:
+        result.repository.defect_threshold = current_threshold(db)
+        db.commit()
     return success(_repository_payload(result.repository))
 
 
@@ -203,7 +207,7 @@ def update_threshold(
     db: DbSession,
     repository_id: Annotated[int, Path(ge=1, description="仓库标识")],
 ) -> dict:
-    """配置该仓库的缺陷阈值，并重算存量预测的风险等级（二分类）。"""
+    """配置全局缺陷阈值：写入所有仓库，并重算全部存量预测的风险等级（二分类）。"""
     repository = db.get(Repository, repository_id)
     if repository is None:
         raise ApiError(ErrorCode.REPOSITORY_NOT_FOUND, f"仓库 {repository_id} 不存在")
@@ -211,14 +215,13 @@ def update_threshold(
     if not 0 < payload.threshold < 1:
         raise ApiError(ErrorCode.THRESHOLD_INVALID, "阈值需满足 0 < threshold < 1")
 
-    repository.defect_threshold = payload.threshold
-    db.commit()
-    regraded = regrade_repository_predictions(db, repository, payload.threshold)
+    repositories, regraded = apply_global_threshold(db, payload.threshold)
     # 模型指标不落库：`GET /models` 会按仓库当前阈值读时重算（C8）
     return success(
         {
             "repository_id": repository.id,
             "threshold": payload.threshold,
+            "repositories": repositories,
             "regraded": regraded,
         }
     )

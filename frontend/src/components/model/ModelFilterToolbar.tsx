@@ -5,6 +5,8 @@ import { MODEL_METRIC_COLUMNS } from "../../utils/modelTable";
 
 export type AlgorithmCategory = "all" | "classic" | "deep";
 export type FeatureSetFilter = "all" | "kamei14" | "kamei14+semantic";
+/** 模型来源：仓库模型 / 全局模型 / 数据集模型。 */
+export type ModelSourceKind = "repo" | "global" | "dataset";
 
 export interface RepositoryFilterOption {
   value: string;
@@ -12,15 +14,20 @@ export interface RepositoryFilterOption {
 }
 
 interface ModelFilterToolbarProps {
-  repositoryOptions?: RepositoryFilterOption[];
-  repositoryValue?: string;
-  onRepositoryChange?: (value: string) => void;
+  sourceKind?: ModelSourceKind;
+  onSourceKindChange?: (value: ModelSourceKind) => void;
+  /** 来源下拉的选项：仓库模型时是仓库，数据集模型时是已导入的数据集。 */
+  sourceOptions?: RepositoryFilterOption[];
+  sourceValue?: string;
+  onSourceChange?: (value: string) => void;
+  sourcePlaceholder?: string;
+  sourceDisabled?: boolean;
   algorithmCategory: AlgorithmCategory;
   onAlgorithmCategoryChange: (value: AlgorithmCategory) => void;
   featureSetFilter: FeatureSetFilter;
   onFeatureSetFilterChange: (value: FeatureSetFilter) => void;
-  visibleMetrics: MetricKey[];
-  onVisibleMetricsChange: (value: MetricKey[]) => void;
+  visibleMetrics?: MetricKey[];
+  onVisibleMetricsChange?: (value: MetricKey[]) => void;
   showHistory: boolean;
   onShowHistoryChange: (value: boolean) => void;
   hiddenHistoryCount: number;
@@ -29,9 +36,13 @@ interface ModelFilterToolbarProps {
 
 /** 模型相关页面共用的一套筛选栏，保证评估页与模型管理页的交互一致。 */
 export function ModelFilterToolbar({
-  repositoryOptions,
-  repositoryValue,
-  onRepositoryChange,
+  sourceKind,
+  onSourceKindChange,
+  sourceOptions,
+  sourceValue,
+  onSourceChange,
+  sourcePlaceholder,
+  sourceDisabled,
   algorithmCategory,
   onAlgorithmCategoryChange,
   featureSetFilter,
@@ -46,17 +57,35 @@ export function ModelFilterToolbar({
   return (
     <div className="model-filter-toolbar">
       <div className="model-filter-row">
-        {repositoryOptions && onRepositoryChange && (
-          <div className="model-filter-control model-filter-repository">
-            <span className="filter-label">所属仓库</span>
-            <Select
-              value={repositoryValue}
-              onChange={onRepositoryChange}
-              options={repositoryOptions}
-              popupMatchSelectWidth={false}
-              aria-label="按仓库筛选模型"
-            />
-          </div>
+        {sourceKind && onSourceKindChange && (
+          <>
+            <div className="model-filter-control">
+              <span className="filter-label">来源</span>
+              <Segmented
+                size="small"
+                value={sourceKind}
+                onChange={(value) =>
+                  onSourceKindChange(value as ModelSourceKind)
+                }
+                options={[
+                  { value: "repo", label: "仓库模型" },
+                  { value: "global", label: "全局模型" },
+                  { value: "dataset", label: "数据集模型" },
+                ]}
+              />
+            </div>
+            <div className="model-filter-control model-filter-repository">
+              <Select
+                value={sourceValue}
+                onChange={onSourceChange}
+                options={sourceOptions}
+                disabled={sourceDisabled}
+                placeholder={sourcePlaceholder}
+                popupMatchSelectWidth={false}
+                aria-label="按来源筛选模型"
+              />
+            </div>
+          </>
         )}
         <div className="model-filter-control">
           <span className="filter-label">算法类别</span>
@@ -87,17 +116,19 @@ export function ModelFilterToolbar({
       </div>
 
       <div className="model-filter-row model-filter-row-secondary">
-        <div className="model-filter-control model-filter-metrics">
-          <span className="filter-label">显示指标</span>
-          <Checkbox.Group
-            value={visibleMetrics}
-            onChange={(values) => onVisibleMetricsChange(values as MetricKey[])}
-            options={MODEL_METRIC_COLUMNS.map((item) => ({
-              value: item.key,
-              label: item.label,
-            }))}
-          />
-        </div>
+        {visibleMetrics && onVisibleMetricsChange && (
+          <div className="model-filter-control model-filter-metrics">
+            <span className="filter-label">显示指标</span>
+            <Checkbox.Group
+              value={visibleMetrics}
+              onChange={(values) => onVisibleMetricsChange(values as MetricKey[])}
+              options={MODEL_METRIC_COLUMNS.map((item) => ({
+                value: item.key,
+                label: item.label,
+              }))}
+            />
+          </div>
+        )}
         <div className="model-filter-actions">
           <label className="filter-check">
             <Switch

@@ -28,8 +28,14 @@ export interface ModelRun {
   /** 上面四项分类指标对应的判定阈值；null 表示历史模型未记录（按 0.50 理解） */
   threshold: number | null;
   is_active: boolean;
-  /** 模型所属仓库；null 表示全局模型 */
+  /** 模型所属仓库；null 表示跨仓库模型（全局 / 数据集） */
   repository_id?: number | null;
+  /** 作用域：本仓库 / 全局 / 数据集；老接口没有该字段时按本仓库处理 */
+  scope?: ModelScope;
+  /** 数据集模型的来源数据集（如 `upload-1a2b3c4d`）；其它作用域为 null */
+  dataset_key?: string | null;
+  /** 所属训练批次 id，用于识别「最近一批」 */
+  batch_id?: string | null;
 }
 
 export interface ModelList {
@@ -54,11 +60,12 @@ export function modelLabel(modelType: string): string {
   return MODEL_LABELS[modelType] ?? modelType;
 }
 
-/** 模型来源的中文口径：本仓库模型 / 跨仓库模型 / 全局模型。 */
+/** 模型来源的中文口径：本仓库模型 / 跨仓库模型 / 全局模型 / 数据集模型。 */
 export const MODEL_SCOPE_LABELS: Record<ModelScope, string> = {
   repo: "本仓库模型",
   cross: "跨仓库模型",
   global: "全局模型",
+  dataset: "数据集模型",
 };
 
 /**
@@ -70,8 +77,9 @@ export function describeModelScope(
   scope: ModelScope | undefined,
   sourceRepositoryLabel?: string | null,
 ): string {
-  const label = MODEL_SCOPE_LABELS[scope ?? "repo"];
-  if ((scope ?? "repo") === "repo") return label;
+  const resolved = scope ?? "repo";
+  const label = MODEL_SCOPE_LABELS[resolved];
+  if (resolved === "repo" || resolved === "global") return label;
   return sourceRepositoryLabel ? `${label}（${sourceRepositoryLabel}）` : label;
 }
 

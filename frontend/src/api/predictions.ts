@@ -2,7 +2,7 @@
 
 import { apiDownload, apiGet, apiPost } from "./client";
 import type { DownloadResult } from "./client";
-import type { RiskListQuery, RiskPredictionPage } from "./types";
+import type { ModelScope, RiskListQuery, RiskPredictionPage } from "./types";
 
 /** 列表默认每页条数，与后端分页约定一致。 */
 export const DEFAULT_PAGE_SIZE = 20;
@@ -59,7 +59,7 @@ export interface PredictionRunResult {
   model_run_id: number;
   model_name: string;
   model_source_repository_id: number | null;
-  model_scope: "repo" | "global" | "cross";
+  model_scope: ModelScope;
   feature_set: string;
   predicted: number;
   created: number;

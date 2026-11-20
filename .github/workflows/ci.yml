@@ -143,6 +143,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # 托管 runner 可用磁盘约 14GB，后端镜像（含 ML 依赖）很容易把根分区写满，
+      # 表现为 runner 自己写日志时报 “No space left on device”。先腾出空间再构建。
+      - name: 释放磁盘空间
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          sudo apt-get clean
+          docker image prune -af
+          df -h /
+
       - name: 准备环境变量
         run: |
           cp .env.example .env
@@ -154,11 +164,14 @@ jobs:
       - name: 校验 compose 配置
         run: docker compose config -q
 
-      - name: 构建后端镜像
-        run: docker build -t jit-backend:ci ./backend
+      # 只构建一次：compose 的 build 与后面的 up 复用同一批镜像。
+      # 以前先 docker build 再 compose up --build，同一份镜像被构建两遍，
+      # 中间层把 runner 磁盘吃满（No space left on device）。
+      - name: 构建镜像（compose）
+        run: docker compose build mysql backend frontend
 
-      - name: 构建前端镜像
-        run: docker build -t jit-frontend:ci ./frontend
+      - name: 查看镜像体积
+        run: docker image ls --format '{{.Repository}}:{{.Tag}} {{.Size}}'
 
       # 离线镜像要装 torch / transformers，构建耗时较长，只在手动触发时校验
       - name: 构建离线分析镜像（仅手动触发）
@@ -168,7 +181,7 @@ jobs:
       # B7 验收要求「docker compose up 能跑通」：CI 里真实启动一次，
       # 只起 mysql / backend / frontend（离线 worker 镜像体积大，单独手动校验）。
       - name: 一键启动 compose 服务
-        run: docker compose up -d --build mysql backend frontend
+        run: docker compose up -d --no-build mysql backend frontend
 
       - name: 等待后端健康
         run: |

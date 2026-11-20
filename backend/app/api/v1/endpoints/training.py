@@ -23,8 +23,6 @@ class TrainRequest(BaseModel):
 
     feature_set: str = Field(default="kamei14", max_length=40)
     models: list[str] | None = None
-    #: 可选：用上传数据集（CSV）的标签训练，只取能与本仓库特征匹配的提交
-    dataset_id: int | None = None
     train_ratio: float = 0.8
     epochs: int | None = None
     learning_rate: float | None = None

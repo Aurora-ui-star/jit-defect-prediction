@@ -46,6 +46,7 @@ class ErrorCode(StrEnum):
     TRAINING_BATCH_NOT_FOUND = "TRAINING_BATCH_NOT_FOUND"
     THRESHOLD_INVALID = "THRESHOLD_INVALID"
     FEATURE_SET_MISMATCH = "FEATURE_SET_MISMATCH"
+    DATASET_FEATURES_MISSING = "DATASET_FEATURES_MISSING"
 
 
 HTTP_STATUS: dict[ErrorCode, int] = {
@@ -78,6 +79,7 @@ HTTP_STATUS: dict[ErrorCode, int] = {
     ErrorCode.TRAINING_BATCH_NOT_FOUND: 404,
     ErrorCode.THRESHOLD_INVALID: 400,
     ErrorCode.FEATURE_SET_MISMATCH: 400,
+    ErrorCode.DATASET_FEATURES_MISSING: 422,
 }
 
 ERROR_MESSAGES: dict[ErrorCode, str] = {
@@ -110,6 +112,7 @@ ERROR_MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.TRAINING_BATCH_NOT_FOUND: "训练批次不存在",
     ErrorCode.THRESHOLD_INVALID: "风险阈值取值非法",
     ErrorCode.FEATURE_SET_MISMATCH: "模型与目标仓库的特征集不匹配",
+    ErrorCode.DATASET_FEATURES_MISSING: "数据集缺少自带特征，无法独立训练",
 }
 
 

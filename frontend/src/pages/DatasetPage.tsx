@@ -9,7 +9,7 @@ import {
   Tag,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { asApiError } from "../api/client";
 import {
@@ -35,7 +35,6 @@ import type {
 import { DistributionCompare } from "../components/charts/DistributionCompare";
 import { LabelRateChart } from "../components/charts/LabelRateChart";
 import { CsvUploadCard } from "../components/CsvUploadCard";
-import { DatasetImportCard } from "../components/DatasetImportCard";
 import { FilterBar } from "../components/console/FilterBar";
 import { PageFrame } from "../components/console/PageFrame";
 import { formatRepositoryLabel } from "../utils/repositoryLabel";
@@ -49,6 +48,7 @@ import { FEATURE_META, formatFeatureValue } from "../utils/features";
 import { formatAuthor, formatDateTime } from "../utils/format";
 import { sanitizeFilename, saveBlob } from "../utils/download";
 import { usePersistedSetting } from "../hooks/usePersistedSetting";
+import { useAutoRefresh } from "../hooks/useAutoRefresh";
 
 /** 每页条数，与后端分页约定一致。 */
 const PAGE_SIZE = 20;
@@ -60,12 +60,7 @@ const CLEANING_STEPS: { value: CleaningStep; label: string; hint: string }[] = [
   {
     value: "resolve_inconsistent",
     label: "处理不一致标注",
-    hint: "同一提交被 SZZ 与上传数据集给出相反标注时，排除该样本",
-  },
-  {
-    value: "normalize",
-    label: "归一化处理",
-    hint: "按当前样本拟合 min-max 区间，记录每一维归一化前后的均值与标准差",
+    hint: "14 维特征完全相同、标注却相反的样本（标签噪声），整组排除",
   },
 ];
 
@@ -181,7 +176,7 @@ export function DatasetPage() {
   const consoleState = useConsoleState();
   const repositoryId = consoleState.repo;
   const featureSet = consoleState.featureSet;
-  const { items: repositories } = useRepositories();
+  const { items: repositories, reload: reloadRepositories } = useRepositories();
   const [labeledOnly, setLabeledOnly] = useState(false);
 
   const [page, setPage] = useState(1);
@@ -244,6 +239,39 @@ export function DatasetPage() {
     if (repositoryId === null) return;
     void loadSamples(page);
   }, [repositoryId, page, loadSamples]);
+
+  /** 当前仓库的离线分析状态：解析中要自己轮询，否则用户必须手动刷新才能看到样本。 */
+  const currentRepository = useMemo(
+    () => repositories.find((item) => item.id === repositoryId) ?? null,
+    [repositories, repositoryId],
+  );
+  const analyzing =
+    currentRepository?.status === "QUEUED" || currentRepository?.status === "RUNNING";
+  const wasAnalyzingRef = useRef(false);
+
+  // 分析中每 5 秒刷新一次仓库状态与样本（提交边解析边入库，数字会一直涨）
+  useEffect(() => {
+    if (!analyzing || repositoryId === null) return;
+    const timer = window.setInterval(() => {
+      void reloadRepositories();
+      void loadSamples(page);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [analyzing, repositoryId, reloadRepositories, loadSamples, page]);
+
+  // 分析刚结束（DONE / FAILED）时再补一次，保证最后一批提交的样本不落下
+  useEffect(() => {
+    if (wasAnalyzingRef.current && !analyzing && repositoryId !== null) {
+      void loadSamples(page);
+    }
+    wasAnalyzingRef.current = analyzing;
+  }, [analyzing, repositoryId, loadSamples, page]);
+
+  // 训练、预测等操作完成后会广播数据变更；回到本页或窗口重新聚焦时也自动刷新
+  useAutoRefresh(() => {
+    void reloadRepositories();
+    void loadSamples(page);
+  });
 
   // 按年正例率与样本表分开加载：它是概览，不该拖慢主表
   useEffect(() => {
@@ -453,7 +481,6 @@ export function DatasetPage() {
       </SectionCard>
 
       <div className="dataset-import-grid">
-        <DatasetImportCard />
         <CsvUploadCard />
       </div>
 
@@ -613,44 +640,6 @@ export function DatasetPage() {
                 </Tag>
               ))}
             </div>
-            {cleaning.normalization && (
-              <div className="cleaning-normalization" aria-label="归一化前后统计">
-                <div className="cleaning-normalization-head">
-                  <span>
-                    归一化（min-max，按 {cleaning.normalization.samples} 条未排除样本拟合）
-                  </span>
-                  <span className="muted">
-                    这是诊断口径，只说明这一步做了什么；训练时区间只用训练集拟合
-                  </span>
-                </div>
-                <table className="cleaning-normalization-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">特征</th>
-                      <th scope="col">区间</th>
-                      <th scope="col">均值（前 → 后）</th>
-                      <th scope="col">标准差（前 → 后）</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {Object.entries(cleaning.normalization.features).map(([name, item]) => (
-                      <tr key={name}>
-                        <td>{name}</td>
-                        <td>
-                          [{item.min.toFixed(2)}, {item.max.toFixed(2)}]
-                        </td>
-                        <td>
-                          {item.mean_before.toFixed(3)} → {item.mean_after.toFixed(3)}
-                        </td>
-                        <td>
-                          {item.std_before.toFixed(3)} → {item.std_after.toFixed(3)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
           </>
         )}
 
