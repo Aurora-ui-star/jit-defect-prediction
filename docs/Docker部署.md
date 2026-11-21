@@ -1,5 +1,7 @@
 # Docker 部署指南
 
+> 只想快速跑起来：见 [Docker快速部署.md](./Docker快速部署.md)（已有 Docker 的机器，三分钟版）。
+
 本文说明如何用 Docker Compose 一键启动整套系统（MySQL + 后端 + 离线 worker + 前端）。
 适合验收机器、演示机器，以及不想在宿主机装 Python/Node/MySQL 的场景。
 
