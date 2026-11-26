@@ -24,7 +24,12 @@ function defaultDatasetName(filename: string): string {
  * 提交标识、标签、提交时间与 14 维特征列都由后端自动识别，因此 Kamei 这类
  * 「一个项目一份 CSV」的原始文件可以直接拖进来；带齐特征与时间的样本可以直接训练。
  */
-export function CsvUploadCard() {
+interface CsvUploadCardProps {
+  /** 上传成功后通知外部刷新列表。 */
+  onUploaded?: () => void;
+}
+
+export function CsvUploadCard({ onUploaded }: CsvUploadCardProps = {}) {
   const [file, setFile] = useState<File | null>(null);
   const [name, setName] = useState("");
   const [result, setResult] = useState<DatasetUploadResult | null>(null);
@@ -51,6 +56,7 @@ export function CsvUploadCard() {
     setError(null);
     try {
       setResult(await uploadDatasetCsv(file, name.trim() || defaultDatasetName(file.name)));
+      onUploaded?.();
     } catch (cause) {
       const apiError = asApiError(cause);
       setError(
@@ -67,8 +73,6 @@ export function CsvUploadCard() {
   return (
     <SectionCard
       title="上传公开数据集"
-      description="拖入任意项目的原始 CSV，程序自动识别提交标识、缺陷标签、提交时间与 14 维特征；带特征的样本可以直接训练。"
-      extra={<span className="panel-kicker">API-07</span>}
     >
       <div className="upload-strip">
         <label className="file-picker" htmlFor="csv-file">

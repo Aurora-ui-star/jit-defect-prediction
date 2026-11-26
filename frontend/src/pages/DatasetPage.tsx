@@ -34,7 +34,7 @@ import type {
 } from "../api/samples";
 import { DistributionCompare } from "../components/charts/DistributionCompare";
 import { LabelRateChart } from "../components/charts/LabelRateChart";
-import { CsvUploadCard } from "../components/CsvUploadCard";
+import { PublicDatasetManager } from "../components/PublicDatasetManager";
 import { FilterBar } from "../components/console/FilterBar";
 import { PageFrame } from "../components/console/PageFrame";
 import { formatRepositoryLabel } from "../utils/repositoryLabel";
@@ -135,9 +135,7 @@ function SzzPanel({ trace, loading }: { trace: SzzTrace | undefined; loading: bo
 
   if (!trace.labeled || trace.fix_commits.length === 0) {
     return (
-      <p className="muted">
-        无溯源链路：该提交{!trace.labeled ? "尚未标注" : "未被判定为引入缺陷"}，没有可用于回溯的修复提交。
-      </p>
+      <p className="muted">该提交没有可回溯的修复提交。</p>
     );
   }
 
@@ -145,7 +143,6 @@ function SzzPanel({ trace, loading }: { trace: SzzTrace | undefined; loading: bo
     <div className="szz-panel">
       <p className="szz-head">
         缺陷类型：<strong>{trace.defect_type ?? "未分类"}</strong>
-        <span className="muted">（由 {trace.fix_commits.length} 个修复提交回溯得到）</span>
       </p>
       <ol className="szz-chain">
         {trace.fix_commits.map((commit) => (
@@ -178,6 +175,7 @@ export function DatasetPage() {
   const featureSet = consoleState.featureSet;
   const { items: repositories, reload: reloadRepositories } = useRepositories();
   const [labeledOnly, setLabeledOnly] = useState(false);
+  const [mode, setMode] = useState<"repo" | "public">("repo");
 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(PAGE_SIZE);
@@ -419,8 +417,9 @@ export function DatasetPage() {
     <PageFrame
         eyebrow="数据接入"
         title="数据集"
-        description="查看已收集的提交样本与标签分布，按需执行清洗并对比清洗前后的差异。"
+
         actions={
+          mode === "repo" ? (
           <>
             {stats && (
               <span className="muted">
@@ -437,8 +436,33 @@ export function DatasetPage() {
               导出样本 CSV
             </Button>
           </>
+          ) : undefined
         }
       >
+
+      <div className="dataset-mode-switch">
+        <button
+          type="button"
+          aria-pressed={mode === "repo"}
+          className={`training-source-option${mode === "repo" ? " is-active" : ""}`}
+          onClick={() => setMode("repo")}
+        >
+          仓库样本
+        </button>
+        <button
+          type="button"
+          aria-pressed={mode === "public"}
+          className={`training-source-option${mode === "public" ? " is-active" : ""}`}
+          onClick={() => setMode("public")}
+        >
+          公开数据集
+        </button>
+      </div>
+
+      {mode === "public" ? (
+        <PublicDatasetManager />
+      ) : (
+        <>
 
       <SectionCard>
         <FilterBar className="dataset-filter">
@@ -446,7 +470,7 @@ export function DatasetPage() {
             <span className="filter-label">仓库</span>
             <Select
               aria-label="仓库"
-              style={{ minWidth: 280 }}
+              style={{ width: "100%" }}
               value={repositoryId ?? undefined}
               placeholder="选择仓库"
               onChange={handleRepositoryChange}
@@ -460,7 +484,7 @@ export function DatasetPage() {
             <span className="filter-label">特征集</span>
             <Select
               aria-label="特征集"
-              style={{ minWidth: 180 }}
+              style={{ width: "100%" }}
               value={featureSet}
               onChange={handleFeatureSetChange}
               options={FEATURE_SET_OPTIONS}
@@ -480,28 +504,22 @@ export function DatasetPage() {
         </FilterBar>
       </SectionCard>
 
-      <div className="dataset-import-grid">
-        <CsvUploadCard />
-      </div>
-
       {error && (
         <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />
       )}
 
       <div className="stat-row">
-        <StatTile label="样本总数" value={stats ? String(stats.total) : "—"} hint="该仓库已构建样本" />
-        <StatTile label="已标注" value={stats ? String(stats.labeled) : "—"} hint="含 SZZ 或导入标签" />
-        <StatTile label="缺陷样本" value={stats ? String(stats.defects) : "—"} hint="label = 引入缺陷" />
+        <StatTile label="样本总数" value={stats ? String(stats.total) : "—"} />
+        <StatTile label="已标注" value={stats ? String(stats.labeled) : "—"} />
+        <StatTile label="缺陷样本" value={stats ? String(stats.defects) : "—"} />
         <StatTile
           label="正例率"
           value={stats ? formatRate(stats.positive_rate) : "—"}
-          hint={stats && stats.labeled === 0 ? "尚无已标注样本" : "缺陷数 / 已标注数"}
         />
       </div>
 
       <SectionCard
         title="样本浏览"
-        extra={<span className="panel-kicker">② 缺陷数据收集</span>}
       >
         {repositoryId === null ? (
           <StateHint
@@ -572,7 +590,6 @@ export function DatasetPage() {
 
       <SectionCard
         title="数据清洗"
-        extra={<span className="panel-kicker">③ 数据清洗与预处理</span>}
       >
         <div className="cleaning-form">
           <div className="cleaning-counts" aria-label="可清洗样本统计">
@@ -594,7 +611,6 @@ export function DatasetPage() {
               >
                 {step.label}
               </Checkbox>
-              <span className="muted">{step.hint}</span>
             </label>
           ))}
         </div>
@@ -665,22 +681,18 @@ export function DatasetPage() {
 
       <SectionCard
         title="按年正例率"
-        extra={<span className="panel-kicker">标签分布</span>}
       >
         {labelStats ? (
           <LabelRateChart buckets={labelStats.buckets} />
         ) : (
           <p className="muted">暂无按年的标签统计。</p>
         )}
-        <p className="muted">
-          没有已标注样本的年份显示为空心断点，不按 0% 处理——否则曲线会出现不存在的谷底。
-        </p>
       </SectionCard>
 
       <WorkflowNext
         step="02 · 数据准备"
         title="样本确认后进入模型训练"
-        description="当前仓库与特征集会一并带入训练页；先确认已标注样本和清洗结果，再开始训练模型。"
+
         actions={
           <>
             <Button
@@ -696,6 +708,8 @@ export function DatasetPage() {
           </>
         }
       />
+        </>
+      )}
     </PageFrame>
   );
 }

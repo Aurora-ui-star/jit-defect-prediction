@@ -97,9 +97,7 @@ export function RepositoryTable({
     {
       title: "仓库",
       dataIndex: "url",
-      // 不设 width：配 tableLayout="fixed" 时，本列吸收剩余空间。
-      // 它是唯一有双行内容、最长可达 owner/repo + 完整地址的列，
-      // 让余量落在这一列最自然，而不是落在操作列上形成一大片空白。
+      width: 320,
       ellipsis: true,
       render: (url: string) => (
         <div className="cell-stack">
@@ -122,7 +120,7 @@ export function RepositoryTable({
       dataIndex: "commits",
       // 5 个字（约 63px）+ 左右内边距 28px + 与相邻 5 字表头的留白。
       // 124 时两列表头只隔 28px，读起来像一整串「已采集提交 有缺陷提交」
-      width: 92,
+      width: 104,
       align: "center",
       // 不设 align（统一左对齐）：数值右对齐虽是通用规范，但本表数值仅 0–600，
       // 右对齐带来的比较优势有限，却让表头一行出现三种对齐方式——
@@ -133,7 +131,7 @@ export function RepositoryTable({
     {
       title: "有缺陷提交",
       dataIndex: "high_risk_commits",
-      width: 92,
+      width: 104,
       align: "center",
       className: "num-cell repo-col-high",
       render: (count: number) =>
@@ -152,14 +150,14 @@ export function RepositoryTable({
       title: "分析状态",
       dataIndex: "status",
       // 加宽：原 100px 放不下「条纹进度条 + 已等待 N 天」两行内容
-      width: 160,
+      width: 170,
       render: (_status: RepoStatus, repo) => <StatusCell repo={repo} now={now} />,
     },
     {
       title: "操作",
       key: "actions",
       // 固定宽度：三个链接文字的总宽 + 间距，保持一行。
-      width: 200,
+      width: 220,
       align: "center",
       fixed: "right",
       // 全部左对齐（含本列）。为避免「同步 / 重新连接」宽度差把后面的
@@ -168,7 +166,6 @@ export function RepositoryTable({
         <div className="row-actions">
           <Button
             type="link"
-            size="small"
             disabled={repo.status !== "DONE"}
             title={repo.status !== "DONE" ? "解析尚未完成" : undefined}
             onClick={() => onOpenRiskList(repo.id)}
@@ -177,7 +174,6 @@ export function RepositoryTable({
           </Button>
           <Button
             type="link"
-            size="small"
             className="row-actions-resync"
             disabled={!onResync}
             onClick={() => onResync?.(repo.id)}
@@ -187,7 +183,6 @@ export function RepositoryTable({
           </Button>
           <Button
             type="link"
-            size="small"
             danger
             disabled={!onDelete}
             onClick={() => onDelete?.(repo.id)}
@@ -210,7 +205,7 @@ export function RepositoryTable({
       // fixed：宽度按声明的列宽分配，弹性列吸收余量。
       // auto 会让浏览器按内容猜宽度，长路径与短文本混在一起时列宽忽宽忽窄。
       tableLayout="fixed"
-      scroll={{ x: 1000 }}
+      scroll={{ x: 1180 }}
     />
   );
 }

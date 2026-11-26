@@ -128,6 +128,16 @@ export function CommitDetailPage() {
     }
   };
 
+  // 进入详情后自动加载可疑代码行，按钮仅作为失败后的重试入口。
+  const localizedCommit = useRef<string | null>(null);
+  useEffect(() => {
+    if (!detail) return;
+    if (localizedCommit.current === detail.commit_hash) return;
+    localizedCommit.current = detail.commit_hash;
+    void handleLocalize();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detail]);
+
   const notFound = error?.code === ERROR_CODES.COMMIT_NOT_FOUND;
   const riskColor = detail ? RISK_COLOR[detail.risk_level] : RISK_COLOR.LOW;
   const probability = detail ? Math.round(detail.risk_probability * 100) : 0;
@@ -137,7 +147,7 @@ export function CommitDetailPage() {
     {
       title: "特征",
       dataIndex: "short",
-      width: 190,
+      width: "22%",
       render: (short: string, meta) => (
         <span className="feature-name-cell">
           <span className="feature-short">{short}</span>
@@ -145,11 +155,11 @@ export function CommitDetailPage() {
         </span>
       ),
     },
-    { title: "含义", dataIndex: "desc" },
+    { title: "含义", dataIndex: "desc", align: "center" as const },
     {
       title: "本次取值",
       key: "value",
-      width: 140,
+      width: "16%",
       align: "right",
       className: "num-cell",
       render: (_, meta) => formatFeatureValue(detail?.features?.[meta.key], meta.kind),
@@ -160,7 +170,7 @@ export function CommitDetailPage() {
     <PageFrame
       eyebrow="提交诊断"
       title="提交详情"
-      description="查看单次提交的风险结论、14 维特征证据、SZZ 溯源与可定位源码。"
+
       actions={
         <Button className="soft-button" onClick={onBack}>
           返回列表
@@ -224,7 +234,6 @@ export function CommitDetailPage() {
             </div>
 
             <div className="detail-score" style={{ color: riskColor }}>
-              <span className="detail-score-kicker">DEFECT PROBABILITY</span>
               <strong>
                 {probability}
                 <span>%</span>
@@ -238,9 +247,7 @@ export function CommitDetailPage() {
               <Card
                 title="风险因素归因"
                 className="panel-card"
-                extra={<span className="panel-kicker">{method.toUpperCase()}</span>}
-              >
-                <div className="xai-switch">
+                extra={
                   <Segmented<AttributionMethod>
                     value={method}
                     onChange={setMethod}
@@ -250,11 +257,8 @@ export function CommitDetailPage() {
                       { label: "LIME", value: "lime" },
                     ]}
                   />
-                  <span className="muted">
-                    SHAP 反映相对训练基准的全局贡献；LIME 用局部线性代理近似本次预测。
-                  </span>
-                </div>
-
+                }
+              >
                 <ShapChart factors={detail.top_factors} />
 
                 {detail.top_factors.length > 0 && (
@@ -275,7 +279,6 @@ export function CommitDetailPage() {
               <Card
                 title="修复建议"
                 className="panel-card"
-                extra={<span className="panel-kicker">FIX</span>}
               >
                 {detail.fix_suggestions && detail.fix_suggestions.length > 0 ? (
                   <>
@@ -314,7 +317,6 @@ export function CommitDetailPage() {
               <Card
                 title="Kamei 14 维特征明细"
                 className="panel-card feature-panel"
-                extra={<span className="panel-kicker">MODEL INPUT</span>}
               >
                 <Table
                   rowKey="key"
@@ -330,7 +332,6 @@ export function CommitDetailPage() {
               <Card
                 title="风险结论"
                 className="panel-card verdict-card"
-                extra={<span className="panel-kicker">VERDICT</span>}
               >
                 <div className="verdict-score" style={{ color: riskColor }}>
                   {probability}
@@ -338,7 +339,6 @@ export function CommitDetailPage() {
                 </div>
                 <div className="verdict-level">
                   <RiskLevelTag level={detail.risk_level} />
-                  <span className="muted">该提交引入缺陷的概率</span>
                 </div>
                 <Progress
                   percent={probability}
@@ -363,7 +363,6 @@ export function CommitDetailPage() {
               <Card
                 title="SZZ 标注溯源"
                 className="panel-card"
-                extra={<span className="panel-kicker">LABEL</span>}
               >
                 <SzzTracePanel
                   commitHash={detail.commit_hash}
@@ -372,29 +371,18 @@ export function CommitDetailPage() {
                 />
               </Card>
 
-              <Card title="如何阅读" className="panel-card guidance-card">
-                <p>
-                  先看风险因素的自然语言说明，再对照 14 维特征确认改动规模、
-                  历史上下文与作者经验。风险概率是排序信号，不替代人工审查。
-                </p>
-              </Card>
             </aside>
           </div>
 
           <Card
             title="可疑代码行定位"
             className="panel-card"
-            extra={
+            extra={localizationError ? (
               <Button size="small" onClick={() => void handleLocalize()} loading={localizationLoading}>
-                查看可疑代码行
+                重试
               </Button>
-            }
+            ) : undefined}
           >
-            <p className="muted">
-              {localization?.note ??
-                "可疑度由风险归因分摊得到，仅作评审优先级提示，不代表该行存在缺陷。"}
-            </p>
-
             {localizationError && (
               <Alert type="error" showIcon message={`定位失败：${localizationError}`} />
             )}
@@ -446,15 +434,12 @@ export function CommitDetailPage() {
               />
             </div>
 
-            {!localization && !localizationLoading && !localizationError && (
-              <p className="muted">点击右上角按钮，按风险归因分摊出本次提交的可疑行。</p>
-            )}
           </Card>
 
           <WorkflowNext
             step="07 · 风险审查"
             title="完成本提交审查后返回队列"
-            description="风险概率、SHAP 归因和行级定位用于安排审查顺序，最终结论仍由人工判断；返回列表时会保留原筛选、排序和页码。"
+
             actions={
               <>
                 <Button type="primary" onClick={onBack}>

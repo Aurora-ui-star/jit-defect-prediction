@@ -232,7 +232,7 @@ export function RepositoryListPage() {
     <PageFrame
         eyebrow="接入与分析"
         title="仓库管理"
-        description="接入公开 Git 仓库，系统会解析提交历史并评估每次提交的缺陷引入风险。"
+
         actions={
           <div className="heading-action-group">
             {items.length > 0 && (
@@ -332,7 +332,7 @@ export function RepositoryListPage() {
       {readyRepositories.length > 0 && (
         <SectionCard
           title="按年正例率"
-          description="观察缺陷引入密度随年份的变化，异常年份可回到数据集页继续核对样本。"
+
           extra={
             <Select
               aria-label="选择趋势仓库"
@@ -360,7 +360,7 @@ export function RepositoryListPage() {
         <WorkflowNext
           step="01 · 数据准备"
           title="仓库解析完成，先检查样本质量"
-          description="在进入训练前确认样本数量、缺陷正例率、SZZ 标注与清洗结果；数据质量问题会直接传导到模型指标。"
+
           actions={
             <>
               <Button

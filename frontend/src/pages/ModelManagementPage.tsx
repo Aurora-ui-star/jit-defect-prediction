@@ -9,7 +9,6 @@ import {
   modelLabel,
 } from "../api/models";
 import type { ModelRun } from "../api/models";
-import { activateModel } from "../api/training";
 import { PageFrame } from "../components/console/PageFrame";
 import { SectionCard } from "../components/console/SectionCard";
 import { WorkflowNext } from "../components/console/WorkflowNext";
@@ -57,7 +56,6 @@ export function ModelManagementPage({
   const [models, setModels] = useState<ModelRun[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activating, setActivating] = useState<number | null>(null);
   const [deleting, setDeleting] = useState<number | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ModelRun | null>(null);
   const [showHistory, setShowHistory] = useState(false);
@@ -102,37 +100,7 @@ export function ModelManagementPage({
     if (repo !== null) setSourceValue(String(repo));
   }, [repo]);
 
-  const handleActivate = async (modelRunId: number) => {
-    if (demo) {
-      setModels((current) =>
-        current.map((model) => ({
-          ...model,
-          is_active: model.id === modelRunId,
-        })),
-      );
-      message.success("演示模式：仅在前端切换默认模型");
-      return;
-    }
-    setActivating(modelRunId);
-    setError(null);
-    try {
-      await activateModel(modelRunId);
-      message.success("默认模型已切换");
-      // 生效标记是全局唯一的，重新拉清单比本地打补丁更可靠
-      await load();
-    } catch (cause) {
-      // 失败时不动界面上的生效标记：先改界面再失败会让人以为切成功了
-      setError(asApiError(cause).message);
-    } finally {
-      setActivating(null);
-    }
-  };
-
   const handleDelete = (model: ModelRun) => {
-    if (model.is_active) {
-      message.warning("当前默认模型不能直接删除，请先把其他模型设为默认");
-      return;
-    }
     setPendingDelete(model);
   };
 
@@ -172,7 +140,6 @@ export function ModelManagementPage({
         render: (_name: string, row) => (
           <span className="model-name">
             <strong>{modelDisplayName(row)}</strong>
-            {row.is_active && <Tag color="blue">默认</Tag>}
           </span>
         ),
       },
@@ -251,29 +218,11 @@ export function ModelManagementPage({
         className: "model-action-column",
         render: (_: unknown, row: ModelRun) => (
           <span className="model-actions">
-            {row.is_active ? (
-              <span className="muted">当前默认</span>
-            ) : (
-              <Button
-                size="small"
-                type="link"
-                loading={activating === row.id}
-                onClick={() => void handleActivate(row.id)}
-              >
-                {row.scope === "dataset"
-                  ? "设为默认"
-                  : row.repository_id == null
-                    ? "设为全局默认"
-                    : "设为仓库默认"}
-              </Button>
-            )}
             <Button
               size="small"
               type="link"
               danger
               loading={deleting === row.id}
-              disabled={row.is_active}
-              title={row.is_active ? "请先切换默认模型" : undefined}
               onClick={() => handleDelete(row)}
             >
               删除
@@ -282,9 +231,7 @@ export function ModelManagementPage({
         ),
       },
     ],
-    // handleActivate 只依赖 activating 与 load
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [activating, deleting, repositoryStore.items],
+    [deleting, repositoryStore.items],
   );
 
 
@@ -378,12 +325,12 @@ export function ModelManagementPage({
     <PageFrame
       eyebrow="模型与评估"
       title="模型管理"
-      description="按指标横向对比，并为仓库或全局设置默认模型。"
+
       actions={
         !loading && models.length > 0 ? (
           <span className="muted">
             共 {models.length} 个模型 · 当前显示 {displayModels.length} 条 ·{" "}
-            {activeCount === 1 ? "1 个默认" : `${activeCount} 个默认`}
+            {activeCount === 1 ? "1 个生效" : `${activeCount} 个生效`}
           </span>
         ) : undefined
       }
@@ -399,7 +346,6 @@ export function ModelManagementPage({
 
       <SectionCard
         title="模型清单"
-        extra={<span className="panel-kicker">① 已训练模型</span>}
       >
         {loading ? (
           <StateHint kind="loading" message="正在读取模型清单…" />
@@ -414,9 +360,6 @@ export function ModelManagementPage({
           </Empty>
         ) : (
           <>
-            <p className="muted" style={{ marginBottom: 12 }}>
-              点击任一指标列头可排序；指标为「—」表示该模型尚未评估，排序时统一排在末尾。
-            </p>
             <ModelFilterToolbar
               sourceKind={sourceKind}
               onSourceKindChange={(kind) => {
@@ -476,19 +419,11 @@ export function ModelManagementPage({
         )}
       </SectionCard>
 
-      <SectionCard>
-        <p className="muted">
-          删除模型会连带移除它的预测结果；当前默认模型需要先切换到其他模型。
-          训练新模型请前往训练页，本页不重复提供训练表单。
-          默认模型用于该仓库没有预测结果时的审查兜底；预测页实际选择的模型会成为该仓库当前的审查模型。
-        </p>
-      </SectionCard>
-
       {activeModel && (
         <WorkflowNext
           step="05 · 预测与审查"
-          title="默认模型已就绪，进入风险审查"
-          description={`当前默认模型：${activeModel.name}。风险列表会优先使用该仓库最近一次预测的模型，并展示 Recall@20%LOC 与 Popt。`}
+          title="生效模型已就绪，进入风险审查"
+          description={`当前生效模型：${activeModel.name}。风险列表会优先使用该仓库最近一次预测的模型，并展示 Recall@20%LOC 与 Popt。`}
           actions={
             <>
               <Button type="primary" onClick={() => goTo({ view: "risks" })}>

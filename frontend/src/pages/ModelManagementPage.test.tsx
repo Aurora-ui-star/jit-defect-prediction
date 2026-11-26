@@ -5,7 +5,6 @@ import {
   fireEvent,
   render,
   screen,
-  waitFor,
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -13,7 +12,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ModelManagementPage } from "./ModelManagementPage";
 import {
-  currentConsoleState,
   renderWithState,
   resetConsole,
 } from "../test/consoleTestUtils";
@@ -170,71 +168,26 @@ describe("模型管理页", () => {
     expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(1);
   });
 
-  it("默认模型有标记，且不提供「设为默认」入口", async () => {
+  it("不提供手动切换入口", async () => {
     stubApi();
     renderPage();
 
     await screen.findByText("随机森林");
-    expect(screen.getByText("默认")).toBeTruthy();
-    // 只有非默认的 dnn 有「设为仓库默认」
-    expect(screen.getAllByRole("button", { name: "设为仓库默认" })).toHaveLength(1);
+    expect(screen.queryByText("当前生效")).toBeNull();
+    expect(screen.queryByRole("button", { name: /设为.*默认/ })).toBeNull();
   });
 
-  it("默认模型提供下一步进入风险审查", async () => {
-    stubApi();
-    resetConsole({ repo: 7 });
-    renderPage();
-
-    await screen.findByText("随机森林");
-    await userEvent.click(screen.getByRole("button", { name: "查看风险提交" }));
-
-    expect(currentConsoleState()).toMatchObject({ view: "risks", repo: 7 });
-  });
-
-  it("点击设为默认会下发对应 id 并刷新清单", async () => {
-    const calls = stubApi();
-    renderPage();
-
-    await screen.findByText("随机森林");
-    await userEvent.click(screen.getByRole("button", { name: "设为仓库默认" }));
-
-    await waitFor(() =>
-      expect(
-        calls.some(
-          (c) => c.includes("PUT") && c.includes("/models/2/activate"),
-        ),
-      ).toBe(true),
-    );
-    // 切换后重新拉清单，而不是本地打补丁
-    await waitFor(() =>
-      expect(calls.filter((c) => c.endsWith("/models")).length).toBeGreaterThan(
-        1,
-      ),
-    );
-  });
-
-  it("切换失败时给出可读原因", async () => {
-    stubApi(MODELS, true);
-    renderPage();
-
-    await screen.findByText("随机森林");
-    await userEvent.click(screen.getByRole("button", { name: "设为仓库默认" }));
-
-    expect(await screen.findByText(/模型不存在/)).toBeTruthy();
-  });
-
-
-  it("生效模型禁止删除，非生效模型删除前说明影响", async () => {
+  it("删除模型前说明影响，生效模型也可删除", async () => {
     stubApi();
     renderPage();
 
     await screen.findByText("随机森林");
     const deletes = screen.getAllByRole("button", { name: "删除" });
     expect(deletes.length).toBe(2);
-    expect((deletes[0] as HTMLButtonElement).disabled).toBe(true);
+    expect((deletes[0] as HTMLButtonElement).disabled).toBe(false);
     expect((deletes[1] as HTMLButtonElement).disabled).toBe(false);
 
-    await userEvent.click(deletes[1]);
+    await userEvent.click(deletes[0]);
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/预测结果/)).toBeTruthy();
     expect(within(dialog).getByText(/无法恢复/)).toBeTruthy();

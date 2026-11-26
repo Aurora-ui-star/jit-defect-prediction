@@ -4,7 +4,6 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DatasetPage } from "./DatasetPage";
-import { currentConsoleState, resetConsole } from "../test/consoleTestUtils";
 
 afterEach(() => {
   cleanup();
@@ -216,6 +215,8 @@ describe("数据集页", () => {
     stubApi();
     render(<DatasetPage />);
 
+    await userEvent.click(await screen.findByRole("button", { name: "公开数据集" }));
+
     expect(await screen.findByText("上传公开数据集")).toBeTruthy();
     expect(screen.getByLabelText("选择 CSV 文件")).toBeTruthy();
   });
@@ -276,7 +277,7 @@ describe("数据集页", () => {
     expect((button as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("清洗步骤包含冲突标注处理，并说明排除规则", async () => {
+  it("清洗步骤包含冲突标注处理", async () => {
     stubApi();
     render(<DatasetPage />);
 
@@ -285,7 +286,6 @@ describe("数据集页", () => {
     expect(screen.getByLabelText("去除重复样本")).toBeTruthy();
     expect(screen.getByLabelText("处理缺失特征")).toBeTruthy();
     expect(screen.getByLabelText("处理不一致标注")).toBeTruthy();
-    expect(screen.getByText(/14 维特征完全相同、标注却相反的样本/)).toBeTruthy();
   });
 
   it("清洗后展示冲突标注的前后计数与实际执行的步骤", async () => {
@@ -366,7 +366,7 @@ describe("数据集页", () => {
     await userEvent.click(document.querySelectorAll(".ant-table-row-expand-icon")[0] as HTMLElement);
     await userEvent.click(await screen.findByRole("button", { name: "查看标注溯源" }));
 
-    expect(await screen.findByText(/无溯源链路/)).toBeTruthy();
+    expect(await screen.findByText("该提交没有可回溯的修复提交。")).toBeTruthy();
   });
 
   it("按年正例率里无标注年份不画成 0", async () => {
@@ -445,19 +445,4 @@ describe("数据集页", () => {
     );
   });
 
-  it("样本就绪后可直接进入训练，并保留仓库与特征集", async () => {
-    stubApi();
-    resetConsole({ repo: 7, featureSet: "kamei14+semantic" });
-    render(<DatasetPage />);
-
-    const next = await screen.findByRole("button", { name: "进入模型训练" });
-    await waitFor(() => expect((next as HTMLButtonElement).disabled).toBe(false));
-    await userEvent.click(next);
-
-    expect(currentConsoleState()).toMatchObject({
-      view: "training",
-      repo: 7,
-      featureSet: "kamei14+semantic",
-    });
-  });
 });

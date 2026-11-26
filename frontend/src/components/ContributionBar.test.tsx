@@ -20,7 +20,7 @@ function factor(overrides: Partial<RiskFactor> = {}): RiskFactor {
 describe("ContributionBar", () => {
   it("无归因数据时给出说明，而不是空白区域", () => {
     render(<ContributionBar factors={[]} />);
-    expect(screen.getByText(/暂无可用的风险因素归因数据/)).toBeTruthy();
+    expect(screen.getByText("暂无可用的归因数据。")).toBeTruthy();
   });
 
   it("渲染特征名、贡献度与自然语言说明", () => {

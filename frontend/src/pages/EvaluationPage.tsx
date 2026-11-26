@@ -3,7 +3,6 @@ import {
   Button,
   InputNumber,
   Slider,
-  Space,
   Table,
   Tag,
 } from "antd";
@@ -339,33 +338,40 @@ function EvaluationPageInner() {
     <PageFrame
       eyebrow="模型与评估"
       title="模型评估"
-      description="设置缺陷阈值并查看模型指标；改阈值后全部仓库的预测结论与分类指标都会立即重算。"
+
     >
-      <SectionCard title="缺陷阈值" description="⑥ 预测性能评估">
-        <Space wrap size="middle" style={{ marginBottom: 12 }}>
-          <span className="muted">缺陷阈值</span>
-          <Slider
-            ariaLabelForHandle="缺陷阈值滑块"
-            min={0.1}
-            max={0.9}
-            step={0.01}
-            value={threshold}
-            onChange={setThreshold}
-            style={{ width: 180 }}
-          />
-          <InputNumber
-            aria-label="缺陷阈值"
-            min={0.01}
-            max={0.99}
-            step={0.01}
-            precision={2}
-            value={threshold}
-            onChange={(v) => setThreshold(Number(v ?? DEFECT_THRESHOLD))}
-          />
-          <Button type="primary" loading={busy} onClick={() => void handleSave()}>
+      <SectionCard title="缺陷阈值">
+        <div className="threshold-panel">
+          <div className="threshold-readout">
+            <span className="threshold-caption">当前阈值</span>
+            <InputNumber
+              aria-label="缺陷阈值"
+              className="threshold-input"
+              min={0.01}
+              max={0.99}
+              step={0.01}
+              precision={2}
+              controls={false}
+              value={threshold}
+              onChange={(v) => setThreshold(Number(v ?? DEFECT_THRESHOLD))}
+            />
+          </div>
+          <div className="threshold-slider">
+            <Slider
+              ariaLabelForHandle="缺陷阈值滑块"
+              min={0.1}
+              max={0.9}
+              step={0.01}
+              value={threshold}
+              onChange={setThreshold}
+              marks={{ 0.1: "0.10", 0.5: "0.50", 0.9: "0.90" }}
+              tooltip={{ formatter: (value) => Number(value).toFixed(2) }}
+            />
+          </div>
+          <Button type="primary" size="large" loading={busy} onClick={() => void handleSave()}>
             保存阈值
           </Button>
-        </Space>
+        </div>
         {error && (
           <Alert type="error" showIcon message={error} style={{ marginBottom: 12 }} />
         )}
@@ -431,23 +437,6 @@ function EvaluationPageInner() {
                 setShowHistory(false);
               }}
             />
-            <Alert
-              type="info"
-              showIcon
-              message="同一个算法出现两行是正常的：一行只用 Kamei 14 维专家特征，另一行加入 CodeBERT 语义特征；对照两行指标即可判断语义特征是否带来增益。"
-              style={{ marginBottom: 12 }}
-            />
-            <details className="metric-help">
-              <summary>指标说明</summary>
-              <ul>
-                <li>AUC：整体区分有缺陷 / 无缺陷提交的能力，越接近 1 越好。</li>
-                <li>F1：Precision 与 Recall 的调和平均，适合类别不平衡场景。</li>
-                <li>Precision：被判为高风险的提交中，真正有缺陷的比例。</li>
-                <li>MCC：综合四类分类结果的相关系数，比 F1 更稳健。</li>
-                <li>Recall@20%LOC：只审查前 20% 代码行时能找出的缺陷比例。</li>
-                <li>Popt：effort-aware 指标，越接近 1 越接近理想审查顺序。</li>
-              </ul>
-            </details>
             <Table<ModelRun>
               rowKey="id"
               size="small"

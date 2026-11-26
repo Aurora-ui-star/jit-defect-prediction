@@ -30,7 +30,7 @@ import { sanitizeFilename, saveBlob } from "../utils/download";
 import { usePersistedSetting } from "../hooks/usePersistedSetting";
 import { useAutoRefresh } from "../hooks/useAutoRefresh";
 import { formatAuthor, formatDateTime } from "../utils/format";
-import { DEFECT_THRESHOLD, parseRiskLevel } from "../utils/risk";
+import { parseRiskLevel } from "../utils/risk";
 import type { RiskLevel } from "../utils/risk";
 import {
   DEFAULT_RISK_SORT,
@@ -258,9 +258,6 @@ export function RiskListPage() {
     : "none";
   const pageItems = data?.items ?? [];
   const highOnPage = pageItems.filter((item) => item.risk_level === "HIGH").length;
-  const lowOnPage = pageItems.filter((item) => item.risk_level === "LOW").length;
-  // 阈值以仓库配置为准，未配置时沿用全局 0.5；文案跟着它走，避免和后端判定对不上
-  const defectThreshold = currentRepository?.threshold ?? DEFECT_THRESHOLD;
   const averageProbability =
     pageItems.length === 0
       ? null
@@ -268,7 +265,7 @@ export function RiskListPage() {
   const totalPages = data ? Math.max(1, Math.ceil(data.total / size)) : null;
   const priorityItems = [...pageItems]
     .sort((left, right) => right.risk_probability - left.risk_probability)
-    .slice(0, 3);
+    .slice(0, 5);
   const formatMetric = (value: number | null | undefined) =>
     value === null || value === undefined ? "—" : value.toFixed(3);
 
@@ -347,7 +344,7 @@ export function RiskListPage() {
       className="risk-page"
       eyebrow="审查队列"
       title="风险提交列表"
-      description="从提交级风险、模型审查效率与可疑代码行三个层面组织审查优先级。"
+
       actions={
         data ? (
           <span className="model-badge">
@@ -410,8 +407,6 @@ export function RiskListPage() {
       <SectionCard
         className="risk-filter-panel"
         title="筛选与排序"
-        description="筛选条件与分页会同步到地址栏，刷新或返回时保持当前审查上下文。"
-        extra={<span className="panel-kicker">LIVE</span>}
       >
         <FilterBar label="风险提交筛选" className="risk-filter-grid">
           <div className="filter-block">
@@ -465,9 +460,6 @@ export function RiskListPage() {
             重置
           </Button>
 
-          <p className="form-hint risk-filter-hint">
-            判定口径：缺陷概率 ≥ {(defectThreshold * 100).toFixed(0)} 判为「有缺陷」，低于该值判为「无缺陷」。
-          </p>
         </FilterBar>
       </SectionCard>
 
@@ -589,44 +581,10 @@ export function RiskListPage() {
       </SectionCard>
 
       {data && emptyKind === "none" && (
-        <div className="risk-insight-grid">
-          <SectionCard
-            className="risk-insight-card"
-            title="本页缺陷构成"
-            description="颜色只表示结论；长度对应当前页的提交数量。"
-            extra={<span className="panel-kicker">PAGE MIX</span>}
-          >
-            <div className="risk-composition">
-              <div
-                className="risk-composition-track"
-                role="img"
-                aria-label={`本页缺陷构成：有缺陷 ${highOnPage} 条，无缺陷 ${lowOnPage} 条`}
-              >
-                {highOnPage > 0 && (
-                  <span
-                    className="is-high"
-                    style={{ width: `${(highOnPage / pageItems.length) * 100}%` }}
-                  />
-                )}
-                {lowOnPage > 0 && (
-                  <span
-                    className="is-low"
-                    style={{ width: `${(lowOnPage / pageItems.length) * 100}%` }}
-                  />
-                )}
-              </div>
-              <div className="risk-composition-legend">
-                <span><i className="is-high" />有缺陷 {highOnPage}</span>
-                <span><i className="is-low" />无缺陷 {lowOnPage}</span>
-              </div>
-            </div>
-          </SectionCard>
-
+        <div className="risk-insight-single">
           <SectionCard
             className="risk-insight-card"
             title="优先审查建议"
-            description="按当前页缺陷概率从高到低排列，可直接进入详情定位可疑代码行。"
-            extra={<span className="panel-kicker">REVIEW NEXT</span>}
           >
             {priorityItems.length > 0 ? (
               <>
@@ -645,14 +603,14 @@ export function RiskListPage() {
                             {formatAuthor(item.author)} · {formatDateTime(item.committed_at)}
                           </span>
                         </span>
+                        <span className="risk-review-prob">
+                          {(item.risk_probability * 100).toFixed(0)}%
+                        </span>
                         <RiskLevelTag level={item.risk_level} />
                       </button>
                     </li>
                   ))}
                 </ol>
-                <p className="risk-effort-note">
-                  先处理高概率提交，再结合详情中的 14 维证据、SZZ 溯源和可疑代码行安排审查。
-                </p>
               </>
             ) : (
               <p className="muted">当前页没有可审查的提交。</p>
@@ -665,14 +623,14 @@ export function RiskListPage() {
         <WorkflowNext
           step="07 · 风险审查"
           title="审查完成后，回到趋势确认整体质量"
-          description="单条提交的风险不等同于整体质量；趋势页会按时间和模块汇总缺陷引入率，帮助下一次迭代调整审查重点。"
+
           actions={
             <>
               <Button type="primary" onClick={() => goTo({ view: "dashboard" })}>
                 查看质量趋势
               </Button>
               <Button className="soft-button" onClick={() => goTo({ view: "models" })}>
-                调整默认模型
+                查看模型管理
               </Button>
             </>
           }

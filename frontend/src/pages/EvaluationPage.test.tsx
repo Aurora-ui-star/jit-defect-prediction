@@ -137,7 +137,6 @@ describe("评估页 —— 指标勾选与模型来源", () => {
     expect(await screen.findByText("逻辑回归 · global-3")).toBeTruthy();
     expect(screen.getAllByText("全局模型").length).toBeGreaterThan(0);
     expect(screen.getByRole("columnheader", { name: "特征集" })).toBeTruthy();
-    expect(screen.getByText(/同一个算法出现两行是正常的/)).toBeTruthy();
   });
 
   it("勾选变化只裁剪列，不再额外请求模型接口", async () => {
@@ -183,7 +182,7 @@ describe("评估页 —— 指标勾选与模型来源", () => {
     renderWithState(<EvaluationPage />, { repo: 7 });
 
     await screen.findByText("逻辑回归 · 11");
-    expect(screen.getByText(/勾选两个及以上模型即可横向对比/)).toBeTruthy();
+    expect(screen.getByText("请选择至少 2 个模型进行对比。")).toBeTruthy();
 
     const rows = document.querySelectorAll("tr[data-row-key]");
     for (const row of Array.from(rows)) {

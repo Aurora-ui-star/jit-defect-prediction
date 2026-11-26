@@ -162,7 +162,7 @@ export function DemoEvaluationPage() {
     <PageFrame
       eyebrow="模型与评估"
       title="模型评估"
-      description="调整缺陷阈值并选择指标，观察指标随阈值的变化；当前为前端样例数据。"
+
       actions={<Tag color="gold">演示数据</Tag>}
     >
       <SectionCard
@@ -251,7 +251,7 @@ export function DemoEvaluationPage() {
       <WorkflowNext
         step="04 · 模型评估"
         title="阈值确认后，让模型进入审查链路"
-        description="演示模式不会写回后端；真实模式需要先把模型设为默认，风险列表才会使用这套阈值与预测结果。"
+
         actions={
           <>
             <Button type="primary" onClick={() => goTo({ view: "models" })}>

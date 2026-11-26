@@ -5,7 +5,7 @@
  * 要改字段先改规格，不要先改这里。
  */
 
-import { apiGet, apiPost, apiPut } from "./client";
+import { apiGet, apiPost } from "./client";
 import type { FeatureSet } from "./samples";
 
 /** 参数控件类型，决定前端渲染哪种输入。 */
@@ -287,7 +287,3 @@ export function fetchTrainingComparison(
   );
 }
 
-/** 把某个已训练模型设为生效；同一时刻只有一个生效模型。 */
-export function activateModel(modelRunId: number): Promise<ModelRunRecord> {
-  return apiPut<ModelRunRecord>(`/models/${modelRunId}/activate`, {});
-}

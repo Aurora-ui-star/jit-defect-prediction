@@ -78,7 +78,7 @@ const CELLS: GridCell[] = [
     note: "对比模型性能时可选多个算法",
     status: "done",
     detail:
-      "训练页已接通 `POST /repositories/{id}/train` 与 `GET /training-batches/{id}`；可选算法、逐模型超参、训练集比例，完成后展示逐轮曲线与指标，可设为默认。",
+      "训练页已接通 `POST /repositories/{id}/train` 与 `GET /training-batches/{id}`；可选算法、逐模型超参、训练集比例，完成后展示逐轮曲线与指标，最优模型自动生效。",
     target: { view: "training", label: "去训练页" },
   },
   {
@@ -194,7 +194,7 @@ export function GridCheckPage() {
     <PageFrame
       eyebrow="验收对照"
       title="九宫格功能自检"
-      description="按《项目要求》附图的九格能力逐条对照当前实现。每格给出状态与去看的入口，避免按图验收时找不到对应界面。"
+
       actions={<Legend />}
     >
       <SectionCard>
@@ -225,9 +225,6 @@ export function GridCheckPage() {
             )}
           </div>
         </div>
-        <p className="muted">
-          「等后端接口」指前端界面已按契约写完，接口到位即可显示数据；「部分完成」指该格的主要能力可用，仍有子项待补。
-        </p>
       </SectionCard>
 
       <div className="grid-board">

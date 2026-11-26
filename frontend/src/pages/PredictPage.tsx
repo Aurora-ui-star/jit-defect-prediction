@@ -1,10 +1,10 @@
-import { Alert, Button, Modal, Segmented, Select, Space, Tag } from "antd";
+import { Alert, Button, Modal, Segmented, Select, Tag } from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { asApiError } from "../api/client";
 import { fetchDatasets } from "../api/datasets";
 import type { DatasetSummary } from "../api/datasets";
-import { fetchModels, modelLabel } from "../api/models";
+import { fetchModels } from "../api/models";
 import { runPrediction } from "../api/predictions";
 import { fetchRepositories } from "../api/repositories";
 import type { PredictionRunResult } from "../api/predictions";
@@ -245,16 +245,13 @@ function PredictPageInner() {
     }
   };
 
-  const currentModel = models.find((item) => item.id === selectedModel);
-  const currentScope = currentModel ? scopeOfModel(currentModel, repo) : null;
-
   return (
     <PageFrame
       eyebrow="模型与预测"
       title="预测"
-      description="先选预测目标仓库，再选使用模型；默认用本仓库模型，没有时退回全局模型。"
+
     >
-      <SectionCard title="发起预测" description="⑤ 模型预测">
+      <SectionCard title="发起预测" className="predict-card">
         <div className="predict-form">
           <label className="ui-field predict-form-repo">
             <span className="ui-field-label">预测目标仓库</span>
@@ -325,18 +322,6 @@ function PredictPageInner() {
           </div>
         </div>
 
-        {currentScope === "global" && (
-          <p className="muted">
-            该仓库还没有自己的模型，将使用全局模型 {currentModel ? modelLabel(currentModel.model_type) : ""} 兜底。
-          </p>
-        )}
-        {currentScope === "cross" && (
-          <p className="muted">当前选择的是其他仓库的模型，结果只作为交叉验证参考。</p>
-        )}
-        {currentScope === "dataset" && (
-          <p className="muted">当前选择的是数据集模型，特征口径与仓库不同，请谨慎采信。</p>
-        )}
-
         {error && (
           <Alert
             type="error"
@@ -352,33 +337,58 @@ function PredictPageInner() {
             title="还没有仓库"
             message="先接入一个仓库并完成分析，再回来预测。"
           />
-        ) : result === null ? (
-          <p className="muted">
-            发起预测后，该仓库的风险列表会改为展示这个模型的结果。
-          </p>
         ) : (
-          <div>
-            <p>
-              已用 <strong>{result.model_name}</strong>（{scopeLabel(result)}，
-              {result.feature_set}
-              ）预测 <strong>{result.predicted}</strong> 条提交。
-            </p>
-            <Space size="middle" wrap>
-              <Tag color="blue">跳过 {result.skipped} 条（特征不完整）</Tag>
-              <Button
-                type="link"
-                onClick={() =>
-                  goTo({
-                    view: "risks",
-                    repo: result.repository_id,
-                    model: result.model_run_id,
-                    page: 1,
-                  })
-                }
-              >
-                查看风险列表
-              </Button>
-            </Space>
+          <div className="predict-result-panel">
+            {result === null ? (
+              <div className="predict-result-empty">
+                <span className="predict-result-mark" aria-hidden="true">
+                  →
+                </span>
+                <strong>尚未发起预测</strong>
+              </div>
+            ) : (
+              <div className="predict-result-done">
+                <div className="predict-result-head">
+                  <span className="predict-result-status">
+                    <i className="predict-result-check" aria-hidden="true">✓</i>
+                    预测完成
+                  </span>
+                  <Button
+                    type="primary"
+                    size="large"
+                    onClick={() =>
+                      goTo({
+                        view: "risks",
+                        repo: result.repository_id,
+                        model: result.model_run_id,
+                        page: 1,
+                      })
+                    }
+                  >
+                    查看风险列表
+                  </Button>
+                </div>
+                <div className="predict-result-grid">
+                  <div className="predict-result-stat">
+                    <span>预测提交</span>
+                    <strong>{result.predicted}</strong>
+                  </div>
+                  <div className="predict-result-stat">
+                    <span>跳过</span>
+                    <strong>{result.skipped}</strong>
+                  </div>
+                  <div className="predict-result-stat is-model">
+                    <span>使用模型</span>
+                    <strong title={result.model_name}>{result.model_name}</strong>
+                  </div>
+                </div>
+                <div className="predict-result-foot">
+                  <Tag color="blue">
+                    {scopeLabel(result)} · {result.feature_set}
+                  </Tag>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </SectionCard>

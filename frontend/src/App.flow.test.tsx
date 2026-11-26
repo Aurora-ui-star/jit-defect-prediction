@@ -204,6 +204,7 @@ describe("前端主链路", () => {
     fireEvent.click(screen.getByRole("button", { name: /^数据集/ }));
     expect(await findHeading("数据集")).toBeTruthy();
     expect(await findText("100.0%")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "公开数据集" }));
     expect(screen.getByText("上传公开数据集")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /^模型管理/ }));

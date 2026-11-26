@@ -19,7 +19,6 @@ import type { DatasetSummary } from "../api/datasets";
 import { modelLabel } from "../api/models";
 import type { FeatureSet } from "../api/samples";
 import {
-  activateModel,
   fetchAlgorithms,
   fetchTrainingBatch,
   fetchTrainingComparison,
@@ -181,8 +180,8 @@ function ParamInput({
           onChange(next);
         }}
       />
-      {meta.min !== null && meta.max !== null && (
-        <span className="algo-param-range">
+      {invalid && meta.min !== null && meta.max !== null && (
+        <span className="algo-param-range field-error">
           允许 {meta.min}–{meta.max}
         </span>
       )}
@@ -252,7 +251,6 @@ export function TrainingPage() {
   const [submitting, setSubmitting] = useState(false);
   const [pollStopped, setPollStopped] = useState<string | null>(null);
   const [pollWarning, setPollWarning] = useState<string | null>(null);
-  const [activating, setActivating] = useState<number | null>(null);
 
   // 公开数据集训练：选一个数据集即可脱离仓库训练（自带 14 维特征与标签）
   const [trainSource, setTrainSource] = useState<"repo" | "dataset">("repo");
@@ -642,36 +640,6 @@ export function TrainingPage() {
     }
   };
 
-  const handleActivate = async (modelRunId: number) => {
-    if (consoleState.demo) {
-      setBatch((current) =>
-        current
-          ? {
-              ...current,
-              models: current.models.map((model) => ({
-                ...model,
-                is_active: model.model_run_id === modelRunId,
-              })),
-            }
-          : current,
-      );
-      setConsoleState({ model: modelRunId });
-      return;
-    }
-    setActivating(modelRunId);
-    setError(null);
-    try {
-      await activateModel(modelRunId);
-      setConsoleState({ model: modelRunId });
-      // 生效状态是全局唯一的，重新拉一次批次比本地打补丁更可靠
-      if (batch) setBatch(await fetchTrainingBatch(batch.batch_id));
-    } catch (cause) {
-      setError(asApiError(cause).message);
-    } finally {
-      setActivating(null);
-    }
-  };
-
   const columns = useMemo<ColumnsType<TrainingModelState>>(
     () => [
       {
@@ -708,29 +676,8 @@ export function TrainingPage() {
         render: (_: unknown, row: TrainingModelState) =>
           metricText(row.metrics?.[metric.key]),
       })),
-      {
-        title: "生效",
-        key: "active",
-        width: 110,
-        align: "center" as const,
-        render: (_: unknown, row: TrainingModelState) =>
-          row.is_active ? (
-            <Tag color="blue">当前默认</Tag>
-          ) : (
-            <Button
-              size="small"
-              disabled={row.model_run_id === null || row.status !== "DONE"}
-              loading={activating === row.model_run_id}
-              onClick={() => row.model_run_id !== null && void handleActivate(row.model_run_id)}
-            >
-              设为默认
-            </Button>
-          ),
-      },
     ],
-    // handleActivate 只依赖 batch 与 activating，随下面两个依赖即可
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [batch, activating],
+    [],
   );
 
   const comparisonPairs = useMemo<ComparisonPair[]>(() => {
@@ -870,7 +817,7 @@ export function TrainingPage() {
     <PageFrame
         eyebrow="模型与评估"
         title="模型训练"
-        description="选择特征集、算法与超参数，指定训练集比例后发起训练；训练过程中可查看逐轮曲线，完成后可切换默认模型。"
+
         actions={
           batch?.split && (
             <span className="muted">
@@ -893,17 +840,24 @@ export function TrainingPage() {
         />
       )}
 
-      <Card className="panel-card" title="训练配置" extra={<span className="panel-kicker">④ 模型训练</span>}>
+      <Card className="panel-card" title="训练配置">
         <div className="training-source-switch">
-          <Segmented
-            aria-label="训练来源"
-            value={trainSource}
-            onChange={(value) => switchSource(value as "repo" | "dataset")}
-            options={[
-              { label: "仓库训练", value: "repo" },
-              { label: "公开数据集训练", value: "dataset" },
-            ]}
-          />
+          <button
+            type="button"
+            aria-pressed={trainSource === "repo"}
+            className={`training-source-option${trainSource === "repo" ? " is-active" : ""}`}
+            onClick={() => switchSource("repo")}
+          >
+            仓库训练
+          </button>
+          <button
+            type="button"
+            aria-pressed={trainSource === "dataset"}
+            className={`training-source-option${trainSource === "dataset" ? " is-active" : ""}`}
+            onClick={() => switchSource("dataset")}
+          >
+            公开数据集训练
+          </button>
         </div>
         <div className="training-config-grid">
           {trainSource === "dataset" ? (
@@ -967,9 +921,11 @@ export function TrainingPage() {
               value={trainRatio}
               onChange={(next) => next !== null && setTrainRatio(next)}
             />
-            <span className={ratioInvalid ? "field-error" : "muted"}>
-              允许 {TRAIN_RATIO_MIN} ~ {TRAIN_RATIO_MAX}
-            </span>
+            {ratioInvalid && (
+              <span className="field-error">
+                允许 {TRAIN_RATIO_MIN} ~ {TRAIN_RATIO_MAX}
+              </span>
+            )}
           </label>
         </div>
 
@@ -1037,7 +993,6 @@ export function TrainingPage() {
                       >
                         {algorithm.name}
                       </Checkbox>
-                      <span className="algo-desc">{algorithm.description}</span>
                     </label>
                     {checked && algorithm.params.length > 0 && (
                       <div className="algo-params">
@@ -1203,7 +1158,6 @@ export function TrainingPage() {
                     value: item.key,
                   }))}
                 />
-                <span className="muted">变化 = 专家 + 语义 − 仅专家特征</span>
               </div>
               <div className="comparison-summary">
                 <div className="comparison-stat">
@@ -1245,11 +1199,11 @@ export function TrainingPage() {
       {hasCompletedModel && (
         <WorkflowNext
           step="03 · 模型构建"
-          title={hasActiveModel ? "默认模型已就绪，开始风险审查" : "训练完成，先比较并设置默认模型"}
+          title={hasActiveModel ? "生效模型已就绪，开始风险审查" : "训练完成，可比较同批模型"}
           description={
             hasActiveModel
-              ? "当前默认模型已就绪，风险列表会优先展示最近一次预测使用的模型；也可以先去模型管理比较同批训练的其他算法。"
-              : "训练结果已经落库。到模型管理比较 AUC、F1、Recall@20%LOC 与 Popt，并把最适合的模型设为默认。"
+              ? "风险列表会优先展示最近一次预测使用的模型；也可以先去模型管理比较同批训练的其他算法。"
+              : "训练结果已经落库。到模型管理比较 AUC、F1、Recall@20%LOC 与 Popt。"
           }
           actions={
             hasActiveModel ? (

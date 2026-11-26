@@ -21,6 +21,10 @@ def scope_of(model: ModelRun) -> str:
     config = model.config or {}
     if config.get("scope") == SCOPE_DATASET:
         return SCOPE_DATASET
+    # 历史数据集模型没有写入 scope，但保留了 dataset_id / data_source；
+    # 这些记录不能被当成全局兜底模型。
+    if config.get("dataset_id") is not None or config.get("data_source") == "public_dataset":
+        return SCOPE_DATASET
     return SCOPE_GLOBAL
 
 

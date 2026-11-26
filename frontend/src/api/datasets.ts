@@ -1,6 +1,6 @@
 /** API-07：导入与上传公开缺陷数据集。契约见《产品设计文档》2.9。 */
 
-import { apiGet, apiPost, apiUpload } from "./client";
+import { apiDelete, apiGet, apiPost, apiUpload } from "./client";
 import type { DatasetImportRequest, ImportedDataset } from "./types";
 
 /** 导入一个受支持的公开数据集（API-07）。 */
@@ -74,4 +74,29 @@ export interface DatasetList {
  */
 export function fetchDatasets(): Promise<DatasetList> {
   return apiGet<DatasetList>("/datasets");
+}
+
+export interface DatasetSampleItem {
+  commit_hash: string;
+  is_defect_introducing: boolean | null;
+}
+
+export interface DatasetSamplePage {
+  total: number;
+  page: number;
+  size: number;
+  items: DatasetSampleItem[];
+}
+
+export function fetchDatasetSamples(
+  datasetId: number,
+  page: number,
+  size: number,
+): Promise<DatasetSamplePage> {
+  const params = new URLSearchParams({ page: String(page), size: String(size) });
+  return apiGet<DatasetSamplePage>(`/datasets/${datasetId}/samples?${params.toString()}`);
+}
+
+export function deleteDataset(datasetId: number): Promise<{ deleted: number }> {
+  return apiDelete<{ deleted: number }>(`/datasets/${datasetId}`);
 }

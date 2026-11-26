@@ -385,9 +385,6 @@ describe("训练页", () => {
     expect(screen.getByText("0.812")).toBeTruthy();
     // 指标为 null 时显示「—」，不能显示 0
     expect(screen.getAllByText("—").length).toBeGreaterThan(0);
-    expect(screen.getByText("当前默认")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "查看风险提交" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "比较全部模型" })).toBeTruthy();
   });
 
   it("可发起两类特征集对比并展示两侧结果", async () => {
@@ -436,7 +433,11 @@ describe("训练页", () => {
 
     await screen.findByLabelText("树的数量");
     await userEvent.click(screen.getByRole("button", { name: "开始训练" }));
-    await screen.findByText("当前默认", {}, { timeout: 8000 });
+    await waitFor(
+      () =>
+        expect(document.querySelectorAll(".ant-table-row-expand-icon").length).toBe(2),
+      { timeout: 8000 },
+    );
 
     const expanders = document.querySelectorAll(".ant-table-row-expand-icon");
     expect(expanders.length).toBe(2);
@@ -462,21 +463,6 @@ describe("训练页", () => {
     await waitFor(() => expect(screen.getByText(/连接不稳定，正在自动重试/)).toBeTruthy(), {
       timeout: 15000,
     });
-  });
-
-  it("点击设为默认会下发对应的 model_run_id", async () => {
-    const calls = stubApi();
-    renderWithState(<TrainingPage />, { view: "training", repo: 7 });
-
-    await screen.findByLabelText("树的数量");
-    await userEvent.click(screen.getByRole("button", { name: "开始训练" }));
-
-    const button = await screen.findByRole("button", { name: "设为默认" }, { timeout: 8000 });
-    await userEvent.click(button);
-
-    await waitFor(() =>
-      expect(calls.some((c) => c.path.includes("/models/12/activate"))).toBe(true),
-    );
   });
 
   it("样本不足时把后端提示原样展示（含条数）", async () => {

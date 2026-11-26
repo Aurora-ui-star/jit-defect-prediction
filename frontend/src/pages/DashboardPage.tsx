@@ -14,7 +14,6 @@ import {
   fetchTrend,
 } from "../api/trend";
 import type {
-  ModelScope,
   ModuleRiskItem,
   TrendGranularity,
   TrendResponse,
@@ -38,7 +37,7 @@ interface MetricCardProps {
   label: string;
   value: ReactNode;
   suffix?: string;
-  note: ReactNode;
+  note?: ReactNode;
   tone: "blue" | "red" | "amber";
   marker: string;
   loading?: boolean;
@@ -73,7 +72,7 @@ function MetricCard({
             {value}
             {suffix && <span className="metric-card-suffix">{suffix}</span>}
           </div>
-          <div className="metric-card-note">{note}</div>
+          {note && <div className="metric-card-note">{note}</div>}
         </>
       )}
     </Card>
@@ -107,8 +106,6 @@ export function DashboardPage() {
   // 模块分布与趋势是两条独立的统计：前者不随粒度/窗口变化，只随仓库变化，
   // 所以单独维护状态，避免粒度切换时把模块图也一起闪成骨架屏。
   const [modules, setModules] = useState<ModuleRiskItem[]>([]);
-  const [modulesScope, setModulesScope] = useState<ModelScope | null>(null);
-  const [modulesModelRunId, setModulesModelRunId] = useState<number | null>(null);
   const [modulesLoading, setModulesLoading] = useState(false);
   const [modulesError, setModulesError] = useState<LoadError | null>(null);
 
@@ -158,8 +155,6 @@ export function DashboardPage() {
         if (!cancelled) {
           setModules(result.modules ?? []);
           // 滚动发布期间旧版本可能没有 model_scope，缺省按「本仓库模型」展示
-          setModulesScope(result.model_scope ?? "repo");
-          setModulesModelRunId(result.model_run_id ?? null);
         }
       })
       .catch((caught: unknown) => {
@@ -182,7 +177,6 @@ export function DashboardPage() {
   const noDefect = hasData && points.every((point) => point.defect_commits === 0);
   const selectedRepository =
     repositories.find((repo) => repo.id === repositoryId) ?? null;
-  const periodLabel = granularity === "week" ? "周" : "月";
 
   const changeGranularity = (next: string | number) => {
     const value = next as TrendGranularity;
@@ -196,7 +190,7 @@ export function DashboardPage() {
     <PageFrame
         eyebrow="质量洞察"
         title="缺陷引入趋势"
-        description="从时间维度观察缺陷引入率、提交活跃度与有缺陷占比，判断代码质量是在改善还是退化。"
+
         actions={
           <Button
             className="soft-button"
@@ -313,7 +307,6 @@ export function DashboardPage() {
               label="已分析提交总数"
               value={summary?.total_commits ?? 0}
               suffix="次"
-              note={<span className="muted">当前观察窗口内已完成特征提取与预测的提交</span>}
               tone="blue"
               marker="Σ"
               loading={loading && !summary}
@@ -322,9 +315,7 @@ export function DashboardPage() {
               label="缺陷引入比例"
               value={percent(summary?.defect_rate ?? 0)}
               note={
-                summary === undefined || summary.defect_rate_delta === null ? (
-                  <span className="muted">数据不足两期，暂无环比</span>
-                ) : (
+                summary === undefined || summary.defect_rate_delta === null ? null : (
                   <span
                     style={{
                       color:
@@ -335,7 +326,6 @@ export function DashboardPage() {
                   >
                     {summary.defect_rate_delta > 0 ? "↑" : "↓"}{" "}
                     {Math.abs(summary.defect_rate_delta * 100).toFixed(1)} 个百分点
-                    <span className="muted"> 较上{periodLabel}</span>
                   </span>
                 )
               }
@@ -347,11 +337,6 @@ export function DashboardPage() {
               label="有缺陷提交"
               value={summary?.high_risk_commits ?? 0}
               suffix="次"
-              note={
-                <span className="muted">
-                  占全部提交 {percent(summary?.high_risk_share ?? 0)}，建议优先审查
-                </span>
-              }
               tone="amber"
               marker="↗"
               loading={loading && !summary}
@@ -362,7 +347,6 @@ export function DashboardPage() {
             <Card
               className="panel-card chart-panel chart-panel-primary"
               title="缺陷引入率"
-              extra={<span className="panel-kicker">按{periodLabel}观察</span>}
             >
               {loading ? (
                 <Skeleton active paragraph={{ rows: 6 }} />
@@ -387,7 +371,6 @@ export function DashboardPage() {
             <Card
               className="panel-card chart-panel"
               title="提交活跃度"
-              extra={<span className="panel-kicker">各{periodLabel}提交数</span>}
             >
               {loading ? (
                 <Skeleton active paragraph={{ rows: 6 }} />
@@ -402,21 +385,13 @@ export function DashboardPage() {
           <Card
             className="panel-card chart-panel"
             title="按模块的风险分布"
-            extra={
-              <span className="panel-kicker">
-                条长=提交数 · 颜色=有缺陷占比
-                {modulesModelRunId !== null
-                  ? ` · ${describeModelScope(modulesScope ?? "repo")} #${modulesModelRunId}`
-                  : ""}
-              </span>
-            }
           >
             {modulesLoading ? (
               <Skeleton active paragraph={{ rows: 6 }} />
             ) : modulesError?.code === ERROR_CODES.PREDICTION_NOT_READY ? (
               <StateHint
                 kind="empty"
-                message="尚无默认模型，无法统计各模块的风险分布。训练并设置默认模型后即可查看。"
+                message="尚无生效模型，无法统计各模块的风险分布。完成训练后即可查看。"
                 action={
                   <Button type="primary" onClick={() => goTo({ view: "models" })}>
                     去模型管理
@@ -438,22 +413,18 @@ export function DashboardPage() {
             )}
           </Card>
 
-          <p className="form-hint dashboard-footnote">
-            提交数与缺陷引入量按{periodLabel}聚合；缺陷引入依据 SZZ 标注结果，
-            尚未标注的提交不计入缺陷引入。有缺陷提交只统计当前风险列表所用模型的预测。
-          </p>
 
           <WorkflowNext
             step="08 · 质量复盘"
             title="从趋势回到具体提交"
-            description="趋势负责发现质量退化，风险队列负责定位到具体提交、风险因素和可疑代码行。"
+
             actions={
               <>
                 <Button type="primary" onClick={() => goTo({ view: "risks" })}>
                   查看有缺陷提交
                 </Button>
                 <Button className="soft-button" onClick={() => goTo({ view: "models" })}>
-                  调整默认模型
+                  查看模型管理
                 </Button>
               </>
             }

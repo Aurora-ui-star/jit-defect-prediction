@@ -248,48 +248,6 @@ function CollapseGlyph({ collapsed }: { collapsed: boolean }) {
   );
 }
 
-const WORKFLOW_STEPS: { key: PageKey; label: string }[] = [
-  { key: "repositories", label: "接入仓库" },
-  { key: "datasets", label: "检查数据" },
-  { key: "training", label: "训练模型" },
-  { key: "evaluation", label: "评估指标" },
-  { key: "models", label: "设置默认" },
-  { key: "predict", label: "批量预测" },
-  { key: "risks", label: "审查风险" },
-  { key: "dashboard", label: "复盘趋势" },
-];
-
-/** 全局流程条：让用户始终知道当前处于 JIT 工作流的哪一步。 */
-function WorkflowGuide({
-  active,
-  onNavigate,
-}: {
-  active: PageKey;
-  onNavigate: (key: PageKey) => void;
-}) {
-  const current = navKeyOf(active);
-  const currentIndex = WORKFLOW_STEPS.findIndex((step) => step.key === current);
-  return (
-    <nav className="workflow-guide" aria-label="系统使用流程">
-      <span className="workflow-guide-title">使用流程</span>
-      <ol className="workflow-guide-steps">
-        {WORKFLOW_STEPS.map((step, index) => {
-          const state =
-            index === currentIndex ? "is-current" : index < currentIndex ? "is-done" : "";
-          return (
-            <li key={step.key} className={state || undefined}>
-              <button type="button" onClick={() => onNavigate(step.key)}>
-                <span className="workflow-step-index">{index + 1}</span>
-                <span>{step.label}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ol>
-    </nav>
-  );
-}
-
 function SidebarContent({
   selectedKey,
   collapsed,
@@ -415,8 +373,6 @@ export function AppLayout({
   collapsed: controlledCollapsed,
   onToggleCollapsed,
   preferencesNotice,
-  demoMode = false,
-  onToggleDemo,
   user,
   onSignOut,
   children,
@@ -624,21 +580,6 @@ export function AppLayout({
             ) : (
               <span className="topbar-context-pill">{context ?? "未选择仓库"}</span>
             )}
-            {onToggleDemo && (
-              <button
-                type="button"
-                className={
-                  demoMode
-                    ? "topbar-demo-button is-active"
-                    : "topbar-demo-button"
-                }
-                aria-pressed={demoMode}
-                aria-label={demoMode ? "关闭演示模式" : "开启演示模式"}
-                onClick={onToggleDemo}
-              >
-                {demoMode ? "演示数据" : "演示模式"}
-              </button>
-            )}
             <button
               type="button"
               className="topbar-icon-button"
@@ -664,15 +605,8 @@ export function AppLayout({
           </div>
         </header>
 
-        {demoMode && (
-          <div className="demo-mode-banner" role="status">
-            演示模式：训练、评估、预测和模型管理正在展示前端样例数据，不代表真实模型结果。
-          </div>
-        )}
-
         <main className="app-content">
           <div className="app-content-inner">
-            <WorkflowGuide active={active} onNavigate={navigate} />
             {children}
           </div>
         </main>

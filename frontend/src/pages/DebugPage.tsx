@@ -145,7 +145,7 @@ export function DebugPage() {
     <PageFrame
       eyebrow="验收与调试"
       title="调试台"
-      description="只读接口，不写库。用于核对深层语义特征是否进入模型与每个模型的训练指标。"
+
       actions={<Tag color="gold">临时</Tag>}
     >
 
@@ -198,13 +198,12 @@ export function DebugPage() {
             </Col>
           </Row>
 
-          <Card title="语义特征消融对比（同一时间切分 + 逻辑回归）" style={{ marginTop: 16 }}>
+          <Card title="语义特征消融对比" style={{ marginTop: 16 }}>
             {!ablation?.available && <p className="muted">{ablation?.reason ?? "暂无数据"}</p>}
             {ablation?.available && (
               <>
                 <p className="muted">
-                  训练 {ablation.train} 条 / 测试 {ablation.test} 条。结论仅代表线性模型在该切分下的表现，
-                  用于判断「加上语义维度后指标是否变化」。
+                  训练 {ablation.train} 条 / 测试 {ablation.test} 条
                 </p>
                 <Row gutter={[12, 12]}>
                   {(ablation.results ?? []).map((item) => (
