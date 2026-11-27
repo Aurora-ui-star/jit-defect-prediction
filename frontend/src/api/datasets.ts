@@ -79,6 +79,17 @@ export function fetchDatasets(): Promise<DatasetList> {
 export interface DatasetSampleItem {
   commit_hash: string;
   is_defect_introducing: boolean | null;
+  /**
+   * 作者与提交时间。
+   *
+   * 后端当前只返回哈希与标签，这两个字段为可选：前端按「有就显示」处理，
+   * 拿到 undefined 时列内显示「—」而不是整列消失——列消失会让用户以为
+   * 这份数据集根本没有这些信息，而实际只是接口还没补。
+   */
+  author?: string | null;
+  committed_at?: string | null;
+  /** Kamei 14 维特征；后端补齐后即可在表格里直接展示（见待办清单）。 */
+  features?: Record<string, number | null> | null;
 }
 
 export interface DatasetSamplePage {

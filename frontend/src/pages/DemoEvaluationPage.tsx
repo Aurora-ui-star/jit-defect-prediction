@@ -254,8 +254,8 @@ export function DemoEvaluationPage() {
 
         actions={
           <>
-            <Button type="primary" onClick={() => goTo({ view: "models" })}>
-              去模型管理
+            <Button type="primary" onClick={() => goTo({ view: "evaluation" })}>
+              去模型评估
             </Button>
             <Button className="soft-button" onClick={() => goTo({ view: "risks" })}>
               查看风险提交

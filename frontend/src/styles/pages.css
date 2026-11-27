@@ -2787,33 +2787,6 @@
   margin-inline: 4px;
 }
 
-.status-track {
-  height: 6px;
-  overflow: hidden;
-  background: var(--md-surface-container-high);
-  border-radius: var(--md-shape-full);
-}
-
-.status-fill {
-  height: 100%;
-  background: var(--md-primary);
-  border-radius: inherit;
-}
-
-.status-track-complete .status-fill {
-  background: var(--md-success);
-}
-
-.status-track-failed .status-fill {
-  background: var(--md-error);
-}
-
-.status-meta {
-  margin-top: 4px;
-  font-size: var(--text-xs);
-  color: var(--md-on-surface-variant);
-}
-
 .grid-legend {
   display: flex;
   flex-wrap: wrap;
@@ -3650,24 +3623,44 @@
   }
 }
 
-/* 训练来源切换：居中，不再拉满整行 */
+/* 来源切换按钮组：训练 / 数据集 / 预测三处共用。
+ *
+ * 列数自适应而不是写死 2 列：预测页的模型来源有 3 个选项，
+ * 写死 2 列会把第三个挤到第二行单独一个，看起来像漏了一格。
+ * `auto-fit + minmax` 让 2 个和 3 个都能一行排开，宽度自然均分。 */
 .training-source-switch {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  /* 120px 是能放下四个汉字加内边距的下限：预测页最多有 4 个来源，
+     取 150 时在常见内容宽度下会挤成「3 + 1」，最后一个独占一行 */
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
   margin-bottom: 22px;
 }
 
 .training-source-option {
-  height: 56px;
-  font-size: var(--text-md);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding: 0 16px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--md-on-surface-variant);
+  white-space: nowrap;
   cursor: pointer;
   background: var(--md-surface-container-low);
   border: 1px solid var(--md-outline-variant);
   border-radius: var(--md-shape-md);
-  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+/* 键盘聚焦时给可见焦点环，和问号保持一致 */
+.training-source-option:focus-visible {
+  outline: 2px solid var(--md-primary);
+  outline-offset: 2px;
 }
 
 .training-source-option:hover {
@@ -3825,14 +3818,25 @@
   align-items: end;
 }
 
-.predict-form-repo,
-.predict-form-source-row,
-.predict-form-model {
-  grid-column: auto;
+/* 「选择要预测的数据」区：字段与主按钮上下排布。
+   原来这里是 `.predict-form-actions { display: contents }`（当年给四列 grid 用的），
+   按钮被摊平进普通块流，于是紧贴在下拉框下沿，两者只隔 6px。
+   改成显式 flex 列布局，间距由 gap 统一控制。 */
+.predict-data-block {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.predict-data-block > .ui-field {
+  gap: 10px;
 }
 
 .predict-form-actions {
-  display: contents;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
 }
 
 /* 阈值面板：大数字 + 刻度滑杆 + 主按钮 */
@@ -4058,4 +4062,301 @@
 .threshold-input .ant-input-number-input {
   background: transparent !important;
   box-shadow: none !important;
+}
+
+/* ---- 训练集 / 测试集切分展示 ----
+   训练页最容易被误解的一处：用户以为系统随机挑了两堆提交。
+   用一根比例条 + 一句规则说明把「按时间切一刀」讲清楚。 */
+.split-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 10px;
+  background: var(--md-surface-container-low);
+}
+
+.split-summary-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+}
+
+.split-bar {
+  display: flex;
+  height: 28px;
+  border-radius: 8px;
+  overflow: hidden;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.split-bar-train {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.split-bar-test {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--md-tertiary-container);
+  color: var(--md-on-tertiary-container);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.split-bar-legend {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--md-on-surface-variant);
+}
+
+/* 表单字段下的补充说明（不是错误，只是约束） */
+.ui-field-hint {
+  font-size: 11.5px;
+  color: var(--md-on-surface-variant);
+}
+
+/* ---- 预测页：模型选择与数据来源 ----
+   重做后按「先选模型、再选数据」两步走，宽度要撑满卡片，不再挤在一行。 */
+.predict-form-model-wide {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 520px;
+}
+
+.predict-foot-note {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--md-on-surface-variant);
+}
+
+/* 风险概览卡片里的「本页最可疑」是一个可点数字，样式上要像数字而不是按钮 */
+/* 概览卡里唯一可点的数字。
+ *
+ * 这份样式必须和 `.risk-overview-card strong` 对齐（字号、行高、上间距），
+ * 否则同一排四张卡里，只有这一张的数字变小、位置往上飘，
+ * 看起来像卡片没渲染完。
+ * 用 `font: inherit` 之类的继承是拿不到 strong 那套排版的，
+ * 因为 strong 的样式挂在标签选择器上，button 匹配不到。 */
+.risk-overview-link {
+  display: block;
+  margin-top: 8px;
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: inherit;
+  font-size: var(--text-3xl);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  color: var(--md-on-surface);
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 4px;
+}
+
+.risk-overview-link:disabled {
+  cursor: default;
+  text-decoration: none;
+}
+
+.risk-overview-link:not(:disabled):hover {
+  color: var(--md-primary);
+}
+
+/* 概览卡片的标签要能容纳问号，避免被省略号截断 */
+.risk-overview-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  flex-wrap: nowrap;
+}
+
+/* 可疑理由：单行截断 + 悬停看全文。
+   之前没有约束，一句长理由会把表格横向撑开，整页出现横向滚动条。 */
+.localization-reason {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- 模块分布图例 ----
+   图表本身只用「长度 + 颜色深浅」两个编码，必须配一行图例，
+   否则用户不知道深色代表什么。 */
+.module-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--md-outline-variant);
+  font-size: 11.5px;
+  color: var(--md-on-surface-variant);
+}
+
+.module-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.module-legend-bar {
+  display: inline-block;
+  width: 22px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--md-primary);
+}
+
+.module-legend-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.module-legend-swatch.is-light {
+  background: color-mix(in srgb, var(--md-error) 24%, var(--md-surface));
+}
+
+.module-legend-swatch.is-dark {
+  background: var(--md-error);
+}
+
+/* ---- 风险页头部徽标区：模型 + 缺陷阈值 ----
+   阈值和模型必须并排展示：两者共同决定「哪些提交被判为有缺陷」，
+   分开放在两处会让人以为阈值只是模型的一个属性。 */
+.risk-head-badges {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.risk-threshold-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 11px;
+  font-size: var(--text-xs);
+  color: var(--md-on-surface-variant);
+  background: var(--md-surface-container-high);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-full);
+}
+
+.risk-threshold-caption {
+  color: var(--md-on-surface-variant);
+}
+
+.risk-threshold-value {
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-sm);
+  color: var(--md-on-surface);
+}
+
+/* 来源（本仓库 / 全局默认）用弱一档的颜色，不抢数值 */
+.risk-threshold-source {
+  padding-left: 6px;
+  border-left: 1px solid var(--md-outline-variant);
+  color: var(--md-on-surface-variant);
+}
+
+/* ---- 多选 Select 的垂直居中 ----
+   单选的居中规则写在 .ant-select-single 上，多选走的是另一套 DOM，
+   于是出现了「多选框比文字高，文字贴着上沿」的错位。
+   这里把多选也对齐到 42px 并居中，同时让内部条目容器一起垂直居中，
+   否则选中标签会往上挤。 */
+.ant-select.ant-select-multiple .ant-select-selector {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  padding-block: 4px;
+  padding-inline: 11px;
+}
+
+.ant-select.ant-select-multiple .ant-select-selection-overflow {
+  align-items: center;
+  row-gap: 4px;
+}
+
+/* 占位文字在多选里是绝对定位的，高度由内容撑开时会偏上，
+   改成随内容流居中，位置就跟着选择器一起走 */
+.ant-select.ant-select-multiple .ant-select-selection-placeholder {
+  position: static;
+  transform: none;
+  inset-inline: auto;
+  margin-inline-start: 0;
+  line-height: 24px;
+}
+
+/* ---- 预测页表单：拉开行距 ----
+   原来「模型来源」标签、按钮组、「使用模型」标签三层紧贴，
+   两组之间只有 0 间距，读起来像同一块内容被硬切开。
+   这里给每个字段之间 20px，标签与自身控件之间 8px，
+   形成「一组是一组」的视觉分组。 */
+.predict-form-source-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 20px 24px;
+  margin-bottom: 20px;
+}
+
+.predict-form-source-row > .ui-field {
+  gap: 8px;
+  /* 必须显式给 flex 基准宽度：auto-fit 的列数由容器宽度决定，
+     而容器宽度又由内容撑开，只靠内容会算成「一行放一个」，
+     结果四个按钮竖着排下来。给 100% 基准让容器先占满，
+     网格再按剩余宽度决定一行放几个。 */
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+/* 数据集下拉只在选「数据集模型」时出现，和来源按钮并排，
+   让它自己占一行宽度的一半即可 */
+.predict-form-source-row > .predict-form-dataset {
+  flex: 0 1 260px;
+}
+
+/* 按钮组自带 22px 下边距是为了下面接表单；在这一行里由父级统一控制，
+   否则会出现「组内 22 + 组间 20」的双倍空档 */
+.predict-form-source-row .training-source-switch {
+  margin-bottom: 0;
+}
+
+.predict-form-model-wide {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* 模型下拉下的「显示历史模型」开关。
+   它是对这个字段的补充说明，不该像筛选栏里那样占 42px 高，
+   否则下拉与开关之间会空出一大块。 */
+.predict-model-history {
+  gap: 8px;
+  min-height: 0;
+  margin-top: 2px;
 }

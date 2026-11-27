@@ -11,7 +11,10 @@ import { PAGE_LABELS } from "./pageLabels";
  *
  * 扩展而不重命名既有值——`App.tsx` 的 `PAGE_LABELS`、URL 参数与既有用例都引用这些字面量，
  * 改名会牵出一串与本变更无关的改动。
- * `debug` 为临时调试页（变更 add-debug-console，测试后删除）。
+ *
+ * `gridcheck`（九宫格自检）与 `debug`（调试台）已按需求下架：
+ * 前者是开发期的验收对照页，功能上线后由各页面自身的问号说明承担同样职责；
+ * 后者是临时调试页，本就标注「测试后删除」。相关路由与页面文件已一并移除。
  */
 export type PageKey =
   | "repositories"
@@ -21,10 +24,7 @@ export type PageKey =
   | "datasets"
   | "training"
   | "evaluation"
-  | "models"
-  | "predict"
-  | "gridcheck"
-  | "debug";
+  | "predict";
 
 export type ThemeMode = "light" | "dark";
 
@@ -71,10 +71,7 @@ type NavIcon =
   | "datasets"
   | "training"
   | "evaluation"
-  | "models"
-  | "predict"
-  | "gridcheck"
-  | "debug";
+  | "predict";
 
 interface NavItem {
   key: PageKey;
@@ -110,8 +107,12 @@ const NAV_GROUPS: NavGroup[] = [
     title: "模型构建",
     items: [
       { key: "training", label: "模型训练", hint: "算法与超参", icon: "training" },
-      { key: "evaluation", label: "模型评估", hint: "阈值与指标", icon: "evaluation" },
-      { key: "models", label: "模型管理", hint: "对比与生效", icon: "models" },
+      {
+        key: "evaluation",
+        label: "模型评估与管理",
+        hint: "比指标 · 删模型",
+        icon: "evaluation",
+      },
     ],
   },
   {
@@ -124,19 +125,6 @@ const NAV_GROUPS: NavGroup[] = [
   {
     title: "质量复盘",
     items: [{ key: "dashboard", label: "趋势概览", hint: "质量走向", icon: "dashboard" }],
-  },
-  {
-    title: "验收与调试",
-    items: [
-      {
-        key: "gridcheck",
-        label: "九宫格自检",
-        hint: "验收对照",
-        icon: "gridcheck",
-        badge: "验收",
-      },
-      { key: "debug", label: "调试台", hint: "临时，测试后删除", icon: "debug", badge: "临时" },
-    ],
   },
 ];
 
@@ -190,28 +178,10 @@ function NavGlyph({ kind }: { kind: NavIcon }) {
           <path d="m7 13 3-3.4 2.4 2L17 6" />
         </svg>
       );
-    case "models":
-      return (
-        <svg viewBox="0 0 20 20" aria-hidden="true">
-          <rect x="2.6" y="6.4" width="6" height="6" rx="1.2" />
-          <rect x="11.4" y="2.6" width="6" height="6" rx="1.2" />
-          <rect x="11.4" y="11.4" width="6" height="6" rx="1.2" />
-          <path d="M8.6 9.4h2.8M8.6 9.4V14h2.8" />
-        </svg>
-      );
     case "predict":
       return (
         <svg viewBox="0 0 20 20" aria-hidden="true">
           <path d="M3 10h4.2l2-5 2.6 10 2-5H17" />
-        </svg>
-      );
-    case "gridcheck":
-      return (
-        <svg viewBox="0 0 20 20" aria-hidden="true">
-          <rect x="3" y="3" width="5.4" height="5.4" rx="1.2" />
-          <rect x="11.6" y="3" width="5.4" height="5.4" rx="1.2" />
-          <rect x="3" y="11.6" width="5.4" height="5.4" rx="1.2" />
-          <path d="m12 14.4 1.6 1.6 3-3.2" />
         </svg>
       );
     default:

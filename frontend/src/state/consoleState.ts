@@ -2,7 +2,7 @@
  * 控制台的页面状态，唯一来源是 URL。
  *
  * 为什么这么做：页面状态原先散落在各处——`App`、`RiskListPage`、`DatasetPage`、
- * `TrainingPage`、`DebugPage` 各自持有一份 `repositoryId`，页面的筛选条件（风险等级、
+ * `TrainingPage` 等页面各自持有一份 `repositoryId`，页面的筛选条件（风险等级、
  * 排序、页码）则是组件内部 `useState`。后果有三个，都能在界面上直接看到：
  *
  * 1. 在数据集页选了仓库，切到训练页要重新选一遍；顶栏写着仓库 A、页面下拉却是 B；
@@ -33,10 +33,7 @@ export type ConsoleView =
   | "datasets"
   | "training"
   | "evaluation"
-  | "models"
-  | "predict"
-  | "gridcheck"
-  | "debug";
+  | "predict";
 
 export interface ConsoleState {
   view: ConsoleView;
@@ -81,10 +78,7 @@ const VIEWS: readonly ConsoleView[] = [
   "datasets",
   "training",
   "evaluation",
-  "models",
   "predict",
-  "gridcheck",
-  "debug",
 ];
 
 /** 提交级筛选只有「有缺陷 / 无缺陷」两种；旧链接里的 MEDIUM 视为不筛选。 */

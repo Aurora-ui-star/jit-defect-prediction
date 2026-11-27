@@ -124,7 +124,7 @@ describe("AppLayout", () => {
     expect(onNavigate).toHaveBeenCalledWith("dashboard");
   });
 
-  it("十个页面条目齐全，并按业务分组", () => {
+  it("导航条目齐全，并按业务分组", () => {
     renderLayout();
 
     const nav = screen.getByRole("navigation", { name: "主导航" });
@@ -134,26 +134,27 @@ describe("AppLayout", () => {
       "风险提交",
       "趋势概览",
       "模型训练",
-      "模型评估",
-      "模型管理",
+      "模型评估与管理",
       "预测",
-      "调试台",
     ]) {
       // 锚定开头：否则「数据集」会同时匹配到「预测 / 选数据集」这一条的说明文字
       expect(within(nav).getByRole("button", { name: new RegExp(`^${label}`) })).toBeTruthy();
     }
 
-    for (const group of ["数据准备", "模型构建", "预测与审查", "质量复盘", "验收与调试"]) {
+    for (const group of ["数据准备", "模型构建", "预测与审查", "质量复盘"]) {
       expect(within(nav).getByText(group)).toBeTruthy();
     }
   });
 
-  it("调试台标注为临时页面", () => {
+  it("已下架的验收与调试分组不再出现在导航里", () => {
     renderLayout();
 
     const nav = screen.getByRole("navigation", { name: "主导航" });
-    const debugItem = within(nav).getByRole("button", { name: /调试台/ });
-    expect(within(debugItem).getByText("临时")).toBeTruthy();
+    // 九宫格自检与调试台已按需求移除；同时「模型管理」已合并进模型评估
+    expect(within(nav).queryByText("验收与调试")).toBeNull();
+    expect(within(nav).queryByRole("button", { name: /九宫格自检/ })).toBeNull();
+    expect(within(nav).queryByRole("button", { name: /调试台/ })).toBeNull();
+    expect(within(nav).queryByRole("button", { name: /^模型管理/ })).toBeNull();
   });
 
   it("详情页高亮「风险提交」而不是自己", () => {

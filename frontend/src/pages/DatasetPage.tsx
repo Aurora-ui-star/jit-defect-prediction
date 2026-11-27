@@ -9,6 +9,7 @@ import {
   Tag,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
+import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { asApiError } from "../api/client";
@@ -17,7 +18,6 @@ import {
   fetchLabelStats,
   fetchSampleStats,
   fetchSamples,
-  fetchSzzTrace,
   exportSamples,
   runCleaning,
 } from "../api/samples";
@@ -30,10 +30,9 @@ import type {
   SampleItem,
   SamplePage,
   SampleStats,
-  SzzTrace,
 } from "../api/samples";
 import { DistributionCompare } from "../components/charts/DistributionCompare";
-import { LabelRateChart } from "../components/charts/LabelRateChart";
+import { LabelRateChart, LabelRateTip } from "../components/charts/LabelRateChart";
 import { PublicDatasetManager } from "../components/PublicDatasetManager";
 import { FilterBar } from "../components/console/FilterBar";
 import { PageFrame } from "../components/console/PageFrame";
@@ -44,7 +43,10 @@ import { goTo, setConsoleState, useConsoleState } from "../state/consoleState";
 import { useRepositories } from "../state/repositories";
 import { StateHint } from "../components/StateHint";
 import { TablePagination } from "../components/TablePagination";
-import { FEATURE_META, formatFeatureValue } from "../utils/features";
+import { FEATURE_META } from "../utils/features";
+import { FEATURE_SET_FILTER_OPTIONS } from "../utils/featureSet";
+import { FEATURE_SCROLL_WIDTH, featureColumns } from "../components/FeatureColumns";
+import { HelpTip, LabelWithTip } from "../components/HelpTip";
 import { formatAuthor, formatDateTime } from "../utils/format";
 import { sanitizeFilename, saveBlob } from "../utils/download";
 import { usePersistedSetting } from "../hooks/usePersistedSetting";
@@ -64,10 +66,8 @@ const CLEANING_STEPS: { value: CleaningStep; label: string; hint: string }[] = [
   },
 ];
 
-const FEATURE_SET_OPTIONS: { value: FeatureSet; label: string }[] = [
-  { value: "kamei14", label: "仅 Kamei 14 维" },
-  { value: "kamei14+semantic", label: "14 维 + 代码语义" },
-];
+const FEATURE_SET_OPTIONS: { value: FeatureSet; label: string }[] =
+  FEATURE_SET_FILTER_OPTIONS as { value: FeatureSet; label: string }[];
 
 interface CleaningDraft {
   steps: CleaningStep[];
@@ -91,71 +91,32 @@ function formatRate(rate: number | null): string {
   return rate === null ? "—" : `${(rate * 100).toFixed(1)}%`;
 }
 
-/** 统计数字卡片。 */
-function StatTile({ label, value, hint }: { label: string; value: string; hint?: string }) {
+/**
+ * 统计数字卡片。
+ *
+ * `tip` 用来放「这个数字怎么算的」。这页四个数字都容易被误读
+ * （尤其是「正例率」——分母是已标注数而不是样本总数），
+ * 但一条条写成灰色小字会把页面变成说明书，所以统一收进问号里。
+ */
+function StatTile({
+  label,
+  value,
+  hint,
+  tip,
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+  tip?: ReactNode;
+}) {
   return (
     <div className="stat-tile ui-kpi">
-      <span className="stat-tile-label ui-kpi-label">{label}</span>
+      <span className="stat-tile-label ui-kpi-label">
+        {label}
+        {tip && <HelpTip title={label}>{tip}</HelpTip>}
+      </span>
       <strong className="stat-tile-value ui-kpi-value">{value}</strong>
       {hint && <span className="stat-tile-hint ui-kpi-hint">{hint}</span>}
-    </div>
-  );
-}
-
-/** 展开行里的 14 维特征表。 */
-function FeatureDetail({ features }: { features: SampleItem["features"] }) {
-  return (
-    <div className="feature-detail">
-      <table className="feature-detail-table">
-        <thead>
-          <tr>
-            <th>特征</th>
-            <th>名称</th>
-            <th>取值</th>
-          </tr>
-        </thead>
-        <tbody>
-          {FEATURE_META.map((meta) => (
-            <tr key={meta.key}>
-              <td>{meta.short}</td>
-              <td>{meta.name}</td>
-              <td>{formatFeatureValue(features[meta.key], meta.kind)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-/** 标注溯源区块：按需加载，避免一次拉满整页。 */
-function SzzPanel({ trace, loading }: { trace: SzzTrace | undefined; loading: boolean }) {
-  if (loading) return <p className="muted">正在读取标注溯源…</p>;
-  if (!trace) return null;
-
-  if (!trace.labeled || trace.fix_commits.length === 0) {
-    return (
-      <p className="muted">该提交没有可回溯的修复提交。</p>
-    );
-  }
-
-  return (
-    <div className="szz-panel">
-      <p className="szz-head">
-        缺陷类型：<strong>{trace.defect_type ?? "未分类"}</strong>
-      </p>
-      <ol className="szz-chain">
-        {trace.fix_commits.map((commit) => (
-          <li className="szz-node" key={commit.commit_hash}>
-            <span className="szz-node-kicker">修复提交</span>
-            <code className="mono">{commit.commit_hash.slice(0, 10)}</code>
-            <span className="muted">
-              {formatAuthor(commit.author)} · {formatDateTime(commit.committed_at)} · 改动{" "}
-              {commit.changed_lines} 行
-            </span>
-          </li>
-        ))}
-      </ol>
     </div>
   );
 }
@@ -174,7 +135,6 @@ export function DatasetPage() {
   const repositoryId = consoleState.repo;
   const featureSet = consoleState.featureSet;
   const { items: repositories, reload: reloadRepositories } = useRepositories();
-  const [labeledOnly, setLabeledOnly] = useState(false);
   const [mode, setMode] = useState<"repo" | "public">("repo");
 
   const [page, setPage] = useState(1);
@@ -199,8 +159,6 @@ export function DatasetPage() {
   const [before, setBefore] = useState<FeatureDistribution | null>(null);
   const [after, setAfter] = useState<FeatureDistribution | null>(null);
 
-  const [traces, setTraces] = useState<Record<string, SzzTrace | null>>({});
-  const [traceLoading, setTraceLoading] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
 
   /** 统计与样本一起刷新，保证「四个数字」与「表格总数」不矛盾。 */
@@ -215,7 +173,6 @@ export function DatasetPage() {
             page: targetPage,
             size: pageSize,
             featureSet,
-            labeledOnly,
           }),
           fetchSampleStats(repositoryId, featureSet),
         ]);
@@ -229,7 +186,7 @@ export function DatasetPage() {
         setLoading(false);
       }
     },
-    [repositoryId, featureSet, labeledOnly, pageSize],
+    [repositoryId, featureSet, pageSize],
   );
 
   // 未选仓库前不发起样本查询（规格：选定后才查询）
@@ -313,7 +270,6 @@ export function DatasetPage() {
   const handleRepositoryChange = (value: number) => {
     setConsoleState({ repo: value });
     setCleaning(null);
-    setTraces({});
   };
 
   const handleFeatureSetChange = (value: FeatureSet) => {
@@ -345,20 +301,6 @@ export function DatasetPage() {
     }
   };
 
-  const handleTrace = async (commitHash: string) => {
-    if (repositoryId === null) return;
-    setTraceLoading(commitHash);
-    try {
-      const trace = await fetchSzzTrace(commitHash, repositoryId);
-      setTraces((current) => ({ ...current, [commitHash]: trace }));
-    } catch (cause) {
-      setTraces((current) => ({ ...current, [commitHash]: null }));
-      setError(asApiError(cause).message);
-    } finally {
-      setTraceLoading(null);
-    }
-  };
-
   const handleExport = async () => {
     if (repositoryId === null || exporting) return;
     setExporting(true);
@@ -377,35 +319,44 @@ export function DatasetPage() {
     }
   };
 
+  /**
+   * 样本表：左侧 4 列提交信息 + 右侧 14 维特征直接摊平。
+   *
+   * 特征不再藏进展开行——这页是做数据质量检查的，值不值得看就在于
+   * 「这一页里谁的改动量、熵、经验值明显偏离」，收起来就得逐条点开才能比。
+   */
   const columns = useMemo<ColumnsType<SampleItem>>(
     () => [
       {
         title: "提交",
         dataIndex: "commit_hash",
+        width: 110,
+        fixed: "left" as const,
         render: (hash: string) => <code className="mono">{hash.slice(0, 10)}</code>,
       },
       {
         title: "作者",
         dataIndex: "author",
+        width: 110,
         render: (author: string | null) => formatAuthor(author),
       },
       {
         title: "提交时间",
         dataIndex: "committed_at",
-        align: "center",
+        width: 150,
+        align: "center" as const,
         render: (value: string) => formatDateTime(value),
       },
       {
         title: "缺陷标签",
         dataIndex: "label",
-        width: 110,
-        align: "center",
+        width: 96,
+        align: "center" as const,
         render: (label: boolean | null) => <LabelTag label={label} />,
       },
+      ...featureColumns<SampleItem>(),
     ],
-    // handleTrace 依赖 repositoryId，随之下面的依赖足够
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [repositoryId],
+    [],
   );
 
   const distributionBins = FEATURE_META.map((meta) => ({
@@ -481,7 +432,17 @@ export function DatasetPage() {
             />
           </div>
           <div className="filter-block">
-            <span className="filter-label">特征集</span>
+            <span className="filter-label">
+              <LabelWithTip label="特征集" title="两套特征口径">
+                <p>
+                  <strong>Kamei 14 维</strong>：改动规模、熵、作者经验等 14 个人能读懂的量。
+                </p>
+                <p>
+                  <strong>14 维 + 代码语义</strong>：在上面的基础上，再加上把改动内容编码成的语义向量。
+                </p>
+                <p>同一批提交在两套口径下算出的分布、训练出的模型都不同，切换后表格会重新加载。</p>
+              </LabelWithTip>
+            </span>
             <Select
               aria-label="特征集"
               style={{ width: "100%" }}
@@ -489,17 +450,6 @@ export function DatasetPage() {
               onChange={handleFeatureSetChange}
               options={FEATURE_SET_OPTIONS}
             />
-          </div>
-          <div className="filter-block filter-check">
-            <Checkbox
-              checked={labeledOnly}
-              onChange={(event) => {
-                setLabeledOnly(event.target.checked);
-                setPage(1);
-              }}
-            >
-              只看已标注
-            </Checkbox>
           </div>
         </FilterBar>
       </SectionCard>
@@ -509,12 +459,41 @@ export function DatasetPage() {
       )}
 
       <div className="stat-row">
-        <StatTile label="样本总数" value={stats ? String(stats.total) : "—"} />
-        <StatTile label="已标注" value={stats ? String(stats.labeled) : "—"} />
-        <StatTile label="缺陷样本" value={stats ? String(stats.defects) : "—"} />
+        <StatTile
+          label="样本总数"
+          value={stats ? String(stats.total) : "—"}
+          tip={<p>该仓库已经算出特征、可以拿去训练的提交数。</p>}
+        />
+        <StatTile
+          label="已标注"
+          value={stats ? String(stats.labeled) : "—"}
+          tip={
+            <p>
+              其中已经通过 SZZ 回溯判定出「是否引入缺陷」的条数。
+              剩下的提交还没标注，暂时不能参与训练。
+            </p>
+          }
+        />
+        <StatTile
+          label="缺陷样本"
+          value={stats ? String(stats.defects) : "—"}
+          tip={<p>已标注样本里，判定为<strong>引入了缺陷</strong>的提交条数。</p>}
+        />
         <StatTile
           label="正例率"
           value={stats ? formatRate(stats.positive_rate) : "—"}
+          tip={
+            <>
+              <p>
+                计算公式：<strong>缺陷样本 ÷ 已标注样本</strong>。
+              </p>
+              <p>
+                注意分母是「已标注」而不是「样本总数」——拿总数当分母会把比例算低，
+                看起来像是缺陷变少了。
+              </p>
+              <p>没有任何已标注样本时显示「—」，而不是 0%。</p>
+            </>
+          }
         />
       </div>
 
@@ -544,33 +523,7 @@ export function DatasetPage() {
               dataSource={samples?.items ?? []}
               columns={columns}
               pagination={false}
-              expandable={{
-                expandedRowRender: (row) => {
-                  const requested = Object.prototype.hasOwnProperty.call(
-                    traces,
-                    row.commit_hash,
-                  );
-                  return (
-                    <>
-                      <FeatureDetail features={row.features} />
-                      {requested ? (
-                        <SzzPanel
-                          trace={traces[row.commit_hash] ?? undefined}
-                          loading={traceLoading === row.commit_hash}
-                        />
-                      ) : (
-                        <Button
-                          size="small"
-                          loading={traceLoading === row.commit_hash}
-                          onClick={() => void handleTrace(row.commit_hash)}
-                        >
-                          查看标注溯源
-                        </Button>
-                      )}
-                    </>
-                  );
-                },
-              }}
+              scroll={{ x: FEATURE_SCROLL_WIDTH }}
             />
             {samples && samples.total > pageSize && (
               <TablePagination
@@ -680,7 +633,11 @@ export function DatasetPage() {
       </SectionCard>
 
       <SectionCard
-        title="按年正例率"
+        title={
+          <LabelWithTip label="按年正例率" title="这张图在回答什么">
+            <LabelRateTip />
+          </LabelWithTip>
+        }
       >
         {labelStats ? (
           <LabelRateChart buckets={labelStats.buckets} />

@@ -321,52 +321,29 @@ describe("数据集页", () => {
     expect(screen.getByText(/清洗前（100 条）/)).toBeTruthy();
   });
 
-  it("展开样本可看 14 维特征", async () => {
+  it("14 维特征直接摊在样本表里，不需要点开", async () => {
     stubApi();
     render(<DatasetPage />);
 
     await screen.findByText("e02e001090");
-    const expand = document.querySelectorAll(".ant-table-row-expand-icon")[0];
-    await userEvent.click(expand as HTMLElement);
-
-    expect(await screen.findByText("修改子系统数")).toBeTruthy();
-    expect(screen.getByText("变更熵")).toBeTruthy();
+    // 表头直接出现全部 14 个特征短名（不再藏进展开行）
+    // 用 columnheader 定位表头：同一批短名也出现在下方「分布特征」下拉的选项里，
+    // 按纯文本查会命中多处。
+    for (const short of ["NS", "ND", "NF", "Entropy", "LA", "LD", "LT", "FIX", "NDEV", "AGE", "SEXP", "REXP", "EXP", "NUC"]) {
+      expect(
+        screen.getAllByRole("columnheader").some((th) => th.textContent?.startsWith(short)),
+      ).toBe(true);
+    }
+    // 也不再存在「展开」按钮
+    expect(document.querySelectorAll(".ant-table-row-expand-icon").length).toBe(0);
   });
 
-  it("查看标注溯源时展示修复提交链路", async () => {
+  it("「只看已标注」筛选已移除，不再出现在筛选栏", async () => {
     stubApi();
     render(<DatasetPage />);
-
     await screen.findByText("e02e001090");
-    await userEvent.click(document.querySelectorAll(".ant-table-row-expand-icon")[0] as HTMLElement);
-    await userEvent.click(await screen.findByRole("button", { name: "查看标注溯源" }));
 
-    expect(await screen.findByText("功能缺陷")).toBeTruthy();
-    expect(screen.getByText("abc1234567")).toBeTruthy();
-  });
-
-  it("无溯源链路时明确说明，而不是显示空列表", async () => {
-    stubApi({
-      "/szz": {
-        code: 0,
-        message: "ok",
-        traceId: "t",
-        data: {
-          commit_hash: "c7975b456f1c3775bbca2f8d19e02f23de9c86e0",
-          labeled: false,
-          is_defect_introducing: null,
-          defect_type: null,
-          fix_commits: [],
-        },
-      },
-    });
-    render(<DatasetPage />);
-
-    await screen.findByText("e02e001090");
-    await userEvent.click(document.querySelectorAll(".ant-table-row-expand-icon")[0] as HTMLElement);
-    await userEvent.click(await screen.findByRole("button", { name: "查看标注溯源" }));
-
-    expect(await screen.findByText("该提交没有可回溯的修复提交。")).toBeTruthy();
+    expect(screen.queryByText("只看已标注")).toBeNull();
   });
 
   it("按年正例率里无标注年份不画成 0", async () => {
@@ -387,7 +364,7 @@ describe("数据集页", () => {
 
     const featureSetSelect = screen.getByRole("combobox", { name: "特征集" });
     await userEvent.click(featureSetSelect);
-    await userEvent.click(await screen.findByTitle("14 维 + 代码语义"));
+    await userEvent.click(await screen.findByTitle("Kamei 14 维 + 代码语义"));
 
     await waitFor(() =>
       expect(

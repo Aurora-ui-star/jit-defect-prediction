@@ -132,11 +132,13 @@ export async function apiDelete<T>(path: string): Promise<T> {
 export async function apiUpload<T>(
   path: string,
   body: BodyInit,
-  contentType = "text/csv; charset=utf-8",
+  contentType: string | null = "text/csv; charset=utf-8",
 ): Promise<T> {
+  // `contentType` 传 null 时不写该头，交给浏览器自己补：
+  // multipart/form-data 的 boundary 由浏览器生成，手写会把 boundary 丢掉，后端解析失败。
   const resp = await fetch(`${BASE_URL}${path}`, {
     method: "POST",
-    headers: authHeaders({ "Content-Type": contentType }),
+    headers: contentType === null ? authHeaders() : authHeaders({ "Content-Type": contentType }),
     body,
   });
   const envelope = await readEnvelope<T>(resp);

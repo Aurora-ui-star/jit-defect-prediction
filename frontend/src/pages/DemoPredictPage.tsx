@@ -177,7 +177,7 @@ export function DemoPredictPage() {
               >
                 查看风险提交
               </Button>
-              <Button className="soft-button" onClick={() => goTo({ view: "models" })}>
+              <Button className="soft-button" onClick={() => goTo({ view: "evaluation" })}>
                 更换预测模型
               </Button>
             </>

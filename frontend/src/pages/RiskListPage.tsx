@@ -25,12 +25,13 @@ import {
 import { TablePagination } from "../components/TablePagination";
 import { ProbabilityBar } from "../components/ProbabilityBar";
 import { RiskLevelTag } from "../components/RiskLevelTag";
+import { HelpTip, LabelWithTip } from "../components/HelpTip";
 import { StateHint } from "../components/StateHint";
 import { sanitizeFilename, saveBlob } from "../utils/download";
 import { usePersistedSetting } from "../hooks/usePersistedSetting";
 import { useAutoRefresh } from "../hooks/useAutoRefresh";
 import { formatAuthor, formatDateTime } from "../utils/format";
-import { parseRiskLevel } from "../utils/risk";
+import { DEFECT_THRESHOLD, parseRiskLevel } from "../utils/risk";
 import type { RiskLevel } from "../utils/risk";
 import {
   DEFAULT_RISK_SORT,
@@ -257,17 +258,35 @@ export function RiskListPage() {
     ? emptyKindOf({ total: data.total, itemCount: data.items.length, filterLevel: level })
     : "none";
   const pageItems = data?.items ?? [];
-  const highOnPage = pageItems.filter((item) => item.risk_level === "HIGH").length;
-  const averageProbability =
-    pageItems.length === 0
-      ? null
-      : pageItems.reduce((sum, item) => sum + item.risk_probability, 0) / pageItems.length;
   const totalPages = data ? Math.max(1, Math.ceil(data.total / size)) : null;
   const priorityItems = [...pageItems]
     .sort((left, right) => right.risk_probability - left.risk_probability)
     .slice(0, 5);
-  const formatMetric = (value: number | null | undefined) =>
-    value === null || value === undefined ? "—" : value.toFixed(3);
+  /**
+   * 全库的缺陷提交数来自仓库行（`high_risk_commits`），不是当前页。
+   *
+   * 之前这里显示的是「当前页有缺陷 N 条」，翻页就变——用户看到 3 条会以为
+   * 整个仓库只有 3 条要审。改成展示全量之后，这个数字才是「还剩多少活」。
+   */
+  const repoDefects = currentRepository?.high_risk_commits ?? null;
+  const repoCommits = currentRepository?.commits ?? null;
+  const defectShare =
+    repoDefects === null || repoCommits === null || repoCommits === 0
+      ? null
+      : repoDefects / repoCommits;
+  /** 本页最可疑的一条：卡片里直接给出哈希，点进去就是详情。 */
+  const topItem = priorityItems[0] ?? null;
+
+  /**
+   * 当前生效的缺陷阈值。
+   *
+   * 列表里每条提交都带着「缺陷概率」和「风险等级」，但等级不是概率自己长出来的——
+   * 是拿概率跟一个阈值比出来的。不把阈值写出来，用户看到某条 0.62 被判「无缺陷」
+   * 会直接怀疑模型算错了。来源有两个：仓库单独配置的覆盖值，或全局默认 0.5。
+   */
+  const repoThreshold = currentRepository?.threshold ?? null;
+  const threshold = repoThreshold ?? DEFECT_THRESHOLD;
+  const thresholdFromRepo = repoThreshold !== null;
 
   const columns: ColumnsType<RiskPredictionItem> = [
     {
@@ -286,7 +305,22 @@ export function RiskListPage() {
       ),
     },
     {
-      title: "缺陷概率",
+      title: (
+        <span className="feature-col-head">
+          缺陷概率
+          <HelpTip title="概率与等级的关系">
+            <p>模型给出的这条提交引入缺陷的可能性，0 到 1 之间的原始分数。</p>
+            <p>
+              右侧的风险等级由这个概率和<strong>缺陷阈值 {threshold.toFixed(2)}</strong>
+              比较得出：达到阈值判为高风险，也就是有缺陷；低于阈值判为无缺陷。
+            </p>
+            <p>
+              概率 0.62 却是低风险并不矛盾。阈值调到 0.7 时，它就会落到阈值以下。
+              当前阈值显示在右上角。
+            </p>
+          </HelpTip>
+        </span>
+      ),
       dataIndex: "risk_probability",
       width: 160,
       align: "center",
@@ -347,58 +381,130 @@ export function RiskListPage() {
 
       actions={
         data ? (
-          <span className="model-badge">
-            <span className="model-badge-dot" aria-hidden="true" />
-            {activeModel ? (
-              <>
-                {modelScope} ·{" "}
-                {modelLabel(activeModel.model_type)}
-                <span className="model-badge-meta">
-                  #{activeModel.id} · {activeModel.feature_set}
-                </span>
-              </>
-            ) : (
-              <>
-                {modelScope} ·
-                当前审查版本 #{data.model_run_id}
-              </>
-            )}
-          </span>
+          <div className="risk-head-badges">
+            <span className="model-badge">
+              <span className="model-badge-dot" aria-hidden="true" />
+              {activeModel ? (
+                <>
+                  {modelScope} ·{" "}
+                  {modelLabel(activeModel.model_type)}
+                  <span className="model-badge-meta">
+                    #{activeModel.id} · {activeModel.feature_set}
+                  </span>
+                </>
+              ) : (
+                <>
+                  {modelScope} ·
+                  当前审查版本 #{data.model_run_id}
+                </>
+              )}
+            </span>
+
+            {/* 阈值是「概率 → 风险等级」的判定线，必须和模型信息放在一起看：
+                换了模型或调了阈值，同一批提交的缺陷结论就会变。 */}
+            <span className="risk-threshold-badge" aria-label="当前缺陷阈值">
+              <span className="risk-threshold-caption">缺陷阈值</span>
+              <strong className="risk-threshold-value">{threshold.toFixed(2)}</strong>
+              <span className="risk-threshold-source">
+                {thresholdFromRepo ? "本仓库" : "全局默认"}
+              </span>
+              <HelpTip title="这个阈值是干什么的">
+                <p>
+                  判定规则只有一条：<strong>缺陷概率达到 {threshold.toFixed(2)}</strong> 判为
+                  <strong>有缺陷</strong>，低于这个值判为无缺陷。列表里的风险等级按这条线划分。
+                </p>
+                <p>
+                  来源：
+                  {thresholdFromRepo
+                    ? "本仓库单独设置过阈值，优先于全局默认。"
+                    : "该仓库没有单独设置，使用全局默认 0.5。"}
+                </p>
+                <p>
+                  阈值调低，更多提交被判为有缺陷，漏报少但误报多，审查负担重；
+                  阈值调高，只报最可疑的，误报少但可能漏掉真问题。
+                </p>
+                <p>
+                  改动入口在模型评估与管理页。保存后本仓库的预测结论会按新阈值重算，
+                  回到这里就能看到等级变化。
+                </p>
+              </HelpTip>
+            </span>
+          </div>
         ) : undefined
       }
     >
       {repositoryId !== null && (
         <section className="risk-overview-grid" aria-label="风险概览">
           <article className="risk-overview-card">
-            <span className="risk-overview-label">匹配提交</span>
+            <span className="risk-overview-label">
+              待审查提交
+              <HelpTip title="这个数字是什么">
+                <p>当前筛选条件下需要看的提交条数。不按缺陷结论筛选时，就是全部已预测提交。</p>
+                <p>它会随筛选变化。筛成有缺陷之后，只剩高风险的那部分。</p>
+              </HelpTip>
+            </span>
             <strong>{data ? data.total : "—"}</strong>
             <span className="risk-overview-hint">
-              {data ? `当前第 ${page} / ${totalPages} 页` : "等待预测数据"}
+              {data ? `第 ${page} / ${totalPages} 页` : "等待预测数据"}
             </span>
           </article>
+
           <article className="risk-overview-card is-high">
-            <span className="risk-overview-label">当前页有缺陷</span>
-            <strong>{data ? highOnPage : "—"}</strong>
+            <span className="risk-overview-label">
+              有缺陷提交（全库）
+              <HelpTip title="为什么不按当前页算">
+                <p>整个仓库被判为有缺陷的提交总数，<strong>不随翻页变化</strong>。</p>
+                <p>
+                  按页统计容易误判工作量：第一页正好三条，看起来只剩三条要审，
+                  翻到下一页又变成两条。想知道还剩多少活，得看全量。
+                </p>
+              </HelpTip>
+            </span>
+            <strong>{repoDefects === null ? "—" : repoDefects}</strong>
             <span className="risk-overview-hint">
-              {pageItems.length > 0
-                ? `占本页 ${((highOnPage / pageItems.length) * 100).toFixed(0)}%`
-                : "本页暂无提交"}
+              {repoCommits === null ? "仓库统计未加载" : `该仓库已解析 ${repoCommits} 条提交`}
             </span>
           </article>
+
           <article className="risk-overview-card">
-            <span className="risk-overview-label">当前页平均概率</span>
+            <span className="risk-overview-label">
+              缺陷占比
+              <HelpTip title="怎么算的">
+                <p>计算方法：<strong>有缺陷提交 ÷ 该仓库已解析提交</strong>。</p>
+                <p>
+                  这个比例反映仓库本身有多少缺陷，跟模型准不准无关。
+                  比例特别低（低于 10%）时值得留意：可能是标注还没覆盖全，代码质量未必真那么好。
+                </p>
+              </HelpTip>
+            </span>
             <strong>
-              {averageProbability === null ? "—" : `${(averageProbability * 100).toFixed(1)}%`}
+              {defectShare === null ? "—" : `${(defectShare * 100).toFixed(1)}%`}
             </strong>
             <span className="risk-overview-hint">
-              {pageItems.length > 0 ? `基于本页 ${pageItems.length} 条提交` : "尚未加载提交"}
+              缺陷提交占全部已解析提交的比例
             </span>
           </article>
+
           <article className="risk-overview-card is-model">
-            <span className="risk-overview-label">Effort-aware 审查效率</span>
-            <strong>{formatMetric(activeModel?.recall_at_20pct_loc)}</strong>
+            <span className="risk-overview-label">
+              本页最可疑
+              <HelpTip title="这条怎么挑的">
+                <p>当前页里缺陷概率最高的一条提交，先看它通常最划算。</p>
+                <p>点数字可以直接进详情页，查看归因、可疑代码行与修复建议。</p>
+              </HelpTip>
+            </span>
+            <button
+              type="button"
+              className="risk-overview-link"
+              disabled={topItem === null}
+              onClick={() => topItem && openDetail(topItem.commit_hash)}
+            >
+              {topItem === null
+                ? "—"
+                : `${(topItem.risk_probability * 100).toFixed(0)}%`}
+            </button>
             <span className="risk-overview-hint">
-              Recall@20%LOC · Popt {formatMetric(activeModel?.popt)}
+              {topItem === null ? "本页暂无提交" : `提交 ${topItem.commit_hash.slice(0, 7)}`}
             </span>
           </article>
         </section>
@@ -437,7 +543,16 @@ export function RiskListPage() {
           </div>
 
           <div className="filter-block">
-            <span className="filter-label">缺陷结论</span>
+            <span className="filter-label">
+              <LabelWithTip label="缺陷结论" title="有缺陷是怎么判出来的">
+                <p>
+                  按当前阈值 {threshold.toFixed(2)}（
+                  {thresholdFromRepo ? "来源：本仓库设置" : "来源：全局默认"}）划分：
+                  缺陷概率达到 {threshold.toFixed(2)} 记为有缺陷，其余记为无缺陷。
+                </p>
+                <p>筛选只影响列表显示，不改动任何预测结果。</p>
+              </LabelWithTip>
+            </span>
             <Select
               value={level ?? ""}
               onChange={(value) => changeLevel(parseRiskLevel(value))}
@@ -629,8 +744,8 @@ export function RiskListPage() {
               <Button type="primary" onClick={() => goTo({ view: "dashboard" })}>
                 查看质量趋势
               </Button>
-              <Button className="soft-button" onClick={() => goTo({ view: "models" })}>
-                查看模型管理
+              <Button className="soft-button" onClick={() => goTo({ view: "evaluation" })}>
+                查看模型评估
               </Button>
             </>
           }

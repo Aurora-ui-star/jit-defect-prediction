@@ -14,9 +14,6 @@ export const PAGE_LABELS: Record<PageKey, string> = {
   dashboard: "趋势概览",
   datasets: "数据集",
   training: "模型训练",
-  evaluation: "模型评估",
-  models: "模型管理",
+  evaluation: "模型评估与管理",
   predict: "预测",
-  gridcheck: "九宫格自检",
-  debug: "调试台",
 };

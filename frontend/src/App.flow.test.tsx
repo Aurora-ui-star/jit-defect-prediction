@@ -175,14 +175,14 @@ afterEach(() => {
 });
 
 describe("前端主链路", () => {
-  it("仓库 → 风险 → 详情 → 数据集 → 模型管理保持上下文", async () => {
+  it("仓库 → 风险 → 详情 → 数据集 → 模型评估保持上下文", async () => {
     // Vitest 的冷启动转换对大页面模块偶发明显延迟；先预热主链路用到的全部
     // 懒加载 chunk，让本用例验证路由与上下文，而不是把加载抖动误当成页面缺陷。
     await Promise.all([
       import("./pages/RiskListPage"),
       import("./pages/CommitDetailPage"),
       import("./pages/DatasetPage"),
-      import("./pages/ModelManagementPage"),
+      import("./pages/EvaluationPage"),
     ]);
     const findHeading = (name: string) =>
       screen.findByRole("heading", { name }, { timeout: 5000 });
@@ -195,7 +195,8 @@ describe("前端主链路", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /^风险提交/ }));
     expect(await findHeading("风险提交列表")).toBeTruthy();
-    expect(await findText("91%")).toBeTruthy();
+    // 概览卡「本页最可疑」与表格里的概率条都会显示 91%，用 findAll 避免歧义
+    expect((await screen.findAllByText("91%", {}, { timeout: 5000 })).length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByText("查看详情"));
     expect(await findHeading("提交详情")).toBeTruthy();
@@ -207,11 +208,11 @@ describe("前端主链路", () => {
     fireEvent.click(screen.getByRole("button", { name: "公开数据集" }));
     expect(screen.getByText("上传公开数据集")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: /^模型管理/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^模型评估与管理/ }));
     await waitFor(() =>
-      expect(new URLSearchParams(window.location.search).get("view")).toBe("models"),
+      expect(new URLSearchParams(window.location.search).get("view")).toBe("evaluation"),
     );
-    expect(await findHeading("模型管理")).toBeTruthy();
+    expect(await findHeading("模型评估与管理")).toBeTruthy();
     expect(await findText("随机森林")).toBeTruthy();
 
     expect(calls.some((path) => path.includes("/repositories/7/predictions"))).toBe(true);

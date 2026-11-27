@@ -25,7 +25,12 @@ interface StubOptions {
  */
 function stubFetch(
   payload: unknown,
-  options: StubOptions & { models?: unknown; modelsFail?: boolean } = {},
+  options: StubOptions & {
+    models?: unknown;
+    modelsFail?: boolean;
+    /** 注入仓库单独配置的缺陷阈值；不传表示该仓库没配，沿用全局默认。 */
+    repoThreshold?: number | null;
+  } = {},
 ): string[] {
   const calls: string[] = [];
   vi.stubGlobal("fetch", (url: string) => {
@@ -93,6 +98,7 @@ function stubFetch(
                   high_risk_commits: 12,
                   created_at: "2026-10-01T10:00:00+08:00",
                   last_analyzed_at: "2026-10-01T12:00:00+08:00",
+                  threshold: options.repoThreshold ?? null,
                 },
                 {
                   id: 7,
@@ -199,6 +205,41 @@ describe("RiskListPage —— 列表展示", () => {
     ).toBeGreaterThanOrEqual(1);
   });
 
+  it("展示当前缺陷阈值：仓库没配时标注「全局默认」", async () => {
+    stubFetch(riskPage());
+    renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
+
+    await screen.findByText("aaa111");
+    const badge = screen.getByLabelText("当前缺陷阈值");
+    // 仓库 threshold 为 null → 沿用全局 0.5；必须说明来源，否则用户不知道该去哪改
+    expect(within(badge).getByText("0.50")).toBeTruthy();
+    expect(within(badge).getByText("全局默认")).toBeTruthy();
+  });
+
+  it("仓库单独配置阈值时展示该值并标注「本仓库」", async () => {
+    stubFetch(riskPage(), { repoThreshold: 0.62 });
+    renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
+
+    await screen.findByText("aaa111");
+    const badge = screen.getByLabelText("当前缺陷阈值");
+    expect(within(badge).getByText("0.62")).toBeTruthy();
+    expect(within(badge).getByText("本仓库")).toBeTruthy();
+    expect(within(badge).queryByText("全局默认")).toBeNull();
+  });
+
+  it("缺陷概率列头解释概率与阈值的判定关系", async () => {
+    stubFetch(riskPage(), { repoThreshold: 0.62 });
+    renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
+
+    await screen.findByText("aaa111");
+    const header = screen.getByRole("columnheader", { name: /^缺陷概率/ });
+    // 列头带问号；解释内容在弹层里、未展开时不在 DOM，因此断言问号存在，
+    // 展开后再校验正文里写进了当前阈值（否则「概率 0.6 却是低风险」看起来像算错）
+    const help = within(header).getByRole("button", { name: "说明：概率与等级的关系" });
+    await userEvent.click(help);
+    expect(await screen.findByText(/缺陷阈值 0\.62/)).toBeTruthy();
+  });
+
   it("全局模型也要标出来源作用域", async () => {
     stubFetch(riskPage({ model_scope: "global" }));
     renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
@@ -241,15 +282,21 @@ describe("RiskListPage —— 列表展示", () => {
     expect(within(table).getByText("无缺陷")).toBeTruthy();
   });
 
-  it("展示审查概览和优先审查建议", async () => {
+  it("概览卡展示全库缺陷数与占比，而不是只算当前页", async () => {
     stubFetch(riskPage());
     renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
     await screen.findByText("aaa111");
 
-    expect(screen.getByText("Effort-aware 审查效率")).toBeTruthy();
+    // 四张卡片都改成用户能直接看懂的指标
+    expect(screen.getByText("待审查提交")).toBeTruthy();
+    expect(screen.getByText("有缺陷提交（全库）")).toBeTruthy();
+    expect(screen.getByText("缺陷占比")).toBeTruthy();
+    expect(screen.getByText("本页最可疑")).toBeTruthy();
     expect(screen.getByText("优先审查建议")).toBeTruthy();
-    expect(screen.getByText("当前页有缺陷")).toBeTruthy();
-    expect(screen.getByText("占本页 50%")).toBeTruthy();
+
+    // 旧的「按当前页统计」与看不懂的 Effort-aware 卡片都已移除
+    expect(screen.queryByText("当前页有缺陷")).toBeNull();
+    expect(screen.queryByText("Effort-aware 审查效率")).toBeNull();
   });
 
   it("加载过程中显示加载提示", () => {

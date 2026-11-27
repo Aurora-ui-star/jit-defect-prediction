@@ -180,23 +180,6 @@ body {
   font-size: var(--text-xs);
 }
 
-.status-track-empty .status-fill {
-  width: 0;
-}
-
-.status-track-determinate .status-fill,
-.status-track-complete .status-fill {
-  background: var(--md-primary);
-}
-
-.status-track-complete .status-fill {
-  background: var(--md-success);
-}
-
-.status-track-failed .status-fill {
-  background: var(--md-error);
-}
-
 .detail-page .feature-panel .ant-card-body {
   padding: 8px 24px 24px;
 }

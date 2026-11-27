@@ -10,6 +10,9 @@ import {
 } from "../api/datasets";
 import type { DatasetSampleItem, DatasetSummary } from "../api/datasets";
 import { CsvUploadCard } from "./CsvUploadCard";
+import { FEATURE_SCROLL_WIDTH, featureColumns } from "./FeatureColumns";
+import { HelpTip } from "./HelpTip";
+import { formatAuthor, formatDateTime } from "../utils/format";
 import { TablePagination } from "./TablePagination";
 import { SectionCard } from "./console/SectionCard";
 import { goTo } from "../state/consoleState";
@@ -101,13 +104,29 @@ export function PublicDatasetManager() {
       ),
     },
     {
-      title: "样本数",
+      title: (
+        <span className="feature-col-head">
+          样本数
+          <HelpTip title="样本数是什么">
+            <p>CSV 里通过检查、真正入库的条数。</p>
+            <p>它可能小于文件总行数。格式不对的行和重复的提交标识都会被剔除。</p>
+          </HelpTip>
+        </span>
+      ),
       dataIndex: "sample_count",
       width: 110,
       align: "center",
     },
     {
-      title: "质量结论",
+      title: (
+        <span className="feature-col-head">
+          质量结论
+          <HelpTip title="这行文字是怎么来的">
+            <p>上传时逐行检查得到的结果，记录总行数、有效行数、无效行数、重复行数与正例占比。</p>
+            <p>行数对不上时，先看这里的第一条问题描述，它会带原始行号。</p>
+          </HelpTip>
+        </span>
+      ),
       dataIndex: "quality_note",
       ellipsis: true,
       render: (value: string | null) => value ?? "—",
@@ -149,16 +168,38 @@ export function PublicDatasetManager() {
     },
   ];
 
+  /**
+   * 样本预览列：提交信息 + 作者/时间 + 14 维特征。
+   *
+   * 公开数据集与仓库样本走同一套特征列，保证「同一列在两处含义一致」；
+   * 作者与时间在后端补齐前显示「—」，不会因为缺字段把整列藏起来。
+   */
   const sampleColumns: ColumnsType<DatasetSampleItem> = [
     {
       title: "提交",
       dataIndex: "commit_hash",
+      width: 110,
+      fixed: "left",
       render: (hash: string) => <code className="mono">{hash.slice(0, 10)}</code>,
+    },
+    {
+      title: "作者",
+      dataIndex: "author",
+      width: 110,
+      render: (value: string | null | undefined) => formatAuthor(value ?? null),
+    },
+    {
+      title: "提交时间",
+      dataIndex: "committed_at",
+      width: 150,
+      align: "center",
+      render: (value: string | null | undefined) =>
+        value ? formatDateTime(value) : "—",
     },
     {
       title: "缺陷标签",
       dataIndex: "is_defect_introducing",
-      width: 120,
+      width: 96,
       align: "center",
       render: (value: boolean | null) =>
         value === null ? (
@@ -169,6 +210,7 @@ export function PublicDatasetManager() {
           <Tag color="green">无缺陷</Tag>
         ),
     },
+    ...featureColumns<DatasetSampleItem>(),
   ];
 
   return (
@@ -196,6 +238,7 @@ export function PublicDatasetManager() {
             columns={sampleColumns}
             dataSource={samples}
             pagination={false}
+            scroll={{ x: FEATURE_SCROLL_WIDTH }}
             locale={{ emptyText: "该数据集没有样本" }}
           />
           <TablePagination

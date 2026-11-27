@@ -1,9 +1,16 @@
-import { Button, Table } from "antd";
+import { Button, Table, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
 
 import type { Repository, RepoStatus } from "../api/types";
 import { STATUS_COLOR } from "../theme/tokens";
+import {
+  EMPTY_MODEL_SUMMARY,
+  repoMilestones,
+  repoProgressPercent,
+} from "../utils/repositoryProgress";
+import type { RepoModelSummary } from "../utils/repositoryProgress";
 import { progressViewOf } from "../utils/analysisProgress";
+import { LabelWithTip } from "./HelpTip";
 import { formatDateTime } from "../utils/format";
 import { REPO_STATUS_LABELS } from "../utils/repositories";
 
@@ -15,13 +22,22 @@ interface RepositoryTableProps {
   onResync?: (repositoryId: number) => void;
   /** 删除仓库及其关联数据；未提供时按钮禁用 */
   onDelete?: (repositoryId: number) => void;
+  /** 停止正在进行的分析；未提供时不展示该按钮 */
+  onCancel?: (repositoryId: number) => void;
   /**
-   * 当前时间戳，用于计算「已等待 / 已运行」时长。
+   * 当前时间戳，用于判断解析中的任务是否已经卡住。
    *
    * 由外部注入而非组件内部取 Date.now()：列表页每 2 秒轮询一次并重渲染，
-   * 传入新值即可让时长跟着走；测试里也能固定时间。
+   * 传入新值即可让判断跟着走；测试里也能固定时间。
    */
   now?: number;
+  /**
+   * 每个仓库的模型汇总，用于算全流程进度。
+   *
+   * 由列表页一次性拉 `/models` 后按 repository_id 聚合再传进来，
+   * 避免每一行各发一次请求。
+   */
+  modelsByRepo?: Record<number, RepoModelSummary>;
 }
 
 /** 从仓库地址里取出 `owner/name`，作为主名称显示。 */
@@ -32,38 +48,81 @@ function repoSlug(url: string): string {
 }
 
 /**
- * 状态列：状态词 + 进度条 + 进度明细。
+ * 状态列：状态词 + 全流程进度。
  *
- * 分工刻意分明：
- * - 状态词来自 `REPO_STATUS_LABELS`（解析中 / 失败 / 排队中 / 已完成），团队约定不变
- * - 进度明细在下方，如「解析提交 42% · 420 / 2000 条」，是 worker 实测进度
+ * 只留一根进度条。原来这里还有一根解析进度（worker 节流写库的 `progress_*`），
+ * 两根挨在一起时读起来像同一件事的两种画法，多数人分不清哪根是任务进度、
+ * 哪根是整体完成度。而解析进度只在「解析中」这一小段时间里有信息量，
+ * 其余状态都是满格或空条，占位远大于价值。
  *
- * 数据来自 worker 在解析过程中节流写库（见 utils/analysisProgress.ts）：
- * - 有 `progress_percent` 时显示确定百分比
- * - 只在克隆阶段（总量未知）才退回不确定进度条
- * - 心跳超过 90 秒没更新会提示「可能已停止」，区分「慢」与「死」
+ * 解析过程本身没有丢：状态词仍会显示排队中 / 解析中 / 已完成 / 失败，
+ * 全流程进度里的第 2 步「解析完成」也直接反映这件事。真要追细节，
+ * 点开全流程进度的弹层能看到每一步的达成条件。
+ *
+ * 全流程进度按仓库计算，跟着这一行走。挂在侧栏时是全站口径，
+ * 看哪个仓库都显示同一个数字，看不出手上这个仓库走到哪。
  */
-function StatusCell({ repo, now }: { repo: Repository; now: number }) {
+function StatusCell({
+  repo,
+  now,
+  models,
+}: {
+  repo: Repository;
+  now: number;
+  models: RepoModelSummary;
+}) {
   const view = progressViewOf(repo, now);
+  const milestones = repoMilestones(repo, models);
+  const percent = repoProgressPercent(milestones);
+  const doneCount = milestones.filter((item) => item.done).length;
+
+  const detail = (
+    <div className="status-flow-detail">
+      <p className="status-flow-detail-head">
+        全流程共 {milestones.length} 步，已完成 {doneCount} 步。
+        {percent === 100 ? "这个仓库的所有环节都已跑通。" : "每一步都按实际数据判定。"}
+      </p>
+      <ol className="status-flow-steps">
+        {milestones.map((item, index) => (
+          <li key={item.key} className={item.done ? "is-done" : undefined}>
+            <span className="status-flow-step-index">{index + 1}</span>
+            <span className="status-flow-step-copy">
+              <strong>{item.label}</strong>
+              <span>{item.hint}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
 
   return (
     <div className="status-cell" style={{ color: STATUS_COLOR[repo.status] }}>
-      <span className="status-dot">{REPO_STATUS_LABELS[repo.status]}</span>
-      <span
-        className={`status-track status-track-${view.shape}`}
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        // 不确定形态不报 aria-valuenow：缺省才是"未知进度"的正确语义
-        aria-valuenow={view.percent ?? undefined}
-        aria-label={`分析进度 ${view.percent === null ? "未知" : `${view.percent}%`}`}
-      >
-        <span
-          className="status-fill"
-          style={view.percent === null ? undefined : { width: `${view.percent}%` }}
-        />
+      <span className="status-dot">
+        {REPO_STATUS_LABELS[repo.status]}
+        {/* 不画进度条了，但「慢」和「死」还是要能分辨：
+            卡住时只提示一句，不恢复整根条与百分比 */}
+        {view.stale && <span className="status-stale">可能已停止</span>}
       </span>
-      {view.detail && <span className="status-meta">{view.detail}</span>}
+
+      <Tooltip title={detail} placement="left" overlayClassName="status-flow-tip">
+        <span
+          className="status-flow"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent}
+          aria-label={`全流程进度 ${percent}%，已完成 ${doneCount} 步`}
+        >
+          <span className="status-flow-head">
+            <span className="status-flow-label">全流程</span>
+            <strong className="status-flow-value">{percent}%</strong>
+          </span>
+          <span className="status-flow-track">
+            <span className="status-flow-fill" style={{ width: `${percent}%` }} />
+          </span>
+        </span>
+      </Tooltip>
     </div>
   );
 }
@@ -71,7 +130,7 @@ function StatusCell({ repo, now }: { repo: Repository; now: number }) {
 /**
  * 仓库列表（Figma 画框 1）。
  *
- * 列：ID / 仓库（名称+路径双行）/ 默认分支 / 已采集提交 / 有缺陷提交 /
+ * 列：ID / 仓库（名称+路径双行）/ 分析分支 / 已采集提交 / 有缺陷提交 /
  * 最近同步 / 分析状态 / 操作。有缺陷数与最近同步时间由 API-02 提供。
  */
 export function RepositoryTable({
@@ -79,7 +138,9 @@ export function RepositoryTable({
   onOpenRiskList,
   onResync,
   onDelete,
+  onCancel,
   now = Date.now(),
+  modelsByRepo,
 }: RepositoryTableProps) {
   const columns: ColumnsType<Repository> = [
     {
@@ -107,9 +168,23 @@ export function RepositoryTable({
       ),
     },
     {
-      title: "默认分支",
+      // 原来叫「默认分支」，名字容易让人以为可以在页面上切换分支。
+      // 实际情况：接入仓库时不做分支选择，解析永远克隆该仓库的默认分支，
+      // 这一列只是把「当初克隆的是哪条分支」显示出来，供事后核对。
+      // 因此改名为「分析分支」，并加问号把这件事说清楚，避免误以为是可操作项。
+      title: (
+        <LabelWithTip
+          label="分析分支"
+          title="这一列是只读的"
+        >
+          <p>
+            解析仓库时克隆的是<strong>该仓库的默认分支</strong>，这一列显示实际被分析的那条分支。
+          </p>
+          <p>页面不提供分支切换。换分支等于换一批提交，需要重新接入一个仓库。</p>
+        </LabelWithTip>
+      ),
       dataIndex: "default_branch",
-      width: 88,
+      width: 108,
       align: "center",
       className: "repo-col-branch",
       render: (branch: string | null) =>
@@ -149,15 +224,22 @@ export function RepositoryTable({
     {
       title: "分析状态",
       dataIndex: "status",
-      // 加宽：原 100px 放不下「条纹进度条 + 已等待 N 天」两行内容
-      width: 170,
-      render: (_status: RepoStatus, repo) => <StatusCell repo={repo} now={now} />,
+      // 加宽：要放「状态词 + 解析进度 + 全流程进度」三层内容
+      width: 200,
+      render: (_status: RepoStatus, repo) => (
+        <StatusCell
+          repo={repo}
+          now={now}
+          models={modelsByRepo?.[repo.id] ?? EMPTY_MODEL_SUMMARY}
+        />
+      ),
     },
     {
       title: "操作",
       key: "actions",
-      // 固定宽度：三个链接文字的总宽 + 间距，保持一行。
-      width: 220,
+      // 固定宽度：解析中的行有四个链接（查看提交 / 同步 / 停止 / 移除），
+      // 按最宽的那一行留位置，避免行内换行导致行高跳动。
+      width: 268,
       align: "center",
       fixed: "right",
       // 全部左对齐（含本列）。为避免「同步 / 重新连接」宽度差把后面的
@@ -181,6 +263,13 @@ export function RepositoryTable({
             {/* Figma：失败的行显示「重新连接」，其余显示「同步」 */}
             {repo.status === "FAILED" ? "重新连接" : "同步"}
           </Button>
+          {/* 只有排队中与解析中才可能停下来。已完成和已失败的行没有可停的任务，
+              常驻一个灰按钮只会让操作列更挤。 */}
+          {(repo.status === "RUNNING" || repo.status === "QUEUED") && onCancel && (
+            <Button type="link" className="row-actions-cancel" onClick={() => onCancel(repo.id)}>
+              停止
+            </Button>
+          )}
           <Button
             type="link"
             danger
