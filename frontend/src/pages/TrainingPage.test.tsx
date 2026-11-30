@@ -300,8 +300,26 @@ function stubApi(options: StubOptions = {}) {
   return calls;
 }
 
+/** 勾选一个算法：训练页默认不勾选任何算法，参数控件在勾选后才出现。 */
+async function selectAlgorithm(name: string) {
+  const checkbox = await screen.findByRole("checkbox", { name });
+  await userEvent.click(checkbox);
+}
+
+/**
+ * 勾选随机森林并返回它的「树的数量」输入框。
+ *
+ * 用 `getByRole("spinbutton")` 而不是 `getByLabelText`：字段标签旁多了一个
+ * 问号按钮（解释超参含义），它的 aria-label 也含「树的数量」，
+ * 按 label 文本会同时命中输入框与问号按钮。
+ */
+async function selectRandomForest() {
+  await selectAlgorithm("随机森林");
+  return screen.findByRole("spinbutton", { name: "树的数量" });
+}
+
 describe("训练页", () => {
-  it("算法与参数表单由接口驱动，无参数算法的 params 为空不报错", async () => {
+  it("算法由接口驱动；默认一个都不勾选，勾选后才出现参数控件", async () => {
     stubApi();
     renderWithState(<TrainingPage />, { view: "training", repo: 7 });
 
@@ -310,13 +328,44 @@ describe("训练页", () => {
     expect(screen.getByText("经典机器学习")).toBeTruthy();
     expect(screen.getByText("深度学习")).toBeTruthy();
 
-    // 默认全选，因此两个参数控件都应出现
-    expect(await screen.findByLabelText("树的数量")).toBeTruthy();
-    expect(screen.getByLabelText("训练轮数")).toBeTruthy();
-    expect(screen.getByLabelText("学习率")).toBeTruthy();
+    // 默认不勾选：避免用户没意识到要等 8 个模型跑完
+    expect(
+      (screen.getByRole("checkbox", { name: "随机森林" }) as HTMLInputElement).checked,
+    ).toBe(false);
+    expect(
+      (screen.getByRole("checkbox", { name: "深度神经网络" }) as HTMLInputElement).checked,
+    ).toBe(false);
+    // 未勾选时参数控件不渲染
+    expect(screen.queryByRole("spinbutton", { name: "树的数量" })).toBeNull();
+    expect(screen.getByText(/请至少勾选一个算法/)).toBeTruthy();
+
+    // 勾选之后参数控件才出现
+    await selectAlgorithm("随机森林");
+    expect(await screen.findByRole("spinbutton", { name: "树的数量" })).toBeTruthy();
+
+    await selectAlgorithm("深度神经网络");
+    expect(screen.getByRole("spinbutton", { name: "训练轮数" })).toBeTruthy();
+    expect(screen.getByRole("spinbutton", { name: "学习率" })).toBeTruthy();
 
     // 无参数的算法显示明确提示，而不是空白
+    await selectAlgorithm("逻辑回归");
     expect(screen.getByText("该算法无可用超参数")).toBeTruthy();
+  });
+
+  it("问号不在 <label> 内：点它不会顺带激活同行的下拉框", async () => {
+    stubApi();
+    renderWithState(<TrainingPage />, { view: "training", repo: 7 });
+
+    const help = await screen.findByRole("button", { name: "说明：三种特征口径" });
+
+    // <label> 内含 <button> 违反 HTML 规范（label 只能包它标注的那一个控件），
+    // 浏览器会把点击转发给 label 关联的 Select，表现就是「点问号点不出框」。
+    // 这里锁住结构：问号不得出现在 label 里。
+    expect(help.closest("label")).toBeNull();
+
+    // 点问号只展开解释，不应打开特征集下拉
+    await userEvent.click(help);
+    expect(await screen.findByText(/仅代码语义需要后端补齐训练管线/)).toBeTruthy();
   });
 
   it("没有可选仓库时无法开始训练", async () => {
@@ -335,7 +384,7 @@ describe("训练页", () => {
     stubApi();
     renderWithState(<TrainingPage />, { view: "training", repo: 7 });
 
-    const ratio = await screen.findByLabelText("训练集比例");
+    const ratio = await screen.findByRole("spinbutton", { name: "训练集比例" });
     fireEvent.change(ratio, { target: { value: "0.3" } });
 
     expect(await screen.findByText(/允许 0.5 ~ 0.9/)).toBeTruthy();
@@ -350,7 +399,7 @@ describe("训练页", () => {
     stubApi();
     renderWithState(<TrainingPage />, { view: "training", repo: 7 });
 
-    const trees = await screen.findByLabelText("树的数量");
+    const trees = await selectRandomForest();
     fireEvent.change(trees, { target: { value: "5" } });
 
     expect(await screen.findByText("有参数取值不合法，请先修正")).toBeTruthy();
@@ -363,80 +412,40 @@ describe("训练页", () => {
     const calls = stubApi();
     renderWithState(<TrainingPage />, { view: "training", repo: 7 });
 
-    await screen.findByLabelText("树的数量");
-    await userEvent.click(screen.getByLabelText("逻辑回归"));
+    await selectRandomForest();
     await userEvent.click(screen.getByRole("button", { name: "开始训练" }));
 
     await waitFor(() => expect(calls.some((c) => c.path.includes("/train"))).toBe(true));
     const trainCall = calls.find((c) => c.path.includes("/train"));
     const body = trainCall?.body as { models: string[]; train_ratio: number };
-    expect(body.models).not.toContain("logistic");
-    expect(body.models).toContain("dnn");
+    // 只提交被勾选的算法，未勾选的不参与训练
+    expect(body.models).toEqual(["random_forest"]);
   });
 
   it("训练完成后展示切分结果、指标与生效标记", async () => {
     stubApi();
     renderWithState(<TrainingPage />, { view: "training", repo: 7 });
 
-    await screen.findByLabelText("树的数量");
+    await selectRandomForest();
     await userEvent.click(screen.getByRole("button", { name: "开始训练" }));
 
     expect(await screen.findByText(/训练 40 条 \/ 测试 11 条/, {}, { timeout: 8000 })).toBeTruthy();
     expect(screen.getByText("0.812")).toBeTruthy();
     // 指标为 null 时显示「—」，不能显示 0
     expect(screen.getAllByText("—").length).toBeGreaterThan(0);
-    expect(screen.getByText("当前默认")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "查看风险提交" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "比较全部模型" })).toBeTruthy();
-  });
-
-  it("可发起两类特征集对比并展示两侧结果", async () => {
-    const calls = stubApi();
-    renderWithState(<TrainingPage />, { view: "training", repo: 7 });
-
-    await screen.findByLabelText("树的数量");
-    await userEvent.click(
-      screen.getByRole("button", { name: "对比两类特征集" }),
-    );
-
-    await waitFor(() =>
-      expect(calls.some((call) => call.path.includes("/train-comparison"))).toBe(
-        true,
-      ),
-    );
-    expect(await screen.findByText("同切分 · 同模型")).toBeTruthy();
-    await waitFor(() =>
-      expect(screen.getAllByText("仅专家特征").length).toBeGreaterThan(0),
-    );
-    expect(screen.getAllByText("专家 + 语义").length).toBeGreaterThan(0);
-    expect(screen.getByText("语义提升模型")).toBeTruthy();
-    expect(
-      screen.getByRole("columnheader", { name: "仅专家特征" }),
-    ).toBeTruthy();
-  });
-
-  it("切走再回来后按仓库恢复最近一次对比结果", async () => {
-    window.localStorage.setItem("jit-token", "test-token");
-    window.localStorage.setItem(
-      "jit-setting:training.last_comparisons",
-      JSON.stringify({ "7": "cmp-1" }),
-    );
-    const calls = stubApi();
-    renderWithState(<TrainingPage />, { view: "training", repo: 7 });
-
-    expect(await screen.findByText("同切分 · 同模型", {}, { timeout: 8000 })).toBeTruthy();
-    expect(
-      calls.some((call) => call.path.includes("/training-comparisons/cmp-1")),
-    ).toBe(true);
   });
 
   it("逐轮曲线与「无轮次」提示分别对应两类算法", async () => {
     stubApi();
     renderWithState(<TrainingPage />, { view: "training", repo: 7 });
 
-    await screen.findByLabelText("树的数量");
+    await selectRandomForest();
     await userEvent.click(screen.getByRole("button", { name: "开始训练" }));
-    await screen.findByText("当前默认", {}, { timeout: 8000 });
+    await waitFor(
+      () =>
+        expect(document.querySelectorAll(".ant-table-row-expand-icon").length).toBe(2),
+      { timeout: 8000 },
+    );
 
     const expanders = document.querySelectorAll(".ant-table-row-expand-icon");
     expect(expanders.length).toBe(2);
@@ -455,28 +464,13 @@ describe("训练页", () => {
     stubApi({ batchFails: true });
     renderWithState(<TrainingPage />, { view: "training", repo: 7 });
 
-    await screen.findByLabelText("树的数量");
+    await selectRandomForest();
     await userEvent.click(screen.getByRole("button", { name: "开始训练" }));
 
     // 读取失败不再让页面假死：只提示连接不稳定，并降速继续重试
     await waitFor(() => expect(screen.getByText(/连接不稳定，正在自动重试/)).toBeTruthy(), {
       timeout: 15000,
     });
-  });
-
-  it("点击设为默认会下发对应的 model_run_id", async () => {
-    const calls = stubApi();
-    renderWithState(<TrainingPage />, { view: "training", repo: 7 });
-
-    await screen.findByLabelText("树的数量");
-    await userEvent.click(screen.getByRole("button", { name: "开始训练" }));
-
-    const button = await screen.findByRole("button", { name: "设为默认" }, { timeout: 8000 });
-    await userEvent.click(button);
-
-    await waitFor(() =>
-      expect(calls.some((c) => c.path.includes("/models/12/activate"))).toBe(true),
-    );
   });
 
   it("样本不足时把后端提示原样展示（含条数）", async () => {
@@ -490,7 +484,7 @@ describe("训练页", () => {
     });
     renderWithState(<TrainingPage />, { view: "training", repo: 7 });
 
-    await screen.findByLabelText("树的数量");
+    await selectRandomForest();
     await userEvent.click(screen.getByRole("button", { name: "开始训练" }));
 
     expect(await screen.findByRole("alert")).toBeTruthy();
@@ -501,7 +495,7 @@ describe("训练页", () => {
     const calls = stubApi();
     renderWithState(<TrainingPage />, { view: "training", repo: 7, demo: true });
 
-    await screen.findByLabelText("树的数量");
+    await selectRandomForest();
     await userEvent.click(screen.getByRole("button", { name: "开始训练" }));
 
     expect(
@@ -531,7 +525,7 @@ describe("训练页 —— 公开数据集训练", () => {
     const calls = stubApi({ datasets: DATASETS_ONE });
     renderWithState(<TrainingPage />, { view: "training", repo: 7 });
 
-    await screen.findByLabelText("树的数量");
+    await selectRandomForest();
     await switchToDataset();
 
     const trainButton = () =>
@@ -555,7 +549,7 @@ describe("训练页 —— 公开数据集训练", () => {
     stubApi({ datasets: DATASETS_EMPTY });
     renderWithState(<TrainingPage />, { view: "training", repo: 7 });
 
-    await screen.findByLabelText("树的数量");
+    await selectRandomForest();
     await switchToDataset();
 
     expect(await screen.findByText(/还没有导入任何公开数据集/)).toBeTruthy();
@@ -566,7 +560,7 @@ describe("训练页 —— 公开数据集训练", () => {
     const calls = stubApi({ datasets: DATASETS_ONE });
     renderWithState(<TrainingPage />, { view: "training", repo: 7 });
 
-    await screen.findByLabelText("树的数量");
+    await selectRandomForest();
     await userEvent.click(screen.getByRole("button", { name: "开始训练" }));
 
     await waitFor(() => expect(calls.some((c) => c.path.includes("/train"))).toBe(true));

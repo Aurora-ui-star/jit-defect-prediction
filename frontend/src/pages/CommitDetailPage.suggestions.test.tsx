@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CommitDetailPage } from "./CommitDetailPage";
@@ -92,13 +92,11 @@ describe("CommitDetailPage 修复建议与行级定位", () => {
     );
   });
 
-  it("点击按钮后按需加载可疑代码行并展示等级", async () => {
+  it("进入详情后自动加载可疑代码行并展示等级", async () => {
     stubFetch({});
 
     renderWithState(<CommitDetailPage />, { view: "detail", commit: "a1b2c3d" });
     await waitFor(() => expect(screen.getByText("NF 修改文件数")).toBeTruthy());
-
-    fireEvent.click(screen.getByRole("button", { name: "查看可疑代码行" }));
 
     await waitFor(() => expect(screen.getAllByText("core/a.py").length).toBe(2));
     expect(screen.getByText("12")).toBeTruthy();
@@ -119,8 +117,6 @@ describe("CommitDetailPage 修复建议与行级定位", () => {
 
     renderWithState(<CommitDetailPage />, { view: "detail", commit: "a1b2c3d" });
     await waitFor(() => expect(screen.getByText("NF 修改文件数")).toBeTruthy());
-
-    fireEvent.click(screen.getByRole("button", { name: "查看可疑代码行" }));
 
     await waitFor(() =>
       expect(screen.getByText(/没有可用的风险归因数据/)).toBeTruthy(),

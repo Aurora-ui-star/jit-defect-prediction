@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { asApiError } from "../api/client";
 import { ERROR_CODES } from "../api/errors";
 import {
+  REPOSITORY_CANCEL_READY,
+  cancelRepository,
   createRepository,
   deleteRepository,
   fetchRepositories,
@@ -16,9 +18,12 @@ import { goTo } from "../state/consoleState";
 import { loadRepositories } from "../state/repositories";
 import { formatRepositoryLabel } from "../utils/repositoryLabel";
 import { RepositoryForm } from "../components/RepositoryForm";
+import { fetchModels } from "../api/models";
+import type { RepoModelSummary } from "../utils/repositoryProgress";
 import { RepositoryTable } from "../components/RepositoryTable";
 import { StateHint } from "../components/StateHint";
-import { LabelRateChart } from "../components/charts/LabelRateChart";
+import { LabelRateChart, LabelRateTip } from "../components/charts/LabelRateChart";
+import { LabelWithTip } from "../components/HelpTip";
 import { fetchLabelStats } from "../api/samples";
 import type { LabelStats } from "../api/samples";
 import {
@@ -65,6 +70,13 @@ export function RepositoryListPage() {
   const [trendRepositoryId, setTrendRepositoryId] = useState<number | null>(null);
   const [labelStats, setLabelStats] = useState<LabelStats | null>(null);
   const [labelStatsError, setLabelStatsError] = useState<string | null>(null);
+  /**
+   * 各仓库的模型汇总，用于在分析状态列算全流程进度。
+   *
+   * 一次拉全量模型再按 repository_id 聚合，避免每一行各发一次请求。
+   * 拉失败时置空，进度会少算训练之后的几步，不影响其余内容展示。
+   */
+  const [modelsByRepo, setModelsByRepo] = useState<Record<number, RepoModelSummary>>({});
 
   /** 记住组件是否已卸载，避免轮询在卸载后回写状态。 */
   const aliveRef = useRef(true);
@@ -184,6 +196,32 @@ export function RepositoryListPage() {
    * 运行中的仓库后端会返回 REPO_ALREADY_ANALYZING，这里静默忽略即可——
    * 它本来就已经在队列里了。
    */
+  // 模型数量与生效状态会随训练变化，跟着仓库列表一起刷新
+  useEffect(() => {
+    let cancelled = false;
+    fetchModels()
+      .then((data) => {
+        if (cancelled) return;
+        const summary: Record<number, RepoModelSummary> = {};
+        for (const model of data.items) {
+          const repoId = model.repository_id;
+          if (repoId === null || repoId === undefined) continue;
+          const current = summary[repoId] ?? { count: 0, hasMetrics: false };
+          summary[repoId] = {
+            count: current.count + 1,
+            hasMetrics: current.hasMetrics || model.auc !== null,
+          };
+        }
+        setModelsByRepo(summary);
+      })
+      .catch(() => {
+        if (!cancelled) setModelsByRepo({});
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [items]);
+
   const handleResync = async (repositoryId: number) => {
     const target = items.find((repo) => repo.id === repositoryId);
     if (!target) return;
@@ -195,6 +233,48 @@ export function RepositoryListPage() {
       if (apiError.code === ERROR_CODES.REPO_ALREADY_ANALYZING) return;
       setSubmitError(apiError.message);
     }
+  };
+
+  /**
+   * 停止正在进行的分析。
+   *
+   * 用确认弹窗而不是直接执行：停止会让这次分析半途而废，虽然已入库的提交会保留，
+   * 但下次同步要重新排队，属于用户会后悔的动作。
+   *
+   * 后端接口尚未实现，此时给出明确的说明而不是假装成功。
+   */
+  const handleCancel = (repositoryId: number) => {
+    const target = items.find((repo) => repo.id === repositoryId);
+    if (!target) return;
+
+    if (!REPOSITORY_CANCEL_READY) {
+      modal.info({
+        title: "停止分析需要后端支持",
+        content:
+          "前端已就绪，后端还缺 POST /repositories/{id}/cancel 接口。在此之前可以等它跑完，或者直接移除仓库再重新接入。",
+        okText: "知道了",
+      });
+      return;
+    }
+
+    modal.confirm({
+      title: "停止这次分析？",
+      content:
+        "已经解析并入库的提交会保留，不会丢失。停止后这个仓库回到待分析状态，下次同步会重新排队。",
+      okText: "停止分析",
+      cancelText: "继续分析",
+      onOk: async () => {
+        try {
+          const result = await cancelRepository(repositoryId);
+          message.success(
+            `已停止分析，保留 ${result.kept_commits} 条提交`,
+          );
+          await load(true);
+        } catch (cause) {
+          setSubmitError(asApiError(cause).message);
+        }
+      },
+    });
   };
 
   const handleDelete = (repositoryId: number) => {
@@ -232,7 +312,7 @@ export function RepositoryListPage() {
     <PageFrame
         eyebrow="接入与分析"
         title="仓库管理"
-        description="接入公开 Git 仓库，系统会解析提交历史并评估每次提交的缺陷引入风险。"
+
         actions={
           <div className="heading-action-group">
             {items.length > 0 && (
@@ -324,6 +404,8 @@ export function RepositoryListPage() {
             onResync={(id) => {
               void handleResync(id);
             }}
+            onCancel={handleCancel}
+            modelsByRepo={modelsByRepo}
             onDelete={handleDelete}
           />
         )}
@@ -331,8 +413,11 @@ export function RepositoryListPage() {
 
       {readyRepositories.length > 0 && (
         <SectionCard
-          title="按年正例率"
-          description="观察缺陷引入密度随年份的变化，异常年份可回到数据集页继续核对样本。"
+          title={
+            <LabelWithTip label="按年正例率" title="这张图在回答什么">
+              <LabelRateTip />
+            </LabelWithTip>
+          }
           extra={
             <Select
               aria-label="选择趋势仓库"
@@ -360,7 +445,7 @@ export function RepositoryListPage() {
         <WorkflowNext
           step="01 · 数据准备"
           title="仓库解析完成，先检查样本质量"
-          description="在进入训练前确认样本数量、缺陷正例率、SZZ 标注与清洗结果；数据质量问题会直接传导到模型指标。"
+
           actions={
             <>
               <Button

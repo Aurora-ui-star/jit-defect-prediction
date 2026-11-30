@@ -1,6 +1,6 @@
 /** API-07：导入与上传公开缺陷数据集。契约见《产品设计文档》2.9。 */
 
-import { apiGet, apiPost, apiUpload } from "./client";
+import { apiDelete, apiGet, apiPost, apiUpload } from "./client";
 import type { DatasetImportRequest, ImportedDataset } from "./types";
 
 /** 导入一个受支持的公开数据集（API-07）。 */
@@ -74,4 +74,40 @@ export interface DatasetList {
  */
 export function fetchDatasets(): Promise<DatasetList> {
   return apiGet<DatasetList>("/datasets");
+}
+
+export interface DatasetSampleItem {
+  commit_hash: string;
+  is_defect_introducing: boolean | null;
+  /**
+   * 作者与提交时间。
+   *
+   * 后端当前只返回哈希与标签，这两个字段为可选：前端按「有就显示」处理，
+   * 拿到 undefined 时列内显示「—」而不是整列消失——列消失会让用户以为
+   * 这份数据集根本没有这些信息，而实际只是接口还没补。
+   */
+  author?: string | null;
+  committed_at?: string | null;
+  /** Kamei 14 维特征；后端补齐后即可在表格里直接展示（见待办清单）。 */
+  features?: Record<string, number | null> | null;
+}
+
+export interface DatasetSamplePage {
+  total: number;
+  page: number;
+  size: number;
+  items: DatasetSampleItem[];
+}
+
+export function fetchDatasetSamples(
+  datasetId: number,
+  page: number,
+  size: number,
+): Promise<DatasetSamplePage> {
+  const params = new URLSearchParams({ page: String(page), size: String(size) });
+  return apiGet<DatasetSamplePage>(`/datasets/${datasetId}/samples?${params.toString()}`);
+}
+
+export function deleteDataset(datasetId: number): Promise<{ deleted: number }> {
+  return apiDelete<{ deleted: number }>(`/datasets/${datasetId}`);
 }

@@ -17,7 +17,7 @@ interface ModuleDistributionChartProps {
  * 压成几条线。设下限避免只有 1~2 个模块时图看起来空空荡荡。
  */
 function chartHeight(count: number): number {
-  return Math.min(Math.max(count * 34 + 76, 200), 520);
+  return Math.min(Math.max(count * 32 + 80, 220), 900);
 }
 
 /**

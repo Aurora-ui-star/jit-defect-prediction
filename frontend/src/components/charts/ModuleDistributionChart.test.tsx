@@ -95,9 +95,9 @@ describe("ModuleDistributionChart", () => {
     );
     const many = heightOf();
 
-    // 1 个模块有 200px 下限，40 个模块有 520px 上限
-    expect(one).toBe("200px");   // 下限
-    expect(many).toBe("520px");  // 上限
-    expect(parseInt(five, 10)).toBeGreaterThan(200);
+    // 1 个模块有 220px 下限，40 个模块有 900px 上限
+    expect(one).toBe("220px");
+    expect(many).toBe("900px");
+    expect(parseInt(five, 10)).toBeGreaterThan(220);
   });
 });

@@ -1,0 +1,91 @@
+/* ==========================================================================
+   Global gradient skin
+   --------------------------------------------------------------------------
+   渐变只消费现有语义色，深色模式单独覆盖，不改变任何布局与交互。
+   ========================================================================== */
+
+:root {
+  --grad-page: linear-gradient(160deg, #faf7f1 0%, #f5f0e8 52%, #efe9df 100%);
+  --grad-surface: linear-gradient(180deg, #ffffff 0%, #fbf8f2 100%);
+  --grad-surface-strong: linear-gradient(135deg, #fffdf9 0%, #f0eae0 100%);
+  --grad-sidebar: linear-gradient(180deg, #ffffff 0%, #fbf8f2 100%);
+  --grad-topbar: linear-gradient(90deg, rgb(255 255 255 / 92%), rgb(252 249 244 / 88%));
+  --grad-primary: linear-gradient(135deg, #2456a6 0%, #3f7ad8 100%);
+  --grad-primary-soft: linear-gradient(135deg, #e9f0ff 0%, #d8e3ff 100%);
+  --grad-success-soft: linear-gradient(135deg, #dcf7e7 0%, #c6f0d9 100%);
+}
+
+[data-theme="dark"] {
+  --grad-page: linear-gradient(160deg, #121619 0%, #0d1114 100%);
+  --grad-surface: linear-gradient(180deg, #1c2227 0%, #171c20 100%);
+  --grad-surface-strong: linear-gradient(135deg, #20272c 0%, #161b1f 100%);
+  --grad-sidebar: linear-gradient(180deg, #181e22 0%, #121619 100%);
+  --grad-topbar: linear-gradient(90deg, rgb(23 29 33 / 94%), rgb(16 20 23 / 90%));
+  --grad-primary: linear-gradient(135deg, #c3d6ff 0%, #9fbdf5 100%);
+  --grad-primary-soft: linear-gradient(135deg, #1a438f 0%, #2456a6 100%);
+  --grad-success-soft: linear-gradient(135deg, #00522b 0%, #0a6b3a 100%);
+}
+
+body {
+  background: var(--grad-page);
+  background-attachment: fixed;
+}
+
+.app-sidebar {
+  background: var(--grad-sidebar);
+}
+
+.app-topbar {
+  background: var(--grad-topbar);
+  backdrop-filter: blur(14px);
+}
+
+.ui-section-card,
+.ant-card,
+.auth-card,
+.metric-card,
+.stat-tile,
+.ui-kpi,
+.risk-overview-card,
+.predict-result-panel {
+  background: var(--grad-surface);
+}
+
+.algo-card,
+.cleaning-option,
+.data-source-path,
+.file-picker,
+.upload-result {
+  background: var(--md-surface-container-lowest);
+}
+
+.ant-table-wrapper .ant-table-thead > tr > th {
+  background: var(--md-surface-container-low) !important;
+}
+
+.ant-btn-primary:not(:disabled) {
+  background: var(--grad-primary);
+  border-color: transparent;
+  box-shadow: 0 6px 16px rgb(36 86 166 / 20%);
+}
+
+.ant-btn-primary:not(:disabled):hover {
+  background: var(--grad-primary);
+  border-color: transparent;
+  filter: brightness(1.05);
+}
+
+.sidebar-nav-item.is-active {
+  background: var(--grad-primary);
+}
+
+.ant-segmented-item-selected,
+.ui-page-eyebrow,
+.training-source-option.is-active,
+.data-source-path.is-active {
+  background: var(--grad-primary-soft);
+}
+
+.predict-result-check {
+  background: var(--grad-success-soft);
+}

@@ -69,8 +69,4 @@ describe("RepositoryForm", () => {
     expect(screen.getByText("网络连接失败")).toBeTruthy();
   });
 
-  it("提示默认提交数上限，避免用户猜", () => {
-    render(<RepositoryForm submitting={false} onSubmit={() => {}} />);
-    expect(screen.getByText(/默认 2000/)).toBeTruthy();
-  });
 });

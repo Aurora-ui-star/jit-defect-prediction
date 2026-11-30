@@ -86,10 +86,6 @@ export function RepositoryForm({
         </div>
       )}
 
-      <p className="form-hint">
-        仅支持公开仓库；提交数上限可留空，默认 {MAX_COMMITS_RANGE.defaultValue}（
-        {MAX_COMMITS_RANGE.min}–{MAX_COMMITS_RANGE.max}）。
-      </p>
     </Form>
   );
 }

@@ -38,6 +38,14 @@ export interface ProgressView {
    * 单独渲染，两处各说各的才不会重复，也避免状态词被进度文案覆盖。
    */
   detail: string;
+  /**
+   * 任务心跳已经超过阈值没更新，很可能已经停了。
+   *
+   * 单独给出这个布尔值，是因为列表页不再画解析进度条，但「慢」与「死」
+   * 仍然必须能分辨：解析中的仓库卡住时，用户要能看出是还在跑还是已经停了，
+   * 否则只能干等。
+   */
+  stale: boolean;
 }
 
 const MINUTE = 60_000;
@@ -114,11 +122,11 @@ export function progressViewOf(
   const percent = repo.progress_percent ?? null;
 
   if (repo.status === "DONE") {
-    return { shape: "complete", percent: 100, detail: "" };
+    return { shape: "complete", percent: 100, detail: "", stale: false };
   }
 
   if (repo.status === "FAILED") {
-    return { shape: "failed", percent: null, detail: "可点「重新连接」重试" };
+    return { shape: "failed", percent: null, detail: "可点「重新连接」重试", stale: false };
   }
 
   if (repo.status === "RUNNING") {
@@ -134,6 +142,7 @@ export function progressViewOf(
         shape: "indeterminate",
         percent: null,
         detail: staleNote || `${stageLabel(repo.stage)} · 正在获取仓库数据…`,
+        stale,
       };
     }
 
@@ -143,6 +152,7 @@ export function progressViewOf(
       shape: "determinate",
       percent,
       detail: staleNote || (ratio ? `${head} · ${ratio}` : head),
+      stale,
     };
   }
 
@@ -152,5 +162,6 @@ export function progressViewOf(
     shape: "empty",
     percent: null,
     detail: waited ? `已等待 ${waited}` : "等待开始",
+    stale: false,
   };
 }

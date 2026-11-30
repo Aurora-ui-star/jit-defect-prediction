@@ -4,7 +4,6 @@ import {
   Card,
   Checkbox,
   InputNumber,
-  Segmented,
   Select,
   Switch,
   Table,
@@ -16,27 +15,22 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { asApiError } from "../api/client";
 import { fetchDatasets } from "../api/datasets";
 import type { DatasetSummary } from "../api/datasets";
-import { modelLabel } from "../api/models";
 import type { FeatureSet } from "../api/samples";
 import {
-  activateModel,
   fetchAlgorithms,
   fetchTrainingBatch,
-  fetchTrainingComparison,
   startTraining,
-  startTrainingComparison,
   trainDatasetModel,
   trainGlobalModel,
 } from "../api/training";
 import type {
   AlgorithmMeta,
-  ComparisonStatus,
-  ModelMetrics,
   ParamMeta,
   TrainingBatch,
   TrainingModelState,
 } from "../api/training";
 import { EpochChart } from "../components/charts/EpochChart";
+import { HelpTip, LabelWithTip } from "../components/HelpTip";
 import { PageFrame } from "../components/console/PageFrame";
 import { WorkflowNext } from "../components/console/WorkflowNext";
 import { goTo, setConsoleState, useConsoleState } from "../state/consoleState";
@@ -52,6 +46,13 @@ import {
 } from "../utils/modelTable";
 import { formatRepositoryLabel } from "../utils/repositoryLabel";
 import { notifyDataChanged } from "../hooks/useAutoRefresh";
+import {
+  FEATURE_SET_CHOICES,
+  FEATURE_SET_DESCRIPTIONS,
+  FEATURE_SET_LABELS,
+} from "../utils/featureSet";
+import type { FeatureSetChoice } from "../utils/featureSet";
+import { paramHelp } from "../utils/paramHelp";
 
 /** 轮询间隔：训练在 worker 里跑，2 秒足够跟上状态又不至于打爆接口。 */
 const POLL_INTERVAL_MS = 2000;
@@ -78,53 +79,28 @@ const DATASET_DEEP_DEFAULTS: Record<string, Record<string, number>> = {
   transformer: { epochs: 10, learning_rate: 0.005, hidden: 32 },
 };
 
-const FEATURE_SET_OPTIONS: { value: FeatureSet; label: string }[] = [
-  { value: "kamei14", label: "仅 Kamei 14 维" },
-  { value: "kamei14+semantic", label: "14 维 + 代码语义" },
+/**
+ * 三种训练来源。
+ *
+ * `global` 是新增的一项：用**多个仓库**的样本合并训练一个跨仓库模型，
+ * 与「单仓库训练」「公开数据集训练」并列。选样本来源时只列仓库，
+ * 不列公开数据集——数据集训练有自己的入口，混在这里会让「样本从哪来」变得说不清。
+ */
+type TrainSource = "repo" | "global" | "dataset";
+
+const SOURCE_OPTIONS: { value: TrainSource; label: string; hint: string }[] = [
+  { value: "repo", label: "仓库训练", hint: "用一个仓库的样本训练，模型只服务这个仓库" },
+  {
+    value: "global",
+    label: "全局模型训练",
+    hint: "选多个仓库合并样本，训练跨仓库兜底模型",
+  },
+  {
+    value: "dataset",
+    label: "公开数据集训练",
+    hint: "用已导入的公开数据集训练，产物可给任意仓库用",
+  },
 ];
-
-type ComparisonMetricKey = keyof Pick<ModelMetrics, "auc" | "f1" | "precision" | "mcc" | "recall_at_20pct_loc" | "popt">;
-
-const COMPARISON_METRICS: { key: ComparisonMetricKey; label: string }[] = [
-  { key: "auc", label: "AUC" },
-  { key: "f1", label: "F1" },
-  { key: "precision", label: "Precision" },
-  { key: "mcc", label: "MCC" },
-  { key: "recall_at_20pct_loc", label: "Recall@20%LOC" },
-  { key: "popt", label: "Popt" },
-];
-
-type ComparisonPair = {
-  key: string;
-  label: string;
-  expert: TrainingModelState | null;
-  semantic: TrainingModelState | null;
-  status: string;
-};
-
-/** 指标格式化：null 显示「—」，不能当 0 显示。 */
-function metricDelta(
-  expert: TrainingModelState | null,
-  semantic: TrainingModelState | null,
-  key: ComparisonMetricKey,
-): number | null {
-  const before = expert?.metrics?.[key];
-  const after = semantic?.metrics?.[key];
-  return before === null || before === undefined || after === null || after === undefined
-    ? null
-    : after - before;
-}
-
-function deltaTag(delta: number | null) {
-  if (delta === null) return <span className="muted">—</span>;
-  if (Math.abs(delta) < 0.0005) return <Tag>持平</Tag>;
-  return (
-    <Tag color={delta > 0 ? "green" : "red"}>
-      {delta > 0 ? "+" : ""}
-      {delta.toFixed(3)}
-    </Tag>
-  );
-}
 
 /** 状态色：与既有风险等级体例区分开，这里表达的是任务状态而非风险。 */
 function statusTag(status: string) {
@@ -181,8 +157,8 @@ function ParamInput({
           onChange(next);
         }}
       />
-      {meta.min !== null && meta.max !== null && (
-        <span className="algo-param-range">
+      {invalid && meta.min !== null && meta.max !== null && (
+        <span className="algo-param-range field-error">
           允许 {meta.min}–{meta.max}
         </span>
       )}
@@ -207,9 +183,66 @@ function paramInvalid(meta: ParamMeta, value: number | string | boolean | undefi
 }
 
 /**
- * 训练页（九宫格 ④）。
+ * 数据切分说明。
  *
- * 契约见 `openspec/changes/add-training-console/design.md`。
+ * 「训练用哪些、测试用哪些」是训练页最容易被误解的一处：用户会以为系统随机挑了两堆提交。
+ * 实际做法是**按提交时间从早到晚排序后切一刀**——前 80% 当训练集，后 20% 当测试集。
+ * 这么做是为了模拟真实场景：用历史数据学规律，去预测「还没发生的提交」。
+ */
+function SplitSummary({
+  split,
+  ratio,
+}: {
+  split: { train_samples: number; test_samples: number };
+  ratio: number | null;
+}) {
+  const total = split.train_samples + split.test_samples;
+  const trainPercent = total === 0 ? 0 : (split.train_samples / total) * 100;
+
+  return (
+    <div className="split-summary">
+      <div className="split-summary-head">
+        <LabelWithTip label="本次数据切分" title="训练集与测试集是怎么分的">
+          <p>
+            把该样本来源下<strong>所有已标注样本按提交时间从早到晚排序</strong>，然后在
+            {ratio === null ? "设定" : ` ${(ratio * 100).toFixed(0)}% `}
+            的位置切一刀：
+          </p>
+          <ul>
+            <li>
+              <strong>训练集</strong>：切口之前的提交，比较早，模型从这些样本学规律；
+            </li>
+            <li>
+              <strong>测试集</strong>：切口之后的提交，比较新，模型训练时完全没看过，
+              只用来检验对没见过的提交判得准不准。
+            </li>
+          </ul>
+          <p>
+            按时间切而不用随机切，是因为真实场景就是用过去的数据预测将来的提交。
+            随机切会让模型提前见过未来，指标虚高。
+          </p>
+        </LabelWithTip>
+        <span className="muted">
+          共 {total} 条 · 训练 {split.train_samples} / 测试 {split.test_samples}
+        </span>
+      </div>
+      <div className="split-bar" role="img" aria-label="训练集与测试集比例">
+        <span className="split-bar-train" style={{ width: `${trainPercent}%` }}>
+          训练集 {split.train_samples}
+        </span>
+        <span className="split-bar-test" style={{ width: `${100 - trainPercent}%` }}>
+          测试集 {split.test_samples}
+        </span>
+      </div>
+      <p className="split-bar-legend">
+        左段较早、右段较新；测试集不参与训练，只看最终效果。
+      </p>
+    </div>
+  );
+}
+
+/**
+ * 训练页（九宫格 ④）。
  *
  * 算法勾选与参数表单**完全由 `GET /algorithms` 驱动**——后端新增算法或参数时，
  * 这里一行都不用改。硬编码算法名会让「算法库」这一格看起来是写死的页面，
@@ -219,10 +252,16 @@ export function TrainingPage() {
   // 与数据集页共用同一份「当前仓库」，切页面不必重选
   const consoleState = useConsoleState();
   const repositoryId = consoleState.repo;
-  const featureSet = consoleState.featureSet;
   const { items: repositories } = useRepositories();
 
   const [algorithms, setAlgorithms] = useState<AlgorithmMeta[]>([]);
+  /**
+   * 被勾选的算法。
+   *
+   * 默认**一个都不选**：过去默认全选 8 个，用户点「开始训练」时往往没意识到
+   * 自己要等 8 个模型跑完（深度模型尤其慢）。空选之后必须先做一次选择，
+   * 训练开销变成用户明确决定的结果。
+   */
   const [selected, setSelected] = useState<string[]>([]);
   const [params, setParams] = useState<Record<string, Record<string, number | string | boolean>>>(
     {},
@@ -231,31 +270,26 @@ export function TrainingPage() {
     "training.train_ratio",
     0.8,
   );
+  /** 训练来源；默认仓库训练，与最常用的路径一致。 */
+  const [trainSource, setTrainSource] = useState<TrainSource>("repo");
+  /** 特征集：三种口径，存在 URL 里与数据集页共享。 */
+  const featureSet = consoleState.featureSet as FeatureSetChoice;
+  /** 全局训练选中的仓库（多选）。 */
+  const [globalRepoIds, setGlobalRepoIds] = useState<number[]>([]);
 
   const [batch, setBatch] = useState<TrainingBatch | null>(null);
   const [lastBatches, setLastBatches] = usePersistedSetting<Record<string, string>>(
     "training.last_batches",
     {},
   );
-  // 对比训练同样按仓库保存最近一次 comparison_id；页面卸载后回来要能恢复结果，
-  // 否则用户会误以为训练记录被清掉了。
-  const [lastComparisons, setLastComparisons] = usePersistedSetting<Record<string, string>>(
-    "training.last_comparisons",
-    {},
-  );
-  const [comparison, setComparison] = useState<ComparisonStatus | null>(null);
-  const [comparisonId, setComparisonId] = useState<string | null>(null);
-  const [comparisonStarting, setComparisonStarting] = useState(false);
-  const [comparisonError, setComparisonError] = useState<string | null>(null);
-  const [comparisonMetric, setComparisonMetric] = useState<ComparisonMetricKey>("auc");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [pollStopped, setPollStopped] = useState<string | null>(null);
   const [pollWarning, setPollWarning] = useState<string | null>(null);
-  const [activating, setActivating] = useState<number | null>(null);
+  /** 全局训练是同步接口，结束后单独记一条结果说明。 */
+  const [globalResult, setGlobalResult] = useState<string | null>(null);
 
   // 公开数据集训练：选一个数据集即可脱离仓库训练（自带 14 维特征与标签）
-  const [trainSource, setTrainSource] = useState<"repo" | "dataset">("repo");
   const [datasetId, setDatasetId] = useState<number | null>(null);
   const [datasetTraining, setDatasetTraining] = useState(false);
   const [datasetError, setDatasetError] = useState<string | null>(null);
@@ -264,14 +298,6 @@ export function TrainingPage() {
   const [datasetsError, setDatasetsError] = useState<string | null>(null);
 
   const failuresRef = useRef(0);
-  /** 记住算法接口给的默认值：切换训练来源时用来还原。 */
-  const repoDefaultsRef = useRef<Record<string, Record<string, number | string | boolean>>>({});
-  /** 是否在本仓库训练完成后顺带重训全局兜底模型 */
-  const [includeGlobal, setIncludeGlobal] = useState(false);
-  const [globalBusy, setGlobalBusy] = useState(false);
-  const [globalNote, setGlobalNote] = useState<string | null>(null);
-  const includeGlobalRef = useRef(false);
-  const globalRequestedRef = useRef(false);
 
   // 数据集清单：只在挂载时拉一次；切页面回来会重新挂载，足够跟上新上传的数据集
   useEffect(() => {
@@ -295,12 +321,11 @@ export function TrainingPage() {
     };
   }, []);
 
-  // 算法清单：拿到后用默认值预填参数，并默认全选（与后端「不传即全部」的行为一致）
+  // 算法清单：只把参数默认值填好，**不默认勾选**
   useEffect(() => {
     fetchAlgorithms()
       .then((data) => {
         setAlgorithms(data.algorithms);
-        setSelected(data.algorithms.map((item) => item.key));
         const defaults: Record<string, Record<string, number | string | boolean>> = {};
         for (const algorithm of data.algorithms) {
           defaults[algorithm.key] = Object.fromEntries(
@@ -308,7 +333,6 @@ export function TrainingPage() {
           );
         }
         setParams(defaults);
-        repoDefaultsRef.current = defaults;
       })
       .catch((cause) => setError(asApiError(cause).message));
   }, []);
@@ -329,28 +353,15 @@ export function TrainingPage() {
     return bad;
   }, [algorithms, selected, params]);
 
-  const canSubmit =
-    (trainSource === "dataset" ? datasetId !== null : repositoryId !== null) &&
-    selected.length > 0 &&
-    !ratioInvalid &&
-    paramsInvalid.size === 0;
+  /** 样本来源是否已选定：三个来源各有各的前置条件。 */
+  const sourceReady =
+    trainSource === "dataset"
+      ? datasetId !== null
+      : trainSource === "global"
+        ? globalRepoIds.length > 0
+        : repositoryId !== null;
 
-  /** 切换训练来源：深度模型在两种模式下的默认超参不同，切换时按模式重填。 */
-  const switchSource = (next: "repo" | "dataset") => {
-    if (next === trainSource) return;
-    setTrainSource(next);
-    setParams((current) => {
-      const merged: Record<string, Record<string, number | string | boolean>> = {};
-      for (const algorithm of algorithms) {
-        const defaults = { ...(repoDefaultsRef.current[algorithm.key] ?? {}) };
-        if (next === "dataset") {
-          Object.assign(defaults, DATASET_DEEP_DEFAULTS[algorithm.key] ?? {});
-        }
-        merged[algorithm.key] = { ...(current[algorithm.key] ?? {}), ...defaults };
-      }
-      return merged;
-    });
-  };
+  const canSubmit = sourceReady && selected.length > 0 && !ratioInvalid && paramsInvalid.size === 0;
 
   const setParamValue = (modelKey: string, paramKey: string, value: number | string | boolean) => {
     setParams((current) => ({
@@ -365,23 +376,6 @@ export function TrainingPage() {
     );
   };
 
-  /** 训练完成后按需重训全局模型：样本由后端封顶，避免耗时失控。 */
-  const runGlobalTraining = useCallback(async () => {
-    setGlobalBusy(true);
-    setGlobalNote(null);
-    try {
-      const model = await trainGlobalModel({ feature_set: featureSet });
-      setGlobalNote(
-        `全局模型已更新：${model.name}（AUC ${model.auc === null ? "—" : model.auc.toFixed(3)}）`,
-      );
-      notifyDataChanged();
-    } catch (cause) {
-      setGlobalNote(`全局模型训练失败：${asApiError(cause).message}`);
-    } finally {
-      setGlobalBusy(false);
-    }
-  }, [featureSet]);
-
   /** 轮询批次进度；进入终态后停止，读取失败只降速重试、不再让页面假死。 */
   const poll = useCallback(async (batchId: string) => {
     try {
@@ -391,14 +385,6 @@ export function TrainingPage() {
       setBatch(data);
       if (data.status === "DONE" || data.status === "FAILED") {
         setPollStopped("finished");
-        if (
-          data.status === "DONE" &&
-          includeGlobalRef.current &&
-          !globalRequestedRef.current
-        ) {
-          globalRequestedRef.current = true;
-          void runGlobalTraining();
-        }
         // 训练完成后模型清单/评估指标都变了，通知其它页面自动刷新
         notifyDataChanged();
       }
@@ -408,7 +394,7 @@ export function TrainingPage() {
         setPollWarning(asApiError(cause).message || "读取训练进度失败");
       }
     }
-  }, [runGlobalTraining]);
+  }, []);
 
   // 轮询：只在「已发起且未终态」时启动；连接不稳时自动降速继续重试
   useEffect(() => {
@@ -444,70 +430,27 @@ export function TrainingPage() {
     };
   }, [repositoryId, batch, lastBatches]);
 
-  // 切换仓库或重新进入页面时，优先恢复该仓库最近一次对比批次。
-  // 只依赖 repositoryId：对比完成后 comparisonId 会清空，不能因此再次触发恢复；
-  // localStorage 中保存的是批次 ID，返回页面时由下面的轮询 effect 重新拉取结果。
-  useEffect(() => {
-    setComparison(null);
-    setComparisonError(null);
-    setComparisonId(
-      repositoryId === null ? null : (lastComparisons[String(repositoryId)] ?? null),
-    );
-    // lastComparisons 只在开始新对比时变化；把它放进依赖会让完成的对比被反复重拉。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [repositoryId]);
-
-  // 对比训练是两条批次，单独轮询；两侧都到终态后停止。
-  useEffect(() => {
-    if (!comparisonId) return;
-    let cancelled = false;
-    let timer = 0;
-    const tick = async () => {
-      try {
-        const data = await fetchTrainingComparison(comparisonId);
-        if (cancelled) return;
-        setComparison(data);
-        if (
-          data.batches.every(
-            (item) => item.status === "DONE" || item.status === "FAILED",
-          )
-        ) {
-          window.clearInterval(timer);
-          setComparisonId(null);
-        }
-      } catch (cause) {
-        if (cancelled) return;
-        setComparisonError(asApiError(cause).message);
-        setComparisonId(null);
-      }
-    };
-    void tick();
-    timer = window.setInterval(() => void tick(), POLL_INTERVAL_MS);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
-  }, [comparisonId]);
-
   const handleTrain = async () => {
     if (!canSubmit) return;
     if (trainSource === "dataset") {
       await handleDatasetTrain();
       return;
     }
+    if (trainSource === "global") {
+      await handleGlobalTrain();
+      return;
+    }
     if (repositoryId === null) return;
     setSubmitting(true);
     setError(null);
     setPollStopped(null);
-    setGlobalNote(null);
-    globalRequestedRef.current = false;
     failuresRef.current = 0;
     try {
       if (consoleState.demo) {
         setBatch(
           buildDemoTrainingBatch({
             repositoryId,
-            featureSet,
+            featureSet: featureSet as FeatureSet,
             models: selected,
             trainRatio,
           }),
@@ -519,7 +462,7 @@ export function TrainingPage() {
         selected.map((key) => [key, params[key] ?? {}]),
       );
       const started = await startTraining(repositoryId, {
-        feature_set: featureSet,
+        feature_set: featureSet as FeatureSet,
         models: selected,
         train_ratio: trainRatio,
         hyperparams,
@@ -534,7 +477,7 @@ export function TrainingPage() {
         status: started.status,
         message: null,
         config: {
-          feature_set: featureSet,
+          feature_set: featureSet as FeatureSet,
           models: selected,
           train_ratio: trainRatio,
           hyperparams,
@@ -542,6 +485,41 @@ export function TrainingPage() {
         split: null,
         models: [],
       });
+    } catch (cause) {
+      setError(asApiError(cause).message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  /**
+   * 全局模型训练：把选中的多个仓库样本合起来训练一个跨仓库模型。
+   *
+   * 接口是同步的（一次返回训练好的模型），因此没有批次可轮询；
+   * 训练完成后把结果拼成一条只读的「结果」展示，保持与仓库训练同样的信息密度。
+   */
+  const handleGlobalTrain = async () => {
+    setSubmitting(true);
+    setError(null);
+    setGlobalResult(null);
+    try {
+      const hyperparams = Object.fromEntries(
+        selected.map((key) => [key, params[key] ?? {}]),
+      );
+      const model = await trainGlobalModel({
+        feature_set: featureSet,
+        models: selected,
+        train_ratio: trainRatio,
+        // 多仓库样本来源：后端目前取全库样本，`repository_ids` 待后端支持
+        repository_ids: globalRepoIds,
+        hyperparams,
+      });
+      setGlobalResult(
+        `全局模型已训练完成：${model.name} · ${FEATURE_SET_LABELS[model.feature_set] ?? model.feature_set} · AUC ${
+          model.auc === null ? "—" : model.auc.toFixed(3)
+        }`,
+      );
+      notifyDataChanged();
     } catch (cause) {
       setError(asApiError(cause).message);
     } finally {
@@ -597,81 +575,6 @@ export function TrainingPage() {
     }
   };
 
-  const handleCompare = async () => {
-    if (repositoryId === null || !canSubmit) return;
-    setComparisonStarting(true);
-    setComparisonError(null);
-    setComparison(null);
-    try {
-      if (consoleState.demo) {
-        const expert = buildDemoTrainingBatch({
-          repositoryId,
-          featureSet: "kamei14",
-          models: selected,
-          trainRatio,
-        });
-        const semantic = buildDemoTrainingBatch({
-          repositoryId,
-          featureSet: "kamei14+semantic",
-          models: selected,
-          trainRatio,
-        });
-        setComparison({
-          comparison_id: "demo-comparison",
-          batches: [expert, semantic],
-        });
-        return;
-      }
-      const hyperparams = Object.fromEntries(
-        selected.map((key) => [key, params[key] ?? {}]),
-      );
-      const started = await startTrainingComparison(repositoryId, {
-        models: selected,
-        train_ratio: trainRatio,
-        hyperparams,
-      });
-      setLastComparisons((current) => ({
-        ...current,
-        [String(repositoryId)]: started.comparison_id,
-      }));
-      setComparisonId(started.comparison_id);
-    } catch (cause) {
-      setComparisonError(asApiError(cause).message);
-    } finally {
-      setComparisonStarting(false);
-    }
-  };
-
-  const handleActivate = async (modelRunId: number) => {
-    if (consoleState.demo) {
-      setBatch((current) =>
-        current
-          ? {
-              ...current,
-              models: current.models.map((model) => ({
-                ...model,
-                is_active: model.model_run_id === modelRunId,
-              })),
-            }
-          : current,
-      );
-      setConsoleState({ model: modelRunId });
-      return;
-    }
-    setActivating(modelRunId);
-    setError(null);
-    try {
-      await activateModel(modelRunId);
-      setConsoleState({ model: modelRunId });
-      // 生效状态是全局唯一的，重新拉一次批次比本地打补丁更可靠
-      if (batch) setBatch(await fetchTrainingBatch(batch.batch_id));
-    } catch (cause) {
-      setError(asApiError(cause).message);
-    } finally {
-      setActivating(null);
-    }
-  };
-
   const columns = useMemo<ColumnsType<TrainingModelState>>(
     () => [
       {
@@ -700,7 +603,14 @@ export function TrainingPage() {
           ),
       },
       ...MODEL_METRIC_COLUMNS.map((metric) => ({
-        title: metric.label,
+        title: (
+          <span className="feature-col-head">
+            {metric.label}
+            <HelpTip title={metric.label}>
+              <p>{metric.hint}</p>
+            </HelpTip>
+          </span>
+        ),
         key: metric.key,
         width: 110,
         align: "right" as const,
@@ -708,145 +618,8 @@ export function TrainingPage() {
         render: (_: unknown, row: TrainingModelState) =>
           metricText(row.metrics?.[metric.key]),
       })),
-      {
-        title: "生效",
-        key: "active",
-        width: 110,
-        align: "center" as const,
-        render: (_: unknown, row: TrainingModelState) =>
-          row.is_active ? (
-            <Tag color="blue">当前默认</Tag>
-          ) : (
-            <Button
-              size="small"
-              disabled={row.model_run_id === null || row.status !== "DONE"}
-              loading={activating === row.model_run_id}
-              onClick={() => row.model_run_id !== null && void handleActivate(row.model_run_id)}
-            >
-              设为默认
-            </Button>
-          ),
-      },
     ],
-    // handleActivate 只依赖 batch 与 activating，随下面两个依赖即可
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [batch, activating],
-  );
-
-  const comparisonPairs = useMemo<ComparisonPair[]>(() => {
-    if (!comparison) return [];
-    const expertBatch = comparison.batches.find(
-      (item) => item.config.feature_set === "kamei14",
-    );
-    const semanticBatch = comparison.batches.find(
-      (item) => item.config.feature_set === "kamei14+semantic",
-    );
-    const keys = new Set([
-      ...(expertBatch?.models.map((model) => model.key) ?? []),
-      ...(semanticBatch?.models.map((model) => model.key) ?? []),
-    ]);
-    return [...keys]
-      .sort((left, right) => modelOrderIndex(left) - modelOrderIndex(right))
-      .map((key) => {
-      const expert = expertBatch?.models.find((model) => model.key === key) ?? null;
-      const semantic = semanticBatch?.models.find((model) => model.key === key) ?? null;
-      const statuses = [expert?.status, semantic?.status].filter(
-        (item): item is NonNullable<typeof item> => Boolean(item),
-      );
-      const status = statuses.includes("FAILED")
-        ? "FAILED"
-        : statuses.length === 2 && statuses.every((item) => item === "DONE")
-          ? "DONE"
-          : statuses.includes("RUNNING")
-            ? "RUNNING"
-            : "PENDING";
-        return { key, label: modelLabel(key), expert, semantic, status };
-      });
-  }, [comparison]);
-
-  const comparisonSummary = useMemo(() => {
-    const values = comparisonPairs
-      .map((pair) => ({
-        pair,
-        delta: metricDelta(pair.expert, pair.semantic, comparisonMetric),
-      }))
-      .filter((item) => item.delta !== null);
-    const average = (items: number[]) =>
-      items.length ? items.reduce((sum, item) => sum + item, 0) / items.length : null;
-    const expertValues = comparisonPairs
-      .map((pair) => pair.expert?.metrics?.[comparisonMetric])
-      .filter((item): item is number => item !== null && item !== undefined);
-    const semanticValues = comparisonPairs
-      .map((pair) => pair.semantic?.metrics?.[comparisonMetric])
-      .filter((item): item is number => item !== null && item !== undefined);
-    const best = comparisonPairs
-      .map((pair) => ({ pair, value: pair.semantic?.metrics?.[comparisonMetric] }))
-      .filter((item): item is { pair: ComparisonPair; value: number } => item.value !== null && item.value !== undefined)
-      .sort((left, right) => right.value - left.value)[0];
-    return {
-      improved: values.filter((item) => (item.delta ?? 0) > 0.0005).length,
-      degraded: values.filter((item) => (item.delta ?? 0) < -0.0005).length,
-      averageExpert: average(expertValues),
-      averageSemantic: average(semanticValues),
-      best,
-      total: values.length,
-    };
-  }, [comparisonPairs, comparisonMetric]);
-
-  const comparisonColumns = useMemo<ColumnsType<ComparisonPair>>(
-    () => [
-      {
-        title: "模型",
-        key: "model",
-        width: 180,
-        render: (_: unknown, row) => <strong>{row.label}</strong>,
-      },
-      {
-        title: "状态",
-        dataIndex: "status",
-        width: 100,
-        align: "center" as const,
-        render: (status: string) => statusTag(status),
-      },
-      {
-        title: "仅专家特征",
-        key: "expert",
-        width: 130,
-        align: "right" as const,
-        className: "num-cell",
-        render: (_: unknown, row) =>
-          metricText(row.expert?.metrics?.[comparisonMetric]),
-      },
-      {
-        title: "专家 + 语义",
-        key: "semantic",
-        width: 130,
-        align: "right" as const,
-        className: "num-cell",
-        render: (_: unknown, row) =>
-          metricText(row.semantic?.metrics?.[comparisonMetric]),
-      },
-      {
-        title: "变化",
-        key: "delta",
-        width: 110,
-        align: "center" as const,
-        render: (_: unknown, row) =>
-          deltaTag(metricDelta(row.expert, row.semantic, comparisonMetric)),
-      },
-      {
-        title: "结论",
-        key: "verdict",
-        width: 120,
-        render: (_: unknown, row) => {
-          const delta = metricDelta(row.expert, row.semantic, comparisonMetric);
-          if (delta === null) return <span className="muted">—</span>;
-          if (Math.abs(delta) < 0.0005) return <Tag>基本持平</Tag>;
-          return <Tag color={delta > 0 ? "green" : "red"}>{delta > 0 ? "语义更好" : "仅专家更好"}</Tag>;
-        },
-      },
-    ],
-    [comparisonMetric],
+    [],
   );
 
   const classicAlgorithms = algorithms.filter((item) => item.category === "classic");
@@ -868,18 +641,16 @@ export function TrainingPage() {
 
   return (
     <PageFrame
-        eyebrow="模型与评估"
-        title="模型训练"
-        description="选择特征集、算法与超参数，指定训练集比例后发起训练；训练过程中可查看逐轮曲线，完成后可切换默认模型。"
-        actions={
-          batch?.split && (
-            <span className="muted">
-              实际切分：训练 {batch.split.train_samples} 条 / 测试 {batch.split.test_samples} 条
-            </span>
-          )
-        }
-      >
-
+      eyebrow="模型与评估"
+      title="模型训练"
+      actions={
+        batch?.split && (
+          <span className="muted">
+            实际切分：训练 {batch.split.train_samples} 条 / 测试 {batch.split.test_samples} 条
+          </span>
+        )
+      }
+    >
       {repositories.length === 0 && (
         <Alert
           type="info"
@@ -893,18 +664,28 @@ export function TrainingPage() {
         />
       )}
 
-      <Card className="panel-card" title="训练配置" extra={<span className="panel-kicker">④ 模型训练</span>}>
+      <Card className="panel-card" title="训练配置">
+        {/* 训练来源：三种并列，各自说清「样本从哪来」 */}
         <div className="training-source-switch">
-          <Segmented
-            aria-label="训练来源"
-            value={trainSource}
-            onChange={(value) => switchSource(value as "repo" | "dataset")}
-            options={[
-              { label: "仓库训练", value: "repo" },
-              { label: "公开数据集训练", value: "dataset" },
-            ]}
-          />
+          {SOURCE_OPTIONS.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              aria-pressed={trainSource === option.value}
+              className={`training-source-option${trainSource === option.value ? " is-active" : ""}`}
+              title={option.hint}
+              onClick={() => {
+                setTrainSource(option.value);
+                setBatch(null);
+                setPollStopped(null);
+                setGlobalResult(null);
+              }}
+            >
+              {option.label}
+            </button>
+          ))}
         </div>
+
         <div className="training-config-grid">
           {trainSource === "dataset" ? (
             <label className="ui-field">
@@ -923,40 +704,96 @@ export function TrainingPage() {
                 }))}
               />
             </label>
+          ) : trainSource === "global" ? (
+            <div className="ui-field">
+              <span className="ui-field-label">
+                <LabelWithTip label="样本来源（可多选仓库）" title="全局模型的样本怎么选">
+                  <p>勾选哪些仓库，就把这些仓库的<strong>已标注样本合并</strong>起来训练。</p>
+                  <p>
+                    至少要选一个。选得越多，模型见过的代码风格越丰富，训练也越慢，
+                    建议选 2 到 4 个规模相近的仓库。
+                  </p>
+                  <p>公开数据集不在这里选，数据集训练有单独的入口。</p>
+                </LabelWithTip>
+              </span>
+              <Select
+                mode="multiple"
+                aria-label="选择样本来源仓库"
+                style={{ width: "100%" }}
+                placeholder="选择参与训练的仓库（可多选）"
+                value={globalRepoIds}
+                onChange={(values) => setGlobalRepoIds(values)}
+                optionFilterProp="label"
+                options={repositories.map((repo) => ({
+                  value: repo.id,
+                  label: formatRepositoryLabel(repo),
+                }))}
+              />
+            </div>
           ) : (
-            <>
-              <label className="ui-field">
-                <span className="ui-field-label">仓库</span>
-                <Select
-                  aria-label="仓库"
-                  style={{ width: "100%" }}
-                  value={repositoryId ?? undefined}
-                  placeholder="选择仓库"
-                  onChange={(value) => {
-                    setConsoleState({ repo: value });
-                    setBatch(null);
-                    setPollStopped(null);
-                  }}
-                  options={repositories.map((repo) => ({
-                    value: repo.id,
-                    label: formatRepositoryLabel(repo),
-                  }))}
-                />
-              </label>
-              <label className="ui-field">
-                <span className="ui-field-label">特征集</span>
-                <Select
-                  aria-label="特征集"
-                  style={{ width: "100%" }}
-                  value={featureSet}
-                  onChange={(value) => setConsoleState({ featureSet: value })}
-                  options={FEATURE_SET_OPTIONS}
-                />
-              </label>
-            </>
+            <label className="ui-field">
+              <span className="ui-field-label">仓库</span>
+              <Select
+                aria-label="仓库"
+                style={{ width: "100%" }}
+                value={repositoryId ?? undefined}
+                placeholder="选择仓库"
+                onChange={(value) => {
+                  setConsoleState({ repo: value });
+                  setBatch(null);
+                  setPollStopped(null);
+                }}
+                options={repositories.map((repo) => ({
+                  value: repo.id,
+                  label: formatRepositoryLabel(repo),
+                }))}
+              />
+            </label>
           )}
-          <label className="ui-field">
-            <span className="ui-field-label">训练集比例</span>
+
+          {/* 特征集：三种口径。公开数据集固定自带 14 维，因此该模式下不开放选择 */}
+          <div className="ui-field">
+            <span className="ui-field-label">
+              <LabelWithTip label="特征集" title="三种特征口径">
+                <ul>
+                  {FEATURE_SET_CHOICES.map((choice) => (
+                    <li key={choice.value}>
+                      <strong>{choice.label}</strong>：{FEATURE_SET_DESCRIPTIONS[choice.value]}
+                    </li>
+                  ))}
+                </ul>
+                <p>
+                  仅代码语义需要后端补齐训练管线；选它若报错，说明后端还没支持，
+                  先改用另外两种。
+                </p>
+              </LabelWithTip>
+            </span>
+            <Select
+              aria-label="特征集"
+              style={{ width: "100%" }}
+              disabled={trainSource === "dataset"}
+              value={trainSource === "dataset" ? DATASET_FEATURE_SET : featureSet}
+              onChange={(value) => setConsoleState({ featureSet: value as FeatureSet })}
+              options={FEATURE_SET_CHOICES}
+            />
+            {trainSource === "dataset" && (
+              <span className="ui-field-hint">公开数据集自带 14 维特征，口径固定</span>
+            )}
+          </div>
+
+          <div className="ui-field">
+            <span className="ui-field-label">
+              <LabelWithTip label="训练集比例" title="这个比例决定什么">
+                <p>
+                  按提交时间排序后，取前多少比例的提交当<strong>训练集</strong>，剩下的当
+                  <strong>测试集</strong>。
+                </p>
+                <p>
+                  0.8 表示前 80% 用来训练、后 20% 用来检验。调高会留更少数据做检验，
+                  指标更容易偏高但不稳；允许范围 0.5 ~ 0.9。
+                </p>
+              </LabelWithTip>
+            </span>
             <InputNumber
               aria-label="训练集比例"
               style={{ width: "100%" }}
@@ -967,27 +804,13 @@ export function TrainingPage() {
               value={trainRatio}
               onChange={(next) => next !== null && setTrainRatio(next)}
             />
-            <span className={ratioInvalid ? "field-error" : "muted"}>
-              允许 {TRAIN_RATIO_MIN} ~ {TRAIN_RATIO_MAX}
-            </span>
-          </label>
-        </div>
-
-        {trainSource === "repo" && (
-          <div className="train-global-row">
-            <Checkbox
-              checked={includeGlobal}
-              onChange={(event) => {
-                setIncludeGlobal(event.target.checked);
-                includeGlobalRef.current = event.target.checked;
-              }}
-            >
-              同时训练全局模型
-            </Checkbox>
-            {globalBusy && <span className="muted">全局模型训练中…</span>}
-            {globalNote && <span className="muted">{globalNote}</span>}
+            {ratioInvalid && (
+              <span className="field-error">
+                允许 {TRAIN_RATIO_MIN} ~ {TRAIN_RATIO_MAX}
+              </span>
+            )}
           </div>
-        )}
+        </div>
 
         {trainSource === "dataset" && datasetsError && (
           <Alert
@@ -1018,7 +841,6 @@ export function TrainingPage() {
           />
         )}
 
-
         <div className="algo-groups">
           {[
             { title: "经典机器学习", items: classicAlgorithms },
@@ -1037,22 +859,36 @@ export function TrainingPage() {
                       >
                         {algorithm.name}
                       </Checkbox>
-                      <span className="algo-desc">{algorithm.description}</span>
                     </label>
                     {checked && algorithm.params.length > 0 && (
                       <div className="algo-params">
                         {algorithm.params.map((param) => {
                           const key = `${algorithm.key}.${param.key}`;
+                          const help = paramHelp(param.key);
                           return (
-                            <label className="algo-param" key={param.key}>
-                              <span className="algo-param-label">{param.label}</span>
+                            <div className="algo-param" key={param.key}>
+                              <span className="algo-param-label">
+                                <LabelWithTip
+                                  label={param.label}
+                                  title={`${param.label}（${param.key}）`}
+                                >
+                                  <p>{help.what}。</p>
+                                  <p>{help.effect}</p>
+                                  {param.min !== null && param.max !== null && (
+                                    <p>
+                                      允许取值 <strong>{param.min}</strong> ~ <strong>{param.max}</strong>
+                                      ，默认 {String(param.default)}。
+                                    </p>
+                                  )}
+                                </LabelWithTip>
+                              </span>
                               <ParamInput
                                 meta={param}
                                 value={params[algorithm.key]?.[param.key] ?? param.default}
                                 invalid={paramsInvalid.has(key)}
                                 onChange={(next) => setParamValue(algorithm.key, param.key, next)}
                               />
-                            </label>
+                            </div>
                           );
                         })}
                       </div>
@@ -1076,23 +912,15 @@ export function TrainingPage() {
           >
             开始训练
           </Button>
-          <Button
-            className="soft-button"
-            loading={comparisonStarting || comparisonId !== null}
-            disabled={
-              trainSource === "dataset" || !canSubmit || comparisonStarting || comparisonId !== null
-            }
-            onClick={() => void handleCompare()}
-          >
-            对比两类特征集
-          </Button>
           <span className="muted">
-            {(trainSource === "dataset" ? datasetId === null : repositoryId === null)
+            {!sourceReady
               ? trainSource === "dataset"
                 ? "请先选择一个数据集"
-                : "请先选择仓库"
+                : trainSource === "global"
+                  ? "请先勾选至少一个样本来源仓库"
+                  : "请先选择仓库"
               : selected.length === 0
-                ? "请至少勾选一个算法"
+                ? `请至少勾选一个算法（当前 0/${algorithms.length}）`
                 : paramsInvalid.size > 0
                   ? "有参数取值不合法，请先修正"
                   : ratioInvalid
@@ -1104,6 +932,9 @@ export function TrainingPage() {
         {error && <Alert type="error" showIcon message={error} style={{ marginTop: 12 }} />}
         {datasetError && (
           <Alert type="error" showIcon message={datasetError} style={{ marginTop: 12 }} />
+        )}
+        {globalResult && (
+          <Alert type="success" showIcon message={globalResult} style={{ marginTop: 12 }} />
         )}
       </Card>
 
@@ -1133,6 +964,11 @@ export function TrainingPage() {
             </p>
           )}
 
+          {/* 第 18 项：把「哪些数据成了训练集/测试集」摆在结果最前面 */}
+          {batch.split && (
+            <SplitSummary split={batch.split} ratio={batch.config.train_ratio ?? null} />
+          )}
+
           {pollStopped && pollStopped !== "finished" && (
             <Alert
               type="warning"
@@ -1160,6 +996,7 @@ export function TrainingPage() {
               dataSource={orderedBatchModels}
               columns={columns}
               pagination={false}
+              scroll={{ x: 900 }}
               expandable={{
                 expandedRowRender: (row) => (
                   <EpochChart
@@ -1170,86 +1007,17 @@ export function TrainingPage() {
               }}
             />
           )}
-
-        </Card>
-      )}
-
-      {(comparison || comparisonStarting || comparisonError) && (
-        <Card
-          title="两类特征集对比"
-          className="panel-card"
-          extra={<Tag color="purple">同切分 · 同模型</Tag>}
-        >
-          {comparisonError && (
-            <Alert
-              type="error"
-              showIcon
-              message={comparisonError}
-              style={{ marginBottom: 12 }}
-            />
-          )}
-          {comparisonStarting || comparisonPairs.length === 0 ? (
-            <StateHint kind="loading" message="对比训练已排队，正在等待两侧完成…" />
-          ) : (
-            <>
-              <div className="comparison-toolbar">
-                <span className="filter-label">对比指标</span>
-                <Segmented
-                  size="small"
-                  value={comparisonMetric}
-                  onChange={(value) => setComparisonMetric(value as ComparisonMetricKey)}
-                  options={COMPARISON_METRICS.map((item) => ({
-                    label: item.label,
-                    value: item.key,
-                  }))}
-                />
-                <span className="muted">变化 = 专家 + 语义 − 仅专家特征</span>
-              </div>
-              <div className="comparison-summary">
-                <div className="comparison-stat">
-                  <span>语义提升模型</span>
-                  <strong>
-                    {comparisonSummary.improved} / {comparisonSummary.total}
-                  </strong>
-                </div>
-                <div className="comparison-stat">
-                  <span>平均仅专家</span>
-                  <strong>{metricText(comparisonSummary.averageExpert)}</strong>
-                </div>
-                <div className="comparison-stat">
-                  <span>平均专家 + 语义</span>
-                  <strong>{metricText(comparisonSummary.averageSemantic)}</strong>
-                </div>
-                <div className="comparison-stat">
-                  <span>最佳语义模型</span>
-                  <strong>
-                    {comparisonSummary.best
-                      ? `${comparisonSummary.best.pair.label} · ${metricText(comparisonSummary.best.value)}`
-                      : "—"}
-                  </strong>
-                </div>
-              </div>
-              <Table<ComparisonPair>
-                rowKey="key"
-                size="small"
-                dataSource={comparisonPairs}
-                columns={comparisonColumns}
-                pagination={false}
-                scroll={{ x: 850 }}
-              />
-            </>
-          )}
         </Card>
       )}
 
       {hasCompletedModel && (
         <WorkflowNext
           step="03 · 模型构建"
-          title={hasActiveModel ? "默认模型已就绪，开始风险审查" : "训练完成，先比较并设置默认模型"}
+          title={hasActiveModel ? "生效模型已就绪，开始风险审查" : "训练完成，可比较同批模型"}
           description={
             hasActiveModel
-              ? "当前默认模型已就绪，风险列表会优先展示最近一次预测使用的模型；也可以先去模型管理比较同批训练的其他算法。"
-              : "训练结果已经落库。到模型管理比较 AUC、F1、Recall@20%LOC 与 Popt，并把最适合的模型设为默认。"
+              ? "风险列表会优先展示最近一次预测使用的模型；也可以先去模型评估比较同批训练的其他算法。"
+              : "训练结果已经落库。到模型评估比较 AUC、F1 与 Popt。"
           }
           actions={
             hasActiveModel ? (
@@ -1257,13 +1025,13 @@ export function TrainingPage() {
                 <Button type="primary" onClick={() => goTo({ view: "risks" })}>
                   查看风险提交
                 </Button>
-                <Button className="soft-button" onClick={() => goTo({ view: "models" })}>
-                  比较全部模型
+                <Button className="soft-button" onClick={() => goTo({ view: "evaluation" })}>
+                  去模型评估
                 </Button>
               </>
             ) : (
-              <Button type="primary" onClick={() => goTo({ view: "models" })}>
-                去模型管理
+              <Button type="primary" onClick={() => goTo({ view: "evaluation" })}>
+                去模型评估
               </Button>
             )
           }

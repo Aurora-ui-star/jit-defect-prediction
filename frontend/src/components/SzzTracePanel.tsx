@@ -58,7 +58,6 @@ export function SzzTracePanel({ commitHash, repositoryId, demo = false }: SzzTra
     <div className="szz-panel">
       <p className="szz-head">
         缺陷类型：<strong>{trace.defect_type ?? "未分类"}</strong>
-        <span className="muted">（由 {trace.fix_commits.length} 个修复提交回溯得到）</span>
       </p>
       <ol className="szz-chain">
         {trace.fix_commits.map((commit) => (

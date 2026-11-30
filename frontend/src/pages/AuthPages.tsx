@@ -5,7 +5,7 @@ import { asApiError } from "../api/client";
 /** 登录 / 注册两个页面共用的外壳：品牌、标题、说明与切换入口。 */
 interface AuthShellProps {
   title: string;
-  description: string;
+  description?: string;
   children: React.ReactNode;
   altText: string;
   altAction: string;
@@ -24,7 +24,7 @@ function AuthShell({ title, description, children, altText, altAction, onAlt }: 
           </span>
         </div>
         <h1 className="auth-title">{title}</h1>
-        <p className="auth-desc">{description}</p>
+        {description && <p className="auth-desc">{description}</p>}
         {children}
         <p className="auth-alt">
           {altText}
@@ -73,7 +73,7 @@ export function LoginPage({ onLogin, onSwitchToRegister }: LoginPageProps) {
   return (
     <AuthShell
       title="登录"
-      description="使用账号进入控制台，继续审查高风险提交。"
+
       altText="还没有账号？"
       altAction="注册"
       onAlt={onSwitchToRegister}
@@ -162,7 +162,7 @@ export function RegisterPage({
   return (
     <AuthShell
       title="注册"
-      description="创建账号后即可保存你的偏好设置，关掉重开也能恢复。"
+
       altText="已经有账号了？"
       altAction="登录"
       onAlt={onSwitchToLogin}

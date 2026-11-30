@@ -61,19 +61,6 @@ const TrainingPage = lazy(() =>
     default: module.TrainingPage,
   })),
 );
-const ModelManagementPage = lazy(() =>
-  import("./pages/ModelManagementPage").then((module) => ({
-    default: module.ModelManagementPage,
-  })),
-);
-const GridCheckPage = lazy(() =>
-  import("./pages/GridCheckPage").then((module) => ({
-    default: module.GridCheckPage,
-  })),
-);
-const DebugPage = lazy(() =>
-  import("./pages/DebugPage").then((module) => ({ default: module.DebugPage })),
-);
 const EvaluationPage = lazy(() =>
   import("./pages/EvaluationPage").then((module) => ({
     default: module.EvaluationPage,
@@ -93,10 +80,7 @@ const PARENT_VIEW: Partial<Record<ConsoleView, ConsoleView>> = {
   dashboard: "risks",
   training: "datasets",
   evaluation: "training",
-  models: "evaluation",
-  predict: "models",
-  gridcheck: "repositories",
-  debug: "repositories",
+  predict: "evaluation",
 };
 
 export default function App() {
@@ -234,7 +218,7 @@ export default function App() {
             }
             repositories={repositoryOptions}
             repositoryId={state.repo}
-            allowAllRepositories={state.view === "models" || state.view === "repositories"}
+            allowAllRepositories={state.view === "repositories"}
             onSelectRepository={(repositoryId) =>
               writeConsoleState({ repo: repositoryId })
             }
@@ -303,16 +287,10 @@ function ConsoleBody({ view }: { view: ConsoleView }) {
       return <DatasetPage />;
     case "training":
       return <TrainingPage />;
-    case "models":
-      return <ModelManagementPage />;
     case "evaluation":
       return <EvaluationPage />;
     case "predict":
       return <PredictPage />;
-    case "gridcheck":
-      return <GridCheckPage />;
-    case "debug":
-      return <DebugPage />;
     default:
       return null;
   }
