@@ -30,6 +30,8 @@ class DatasetSample(Base):
     is_defect_introducing: Mapped[bool | None] = mapped_column(Boolean)
     #: 提交时间（CSV 里有提交时间列时才有）；用于按时间切分训练/测试集
     committed_at: Mapped[datetime | None] = mapped_column(DateTime)
+    #: 提交作者（CSV 里有作者列时才有）；只用于样本预览展示
+    author: Mapped[str | None] = mapped_column(String(80))
     #: 14 维 Kamei 特征（CSV 里能识别出特征列时才有）；用于脱离仓库独立训练
     features: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(

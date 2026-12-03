@@ -64,3 +64,27 @@
 #### Scenario: 语义模型
 - **WHEN** `model_run_id` 指向 `kamei14+semantic` 模型
 - **THEN** 返回 400 `FEATURE_SET_MISMATCH`，说明 CSV 无法提供语义特征
+
+### Requirement: 数据集样本作者
+
+公开数据集样本 SHALL 在上传 CSV 带作者列时记录并可查询 `author`。
+
+#### Scenario: CSV 带作者列
+- **WHEN** 上传的 CSV 含 `author`（或 `author_name` / `commit_author`）
+- **THEN** 样本列表返回该样本的 `author`
+
+#### Scenario: 旧样本没有作者
+- **WHEN** 样本入库时没有作者列
+- **THEN** `author` 返回 `null`，接口不报错
+
+### Requirement: 模型列表过滤
+
+`GET /models` SHALL 支持按 `repository_id` 与 `scope` 过滤。
+
+#### Scenario: 只看某仓库模型
+- **WHEN** 请求带 `repository_id`
+- **THEN** 只返回该仓库训练的模型
+
+#### Scenario: 按作用域过滤
+- **WHEN** 请求带 `scope=global` 或 `scope=dataset`
+- **THEN** 只返回对应作用域的模型

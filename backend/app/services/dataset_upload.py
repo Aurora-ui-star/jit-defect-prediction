@@ -28,6 +28,9 @@ MAX_UPLOAD_BYTES = 100 * 1024 * 1024
 MAX_ROWS = 500_000
 MAX_REPORTED_ERRORS = 5
 
+#: 作者列的常见表头（小写、去 BOM 后比较）
+_AUTHOR_HEADERS = ("author", "author_name", "commit_author", "developer", "dev")
+
 
 @dataclass
 class QualityReport:
@@ -121,6 +124,11 @@ def import_csv_samples(
         # 上传接口把「缺列」当作格式错误（400），与质量校验失败（422）区分开
         raise ApiError(ErrorCode.DATASET_UPLOAD_INVALID, exc.message) from exc
     feature_columns = dict(layout.feature_columns or {})
+    # 作者列不是必填：有就展示，没有留空；常见命名都认
+    author_header = next(
+        (headers[key] for key in _AUTHOR_HEADERS if key in headers),
+        None,
+    )
 
     report = QualityReport()
     seen: set[str] = set()
@@ -157,6 +165,7 @@ def import_csv_samples(
             if layout.date_column and headers.get(layout.date_column)
             else None
         )
+        author = (row.get(author_header) or "").strip()[:80] or None if author_header else None
         features: dict[str, float] = {}
         for column, canonical in feature_columns.items():
             raw_value = row.get(headers.get(column, column))
@@ -179,6 +188,7 @@ def import_csv_samples(
                 commit_hash=raw_hash,
                 is_defect_introducing=label,
                 committed_at=committed_at,
+                author=author,
                 features=features or None,
             )
         )

@@ -28,7 +28,19 @@
 - [x] 5.3 只支持 `kamei14` 模型；缺列/编码错误/无有效行返回 `PREDICTION_UPLOAD_INVALID`
 - [x] 5.4 补测试：正常预测、跳过非法行、缺列、语义模型、模型不存在
 
-## 6. 验证
+## 6. 数据集样本作者
 
-- [x] 6.1 相关后端测试通过，ruff 通过（后端全量 pytest 通过、ruff check/format 通过）
-- [ ] 6.2 CI 四项全绿（提交 PR 后等待）
+- [x] 6.1 迁移 0024 为 `dataset_sample` 增加可空 `author` 列
+- [x] 6.2 上传解析识别 `author` / `author_name` / `commit_author` / `developer` / `dev`
+- [x] 6.3 `GET /datasets/{id}/samples` 返回 `author`
+- [x] 6.4 补测试：CSV 带作者列入库、样本预览返回作者、旧样本为 `null`
+
+## 7. 模型列表过滤
+
+- [x] 7.1 `GET /models` 增加 `repository_id` 与 `scope` 查询参数
+- [x] 7.2 补测试：按仓库过滤、按作用域过滤
+
+## 8. 验证
+
+- [x] 8.1 相关后端测试通过，ruff 通过（后端全量 pytest 通过、ruff check/format 通过）
+- [ ] 8.2 CI 四项全绿（提交 PR 后等待）

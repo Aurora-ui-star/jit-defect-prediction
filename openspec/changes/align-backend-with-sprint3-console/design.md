@@ -43,6 +43,17 @@
 - 缺列/编码错误/无有效行返回新增错误码 `PREDICTION_UPLOAD_INVALID`；单行特征非法则跳过并计入 `skipped`；
 - 预测不写 `prediction` 表，只返回逐行结果，避免把临时清单混进仓库风险数据。
 
+### D6：作者列用可空迁移，不强制 CSV 提供
+
+`dataset_sample.author` 可空，上传时按 `author` / `author_name` / `commit_author` / `developer` / `dev`
+识别；没有该列的历史样本保持 `null`，前端已有「—」占位。
+
+### D7：模型列表过滤放在接口层
+
+`GET /models` 先按 AUC 取列表，再按 `repository_id` 与 `scope` 过滤（模型量级小，不需要改 SQL）。
+`scope` 只接受 `repo` / `global` / `dataset`：`cross` 是「相对当前仓库」的视角，需要仓库上下文，
+不适合作为列表过滤值。
+
 ## Risks
 
 - `repository_ids` 只过滤样本，不做权限校验（仓库不存在时只是没有样本）；

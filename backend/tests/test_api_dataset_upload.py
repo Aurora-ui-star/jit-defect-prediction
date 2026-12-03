@@ -104,6 +104,7 @@ def test_list_samples_returns_commit_time_and_features(client, session) -> None:
                 commit_hash="a" * 40,
                 is_defect_introducing=True,
                 committed_at=datetime(2026, 1, 2, 3, 4, 5),
+                author="alice",
                 features={"f1_ns": 3.0, "f5_la": 12.0},
             ),
             DatasetSample(
@@ -119,10 +120,22 @@ def test_list_samples_returns_commit_time_and_features(client, session) -> None:
 
     assert data["total"] == 2
     first, second = data["items"]
+    assert first["author"] == "alice"
     assert first["committed_at"].startswith("2026-01-02T03:04:05")
     assert first["features"] == {"f1_ns": 3.0, "f5_la": 12.0}
+    assert second["author"] is None
     assert second["committed_at"] is None
     assert second["features"] is None
+
+
+def test_upload_reads_author_column(client) -> None:
+    """CSV 带 author 列时样本预览可展示作者；没有该列则为 null。"""
+    text = "commit_hash,is_defect_introducing,author\n" + f"{'d' * 40},true,Alice\n"
+
+    data = _upload(client, text).json()["data"]
+    samples = client.get(f"/api/v1/datasets/{data['dataset']['id']}/samples").json()["data"]
+
+    assert samples["items"][0]["author"] == "Alice"
 
 
 def test_list_samples_unknown_dataset(client) -> None:
