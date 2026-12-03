@@ -132,7 +132,7 @@ def list_models(
 
 
 class GlobalTrainRequest(BaseModel):
-    """全局模型训练请求：用所有仓库的样本训练跨仓库兜底模型。"""
+    """全局模型训练请求：用仓库样本训练跨仓库兜底模型。"""
 
     feature_set: str = Field(default="kamei14", max_length=40)
     models: list[str] | None = None
@@ -140,6 +140,10 @@ class GlobalTrainRequest(BaseModel):
     epochs: int | None = None
     learning_rate: float | None = None
     hidden: int | None = None
+    #: 参与训练的仓库；不传或空列表表示全部仓库
+    repository_ids: list[int] | None = None
+    #: 各算法超参覆盖，形状与仓库内训练一致
+    hyperparams: dict[str, dict[str, float | int | str | bool]] | None = None
 
 
 @router.post("/models/global", summary="训练全局模型")

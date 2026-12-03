@@ -132,6 +132,9 @@ def list_dataset_samples(
                 {
                     "commit_hash": item.commit_hash,
                     "is_defect_introducing": item.is_defect_introducing,
+                    # 上传 CSV 自带提交时间与 14 维特征时回填，旧样本为 null
+                    "committed_at": item.committed_at.isoformat() if item.committed_at else None,
+                    "features": item.features,
                 }
                 for item in items
             ],

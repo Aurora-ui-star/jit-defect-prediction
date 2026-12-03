@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
+from app.models.dataset import Dataset
+from app.models.dataset_sample import DatasetSample
 from app.services import dataset_upload
 
 HEADER = "commit_hash,is_defect_introducing\n"
@@ -81,6 +85,44 @@ def test_upload_accepts_bom_and_empty_labels(client) -> None:
 
     assert data["quality"]["valid"] == 1
     assert data["quality"]["positives"] == 0
+
+
+def test_list_samples_returns_commit_time_and_features(client, session) -> None:
+    """样本预览需要提交时间与 14 维特征；旧样本没有这两列时返回 null。"""
+    dataset = Dataset(
+        dataset_key="upload-features",
+        name="带特征的样本",
+        sample_count=2,
+        label_scheme="is_defect_introducing",
+    )
+    session.add(dataset)
+    session.flush()
+    session.add_all(
+        [
+            DatasetSample(
+                dataset_id=dataset.id,
+                commit_hash="a" * 40,
+                is_defect_introducing=True,
+                committed_at=datetime(2026, 1, 2, 3, 4, 5),
+                features={"f1_ns": 3.0, "f5_la": 12.0},
+            ),
+            DatasetSample(
+                dataset_id=dataset.id,
+                commit_hash="b" * 40,
+                is_defect_introducing=False,
+            ),
+        ]
+    )
+    session.commit()
+
+    data = client.get(f"/api/v1/datasets/{dataset.id}/samples").json()["data"]
+
+    assert data["total"] == 2
+    first, second = data["items"]
+    assert first["committed_at"].startswith("2026-01-02T03:04:05")
+    assert first["features"] == {"f1_ns": 3.0, "f5_la": 12.0}
+    assert second["committed_at"] is None
+    assert second["features"] is None
 
 
 def test_list_samples_unknown_dataset(client) -> None:
