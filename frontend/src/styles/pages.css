@@ -387,7 +387,7 @@
 }
 
 .repo-form .ant-form-item-label > label {
-  height: auto;
+  height: 100% !important;
   font-size: var(--text-xs);
   font-weight: 500;
   color: var(--md-on-surface-variant);
@@ -429,6 +429,9 @@
 }
 
 .cell-stack-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-weight: 500;
   color: var(--md-on-surface);
 }
@@ -439,6 +442,11 @@
   color: var(--md-on-surface-variant);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 仓库表头统一居中；正文仍按各自列的内容对齐。 */
+.repository-table .ant-table-thead > tr > th {
+  text-align: center;
 }
 
 .branch-pill {
@@ -516,7 +524,10 @@
   display: flex;
   flex-wrap: nowrap;
   gap: 4px;
+  width: 100%;
   align-items: center;
+  justify-content: flex-end;
+  padding-right: 14px;
   white-space: nowrap;
 }
 
@@ -636,68 +647,8 @@
   align-items: start;
 }
 
-.risk-composition {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.risk-composition-track {
-  display: flex;
-  gap: 4px;
-  height: 14px;
-  overflow: hidden;
-  background: var(--md-surface-container);
-  border-radius: var(--md-shape-full);
-}
-
-.risk-composition-track > span {
-  height: 100%;
-  min-width: 4px;
-}
-
-.risk-composition-track .is-high {
-  background: var(--md-error);
-}
-
-.risk-composition-track .is-medium {
-  background: var(--md-warning);
-}
-
-.risk-composition-track .is-low {
-  background: var(--md-success);
-}
-
-.risk-composition-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 20px;
-}
-
-.risk-composition-legend span {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: var(--text-xs);
-  color: var(--md-on-surface-variant);
-}
-
-.risk-composition-legend i {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-}
-
-.risk-composition-legend i.is-high {
-  background: var(--md-error);
-}
-
-.risk-composition-legend i.is-medium {
-  background: var(--md-warning);
-}
-
-.risk-composition-legend i.is-low {
-  background: var(--md-success);
+.risk-insight-grid > :only-child {
+  grid-column: 1 / -1;
 }
 
 .risk-review-list {
@@ -940,7 +891,7 @@
   grid-template-columns: minmax(0, 1fr) 220px;
   gap: 28px;
   align-items: stretch;
-  padding: 26px 28px;
+  padding: 22px 24px;
   background: var(--md-surface-container-lowest);
   border: 1px solid var(--md-outline-variant);
   border-radius: var(--md-shape-xl);
@@ -948,6 +899,9 @@
 }
 
 .detail-hero-main {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   min-width: 0;
 }
 
@@ -1004,6 +958,34 @@
   color: var(--md-on-surface);
 }
 
+.detail-hero-hint {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  margin-top: 16px;
+  background: var(--md-surface-container-low);
+  border-left: 3px solid var(--md-primary);
+  border-radius: var(--md-shape-sm);
+}
+
+.detail-hero-hint span {
+  font-size: var(--text-2xs);
+  color: var(--md-outline);
+}
+
+.detail-hero-hint strong {
+  font-size: var(--text-sm);
+  color: var(--md-on-surface);
+}
+
+.detail-hero-hint p {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.55;
+  color: var(--md-on-surface-variant);
+}
+
 .detail-score {
   display: flex;
   flex-direction: column;
@@ -1013,15 +995,32 @@
   border-radius: var(--md-shape-xl);
 }
 
-.detail-score strong {
-  font-size: 56px;
+.detail-score .threshold-list {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 8px;
+  margin-top: 8px;
+  font-size: var(--text-xs);
+}
+
+.detail-score .threshold-list > div {
+  gap: 5px;
+}
+
+.detail-score .threshold-list strong {
+  margin-left: 0;
+}
+
+.detail-score > strong {
+  font-size: 48px;
   font-weight: 500;
   line-height: 1;
   color: var(--md-on-primary-container);
   letter-spacing: -0.04em;
 }
 
-.detail-score strong span {
+.detail-score > strong span {
   font-size: var(--text-xl);
   font-weight: 500;
   letter-spacing: 0;
@@ -1106,22 +1105,93 @@
   color: var(--md-on-surface-variant);
 }
 
-.feature-name-cell {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
+.feature-groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
 }
 
-.feature-short {
+.feature-group {
+  min-width: 0;
+  padding: 14px 16px;
+  background: var(--md-surface-container-low);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-md);
+}
+
+.feature-group-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 8px;
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--md-on-surface);
+}
+
+.feature-group-title span {
+  font-size: var(--text-2xs);
+  font-weight: 400;
+  color: var(--md-outline);
+}
+
+.feature-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.feature-item {
+  padding: 9px 0;
+  border-top: 1px solid color-mix(in srgb, var(--md-outline-variant) 70%, transparent);
+}
+
+.feature-item:first-child {
+  border-top: 0;
+}
+
+.feature-item-head {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.feature-item-head code {
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   font-weight: 600;
   color: var(--md-primary);
 }
 
-.feature-cn {
+.feature-item-head span {
+  overflow: hidden;
   font-size: var(--text-xs);
-  color: var(--md-on-surface-variant);
+  color: var(--md-on-surface);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.feature-item-head strong {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--md-on-surface);
+  text-align: right;
+}
+
+.feature-item p {
+  margin: 2px 0 0 68px;
+  font-size: var(--text-2xs);
+  line-height: 1.5;
+  color: var(--md-outline);
+}
+
+@media (max-width: 980px) {
+  .feature-groups {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .verdict-card > .ant-card-body {
@@ -1377,8 +1447,8 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 260px;
-  padding: 32px;
+  min-height: 160px;
+  padding: 24px;
   text-align: center;
   background: var(--md-surface-container-low);
   border-radius: var(--md-shape-lg);
@@ -1735,13 +1805,29 @@
 
 .dataset-import-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 24px;
-  align-items: start;
+  align-items: stretch;
 }
 
 .dataset-import-grid > .ui-section-card {
-  height: auto;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.dataset-import-grid > .ui-section-card .ui-section-body {
+  flex: 1;
+}
+
+.dataset-import-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.dataset-import-body .dataset-import-actions {
+  padding-top: 16px;
+  margin-top: auto;
 }
 
 .dataset-option-list {
@@ -1820,28 +1906,11 @@
   min-width: 0;
 }
 
-.upload-strip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
+.csv-upload-grid {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.9fr) minmax(220px, 1.1fr);
   gap: 16px;
-}
-
-.upload-strip .file-picker {
-  flex: 1 1 260px;
-  max-width: 360px;
-}
-
-.upload-strip-name {
-  flex: 1 1 260px;
-  min-width: 220px;
-}
-
-.upload-strip-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-bottom: 2px;
+  align-items: end;
 }
 
 .file-picker {
@@ -1931,9 +2000,14 @@
 }
 
 .cleaning-form {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
+}
+
+.cleaning-counts,
+.cleaning-actions {
+  grid-column: 1 / -1;
 }
 
 .cleaning-counts {
@@ -1999,6 +2073,40 @@
 .cleaning-conflicts {
   color: var(--text-2);
   font-size: 13px;
+}
+
+.cleaning-normalization {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--radius-panel);
+}
+
+.cleaning-normalization-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+
+.cleaning-normalization-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.cleaning-normalization-table th,
+.cleaning-normalization-table td {
+  padding: 6px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--md-outline-variant);
+}
+
+.cleaning-normalization-table th {
+  font-weight: 600;
+  color: var(--text-2);
 }
 
 .distribution-head {
@@ -2130,14 +2238,34 @@
 
 .training-config-grid {
   display: grid;
-  grid-template-columns: minmax(240px, 1.35fr) minmax(180px, 0.8fr) 160px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 18px;
   align-items: start;
   margin-bottom: 24px;
 }
 
+.training-config-grid .is-full {
+  grid-column: 1 / -1;
+}
+
 .training-config-grid .ui-field {
   align-self: start;
+  min-width: 0;
+}
+
+.training-config-grid .ant-segmented,
+.training-config-grid .ant-segmented-group {
+  width: 100%;
+}
+
+.training-config-grid .ant-segmented-item {
+  flex: 1;
+  text-align: center;
+}
+
+/* Ant 多选占位符的 50% 基于内容盒，实测比选择器中心高约 4px。 */
+.project-range-select .ant-select-selection-placeholder {
+  transform: translateY(calc(-50% + 4px));
 }
 
 .training-config-grid .field-error,
@@ -2146,26 +2274,26 @@
   font-size: var(--text-xs);
 }
 
-/* 公开数据集训练：数据集下拉、按钮与提示排成一行 */
-.training-source-switch {
+/* 标签来源：单选组在左，选中数据集后的说明与下拉在下一行展开 */
+.label-source-block {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 16px;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 24px;
 }
 
-.train-global-row {
+.label-source-detail {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  margin-top: 12px;
-  padding: 10px 14px;
-  border: 1px dashed var(--md-outline-variant);
-  border-radius: 12px;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 640px;
 }
-/* 批次详情里标注「训练来源：公开数据集」 */
+
+.label-source-detail .muted {
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+
 .label-source-summary {
   margin: 0 0 12px;
   font-size: var(--text-sm);
@@ -2177,6 +2305,48 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 24px;
   align-items: start;
+}
+
+.training-submit-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+  padding: 16px 18px;
+  background: var(--md-surface-container-low);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-md);
+}
+
+.training-submit-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.training-submit-copy strong {
+  font-size: var(--text-sm);
+  color: var(--md-on-surface);
+}
+
+.training-submit-copy .muted {
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+
+.training-submit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.training-submit-note {
+  margin: 10px 0 0;
+  font-size: var(--text-xs);
 }
 
 .algo-group {
@@ -2283,8 +2453,10 @@
 .model-actions {
   display: flex;
   flex-wrap: nowrap;
+  width: 100%;
+  padding-right: 8px;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
   gap: 4px;
   white-space: nowrap;
 }
@@ -2293,7 +2465,31 @@
 .model-table .model-algorithm-column,
 .model-table .model-feature-column,
 .model-table .model-time-column {
-  white-space: nowrap;
+  white-space: normal;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.model-trained-at {
+  display: inline-flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.model-trained-at small {
+  color: var(--md-on-surface-variant);
+  font-size: var(--text-2xs);
+}
+
+.model-table .ant-table-thead > tr > th {
+  white-space: normal;
+  line-height: 1.3;
+  padding-inline: 10px;
+  font-size: var(--text-2xs);
+}
+
+.model-table .ant-table-tbody > tr > td {
+  padding-inline: 10px;
 }
 
 .model-table .model-algorithm-column,
@@ -2566,35 +2762,29 @@
 
 .table-pagination-controls {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 8px;
 }
 
-.status-track {
-  height: 6px;
-  overflow: hidden;
-  background: var(--md-surface-container-high);
-  border-radius: var(--md-shape-full);
+.table-pagination-controls .ant-pagination {
+  gap: 2px;
+  min-height: 32px;
 }
 
-.status-fill {
-  height: 100%;
-  background: var(--md-primary);
-  border-radius: inherit;
+/* Ant 默认给“跳至”输入框套了全局 input 宽度；这里收回固定宽度，
+   否则分页条会被撑歪。 */
+.table-pagination-controls .ant-pagination-options-quick-jumper {
+  margin-inline-start: 4px;
+  white-space: nowrap;
 }
 
-.status-track-complete .status-fill {
-  background: var(--md-success);
-}
-
-.status-track-failed .status-fill {
-  background: var(--md-error);
-}
-
-.status-meta {
-  margin-top: 4px;
-  font-size: var(--text-xs);
-  color: var(--md-on-surface-variant);
+.table-pagination-controls .ant-pagination-options-quick-jumper input {
+  width: 48px;
+  min-width: 48px;
+  height: 32px;
+  margin-inline: 4px;
 }
 
 .grid-legend {
@@ -2738,7 +2928,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .dataset-import-grid {
+  .dataset-import-grid,
+  .csv-upload-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -2755,6 +2946,10 @@
 
   .training-config-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cleaning-form {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .repo-form {
@@ -2856,61 +3051,1312 @@
   }
 }
 
-.model-source-cell {
-  display: inline-flex;
-  flex-wrap: wrap;
+/* 数据集资产：已导入公开数据集 / 上传 CSV 的列表与样本预览 */
+.dataset-registry-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dataset-registry-name code,
+.dataset-registry-quality {
+  color: var(--md-on-surface-variant);
+  font-size: var(--text-xs);
+}
+
+.dataset-registry-actions {
+  display: flex;
   align-items: center;
   gap: 6px;
 }
 
-/* 预测页：目标仓库 / 模型来源 / 数据集 三列，模型与按钮单独一行 */
-.predict-form {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  margin-bottom: 16px;
+.dataset-registry-row.is-selected > td {
+  background: var(--md-primary-container) !important;
 }
 
-.predict-form-grid {
+.dataset-registry-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--md-outline-variant);
+  scroll-margin-top: 96px;
+}
+
+.dataset-registry-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.dataset-registry-detail-head h3 {
+  margin: 0 0 4px;
+  font-size: var(--text-lg);
+  letter-spacing: -0.01em;
+}
+
+.dataset-registry-detail-head p {
+  margin: 0;
+  color: var(--md-on-surface-variant);
+  font-size: var(--text-sm);
+}
+
+.dataset-registry-detail-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 900px) {
+  .dataset-registry-detail-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+.dataset-option-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.dataset-option-status {
+  padding: 1px 8px;
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  white-space: nowrap;
+  border-radius: 999px;
+}
+
+.dataset-option-status.is-ready {
+  color: var(--md-on-success-container);
+  background: var(--md-success-container);
+}
+
+.dataset-option-status.is-missing {
+  color: var(--md-on-warning-container);
+  background: var(--md-warning-container);
+}
+
+.dataset-project-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dataset-feature-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 8px 16px;
+  padding: 12px 16px;
+  background: var(--md-surface-container-low);
+  border-radius: var(--md-shape-md);
+}
+
+.dataset-feature-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--text-xs);
+}
+
+.dataset-feature-item span {
+  color: var(--md-on-surface-variant);
+}
+
+.dataset-option-status.is-imported {
+  color: var(--md-on-primary-container);
+  background: var(--md-primary-container);
+}
+
+.dataset-benchmark {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  background: var(--md-surface-container-low);
+  border-radius: var(--md-shape-md);
+}
+
+.dataset-benchmark-head h4 {
+  margin: 0 0 4px;
+  font-size: var(--text-md);
+}
+
+.dataset-benchmark-head p {
+  margin: 0;
+  color: var(--md-on-surface-variant);
+  font-size: var(--text-xs);
+}
+
+.dataset-benchmark-form {
+  display: grid;
+  grid-template-columns: minmax(170px, 1fr) minmax(240px, 1.3fr) 140px auto;
+  gap: 12px;
+  align-items: end;
+}
+
+.dataset-benchmark-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--text-xs);
+  color: var(--md-on-surface-variant);
+}
+
+@media (max-width: 900px) {
+  .dataset-benchmark-form {
+    grid-template-columns: 1fr;
+  }
+}
+
+.data-source-paths {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.data-source-path {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 16px 18px;
+  color: var(--md-on-surface);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: var(--md-surface-container-low);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-md);
+  transition:
+    background-color var(--md-motion-short) var(--md-ease-standard),
+    border-color var(--md-motion-short) var(--md-ease-standard),
+    box-shadow var(--md-motion-short) var(--md-ease-standard);
+}
+
+.data-source-path:hover {
+  background: var(--md-surface-container-high);
+}
+
+.data-source-path.is-public {
+  background: var(--md-surface-container-low);
+  border-color: var(--md-outline-variant);
+}
+
+.data-source-path.is-active {
+  background: var(--md-primary-container);
+  border-color: var(--md-primary);
+  box-shadow: inset 0 0 0 1px var(--md-primary);
+}
+
+.data-source-path h3 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.data-source-path p {
+  margin: 0;
+  color: var(--md-on-surface-variant);
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 900px) {
+  .data-source-paths {
+    grid-template-columns: 1fr;
+  }
+}
+
+.dataset-mode-switch {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dataset-mode-switch .ant-segmented {
+  width: min(560px, 100%);
+}
+
+.dataset-mode-switch p {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.dataset-benchmark-cta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px;
+  background: var(--md-surface-container-low);
+  border-radius: var(--md-shape-md);
+}
+
+.dataset-benchmark-cta h4 {
+  margin: 0 0 4px;
+  font-size: var(--text-md);
+}
+
+.dataset-benchmark-cta p {
+  margin: 0;
+  color: var(--md-on-surface-variant);
+  font-size: var(--text-xs);
+}
+
+@media (max-width: 720px) {
+  .dataset-benchmark-cta {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+.csv-upload-card .ui-section-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.csv-upload-card .csv-upload-grid {
+  flex: 1;
+  align-items: stretch;
+}
+
+.csv-upload-card .file-picker {
+  justify-content: center;
+  min-height: 104px;
+}
+
+.csv-upload-checklist {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 8px 12px;
+  margin-top: 8px;
+  background: var(--md-surface-container-low);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-md);
+  font-size: var(--text-xs);
+  color: var(--md-on-surface-variant);
+}
+
+.csv-upload-checklist span {
+  font-weight: 600;
+  color: var(--md-on-surface);
+}
+
+.csv-upload-checklist span:last-child {
+  font-weight: 400;
+  color: var(--md-on-surface-variant);
+}
+
+.csv-upload-actions {
+  padding-top: 14px;
+  margin-top: auto;
+}
+
+.data-source-path-note {
+  width: 100%;
+  padding-top: 10px;
+  margin-top: 4px;
+  color: var(--md-on-surface-variant);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  border-top: 1px solid color-mix(in srgb, var(--md-outline-variant) 72%, transparent);
+}
+
+/* 左右两栏卡片内部宽度有限，上传表单改为单列，避免输入框和清单被挤压 */
+.csv-upload-card .csv-upload-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* ==========================================================================
+   Evaluation threshold
+   ========================================================================== */
+
+.threshold-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.65fr);
+  gap: 24px;
+  align-items: stretch;
+}
+
+.threshold-controls {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.threshold-row {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) 104px auto;
+  gap: 14px;
+  align-items: center;
+}
+
+.threshold-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 18px;
+  background: var(--md-surface-container-low);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-md);
+}
+
+.threshold-summary-label {
+  font-size: var(--text-xs);
+  color: var(--md-on-surface-variant);
+}
+
+.threshold-summary strong {
+  font-size: var(--text-2xl);
+  font-variant-numeric: tabular-nums;
+  color: var(--md-primary);
+  line-height: 1.1;
+}
+
+.threshold-summary p {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  color: var(--md-on-surface-variant);
+}
+
+.threshold-summary-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding-top: 8px;
+  margin-top: 4px;
+  font-size: var(--text-2xs);
+  color: var(--md-outline);
+  border-top: 1px solid var(--md-outline-variant);
+}
+
+.threshold-note {
+  margin: 14px 0 0;
+  font-size: var(--text-xs);
+  line-height: 1.7;
+}
+
+@media (max-width: 900px) {
+  .threshold-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .threshold-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+
+/* ==========================================================================
+   Sprint 3 layout refinements
+   ========================================================================== */
+
+/* 数据集筛选：三列铺满，避免右侧空白 */
+.dataset-filter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px auto;
   gap: 16px;
   align-items: end;
+}
+
+.dataset-filter .filter-block {
+  width: 100%;
+}
+
+/* 只有一张导入卡时占满整行 */
+.dataset-import-grid:has(> :only-child) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* 统计卡片加一点层次 */
+.stat-tile {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(180deg, #ffffff, var(--md-surface-container-low));
+}
+
+.stat-tile::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: var(--md-primary);
+  opacity: 0.35;
+}
+
+.stat-tile:nth-child(2)::before {
+  background: var(--md-secondary);
+}
+
+.stat-tile:nth-child(3)::before {
+  background: var(--md-error);
+}
+
+.stat-tile:nth-child(4)::before {
+  background: var(--md-primary);
+  opacity: 0.2;
+}
+
+/* 清洗区：三列铺满，图表增高 */
+.cleaning-form {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.dist-bars {
+  height: 240px;
+}
+
+.dist-plot {
+  min-height: 270px;
+}
+
+/* 评估阈值：滑块占满剩余宽度 */
+.threshold-controls {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.threshold-controls .ant-slider {
+  flex: 1;
+  min-width: 320px;
+  margin: 0;
+}
+
+/* 预测表单：一行铺满 */
+.predict-form {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(320px, 1.3fr) minmax(340px, 1.4fr);
+  gap: 16px;
+  align-items: end;
+}
+
+.predict-form-source-row,
+.predict-form-actions {
+  display: flex;
+  align-items: end;
+  gap: 12px;
+}
+
+.predict-form-actions .ui-field {
+  flex: 1;
+}
+
+/* 风险列表：优先审查建议独占一行 */
+.risk-insight-single {
+  display: grid;
+}
+
+.risk-review-prob {
+  font-size: var(--text-sm);
+  color: var(--md-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 归因/修复建议：两列铺满，减少右侧空白 */
+.reason-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 28px;
+}
+
+/* 仪表盘指标卡：统一顶部色条与浅渐变 */
+.metric-card {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(180deg, #ffffff, var(--md-surface-container-low));
+}
+
+.metric-card::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: var(--md-primary);
+  opacity: 0.45;
+}
+
+.metric-card--red::after {
+  background: var(--md-error);
+}
+
+.metric-card--green::after {
+  background: var(--md-secondary);
+}
+
+.metric-card--amber::after {
+  background: var(--md-primary);
+}
+
+@media (max-width: 1200px) {
+  .dataset-filter {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .predict-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .predict-form-actions {
+    grid-column: 1 / -1;
+  }
+
+  .cleaning-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .reason-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 来源切换按钮组：训练 / 数据集 / 预测三处共用。
+ *
+ * 列数自适应而不是写死 2 列：预测页的模型来源有 3 个选项，
+ * 写死 2 列会把第三个挤到第二行单独一个，看起来像漏了一格。
+ * `auto-fit + minmax` 让 2 个和 3 个都能一行排开，宽度自然均分。 */
+.training-source-switch {
+  display: grid;
+  /* 120px 是能放下四个汉字加内边距的下限：预测页最多有 4 个来源，
+     取 150 时在常见内容宽度下会挤成「3 + 1」，最后一个独占一行 */
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.training-source-option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding: 0 16px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--md-on-surface-variant);
+  white-space: nowrap;
+  cursor: pointer;
+  background: var(--md-surface-container-low);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-md);
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+/* 键盘聚焦时给可见焦点环，和问号保持一致 */
+.training-source-option:focus-visible {
+  outline: 2px solid var(--md-primary);
+  outline-offset: 2px;
+}
+
+.training-source-option:hover {
+  border-color: var(--md-primary);
+}
+
+.training-source-option.is-active {
+  color: var(--md-on-primary-container);
+  background: var(--md-primary-container);
+  border-color: var(--md-primary);
+}
+
+/* 阈值：横向一行，滑块占剩余宽度 */
+.threshold-controls {
+  flex-direction: row;
+  justify-content: flex-start;
+}
+
+.threshold-controls .ant-slider {
+  flex: 1;
+  min-width: 320px;
+  margin: 0;
+}
+
+/* 上传数据集：文件 / 名称 / 操作三列 */
+.upload-strip {
+  display: grid;
+  grid-template-columns: minmax(320px, 420px) minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: end;
+}
+
+.upload-strip-name {
+  min-width: 0;
+}
+
+.upload-strip-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 1px;
+}
+
+/* 统一数字卡片：同一圆角、边框、渐变与顶部色条 */
+.metric-card,
+.stat-tile,
+.ui-kpi {
+  position: relative;
+  overflow: hidden;
+  min-height: 120px;
+  padding: 20px;
+  background: linear-gradient(180deg, #ffffff, var(--md-surface-container-low));
+  border: 1px solid var(--md-card-outline);
+  border-radius: var(--md-shape-xl);
+}
+
+.metric-card::after,
+.stat-tile::before,
+.ui-kpi::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: var(--md-primary);
+  opacity: 0.35;
+}
+
+.metric-card--red::after,
+.stat-tile:nth-child(3)::before {
+  background: var(--md-error);
+}
+
+.metric-card--green::after,
+.stat-tile:nth-child(2)::before {
+  background: var(--md-secondary);
+}
+
+.metric-card-value,
+.stat-tile-value,
+.ui-kpi-value {
+  margin-top: 8px;
+  font-size: var(--text-3xl);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  color: var(--md-on-surface);
+}
+
+@media (max-width: 1200px) {
+  .upload-strip {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .upload-strip-actions {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 720px) {
+  .upload-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.metric-card {
+  padding: 0;
+}
+
+/* 风险概览卡与其它数字卡片统一 */
+.risk-overview-card {
+  min-height: 120px;
+  padding: 20px;
+  background: linear-gradient(180deg, #ffffff, var(--md-surface-container-low));
+  border: 1px solid var(--md-card-outline);
+  border-radius: var(--md-shape-xl);
+}
+
+.risk-overview-card.is-high {
+  background: linear-gradient(180deg, #ffffff, var(--md-surface-container-low));
+  border-color: var(--md-card-outline);
+  box-shadow: inset 3px 0 0 var(--md-error);
+}
+
+.risk-overview-card.is-model {
+  background: linear-gradient(180deg, #ffffff, var(--md-surface-container-low));
+  border-color: var(--md-card-outline);
+  box-shadow: inset 3px 0 0 var(--md-primary);
+}
+
+.risk-overview-card strong {
+  margin-top: 8px;
+  font-size: var(--text-3xl);
+  letter-spacing: -0.03em;
+}
+
+
+.risk-overview-card.is-model .risk-overview-label,
+.risk-overview-card.is-model .risk-overview-hint {
+  color: var(--md-on-surface-variant);
+}
+
+.risk-overview-card.is-model strong {
+  color: var(--md-on-surface);
+}
+
+/* 预测页：收窄卡片，两列表单 */
+.predict-card {
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+.predict-form {
+  grid-template-columns: minmax(240px, 1fr) minmax(320px, 1.15fr) minmax(340px, 1.3fr) auto;
+  gap: 20px;
+  align-items: end;
+}
+
+/* 「选择要预测的数据」区：字段与主按钮上下排布。
+   原来这里是 `.predict-form-actions { display: contents }`（当年给四列 grid 用的），
+   按钮被摊平进普通块流，于是紧贴在下拉框下沿，两者只隔 6px。
+   改成显式 flex 列布局，间距由 gap 统一控制。 */
+.predict-data-block {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.predict-data-block > .ui-field {
+  gap: 10px;
 }
 
 .predict-form-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 16px;
-  align-items: end;
 }
 
-.predict-form-model {
-  flex: 1 1 320px;
-  max-width: 560px;
+/* 阈值面板：大数字 + 刻度滑杆 + 主按钮 */
+.threshold-panel {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) auto;
+  gap: 28px;
+  align-items: center;
 }
 
-.predict-form-actions .ant-btn {
-  height: 36px;
-  padding-inline: 28px;
+.threshold-readout {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
-.predict-form-source {
-  max-width: 460px;
+.threshold-caption {
+  font-size: var(--text-xs);
+  color: var(--md-on-surface-variant);
 }
 
-.predict-form-repo {
-  max-width: 420px;
+.threshold-input.ant-input-number {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
+.threshold-input .ant-input-number-input {
+  height: 44px;
+  padding: 0;
+  font-size: 34px;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  color: var(--md-on-surface);
+}
+
+.threshold-slider .ant-slider {
+  margin: 8px 4px;
+}
+
+@media (max-width: 900px) {
+  .threshold-panel {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+}
+
+
+
+/* 数据集页：仓库样本 / 公开数据集 切换 */
+.dataset-mode-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+/* 预测页铺满内容区 */
+.predict-card {
+  max-width: none;
+}
+
+.predict-form .ant-select-selector {
+  min-height: 42px;
+  align-items: center;
+}
+
+/* 预测结果区：让页面主体有足够高度 */
+.predict-card .ui-section-body {
+  padding: 28px;
+}
+
+.predict-result-panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 20px;
+  min-height: 280px;
+  padding: 28px;
+  margin-top: 24px;
+  background: var(--md-surface-container-low);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-lg);
+}
+
+.predict-result-empty {
+  display: grid;
+  place-items: center;
+  gap: 14px;
+  color: var(--md-on-surface-variant);
+}
+
+.predict-result-mark {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  font-size: 24px;
+  color: var(--md-on-primary-container);
+  background: var(--md-primary-container);
+  border-radius: 50%;
+}
+
+.predict-result-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.predict-result-metrics span {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--md-on-surface-variant);
+}
+
+.predict-result-metrics strong {
+  display: block;
+  margin-top: 6px;
+  font-size: var(--text-xl);
+  font-weight: 500;
+  color: var(--md-on-surface);
+}
+
+.predict-card {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}
+
+/* 预测结果：完成态 */
+.predict-result-done {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.predict-result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.predict-result-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  color: var(--md-on-surface);
+}
+
+.predict-result-check {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  font-size: 14px;
+  font-style: normal;
+  color: var(--md-on-success-container);
+  background: var(--md-success-container);
+  border-radius: 50%;
+}
+
+.predict-result-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 20px 0;
+  border-top: 1px solid var(--md-outline-variant);
+  border-bottom: 1px solid var(--md-outline-variant);
+}
+
+.predict-result-stat {
+  min-width: 0;
+  padding: 0 24px;
+  border-left: 1px solid var(--md-outline-variant);
+}
+
+.predict-result-stat:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.predict-result-stat span {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--md-on-surface-variant);
+}
+
+.predict-result-stat strong {
+  display: block;
+  margin-top: 6px;
+  font-size: var(--text-3xl);
+  font-weight: 500;
+  color: var(--md-on-surface);
+  letter-spacing: -0.03em;
+}
+
+.predict-result-stat.is-model strong {
+  overflow: hidden;
+  font-size: var(--text-md);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.predict-result-foot {
+  display: flex;
+  align-items: center;
+}
+
+.predict-result-panel:has(.predict-result-done) {
+  min-height: 240px;
+}
+
+.predict-result-panel {
+  background: linear-gradient(180deg, #ffffff, var(--md-surface-container-low));
+}
+
+/* 阈值输入：融入卡片，不形成独立白块 */
+.threshold-input.ant-input-number,
+.threshold-input .ant-input-number-input {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* ---- 训练集 / 测试集切分展示 ----
+   训练页最容易被误解的一处：用户以为系统随机挑了两堆提交。
+   用一根比例条 + 一句规则说明把「按时间切一刀」讲清楚。 */
+.split-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--md-outline-variant);
+  border-radius: 10px;
+  background: var(--md-surface-container-low);
+}
+
+.split-summary-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+}
+
+.split-bar {
+  display: flex;
+  height: 28px;
+  border-radius: 8px;
+  overflow: hidden;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.split-bar-train {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.split-bar-test {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--md-tertiary-container);
+  color: var(--md-on-tertiary-container);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.split-bar-legend {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--md-on-surface-variant);
+}
+
+/* 表单字段下的补充说明（不是错误，只是约束） */
+.ui-field-hint {
+  font-size: 11.5px;
+  color: var(--md-on-surface-variant);
+}
+
+/* ---- 预测页：模型选择与数据来源 ----
+   重做后按「先选模型、再选数据」两步走，宽度要撑满卡片，不再挤在一行。 */
+.predict-form-model-wide {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 520px;
+}
+
+.predict-foot-note {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--md-on-surface-variant);
+}
+
+/* 风险概览卡片里的「本页最可疑」是一个可点数字，样式上要像数字而不是按钮 */
+/* 概览卡里唯一可点的数字。
+ *
+ * 这份样式必须和 `.risk-overview-card strong` 对齐（字号、行高、上间距），
+ * 否则同一排四张卡里，只有这一张的数字变小、位置往上飘，
+ * 看起来像卡片没渲染完。
+ * 用 `font: inherit` 之类的继承是拿不到 strong 那套排版的，
+ * 因为 strong 的样式挂在标签选择器上，button 匹配不到。 */
+.risk-overview-link {
+  display: block;
+  margin-top: 8px;
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: inherit;
+  font-size: var(--text-3xl);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  color: var(--md-on-surface);
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 4px;
+}
+
+.risk-overview-link:disabled {
+  cursor: default;
+  text-decoration: none;
+}
+
+.risk-overview-link:not(:disabled):hover {
+  color: var(--md-primary);
+}
+
+/* 概览卡片的标签要能容纳问号，避免被省略号截断 */
+.risk-overview-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  flex-wrap: nowrap;
+}
+
+/* 可疑理由：单行截断 + 悬停看全文。
+   之前没有约束，一句长理由会把表格横向撑开，整页出现横向滚动条。 */
+.localization-reason {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- 模块分布图例 ----
+   图表本身只用「长度 + 颜色深浅」两个编码，必须配一行图例，
+   否则用户不知道深色代表什么。 */
+.module-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--md-outline-variant);
+  font-size: 11.5px;
+  color: var(--md-on-surface-variant);
+}
+
+.module-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.module-legend-bar {
+  display: inline-block;
+  width: 22px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--md-primary);
+}
+
+.module-legend-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.module-legend-swatch.is-light {
+  background: color-mix(in srgb, var(--md-error) 24%, var(--md-surface));
+}
+
+.module-legend-swatch.is-dark {
+  background: var(--md-error);
+}
+
+/* ---- 风险页头部徽标区：模型 + 缺陷阈值 ----
+   阈值和模型必须并排展示：两者共同决定「哪些提交被判为有缺陷」，
+   分开放在两处会让人以为阈值只是模型的一个属性。 */
+.risk-head-badges {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.risk-threshold-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 11px;
+  font-size: var(--text-xs);
+  color: var(--md-on-surface-variant);
+  background: var(--md-surface-container-high);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--md-shape-full);
+}
+
+.risk-threshold-caption {
+  color: var(--md-on-surface-variant);
+}
+
+.risk-threshold-value {
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-sm);
+  color: var(--md-on-surface);
+}
+
+/* 来源（本仓库 / 全局默认）用弱一档的颜色，不抢数值 */
+.risk-threshold-source {
+  padding-left: 6px;
+  border-left: 1px solid var(--md-outline-variant);
+  color: var(--md-on-surface-variant);
+}
+
+/* ---- 多选 Select 的垂直居中 ----
+   单选的居中规则写在 .ant-select-single 上，多选走的是另一套 DOM，
+   于是出现了「多选框比文字高，文字贴着上沿」的错位。
+   这里把多选也对齐到 42px 并居中，同时让内部条目容器一起垂直居中，
+   否则选中标签会往上挤。 */
+.ant-select.ant-select-multiple .ant-select-selector {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  padding-block: 4px;
+  padding-inline: 11px;
+}
+
+.ant-select.ant-select-multiple .ant-select-selection-overflow {
+  align-items: center;
+  row-gap: 4px;
+}
+
+/* 占位文字在多选里是绝对定位的，高度由内容撑开时会偏上，
+   改成随内容流居中，位置就跟着选择器一起走 */
+.ant-select.ant-select-multiple .ant-select-selection-placeholder {
+  position: static;
+  transform: none;
+  inset-inline: auto;
+  margin-inline-start: 0;
+  line-height: 24px;
+}
+
+/* ---- 预测页表单：拉开行距 ----
+   原来「模型来源」标签、按钮组、「使用模型」标签三层紧贴，
+   两组之间只有 0 间距，读起来像同一块内容被硬切开。
+   这里给每个字段之间 20px，标签与自身控件之间 8px，
+   形成「一组是一组」的视觉分组。 */
 .predict-form-source-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 16px;
-  align-items: end;
+  align-items: flex-start;
+  gap: 20px 24px;
+  margin-bottom: 20px;
 }
 
-.predict-form-dataset {
-  flex: 1 1 260px;
-  max-width: 420px;
+.predict-form-source-row > .ui-field {
+  gap: 8px;
+  /* 必须显式给 flex 基准宽度：auto-fit 的列数由容器宽度决定，
+     而容器宽度又由内容撑开，只靠内容会算成「一行放一个」，
+     结果四个按钮竖着排下来。给 100% 基准让容器先占满，
+     网格再按剩余宽度决定一行放几个。 */
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+/* 数据集下拉只在选「数据集模型」时出现，和来源按钮并排，
+   让它自己占一行宽度的一半即可 */
+.predict-form-source-row > .predict-form-dataset {
+  flex: 0 1 260px;
+}
+
+/* 按钮组自带 22px 下边距是为了下面接表单；在这一行里由父级统一控制，
+   否则会出现「组内 22 + 组间 20」的双倍空档 */
+.predict-form-source-row .training-source-switch {
+  margin-bottom: 0;
+}
+
+.predict-form-model-wide {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* 模型下拉下的「显示历史模型」开关。
+   它是对这个字段的补充说明，不该像筛选栏里那样占 42px 高，
+   否则下拉与开关之间会空出一大块。 */
+.predict-model-history {
+  gap: 8px;
+  min-height: 0;
+  margin-top: 2px;
 }

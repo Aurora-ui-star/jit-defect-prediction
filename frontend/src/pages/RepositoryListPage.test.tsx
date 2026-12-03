@@ -68,11 +68,24 @@ function page(items: unknown[]): unknown {
 /**
  * 替换全局 fetch。
  * responses 按顺序依次用于每次请求；用完后重复最后一个。
+ *
+ * `/models` 走单独的固定应答，不占用 responses 队列：
+ * 分析状态列的全流程进度需要读模型数量，这个请求与本文件要验证的
+ * 「仓库列表按顺序返回」是两条独立的链路，混在同一个队列里会让
+ * 轮询用例的第二个响应被模型请求吃掉，测试随即错位。
  */
 function stubFetch(responses: Array<{ payload: unknown; ok?: boolean; status?: number }>): Call[] {
   const calls: Call[] = [];
   let index = 0;
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+    if (String(url).includes("/models")) {
+      calls.push({ url: String(url), method: init?.method ?? "GET", body: undefined });
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve(envelope({ total: 0, items: [] })),
+      } as unknown as Response);
+    }
     const current = responses[Math.min(index, responses.length - 1)];
     index += 1;
     calls.push({
@@ -336,6 +349,76 @@ describe("RepositoryListPage —— 接入表单", () => {
     fireEvent.click(screen.getByText("开始分析"));
 
     expect(await screen.findByText("仓库无法访问")).toBeTruthy();
+  });
+
+  it("分析状态列给出该仓库的全流程进度，而不是全站同一个数字", async () => {
+    vi.stubGlobal("fetch", (url: string) => {
+      const target = String(url);
+      let payload: unknown;
+      if (target.includes("/models")) {
+        payload = envelope({
+          total: 1,
+          items: [
+            {
+              id: 9,
+              name: "logistic-1-abc",
+              model_type: "logistic",
+              feature_set: "kamei14",
+              trained_at: "2026-11-20T10:00:00+00:00",
+              auc: 0.83,
+              f1: 0.5,
+              precision: 0.5,
+              recall: 0.5,
+              mcc: 0.3,
+              recall_at_20pct_loc: 0.4,
+              popt: 0.3,
+              threshold: 0.5,
+              is_active: true,
+              repository_id: 1,
+            },
+          ],
+        });
+      } else if (target.includes("/label-stats")) {
+        payload = envelope({ granularity: "year", buckets: [] });
+      } else {
+        // 一个已完成、有样本、有缺陷提交的仓库：接入/解析/样本/训练/指标/生效/预测 全达成
+        payload = page([repo(1, "DONE")]);
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve(payload),
+      } as unknown as Response);
+    });
+
+    renderWithState(<RepositoryListPage />);
+
+    // 全流程进度不再是侧栏的一根总条，而是跟着每一行走
+    const flow = await screen.findByLabelText(/^全流程进度/);
+    expect(flow.getAttribute("aria-valuenow")).toBe("100");
+  });
+
+  it("解析中的仓库可以停止分析，已完成的行不显示停止按钮", async () => {
+    vi.stubGlobal("fetch", (url: string) => {
+      const target = String(url);
+      const payload = target.includes("/models")
+        ? envelope({ total: 0, items: [] })
+        : target.includes("/label-stats")
+          ? envelope({ granularity: "year", buckets: [] })
+          : page([repo(1, "DONE"), repo(2, "RUNNING")]);
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve(payload),
+      } as unknown as Response);
+    });
+
+    renderWithState(<RepositoryListPage />);
+
+    await screen.findByText("https://github.com/owner/repo1");
+    // 两行里只有解析中的那一行有「停止」
+    const stopButtons = await screen.findAllByRole("button", { name: "停止" });
+    expect(stopButtons).toHaveLength(1);
   });
 
   it("仓库页展示按年正例率折线", async () => {

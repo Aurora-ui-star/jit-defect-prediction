@@ -89,7 +89,6 @@ export function FeatureSetGainCard({ models }: { models: ModelRun[] }) {
   return (
     <SectionCard
       title="语义特征增益"
-      extra={<span className="panel-kicker">FEATURE SET A/B</span>}
     >
       <div className="feature-compare-summary">
         <div className="stat-tile">
@@ -238,12 +237,9 @@ export function MultiModelCompareCard({
   return (
     <SectionCard
       title="多模型对比"
-      extra={<span className="panel-kicker">④ 多算法对比</span>}
     >
       {picked.length < 2 ? (
-        <p className="muted">
-          勾选两个及以上模型即可横向对比；当前已选 {picked.length} 个。
-        </p>
+        <p className="muted">请选择至少 2 个模型进行对比。</p>
       ) : (
         <div className="compare-wrap">
           <table className="compare-table">

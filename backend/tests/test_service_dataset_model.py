@@ -26,6 +26,9 @@ def _model(**overrides: object) -> ModelRun:
 def test_scope_of_distinguishes_three_kinds() -> None:
     assert scope_of(_model(repository_id=3)) == "repo"
     assert scope_of(_model(config={"scope": "dataset", "dataset_key": "k"})) == "dataset"
+    # 历史数据集模型没有 scope，只能靠 dataset_id / data_source 推断
+    assert scope_of(_model(config={"dataset_id": 1})) == "dataset"
+    assert scope_of(_model(config={"data_source": "public_dataset"})) == "dataset"
     assert scope_of(_model()) == "global"
 
 

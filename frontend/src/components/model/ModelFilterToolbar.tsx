@@ -2,9 +2,11 @@ import { Button, Checkbox, Segmented, Select, Switch } from "antd";
 
 import type { MetricKey } from "../../api/models";
 import { MODEL_METRIC_COLUMNS } from "../../utils/modelTable";
+import { FEATURE_SET_LABELS } from "../../utils/featureSet";
 
 export type AlgorithmCategory = "all" | "classic" | "deep";
-export type FeatureSetFilter = "all" | "kamei14" | "kamei14+semantic";
+/** 特征集筛选：三种口径统一命名，与训练页、表格里的说法保持一致。 */
+export type FeatureSetFilter = "all" | "kamei14" | "semantic" | "kamei14+semantic";
 /** 模型来源：仓库模型 / 全局模型 / 数据集模型。 */
 export type ModelSourceKind = "repo" | "global" | "dataset";
 
@@ -108,8 +110,12 @@ export function ModelFilterToolbar({
             onChange={(value) => onFeatureSetFilterChange(value as FeatureSetFilter)}
             options={[
               { value: "all", label: "全部" },
-              { value: "kamei14", label: "仅专家" },
-              { value: "kamei14+semantic", label: "专家 + 语义" },
+              { value: "kamei14", label: FEATURE_SET_LABELS.kamei14 },
+              { value: "semantic", label: FEATURE_SET_LABELS.semantic },
+              {
+                value: "kamei14+semantic",
+                label: FEATURE_SET_LABELS["kamei14+semantic"],
+              },
             ]}
           />
         </div>

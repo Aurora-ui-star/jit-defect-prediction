@@ -14,7 +14,7 @@ from app.models.feature_vector import FeatureVector
 from app.models.model_run import ModelRun
 from app.models.prediction import Prediction
 from app.models.repository import Repository
-from app.repositories import ModelRunRepo, RepositoryRepo
+from app.repositories import RepositoryRepo
 from app.services.model_management import cleanup_orphan_artifacts
 
 
@@ -36,49 +36,6 @@ def _model(
     return model
 
 
-def test_activate_model_switches_flag(client, session: Session) -> None:
-    first = _model(session, name="first", active=True)
-    second = _model(session, name="second")
-
-    data = client.put(f"/api/v1/models/{second.id}/activate").json()["data"]
-
-    session.expire_all()
-    assert data["is_active"] is True
-    assert ModelRunRepo(session).get_active().id == second.id
-    assert session.get(ModelRun, first.id).is_active is False
-
-
-def test_activate_model_only_clears_same_scope(client, session: Session) -> None:
-    """切换某仓库的生效模型，不得牵连其它仓库与全局模型的生效标记。"""
-    repo_a = RepositoryRepo(session).upsert("https://github.com/apache/scope-a")
-    repo_b = RepositoryRepo(session).upsert("https://github.com/apache/scope-b")
-    session.commit()
-    global_model = _model(session, name="global", active=True)
-    repo_b_model = _model(session, name="b-model", active=True, repository_id=repo_b.id)
-    old_a = _model(session, name="a-old", active=True, repository_id=repo_a.id)
-    new_a = _model(session, name="a-new", repository_id=repo_a.id)
-
-    client.put(f"/api/v1/models/{new_a.id}/activate")
-
-    session.expire_all()
-    assert session.get(ModelRun, old_a.id).is_active is False
-    assert session.get(ModelRun, new_a.id).is_active is True
-    # 其它作用域原封不动
-    assert session.get(ModelRun, repo_b_model.id).is_active is True
-    assert session.get(ModelRun, global_model.id).is_active is True
-    # 每个作用域至多一个生效模型
-    assert ModelRunRepo(session).get_active_for_repository(repo_a.id).id == new_a.id
-    assert ModelRunRepo(session).get_active_for_repository(repo_b.id).id == repo_b_model.id
-    assert ModelRunRepo(session).get_active().id == global_model.id
-
-
-def test_activate_unknown_model(client) -> None:
-    response = client.put("/api/v1/models/9999/activate")
-
-    assert response.status_code == 404
-    assert response.json()["code"] == "MODEL_RUN_NOT_FOUND"
-
-
 def test_delete_model_removes_record_and_artifact(
     client, session: Session, tmp_path, monkeypatch
 ) -> None:
@@ -96,15 +53,63 @@ def test_delete_model_removes_record_and_artifact(
     assert not artifact.exists()
 
 
-def test_delete_active_model_is_rejected(client, session: Session, tmp_path, monkeypatch) -> None:
+def test_delete_active_model_is_allowed(client, session: Session, tmp_path, monkeypatch) -> None:
+    """生效模型不再拒绝删除。
+
+    手动切换入口已经去掉，若仍拒绝删除，用户就永远删不掉当前生效的那个模型。
+    """
     monkeypatch.setenv("JIT_MODELS_DIR", str(tmp_path))
-    model = _model(session, name="active", active=True)
+    model = _model(session, name="only-active", active=True)
+    model_id = model.id
 
-    response = client.delete(f"/api/v1/models/{model.id}")
+    response = client.delete(f"/api/v1/models/{model_id}")
 
-    assert response.status_code == 409
-    assert response.json()["code"] == "MODEL_ACTIVE"
-    assert session.get(ModelRun, model.id) is not None
+    assert response.status_code == 200
+    session.expire_all()
+    assert session.get(ModelRun, model_id) is None
+
+
+def test_delete_active_model_promotes_successor(
+    client, session: Session, tmp_path, monkeypatch
+) -> None:
+    """删掉生效模型时，同组里 AUC 最高的另一条自动接替，不留空档。"""
+    monkeypatch.setenv("JIT_MODELS_DIR", str(tmp_path))
+    active = _model(session, name="active", active=True)
+    active.auc = 0.70
+    weaker = _model(session, name="weaker", active=False)
+    weaker.auc = 0.60
+    stronger = _model(session, name="stronger", active=False)
+    stronger.auc = 0.80
+    session.commit()
+    stronger_id = stronger.id
+    active_id = active.id
+
+    response = client.delete(f"/api/v1/models/{active_id}")
+
+    assert response.status_code == 200
+    session.expire_all()
+    # 接替的是 AUC 更高的那条，而不是 id 顺序上的下一条
+    assert session.get(ModelRun, stronger_id).is_active is True
+
+
+def test_delete_active_model_does_not_cross_algorithm(
+    client, session: Session, tmp_path, monkeypatch
+) -> None:
+    """接替只在同算法同特征集里选：跨算法会让预测口径悄悄改变。"""
+    monkeypatch.setenv("JIT_MODELS_DIR", str(tmp_path))
+    active = _model(session, name="logistic-active", active=True)
+    other = _model(session, name="dnn-higher", active=False)
+    other.model_type = "dnn"
+    other.auc = 0.95
+    session.commit()
+    other_id = other.id
+
+    response = client.delete(f"/api/v1/models/{active.id}")
+
+    assert response.status_code == 200
+    session.expire_all()
+    # 不同算法的模型不该被顶上生效位
+    assert session.get(ModelRun, other_id).is_active is False
 
 
 def test_delete_dataset(client, session: Session) -> None:

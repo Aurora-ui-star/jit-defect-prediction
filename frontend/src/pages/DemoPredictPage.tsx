@@ -73,10 +73,10 @@ export function DemoPredictPage() {
     <PageFrame
       eyebrow="模型与评估"
       title="预测"
-      description="加载模型并选择待预测仓库，查看预测概率与标签；当前为前端样例数据。"
+
       actions={<Tag color="gold">演示数据</Tag>}
     >
-      <SectionCard title="预测配置" description="调用真实接口前，用样例行验证交互和结果展示">
+      <SectionCard title="预测配置">
         <div className="demo-eval-grid">
           <div className="demo-field">
             <span className="ui-field-label">模型</span>
@@ -168,7 +168,7 @@ export function DemoPredictPage() {
         <WorkflowNext
           step="06 · 批量预测"
           title="预测结果已生成，进入人工审查"
-          description="演示结果尚未写入后端；真实流程会在预测完成后把高风险提交送入审查队列。"
+
           actions={
             <>
               <Button
@@ -177,7 +177,7 @@ export function DemoPredictPage() {
               >
                 查看风险提交
               </Button>
-              <Button className="soft-button" onClick={() => goTo({ view: "models" })}>
+              <Button className="soft-button" onClick={() => goTo({ view: "evaluation" })}>
                 更换预测模型
               </Button>
             </>

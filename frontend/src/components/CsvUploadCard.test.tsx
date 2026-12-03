@@ -51,7 +51,8 @@ describe("CsvUploadCard", () => {
     render(<CsvUploadCard />);
     await chooseCsv();
     expect(screen.getByText(/samples.csv/)).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "上传并校验" }));
+    // antd 会给两个汉字的按钮自动插入空格，可访问名是「上 传」
+    await userEvent.click(screen.getByRole("button", { name: "上 传" }));
 
     await waitFor(() => expect(screen.getByText("8 条有效样本")).toBeTruthy());
     expect(screen.getByText("无效")).toBeTruthy();
@@ -65,7 +66,8 @@ describe("CsvUploadCard", () => {
     const file = new File(["small"], "huge.csv", { type: "text/csv" });
     Object.defineProperty(file, "size", { value: 101 * 1024 * 1024 });
     await userEvent.upload(screen.getByLabelText("选择 CSV 文件"), file);
-    await userEvent.click(screen.getByRole("button", { name: "上传并校验" }));
+    // antd 会给两个汉字的按钮自动插入空格，可访问名是「上 传」
+    await userEvent.click(screen.getByRole("button", { name: "上 传" }));
 
     expect(screen.getByText(/超过 100 MB/)).toBeTruthy();
     expect(uploadMock).not.toHaveBeenCalled();
@@ -77,7 +79,8 @@ describe("CsvUploadCard", () => {
     );
     render(<CsvUploadCard />);
     await chooseCsv("bad.csv");
-    await userEvent.click(screen.getByRole("button", { name: "上传并校验" }));
+    // antd 会给两个汉字的按钮自动插入空格，可访问名是「上 传」
+    await userEvent.click(screen.getByRole("button", { name: "上 传" }));
 
     expect(await screen.findByText(/必须包含 commit_hash/)).toBeTruthy();
   });

@@ -198,7 +198,20 @@ jobs:
           exit 1
 
       - name: 校验前端可访问
-        run: curl -fsS -o /dev/null -w 'frontend http %{http_code}\n' http://localhost:5173
+        run: |
+          # frontend 依赖 backend healthy，启动晚于后端；nginx 与端口映射就绪需要一点时间，重试等待
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:5173 || true)
+            if [ "$code" = "200" ]; then
+              echo "frontend http 200 after ${i} checks"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "frontend did not become ready"
+          docker compose ps
+          docker compose logs frontend
+          exit 1
 
       - name: 启动失败时输出全部日志
         if: failure()

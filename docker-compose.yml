@@ -29,6 +29,8 @@ services:
     environment:
       JIT_DATABASE_URL: mysql+pymysql://${MYSQL_USER}:${MYSQL_PASSWORD}@mysql:3306/${MYSQL_DATABASE}?charset=utf8mb4
       JIT_DATASETS_DIR: /datasets
+      # 与 worker 共享同一份模型产物目录（命名卷），容器重建不丢模型
+      JIT_MODELS_DIR: /data/models
       # 必填：缺失或为空时 compose 直接报错，避免带着内置开发密钥上线
       JIT_SECRET_KEY: ${JIT_SECRET_KEY:?请在 .env 中设置 JIT_SECRET_KEY（python -c "import secrets; print(secrets.token_urlsafe(48))"）}
     depends_on:
@@ -36,9 +38,17 @@ services:
         condition: service_healthy
     ports:
       - "8000:8000"
+    healthcheck:
+      # 不额外装 curl，用标准库访问健康检查接口；迁移在 CMD 里，服务就绪即迁移完成
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
     # 公开数据集原始文件不入库，运行时从宿主目录挂载进来（API-07 导入用）
     volumes:
       - ./datasets:/datasets:ro
+      - models_data:/data/models
 
   # 离线分析 worker（见 design D1：数据库任务状态 + 独立进程轮询）
   # 与 backend 用同一镜像，只是入口换成 worker；它消费 QUEUED 任务并把状态推到 DONE/FAILED。
@@ -49,24 +59,41 @@ services:
     environment:
       JIT_DATABASE_URL: mysql+pymysql://${MYSQL_USER}:${MYSQL_PASSWORD}@mysql:3306/${MYSQL_DATABASE}?charset=utf8mb4
       JIT_DATASETS_DIR: /datasets
+      JIT_MODELS_DIR: /data/models
       JIT_SECRET_KEY: ${JIT_SECRET_KEY:?请在 .env 中设置 JIT_SECRET_KEY}
-    command: ["sh", "-c", "alembic upgrade head && python -m app.offline.worker"]
+      # 容器内访问宿主机代理：.env 里填 http://host.docker.internal:7897（Clash 需开启允许局域网）
+      HTTP_PROXY: ${HTTP_PROXY:-}
+      HTTPS_PROXY: ${HTTPS_PROXY:-}
+      ALL_PROXY: ${ALL_PROXY:-}
+      # 代码语义特征模型下载镜像（huggingface_hub 读取 HF_ENDPOINT）
+      HF_ENDPOINT: ${JIT_HF_ENDPOINT:-https://hf-mirror.com}
+    # 迁移只由 backend 执行，worker 等 backend 健康后再轮询，避免并发迁移
+    command: ["python", "-m", "app.offline.worker"]
     depends_on:
       mysql:
         condition: service_healthy
+      backend:
+        condition: service_healthy
+    # 让容器能通过 host.docker.internal 访问宿主机（Windows/macOS Docker Desktop）
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     # 克隆下来的仓库留在卷里，容器重启后重试可复用，不必重新克隆
     volumes:
       - worker_repos:/app/var
       - ./datasets:/datasets:ro
+      - models_data:/data/models
 
   frontend:
     build:
       context: ./frontend
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     ports:
       - "5173:80"
 
 volumes:
   mysql_data:
   worker_repos:
+  # backend 训练与 worker 离线预测共享的模型产物
+  models_data:

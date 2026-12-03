@@ -20,9 +20,7 @@ export function ContributionBar({ factors }: ContributionBarProps) {
 
   if (items.length === 0) {
     return (
-      <p className="muted">
-        该提交暂无可用的风险因素归因数据，无法说明判断依据。
-      </p>
+      <p className="muted">暂无可用的归因数据。</p>
     );
   }
 

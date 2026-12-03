@@ -14,7 +14,6 @@ import {
   fetchTrend,
 } from "../api/trend";
 import type {
-  ModelScope,
   ModuleRiskItem,
   TrendGranularity,
   TrendResponse,
@@ -25,6 +24,7 @@ import { goTo, setConsoleState, useConsoleState } from "../state/consoleState";
 import { useRepositories } from "../state/repositories";
 import { formatRepositoryLabel } from "../utils/repositoryLabel";
 import { StateHint } from "../components/StateHint";
+import { HelpTip, LabelWithTip } from "../components/HelpTip";
 import { ModuleDistributionChart } from "../components/charts/ModuleDistributionChart";
 import { CommitVolumeChart, DefectRateChart } from "../components/charts/TrendCharts";
 import { RISK_COLOR } from "../theme/tokens";
@@ -38,10 +38,12 @@ interface MetricCardProps {
   label: string;
   value: ReactNode;
   suffix?: string;
-  note: ReactNode;
+  note?: ReactNode;
   tone: "blue" | "red" | "amber";
   marker: string;
   loading?: boolean;
+  /** 指标含义；用问号展开，避免在卡片里塞小字说明。 */
+  tip?: ReactNode;
 }
 
 function percent(value: number): string {
@@ -56,11 +58,15 @@ function MetricCard({
   tone,
   marker,
   loading = false,
+  tip,
 }: MetricCardProps) {
   return (
     <Card className={`metric-card metric-card--${tone}`}>
       <div className="metric-card-head">
-        <span className="metric-card-label">{label}</span>
+        <span className="metric-card-label">
+          {label}
+          {tip && <HelpTip title={label}>{tip}</HelpTip>}
+        </span>
         <span className="metric-card-marker" aria-hidden="true">
           {marker}
         </span>
@@ -73,7 +79,7 @@ function MetricCard({
             {value}
             {suffix && <span className="metric-card-suffix">{suffix}</span>}
           </div>
-          <div className="metric-card-note">{note}</div>
+          {note && <div className="metric-card-note">{note}</div>}
         </>
       )}
     </Card>
@@ -107,8 +113,6 @@ export function DashboardPage() {
   // 模块分布与趋势是两条独立的统计：前者不随粒度/窗口变化，只随仓库变化，
   // 所以单独维护状态，避免粒度切换时把模块图也一起闪成骨架屏。
   const [modules, setModules] = useState<ModuleRiskItem[]>([]);
-  const [modulesScope, setModulesScope] = useState<ModelScope | null>(null);
-  const [modulesModelRunId, setModulesModelRunId] = useState<number | null>(null);
   const [modulesLoading, setModulesLoading] = useState(false);
   const [modulesError, setModulesError] = useState<LoadError | null>(null);
 
@@ -158,8 +162,6 @@ export function DashboardPage() {
         if (!cancelled) {
           setModules(result.modules ?? []);
           // 滚动发布期间旧版本可能没有 model_scope，缺省按「本仓库模型」展示
-          setModulesScope(result.model_scope ?? "repo");
-          setModulesModelRunId(result.model_run_id ?? null);
         }
       })
       .catch((caught: unknown) => {
@@ -182,7 +184,6 @@ export function DashboardPage() {
   const noDefect = hasData && points.every((point) => point.defect_commits === 0);
   const selectedRepository =
     repositories.find((repo) => repo.id === repositoryId) ?? null;
-  const periodLabel = granularity === "week" ? "周" : "月";
 
   const changeGranularity = (next: string | number) => {
     const value = next as TrendGranularity;
@@ -196,7 +197,7 @@ export function DashboardPage() {
     <PageFrame
         eyebrow="质量洞察"
         title="缺陷引入趋势"
-        description="从时间维度观察缺陷引入率、提交活跃度与有缺陷占比，判断代码质量是在改善还是退化。"
+
         actions={
           <Button
             className="soft-button"
@@ -313,18 +314,30 @@ export function DashboardPage() {
               label="已分析提交总数"
               value={summary?.total_commits ?? 0}
               suffix="次"
-              note={<span className="muted">当前观察窗口内已完成特征提取与预测的提交</span>}
               tone="blue"
               marker="Σ"
               loading={loading && !summary}
+              tip={
+                <>
+                  <p>当前观察窗口内，已经被解析并算出特征的提交条数。</p>
+                  <p>它决定了下面两个比例的样本量：样本太少时，比例波动会很大。</p>
+                </>
+              }
             />
             <MetricCard
               label="缺陷引入比例"
               value={percent(summary?.defect_rate ?? 0)}
+              tip={
+                <>
+                  <p>
+                    计算方法：<strong>缺陷引入提交 ÷ 已标注提交</strong>。
+                  </p>
+                  <p>这是「历史上有多少比例的改动引入了缺陷」，用来判断这个仓库的质量基线。</p>
+                  <p>下方箭头是相对上一个等长窗口的变化（↑ 变差、↓ 变好），单位是百分点。</p>
+                </>
+              }
               note={
-                summary === undefined || summary.defect_rate_delta === null ? (
-                  <span className="muted">数据不足两期，暂无环比</span>
-                ) : (
+                summary === undefined || summary.defect_rate_delta === null ? null : (
                   <span
                     style={{
                       color:
@@ -335,7 +348,6 @@ export function DashboardPage() {
                   >
                     {summary.defect_rate_delta > 0 ? "↑" : "↓"}{" "}
                     {Math.abs(summary.defect_rate_delta * 100).toFixed(1)} 个百分点
-                    <span className="muted"> 较上{periodLabel}</span>
                   </span>
                 )
               }
@@ -347,22 +359,38 @@ export function DashboardPage() {
               label="有缺陷提交"
               value={summary?.high_risk_commits ?? 0}
               suffix="次"
-              note={
-                <span className="muted">
-                  占全部提交 {percent(summary?.high_risk_share ?? 0)}，建议优先审查
-                </span>
-              }
               tone="amber"
               marker="↗"
               loading={loading && !summary}
+              tip={
+                <>
+                  <p>同一窗口内被判为「引入了缺陷」的提交条数。</p>
+                  <p>
+                    与「缺陷引入比例」的区别：这个数是<strong>绝对量</strong>，
+                    上面那个是<strong>占比</strong>。提交量大的时段，条数多但比例未必高。
+                  </p>
+                </>
+              }
             />
           </div>
 
           <div className="dashboard-chart-grid">
             <Card
               className="panel-card chart-panel chart-panel-primary"
-              title="缺陷引入率"
-              extra={<span className="panel-kicker">按{periodLabel}观察</span>}
+              title={
+                <LabelWithTip label="缺陷引入率" title="这张图怎么看">
+                  <p>
+                    <strong>横轴</strong>是时间，按月或按周，取决于上方筛选；
+                    <strong>纵轴</strong>是该时段的缺陷引入比例，0 到 100%。
+                  </p>
+                  <p>
+                    线往上走说明这段时间的改动更容易引入缺陷，值得回头看看那段时间改了什么。
+                  </p>
+                  <p>
+                    某段时间没有已标注提交时，那个点会断开，不会画到 0。否则曲线会出现一个并不存在的谷底。
+                  </p>
+                </LabelWithTip>
+              }
             >
               {loading ? (
                 <Skeleton active paragraph={{ rows: 6 }} />
@@ -386,8 +414,17 @@ export function DashboardPage() {
 
             <Card
               className="panel-card chart-panel"
-              title="提交活跃度"
-              extra={<span className="panel-kicker">各{periodLabel}提交数</span>}
+              title={
+                <LabelWithTip label="提交活跃度" title="这张图怎么看">
+                  <p>
+                    <strong>横轴</strong>是时间，<strong>纵向高度</strong>是该时段提交了多少次。
+                  </p>
+                  <p>
+                    它本身不代表好或坏，作用是解释上一张图：
+                    提交少的时段，比例波动大是正常的；提交多的时段比例突然上升才更值得注意。
+                  </p>
+                </LabelWithTip>
+              }
             >
               {loading ? (
                 <Skeleton active paragraph={{ rows: 6 }} />
@@ -401,14 +438,30 @@ export function DashboardPage() {
 
           <Card
             className="panel-card chart-panel"
-            title="按模块的风险分布"
-            extra={
-              <span className="panel-kicker">
-                条长=提交数 · 颜色=有缺陷占比
-                {modulesModelRunId !== null
-                  ? ` · ${describeModelScope(modulesScope ?? "repo")} #${modulesModelRunId}`
-                  : ""}
-              </span>
+            title={
+              <LabelWithTip label="按模块的风险分布" title="这张图的每个元素是什么意思">
+                <p>
+                  <strong>模块</strong>取变更文件路径的第一段目录。例如
+                  <code> src/api/client.ts</code> 归到 <code>src</code>，
+                  根目录下的文件归到 <code>(root)</code>，大致相当于代码的哪一块。
+                </p>
+                <p>
+                  <strong>条形长度</strong>是该模块被预测过的提交<strong>数量</strong>，
+                  越长说明这块改动越频繁。
+                </p>
+                <p>
+                  <strong>颜色深浅</strong>是该模块里被判为有缺陷的<strong>占比</strong>，
+                  越深说明这块改动越容易出问题。
+                </p>
+                <p>
+                  条尾文字给出提交数与缺陷占比的原始数值。只看颜色分不清两条里中两条和两百条里中两条，
+                  所以数字必须写出来。
+                </p>
+                <p>
+                  <strong>怎么用</strong>：优先看又长又深的模块，改动多问题也多，
+                  重构或补测试的收益最大。
+                </p>
+              </LabelWithTip>
             }
           >
             {modulesLoading ? (
@@ -416,10 +469,10 @@ export function DashboardPage() {
             ) : modulesError?.code === ERROR_CODES.PREDICTION_NOT_READY ? (
               <StateHint
                 kind="empty"
-                message="尚无默认模型，无法统计各模块的风险分布。训练并设置默认模型后即可查看。"
+                message="尚无生效模型，无法统计各模块的风险分布。完成训练后即可查看。"
                 action={
-                  <Button type="primary" onClick={() => goTo({ view: "models" })}>
-                    去模型管理
+                  <Button type="primary" onClick={() => goTo({ view: "evaluation" })}>
+                    去模型评估
                   </Button>
                 }
               />
@@ -434,26 +487,36 @@ export function DashboardPage() {
                 </p>
               </div>
             ) : (
-              <ModuleDistributionChart modules={modules} />
+              <>
+                <ModuleDistributionChart modules={modules} />
+                <div className="module-legend" aria-label="图例">
+                  <span className="module-legend-item">
+                    <i className="module-legend-bar" aria-hidden="true" />
+                    条越长 = 提交越多
+                  </span>
+                  <span className="module-legend-item">
+                    <i className="module-legend-swatch is-light" aria-hidden="true" />
+                    <i className="module-legend-swatch is-dark" aria-hidden="true" />
+                    颜色越深 = 缺陷占比越高
+                  </span>
+                  <span className="module-legend-item">条尾数字 = 提交数 / 缺陷占比</span>
+                </div>
+              </>
             )}
           </Card>
 
-          <p className="form-hint dashboard-footnote">
-            提交数与缺陷引入量按{periodLabel}聚合；缺陷引入依据 SZZ 标注结果，
-            尚未标注的提交不计入缺陷引入。有缺陷提交只统计当前风险列表所用模型的预测。
-          </p>
 
           <WorkflowNext
             step="08 · 质量复盘"
             title="从趋势回到具体提交"
-            description="趋势负责发现质量退化，风险队列负责定位到具体提交、风险因素和可疑代码行。"
+
             actions={
               <>
                 <Button type="primary" onClick={() => goTo({ view: "risks" })}>
                   查看有缺陷提交
                 </Button>
-                <Button className="soft-button" onClick={() => goTo({ view: "models" })}>
-                  调整默认模型
+                <Button className="soft-button" onClick={() => goTo({ view: "evaluation" })}>
+                  查看模型评估
                 </Button>
               </>
             }

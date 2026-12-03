@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -137,7 +137,6 @@ describe("评估页 —— 指标勾选与模型来源", () => {
     expect(await screen.findByText("逻辑回归 · global-3")).toBeTruthy();
     expect(screen.getAllByText("全局模型").length).toBeGreaterThan(0);
     expect(screen.getByRole("columnheader", { name: "特征集" })).toBeTruthy();
-    expect(screen.getByText(/同一个算法出现两行是正常的/)).toBeTruthy();
   });
 
   it("勾选变化只裁剪列，不再额外请求模型接口", async () => {
@@ -149,14 +148,17 @@ describe("评估页 —— 指标勾选与模型来源", () => {
 
     fireEvent.click(screen.getByRole("checkbox", { name: "Precision" }));
 
-    expect(screen.queryByRole("columnheader", { name: "Precision" })).toBeNull();
-    expect(screen.getByRole("columnheader", { name: "AUC" })).toBeTruthy();
+    expect(screen.queryByRole("columnheader", { name: /^Precision/ })).toBeNull();
+    expect(screen.getByRole("columnheader", { name: /^AUC/ })).toBeTruthy();
     // Recall 由后端按阈值实时重算，始终作为固定列展示
-    expect(screen.getByRole("columnheader", { name: "Recall（阈值）" })).toBeTruthy();
+    // 列头带问号解释，可访问名含「说明：…」，因此用正则匹配前缀
+    expect(
+      screen.getByRole("columnheader", { name: /^Recall（阈值）/ }),
+    ).toBeTruthy();
     expect(calls.filter((path) => path.includes("/models")).length).toBe(before);
   });
 
-  it("语义特征增益卡片按算法配对两类特征集", async () => {
+  it("「语义特征增益」卡片已按需求下架，不再出现在评估页", async () => {
     stubApi([
       { ...REPO_MODEL, id: 21, name: "logistic-7-21", auc: 0.7 },
       {
@@ -168,14 +170,10 @@ describe("评估页 —— 指标勾选与模型来源", () => {
       },
     ]);
     renderWithState(<EvaluationPage />, { repo: 7 });
+    await screen.findAllByText(/逻辑回归/);
 
-    const card = await screen.findByRole("article", {
-      name: "逻辑回归 特征集对比",
-    });
-    expect(within(card).getByText("可对比")).toBeTruthy();
-    expect(within(card).getByText("0.700")).toBeTruthy();
-    expect(within(card).getByText("0.750")).toBeTruthy();
-    expect(within(card).getByText("+0.050")).toBeTruthy();
+    // 该卡片只讲「加了语义特征提升多少」，评审员普遍反馈看不懂，已移除
+    expect(screen.queryByRole("article", { name: /特征集对比$/ })).toBeNull();
   });
 
   it("勾选两个模型后在评估页横向对比", async () => {
@@ -183,7 +181,7 @@ describe("评估页 —— 指标勾选与模型来源", () => {
     renderWithState(<EvaluationPage />, { repo: 7 });
 
     await screen.findByText("逻辑回归 · 11");
-    expect(screen.getByText(/勾选两个及以上模型即可横向对比/)).toBeTruthy();
+    expect(screen.getByText("请选择至少 2 个模型进行对比。")).toBeTruthy();
 
     const rows = document.querySelectorAll("tr[data-row-key]");
     for (const row of Array.from(rows)) {
@@ -199,14 +197,52 @@ describe("评估页 —— 指标勾选与模型来源", () => {
     );
   });
 
-  it("展示评估阈值列，每个模型都带自己的判定阈值", async () => {
+  it("展示训练时间列与操作列，阈值统一在顶部调整", async () => {
     stubApi([REPO_MODEL, DEEP_MODEL]);
     renderWithState(<EvaluationPage />, { repo: 7 });
 
     await screen.findByText("逻辑回归 · 11");
-    expect(screen.getByRole("columnheader", { name: "评估阈值" })).toBeTruthy();
-    // 两个模型行各有一个 0.50
-    expect(screen.getAllByText("0.50").length).toBeGreaterThanOrEqual(2);
+    // 合并模型管理后：表格里给的是「训练时间」与「操作」，
+    // 阈值不再逐行重复展示（同一个仓库只有一个阈值，重复 N 遍没有信息量）
+    expect(screen.getByRole("columnheader", { name: "训练时间" })).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "操作" })).toBeTruthy();
+    expect(screen.queryByRole("columnheader", { name: "评估阈值" })).toBeNull();
+  });
+
+  it("手动切换入口已移除，每行只剩删除且都能点", async () => {
+    // 一个当前最优、一个不是：用来验证「最优」不再阻止删除
+    stubApi([
+      { ...REPO_MODEL, id: 31, name: "logistic-7-31", is_active: true, trained_at: "2026-11-03T08:00:00" },
+      {
+        ...REPO_MODEL,
+        id: 32,
+        name: "dnn-7-32",
+        model_type: "dnn",
+        is_active: false,
+        trained_at: "2026-11-03T08:00:00",
+      },
+    ]);
+    renderWithState(<EvaluationPage />, { repo: 7 });
+
+    await screen.findAllByText(/逻辑回归/);
+    // 手动切换入口已删除：预测用什么模型由预测页决定，这里不再提供指定
+    expect(screen.queryByRole("button", { name: /设为默认|已默认/ })).toBeNull();
+
+    // 删除对每一行都可用，包括当前最优那条：
+    // 否则删掉手动切换后就再也删不掉最优模型，形成死锁
+    const deletes = screen.getAllByRole("button", { name: "删除" });
+    expect(deletes.length).toBe(2);
+    expect(deletes.every((btn) => !(btn as HTMLButtonElement).disabled)).toBe(true);
+  });
+
+  it("最优模型用「最优」标签标出，并说明由训练自动选出", async () => {
+    stubApi([{ ...REPO_MODEL, id: 31, name: "logistic-7-31", is_active: true }]);
+    renderWithState(<EvaluationPage />, { repo: 7 });
+
+    await screen.findAllByText(/逻辑回归/);
+    expect(screen.getByText("最优")).toBeTruthy();
+    // 「默认」这个说法会让人以为可以手动指定，已经不用
+    expect(screen.queryByText("默认")).toBeNull();
   });
 
   it("默认每个算法与特征集只展示最新一条，可切换查看历史", async () => {
@@ -232,7 +268,7 @@ describe("评估页 —— 指标勾选与模型来源", () => {
     await waitFor(() => expect(screen.queryByText("逻辑回归 · 11")).toBeNull());
     expect(screen.getByText("深度神经网络 · 12")).toBeTruthy();
 
-    fireEvent.click(screen.getByText("仅专家"));
+    fireEvent.click(screen.getByText("Kamei 14 维"));
     await waitFor(() => expect(screen.queryByText("深度神经网络 · 12")).toBeNull());
   });
 
@@ -256,6 +292,29 @@ describe("评估页 —— 指标勾选与模型来源", () => {
     await waitFor(() => {
       expect(calls.filter((path) => path.includes("/models")).length).toBeGreaterThan(before);
     });
+  });
+
+  it("点指标列头的问号只展开解释，不会顺带触发列排序", async () => {
+    stubApi([REPO_MODEL, DEEP_MODEL]);
+    renderWithState(<EvaluationPage />, { repo: 7 });
+    await screen.findAllByText(/逻辑回归/);
+
+    const ths = Array.from(document.querySelectorAll("thead th")) as HTMLElement[];
+    const aucTh = ths.find((th) => (th.textContent ?? "").startsWith("AUC"));
+    expect(aucTh).toBeTruthy();
+    // 前提：这一列本身可排序（否则测不出冲突）
+    expect(aucTh!.className).toContain("ant-table-column-has-sorters");
+
+    const help = aucTh!.querySelector("button.help-tip");
+    expect(help).toBeTruthy();
+    await userEvent.click(help as HTMLElement);
+
+    // 点问号不应改变排序状态：否则用户只想看解释，表格顺序却被改了
+    expect(aucTh!.getAttribute("aria-sort")).toBeNull();
+
+    // 对照组：直接点列头确实会排序，证明上面的断言不是「怎么点都不排」
+    await userEvent.click(aucTh!);
+    expect(aucTh!.getAttribute("aria-sort")).toBe("ascending");
   });
 
   it("提供缺陷阈值滑块", async () => {

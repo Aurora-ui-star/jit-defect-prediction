@@ -2,8 +2,12 @@ FROM node:22-alpine AS build
 
 WORKDIR /app
 
+# npm 官方源在国内经常 ECONNRESET；默认走 npmmirror，可通过 build-arg 覆盖
+ARG NPM_REGISTRY=https://registry.npmmirror.com
+
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN npm config set registry "$NPM_REGISTRY" \
+    && npm ci --no-audit --no-fund
 
 COPY . .
 RUN npm run build

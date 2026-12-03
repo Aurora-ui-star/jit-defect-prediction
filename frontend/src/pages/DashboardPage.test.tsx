@@ -149,19 +149,20 @@ describe("DashboardPage —— 指标卡", () => {
     expect(screen.getByText(/8.0 个百分点/)).toBeTruthy();
   });
 
-  it("不足两期时说明暂无环比，而不是显示 0", async () => {
+  it("不足两期时不显示环比文案", async () => {
     stubFetch(trendPayload({ defect_rate_delta: null }));
     renderWithState(<DashboardPage />, { view: "dashboard", repo: 1 });
 
-    expect(await screen.findByText(/数据不足两期，暂无环比/)).toBeTruthy();
+    await screen.findByText("有缺陷提交");
+    expect(screen.queryByText(/个百分点|环比/)).toBeNull();
   });
 
-  it("展示有缺陷提交数与占比", async () => {
+  it("展示有缺陷提交数", async () => {
     stubFetch(trendPayload());
     renderWithState(<DashboardPage />, { view: "dashboard", repo: 1 });
 
     expect(await screen.findByText("有缺陷提交")).toBeTruthy();
-    expect(screen.getByText(/占全部提交 16.7%/)).toBeTruthy();
+    expect(screen.queryByText(/占全部提交/)).toBeNull();
   });
 });
 
@@ -307,14 +308,6 @@ describe("DashboardPage —— 按模块的风险分布（任务 8.7）", () => 
     expect(chart.textContent).toBe("2");
   });
 
-  it("模块分布标注模型来源，跨仓库时指出源仓库", async () => {
-    stubFetch(trendPayload(), { ...MODULES, model_scope: "cross" });
-    renderWithState(<DashboardPage />, { view: "dashboard", repo: 1 });
-
-    await screen.findByTestId("module-chart");
-    expect(screen.getByText(/跨仓库模型 #1/)).toBeTruthy();
-  });
-
   it("模块为空时说明原因，而不是画一张空图", async () => {
     stubFetch(trendPayload(), { repository_id: 1, model_run_id: 1, modules: [] });
     renderWithState(<DashboardPage />, { view: "dashboard", repo: 1 });
@@ -325,7 +318,7 @@ describe("DashboardPage —— 按模块的风险分布（任务 8.7）", () => 
     expect(screen.queryByTestId("module-chart")).toBeNull();
   });
 
-  it("无默认模型时给出「尚无默认模型」的提示，而不是通用错误", async () => {
+  it("无生效模型时给出提示，而不是通用错误", async () => {
     vi.stubGlobal("fetch", (input: string) => {
       const url = String(input);
       if (url.includes("/risk-distribution")) {
@@ -360,7 +353,7 @@ describe("DashboardPage —— 按模块的风险分布（任务 8.7）", () => 
 
     renderWithState(<DashboardPage />, { view: "dashboard", repo: 1 });
 
-    expect(await screen.findByText(/尚无默认模型，无法统计各模块的风险分布/)).toBeTruthy();
+    expect(await screen.findByText(/尚无生效模型，无法统计各模块的风险分布/)).toBeTruthy();
   });
 
   it("响应缺少 modules 字段时不白屏（滚动发布兼容）", async () => {

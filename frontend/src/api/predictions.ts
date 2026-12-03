@@ -1,6 +1,6 @@
 /** API-03：查询某仓库的风险提交列表。契约见《产品设计文档》2.5。 */
 
-import { apiDownload, apiGet, apiPost } from "./client";
+import { apiDownload, apiGet, apiPost, apiUpload } from "./client";
 import type { DownloadResult } from "./client";
 import type { ModelScope, RiskListQuery, RiskPredictionPage } from "./types";
 
@@ -72,4 +72,46 @@ export function runPrediction(payload: {
   repository_id: number;
 }): Promise<PredictionRunResult> {
   return apiPost<PredictionRunResult>("/predictions/run", payload);
+}
+
+/**
+ * 用上传的 CSV 做预测（**后端接口尚未提供**）。
+ *
+ * 场景：手头只有一份「还没打标签」的提交清单或导出样本，想在入库前先看看
+ * 模型判出来的风险分布。与仓库预测的区别只在于样本从哪来——特征仍由后端算。
+ *
+ * 契约（待后端实现后按此对齐）：
+ * - 请求：`POST /predictions/upload`，`multipart/form-data`，
+ *   字段 `file`（CSV）、`model_run_id`；
+ * - 返回：`PredictionUploadResult`，含逐行概率与整体分布。
+ *
+ * 现在调用会拿到一个可读的失败原因，而不是伪造的成功结果——
+ * 让「功能没做完」暴露在界面上，比让它假装能用要诚实。
+ */
+export interface PredictionUploadRow {
+  commit_hash: string;
+  risk_probability: number;
+  risk_level: string;
+}
+
+export interface PredictionUploadResult {
+  model_run_id: number;
+  model_name: string;
+  feature_set: string;
+  predicted: number;
+  skipped: number;
+  high_risk: number;
+  rows: PredictionUploadRow[];
+}
+
+export const PREDICTION_UPLOAD_READY = false;
+
+export function runPredictionFromCsv(
+  file: File,
+  modelRunId: number,
+): Promise<PredictionUploadResult> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("model_run_id", String(modelRunId));
+  return apiUpload<PredictionUploadResult>("/predictions/upload", form, null);
 }

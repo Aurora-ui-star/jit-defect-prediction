@@ -13,6 +13,7 @@ import { WorkflowNext } from "../components/console/WorkflowNext";
 import { SourceDiffViewer } from "../components/SourceDiffViewer";
 import { SzzTracePanel } from "../components/SzzTracePanel";
 import { RiskLevelTag } from "../components/RiskLevelTag";
+import { HelpTip, LabelWithTip } from "../components/HelpTip";
 import { ShapChart } from "../components/ShapChart";
 import { StateHint } from "../components/StateHint";
 import { goTo, useConsoleState } from "../state/consoleState";
@@ -128,6 +129,16 @@ export function CommitDetailPage() {
     }
   };
 
+  // 进入详情后自动加载可疑代码行，按钮仅作为失败后的重试入口。
+  const localizedCommit = useRef<string | null>(null);
+  useEffect(() => {
+    if (!detail) return;
+    if (localizedCommit.current === detail.commit_hash) return;
+    localizedCommit.current = detail.commit_hash;
+    void handleLocalize();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detail]);
+
   const notFound = error?.code === ERROR_CODES.COMMIT_NOT_FOUND;
   const riskColor = detail ? RISK_COLOR[detail.risk_level] : RISK_COLOR.LOW;
   const probability = detail ? Math.round(detail.risk_probability * 100) : 0;
@@ -137,7 +148,7 @@ export function CommitDetailPage() {
     {
       title: "特征",
       dataIndex: "short",
-      width: 190,
+      width: "22%",
       render: (short: string, meta) => (
         <span className="feature-name-cell">
           <span className="feature-short">{short}</span>
@@ -145,11 +156,11 @@ export function CommitDetailPage() {
         </span>
       ),
     },
-    { title: "含义", dataIndex: "desc" },
+    { title: "含义", dataIndex: "desc", align: "center" as const },
     {
       title: "本次取值",
       key: "value",
-      width: 140,
+      width: "16%",
       align: "right",
       className: "num-cell",
       render: (_, meta) => formatFeatureValue(detail?.features?.[meta.key], meta.kind),
@@ -160,7 +171,7 @@ export function CommitDetailPage() {
     <PageFrame
       eyebrow="提交诊断"
       title="提交详情"
-      description="查看单次提交的风险结论、14 维特征证据、SZZ 溯源与可定位源码。"
+
       actions={
         <Button className="soft-button" onClick={onBack}>
           返回列表
@@ -224,7 +235,6 @@ export function CommitDetailPage() {
             </div>
 
             <div className="detail-score" style={{ color: riskColor }}>
-              <span className="detail-score-kicker">DEFECT PROBABILITY</span>
               <strong>
                 {probability}
                 <span>%</span>
@@ -236,11 +246,28 @@ export function CommitDetailPage() {
           <div className="detail-content-grid">
             <div className="detail-column">
               <Card
-                title="风险因素归因"
-                className="panel-card"
-                extra={<span className="panel-kicker">{method.toUpperCase()}</span>}
-              >
-                <div className="xai-switch">
+                title={
+                  <LabelWithTip label="风险因素归因" title="什么是归因，为什么会是空的">
+                    <p>
+                      归因回答一个问题：<strong>模型凭什么给这条提交打了这个分数</strong>。
+                      做法是把 14 维特征按对本次判断的影响大小排序，越靠前说明这条特征把分数推得越高。
+                    </p>
+                    <p>两种方法可选，结论通常相近：</p>
+                    <ul>
+                      <li>
+                        <strong>SHAP</strong>：按博弈论分摊每个特征的贡献，稳定、可加；
+                      </li>
+                      <li>
+                        <strong>LIME</strong>：在样本附近做局部近似，更贴近单条判断。
+                      </li>
+                    </ul>
+                    <p>
+                      <strong>看到空白通常不是出错</strong>：这批预测如果在归因功能上线
+                      <em>之前</em>就跑完了，库里没存归因数据。到预测页用该模型重跑一次预测就能补上。
+                    </p>
+                  </LabelWithTip>
+                }
+                extra={
                   <Segmented<AttributionMethod>
                     value={method}
                     onChange={setMethod}
@@ -250,12 +277,24 @@ export function CommitDetailPage() {
                       { label: "LIME", value: "lime" },
                     ]}
                   />
-                  <span className="muted">
-                    SHAP 反映相对训练基准的全局贡献；LIME 用局部线性代理近似本次预测。
-                  </span>
-                </div>
-
+                }
+              >
                 <ShapChart factors={detail.top_factors} />
+
+                {detail.top_factors.length === 0 && (
+                  <Alert
+                    type="info"
+                    showIcon
+                    message="这条提交没有归因数据"
+                    description={
+                      <span>
+                        常见原因有两个：这批预测在归因功能上线前就已经跑完了，库里没有存归因；
+                        或者用的是不支持归因的模型。到「预测」页用当前模型重新预测一次，
+                        归因与修复建议会一起补上。
+                      </span>
+                    }
+                  />
+                )}
 
                 {detail.top_factors.length > 0 && (
                   <div className="reason-list" aria-label="风险因素自然语言说明">
@@ -275,7 +314,6 @@ export function CommitDetailPage() {
               <Card
                 title="修复建议"
                 className="panel-card"
-                extra={<span className="panel-kicker">FIX</span>}
               >
                 {detail.fix_suggestions && detail.fix_suggestions.length > 0 ? (
                   <>
@@ -307,6 +345,12 @@ export function CommitDetailPage() {
                     type="info"
                     showIcon
                     message={detail.fix_suggestion_note ?? "该提交暂无修复建议"}
+                    description={
+                      <span>
+                        修复建议是根据风险归因生成的：没有归因就没有建议。
+                        若这一栏与上面的归因同时为空，通常是同一原因——重新预测一次即可。
+                      </span>
+                    }
                   />
                 )}
               </Card>
@@ -314,7 +358,6 @@ export function CommitDetailPage() {
               <Card
                 title="Kamei 14 维特征明细"
                 className="panel-card feature-panel"
-                extra={<span className="panel-kicker">MODEL INPUT</span>}
               >
                 <Table
                   rowKey="key"
@@ -330,7 +373,6 @@ export function CommitDetailPage() {
               <Card
                 title="风险结论"
                 className="panel-card verdict-card"
-                extra={<span className="panel-kicker">VERDICT</span>}
               >
                 <div className="verdict-score" style={{ color: riskColor }}>
                   {probability}
@@ -338,7 +380,6 @@ export function CommitDetailPage() {
                 </div>
                 <div className="verdict-level">
                   <RiskLevelTag level={detail.risk_level} />
-                  <span className="muted">该提交引入缺陷的概率</span>
                 </div>
                 <Progress
                   percent={probability}
@@ -361,9 +402,25 @@ export function CommitDetailPage() {
               </Card>
 
               <Card
-                title="SZZ 标注溯源"
+                title={
+                  <LabelWithTip label="SZZ 标注溯源" title="这一栏在说什么">
+                    <p>
+                      这条提交被判为缺陷提交，依据来自<strong>SZZ 算法回溯</strong>，不是人工逐条标注：
+                    </p>
+                    <ol>
+                      <li>先找出修复过某次缺陷的提交，提交说明里通常含 fix、bug 这类关键词；</li>
+                      <li>看这次修复改了哪几行代码；</li>
+                      <li>用 <code>git blame</code> 追溯这几行最初是谁、在哪次提交里写下的。</li>
+                    </ol>
+                    <p>最初写下问题代码的那次提交，记为缺陷引入提交。</p>
+                    <p>
+                      这一栏列出的是第 1 步找到的<strong>修复提交</strong>。
+                      <strong>看不到内容</strong>常见于三种情况：这条提交没被判为缺陷引入、
+                      该提交还没标注、历史里找不到对应的修复提交。
+                    </p>
+                  </LabelWithTip>
+                }
                 className="panel-card"
-                extra={<span className="panel-kicker">LABEL</span>}
               >
                 <SzzTracePanel
                   commitHash={detail.commit_hash}
@@ -372,29 +429,41 @@ export function CommitDetailPage() {
                 />
               </Card>
 
-              <Card title="如何阅读" className="panel-card guidance-card">
-                <p>
-                  先看风险因素的自然语言说明，再对照 14 维特征确认改动规模、
-                  历史上下文与作者经验。风险概率是排序信号，不替代人工审查。
-                </p>
-              </Card>
             </aside>
           </div>
 
           <Card
-            title="可疑代码行定位"
-            className="panel-card"
-            extra={
-              <Button size="small" onClick={() => void handleLocalize()} loading={localizationLoading}>
-                查看可疑代码行
-              </Button>
+            title={
+              <LabelWithTip label="可疑代码行定位" title="这一栏是怎么算出来的">
+                <p>
+                  模型判出这条提交可能有缺陷之后，还要回答<strong>哪几行最可疑</strong>。
+                  评审员没法把整个 diff 逐行读一遍。
+                </p>
+                <p>做法是把改动过的每一行单独拿出来，连同所在文件的历史特征重新打分，得到一个 0 到 1 的可疑度：</p>
+                <ul>
+                  <li>
+                    <strong>可疑度</strong>：这一行单独作为一次改动时，被判为缺陷的概率；
+                  </li>
+                  <li>
+                    <strong>等级</strong>：按可疑度分档，只用于快速扫读，不改变排序；
+                  </li>
+                  <li>
+                    <strong>可疑理由</strong>：这一行在哪些特征上偏离常态，例如文件很大、改动很散。
+                  </li>
+                </ul>
+                <p>
+                  它反映的是<strong>相对排序</strong>，不是绝对结论。可疑度高说明这一行值得先看，
+                  不代表一定有 bug。
+                </p>
+              </LabelWithTip>
             }
+            className="panel-card"
+            extra={localizationError ? (
+              <Button size="small" onClick={() => void handleLocalize()} loading={localizationLoading}>
+                重试
+              </Button>
+            ) : undefined}
           >
-            <p className="muted">
-              {localization?.note ??
-                "可疑度由风险归因分摊得到，仅作评审优先级提示，不代表该行存在缺陷。"}
-            </p>
-
             {localizationError && (
               <Alert type="error" showIcon message={`定位失败：${localizationError}`} />
             )}
@@ -409,28 +478,67 @@ export function CommitDetailPage() {
                 size="small"
                 dataSource={localization.lines}
                 pagination={localization.lines.length > 10 ? { pageSize: 10 } : false}
+                tableLayout="fixed"
                 columns={[
-                  { title: "文件", dataIndex: "file" },
-                  { title: "行号", dataIndex: "line", width: 100, align: "center" },
                   {
-                    title: "可疑度",
+                    title: "文件",
+                    dataIndex: "file",
+                    width: 200,
+                    ellipsis: true,
+                  },
+                  { title: "行号", dataIndex: "line", width: 80, align: "center" },
+                  {
+                    title: (
+                      <span className="feature-col-head">
+                        可疑度
+                        <HelpTip title="可疑度怎么用">
+                          <p>取值 0 到 1，表示这一行单独拿出来被判为缺陷引入的概率。</p>
+                          <p>它的主要用途是<strong>排序</strong>：从高到低看，前几行通常就能发现问题。</p>
+                          <p>不要当成准确率理解。0.6 不代表这条改动有六成概率真的存在缺陷。</p>
+                        </HelpTip>
+                      </span>
+                    ),
                     dataIndex: "score",
-                    width: 120,
+                    width: 104,
                     align: "right",
                     className: "num-cell",
                     render: (value: number) => value.toFixed(2),
                   },
                   {
-                    title: "等级",
+                    title: (
+                      <span className="feature-col-head">
+                        等级
+                        <HelpTip title="等级怎么划分">
+                          <p>按可疑度分三档，只用于扫读时快速分辨轻重：</p>
+                          <ul>
+                            <li>
+                              <strong>高风险</strong>：可疑度不低于 0.5，建议优先看；
+                            </li>
+                            <li>
+                              <strong>中风险</strong>：0.3 到 0.5，值得扫一眼；
+                            </li>
+                            <li>
+                              <strong>低风险</strong>：低于 0.3，通常可以跳过。
+                            </li>
+                          </ul>
+                          <p>分档阈值跟全局缺陷阈值保持一致，可在模型评估与管理页调整。</p>
+                        </HelpTip>
+                      </span>
+                    ),
                     dataIndex: "level",
-                    width: 100,
+                    width: 96,
                     align: "center",
                     render: (value: RiskLevel) => <RiskLevelTag level={value} kind="suspicion" />,
                   },
                   {
                     title: "可疑理由",
                     dataIndex: "reason",
-                    render: (value: string | null | undefined) => value || "—",
+                    // 理由是一句中文长句，之前没有换行/省略约束，长句子直接把表格撑出容器。
+                    // 这里用 ellipsis + title：默认单行截断，悬停看全文。
+                    ellipsis: { showTitle: true },
+                    render: (value: string | null | undefined) => (
+                      <span className="localization-reason">{value || "—"}</span>
+                    ),
                   },
                 ]}
               />
@@ -446,15 +554,12 @@ export function CommitDetailPage() {
               />
             </div>
 
-            {!localization && !localizationLoading && !localizationError && (
-              <p className="muted">点击右上角按钮，按风险归因分摊出本次提交的可疑行。</p>
-            )}
           </Card>
 
           <WorkflowNext
             step="07 · 风险审查"
             title="完成本提交审查后返回队列"
-            description="风险概率、SHAP 归因和行级定位用于安排审查顺序，最终结论仍由人工判断；返回列表时会保留原筛选、排序和页码。"
+
             actions={
               <>
                 <Button type="primary" onClick={onBack}>

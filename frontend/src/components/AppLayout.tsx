@@ -11,7 +11,10 @@ import { PAGE_LABELS } from "./pageLabels";
  *
  * 扩展而不重命名既有值——`App.tsx` 的 `PAGE_LABELS`、URL 参数与既有用例都引用这些字面量，
  * 改名会牵出一串与本变更无关的改动。
- * `debug` 为临时调试页（变更 add-debug-console，测试后删除）。
+ *
+ * `gridcheck`（九宫格自检）与 `debug`（调试台）已按需求下架：
+ * 前者是开发期的验收对照页，功能上线后由各页面自身的问号说明承担同样职责；
+ * 后者是临时调试页，本就标注「测试后删除」。相关路由与页面文件已一并移除。
  */
 export type PageKey =
   | "repositories"
@@ -21,10 +24,7 @@ export type PageKey =
   | "datasets"
   | "training"
   | "evaluation"
-  | "models"
-  | "predict"
-  | "gridcheck"
-  | "debug";
+  | "predict";
 
 export type ThemeMode = "light" | "dark";
 
@@ -71,10 +71,7 @@ type NavIcon =
   | "datasets"
   | "training"
   | "evaluation"
-  | "models"
-  | "predict"
-  | "gridcheck"
-  | "debug";
+  | "predict";
 
 interface NavItem {
   key: PageKey;
@@ -110,8 +107,12 @@ const NAV_GROUPS: NavGroup[] = [
     title: "模型构建",
     items: [
       { key: "training", label: "模型训练", hint: "算法与超参", icon: "training" },
-      { key: "evaluation", label: "模型评估", hint: "阈值与指标", icon: "evaluation" },
-      { key: "models", label: "模型管理", hint: "对比与生效", icon: "models" },
+      {
+        key: "evaluation",
+        label: "模型评估与管理",
+        hint: "比指标 · 删模型",
+        icon: "evaluation",
+      },
     ],
   },
   {
@@ -124,19 +125,6 @@ const NAV_GROUPS: NavGroup[] = [
   {
     title: "质量复盘",
     items: [{ key: "dashboard", label: "趋势概览", hint: "质量走向", icon: "dashboard" }],
-  },
-  {
-    title: "验收与调试",
-    items: [
-      {
-        key: "gridcheck",
-        label: "九宫格自检",
-        hint: "验收对照",
-        icon: "gridcheck",
-        badge: "验收",
-      },
-      { key: "debug", label: "调试台", hint: "临时，测试后删除", icon: "debug", badge: "临时" },
-    ],
   },
 ];
 
@@ -190,28 +178,10 @@ function NavGlyph({ kind }: { kind: NavIcon }) {
           <path d="m7 13 3-3.4 2.4 2L17 6" />
         </svg>
       );
-    case "models":
-      return (
-        <svg viewBox="0 0 20 20" aria-hidden="true">
-          <rect x="2.6" y="6.4" width="6" height="6" rx="1.2" />
-          <rect x="11.4" y="2.6" width="6" height="6" rx="1.2" />
-          <rect x="11.4" y="11.4" width="6" height="6" rx="1.2" />
-          <path d="M8.6 9.4h2.8M8.6 9.4V14h2.8" />
-        </svg>
-      );
     case "predict":
       return (
         <svg viewBox="0 0 20 20" aria-hidden="true">
           <path d="M3 10h4.2l2-5 2.6 10 2-5H17" />
-        </svg>
-      );
-    case "gridcheck":
-      return (
-        <svg viewBox="0 0 20 20" aria-hidden="true">
-          <rect x="3" y="3" width="5.4" height="5.4" rx="1.2" />
-          <rect x="11.6" y="3" width="5.4" height="5.4" rx="1.2" />
-          <rect x="3" y="11.6" width="5.4" height="5.4" rx="1.2" />
-          <path d="m12 14.4 1.6 1.6 3-3.2" />
         </svg>
       );
     default:
@@ -245,48 +215,6 @@ function CollapseGlyph({ collapsed }: { collapsed: boolean }) {
     >
       <path d="m12.5 5-5 5 5 5" />
     </svg>
-  );
-}
-
-const WORKFLOW_STEPS: { key: PageKey; label: string }[] = [
-  { key: "repositories", label: "接入仓库" },
-  { key: "datasets", label: "检查数据" },
-  { key: "training", label: "训练模型" },
-  { key: "evaluation", label: "评估指标" },
-  { key: "models", label: "设置默认" },
-  { key: "predict", label: "批量预测" },
-  { key: "risks", label: "审查风险" },
-  { key: "dashboard", label: "复盘趋势" },
-];
-
-/** 全局流程条：让用户始终知道当前处于 JIT 工作流的哪一步。 */
-function WorkflowGuide({
-  active,
-  onNavigate,
-}: {
-  active: PageKey;
-  onNavigate: (key: PageKey) => void;
-}) {
-  const current = navKeyOf(active);
-  const currentIndex = WORKFLOW_STEPS.findIndex((step) => step.key === current);
-  return (
-    <nav className="workflow-guide" aria-label="系统使用流程">
-      <span className="workflow-guide-title">使用流程</span>
-      <ol className="workflow-guide-steps">
-        {WORKFLOW_STEPS.map((step, index) => {
-          const state =
-            index === currentIndex ? "is-current" : index < currentIndex ? "is-done" : "";
-          return (
-            <li key={step.key} className={state || undefined}>
-              <button type="button" onClick={() => onNavigate(step.key)}>
-                <span className="workflow-step-index">{index + 1}</span>
-                <span>{step.label}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ol>
-    </nav>
   );
 }
 
@@ -415,8 +343,6 @@ export function AppLayout({
   collapsed: controlledCollapsed,
   onToggleCollapsed,
   preferencesNotice,
-  demoMode = false,
-  onToggleDemo,
   user,
   onSignOut,
   children,
@@ -624,21 +550,6 @@ export function AppLayout({
             ) : (
               <span className="topbar-context-pill">{context ?? "未选择仓库"}</span>
             )}
-            {onToggleDemo && (
-              <button
-                type="button"
-                className={
-                  demoMode
-                    ? "topbar-demo-button is-active"
-                    : "topbar-demo-button"
-                }
-                aria-pressed={demoMode}
-                aria-label={demoMode ? "关闭演示模式" : "开启演示模式"}
-                onClick={onToggleDemo}
-              >
-                {demoMode ? "演示数据" : "演示模式"}
-              </button>
-            )}
             <button
               type="button"
               className="topbar-icon-button"
@@ -664,15 +575,8 @@ export function AppLayout({
           </div>
         </header>
 
-        {demoMode && (
-          <div className="demo-mode-banner" role="status">
-            演示模式：训练、评估、预测和模型管理正在展示前端样例数据，不代表真实模型结果。
-          </div>
-        )}
-
         <main className="app-content">
           <div className="app-content-inner">
-            <WorkflowGuide active={active} onNavigate={navigate} />
             {children}
           </div>
         </main>

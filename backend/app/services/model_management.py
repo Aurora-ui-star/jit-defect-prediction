@@ -15,7 +15,6 @@ from pathlib import Path
 
 from sqlalchemy import delete as sql_delete
 from sqlalchemy import select
-from sqlalchemy import update as sql_update
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError, ErrorCode
@@ -44,35 +43,44 @@ def _remove_artifact(model_id: int) -> None:
     path.unlink(missing_ok=True)
 
 
-def activate_model(session: Session, model_id: int) -> ModelRun:
-    """把指定模型置为生效，同一作用域内的其他模型置为非生效。
+def _pick_successor(session: Session, removed: ModelRun) -> ModelRun | None:
+    """挑出删掉生效模型后该接替它的模型。
 
-    「作用域」指仓库模型各自一组、全局模型一组：切换仓库 A 的模型不应让仓库 B
-    或全局模型失效（否则跨仓库列表会突然找不到可用模型）。
+    只在同一作用域内挑，且只从同算法同特征集里选：跨算法替换会悄悄改变
+    预测口径（比如删掉逻辑回归后跳去用 Transformer），用户难以察觉。
+    同组里没有别的模型时返回 None，表示这个作用域暂时没有生效模型。
+    """
+    stmt = select(ModelRun).where(ModelRun.id != removed.id)
+    if removed.repository_id is None:
+        stmt = stmt.where(ModelRun.repository_id.is_(None))
+    else:
+        stmt = stmt.where(ModelRun.repository_id == removed.repository_id)
+
+    group = [
+        model
+        for model in session.scalars(stmt)
+        if model.model_type == removed.model_type and model.feature_set == removed.feature_set
+    ]
+    if not group:
+        return None
+    # AUC 为空的一律排最后：没有指标就无法比较，不该由它接替
+    return max(group, key=lambda model: (model.auc is not None, model.auc or 0.0, model.id))
+
+
+def delete_model(session: Session, model_id: int) -> None:
+    """删除模型记录与产物。
+
+    生效模型不再拒绝删除：手动切换入口已经去掉，若仍拒绝，用户会永远删不掉
+    当前生效的那个模型。这里改成先从同组挑一个接替，再执行删除。
     """
     model = session.get(ModelRun, model_id)
     if model is None:
         raise ApiError(ErrorCode.MODEL_RUN_NOT_FOUND)
 
-    stmt = sql_update(ModelRun).values(is_active=False)
-    if model.repository_id is None:
-        stmt = stmt.where(ModelRun.repository_id.is_(None))
-    else:
-        stmt = stmt.where(ModelRun.repository_id == model.repository_id)
-    session.execute(stmt)
-    model.is_active = True
-    session.commit()
-    session.refresh(model)
-    return model
-
-
-def delete_model(session: Session, model_id: int) -> None:
-    """删除模型记录与产物；生效模型先拒绝（MODEL_ACTIVE）。"""
-    model = session.get(ModelRun, model_id)
-    if model is None:
-        raise ApiError(ErrorCode.MODEL_RUN_NOT_FOUND)
     if model.is_active:
-        raise ApiError(ErrorCode.MODEL_ACTIVE)
+        successor = _pick_successor(session, model)
+        if successor is not None:
+            successor.is_active = True
 
     session.execute(sql_delete(Prediction).where(Prediction.model_run_id == model_id))
     session.delete(model)
