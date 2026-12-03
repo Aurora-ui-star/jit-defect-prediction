@@ -36,3 +36,31 @@
 #### Scenario: 不限定仓库
 - **WHEN** 请求不带 `repository_ids`
 - **THEN** 行为与现状一致，使用全部仓库样本
+
+### Requirement: 分析任务可取消
+
+系统 SHALL 允许取消排队中或运行中的分析任务，并保留已入库的数据。
+
+#### Scenario: 取消运行中的任务
+- **WHEN** 用户对 `RUNNING` 的仓库调用 `POST /repositories/{id}/cancel`
+- **THEN** 返回 `status = "CANCELED"` 与已入库提交数，worker 不再执行后续阶段
+
+#### Scenario: 取消已完成的任务
+- **WHEN** 仓库已处于 `DONE` / `FAILED` / `CANCELED`
+- **THEN** 接口幂等返回当前状态与已入库提交数，不报错
+
+### Requirement: CSV 提交清单预测
+
+系统 SHALL 支持上传包含 `commit_hash` 与 Kamei 14 维特征的 CSV，用指定模型打分并返回结果。
+
+#### Scenario: 正常预测
+- **WHEN** 上传的文件含全部必需列且模型特征集为 `kamei14`
+- **THEN** 返回逐行 `risk_probability` / `risk_level`、`predicted`、`skipped` 与 `high_risk`
+
+#### Scenario: 缺少特征列
+- **WHEN** 文件缺少任一 Kamei 特征列
+- **THEN** 返回 400 `PREDICTION_UPLOAD_INVALID`，消息列出缺少的列
+
+#### Scenario: 语义模型
+- **WHEN** `model_run_id` 指向 `kamei14+semantic` 模型
+- **THEN** 返回 400 `FEATURE_SET_MISMATCH`，说明 CSV 无法提供语义特征

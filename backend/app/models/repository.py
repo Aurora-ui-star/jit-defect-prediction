@@ -22,6 +22,8 @@ class TaskStatus(StrEnum):
     RUNNING = "RUNNING"
     DONE = "DONE"
     FAILED = "FAILED"
+    #: 用户主动取消；已入库的数据保留，worker 不再继续该任务
+    CANCELED = "CANCELED"
 
 
 class AnalysisStage(StrEnum):

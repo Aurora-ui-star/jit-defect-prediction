@@ -15,7 +15,20 @@
 - [x] 3.2 服务层按 `repository_ids` 过滤样本，超参传入训练并记录到 `config`
 - [x] 3.3 补测试：指定仓库时只使用这些仓库样本，`config.repository_ids` 与 `hyperparams` 可追溯
 
-## 4. 验证
+## 4. 取消分析任务
 
-- [x] 4.1 相关后端测试通过，ruff 通过（后端全量 pytest 通过、ruff check/format 通过）
-- [ ] 4.2 CI 四项全绿（提交 PR 后等待）
+- [x] 4.1 任务状态新增 `CANCELED`，接口 `POST /repositories/{id}/cancel` 幂等返回状态与已入库提交数
+- [x] 4.2 管线每个阶段前检查取消，worker 返回 `CANCELED` 且不标记 FAILED
+- [x] 4.3 补测试：取消接口、管线中断、worker 返回状态
+
+## 5. CSV 提交清单预测
+
+- [x] 5.1 新增 `POST /predictions/upload`（multipart：file + model_run_id）
+- [x] 5.2 解析 `commit_hash` 与 Kamei 14 维特征（短名/列名均可），跳过非法行
+- [x] 5.3 只支持 `kamei14` 模型；缺列/编码错误/无有效行返回 `PREDICTION_UPLOAD_INVALID`
+- [x] 5.4 补测试：正常预测、跳过非法行、缺列、语义模型、模型不存在
+
+## 6. 验证
+
+- [x] 6.1 相关后端测试通过，ruff 通过（后端全量 pytest 通过、ruff check/format 通过）
+- [ ] 6.2 CI 四项全绿（提交 PR 后等待）

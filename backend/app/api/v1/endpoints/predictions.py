@@ -9,7 +9,7 @@ import io
 import logging
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Path, Query
+from fastapi import APIRouter, Depends, File, Form, Path, Query, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -45,6 +45,7 @@ from app.services.prediction import (
     resolve_review_model,
 )
 from app.services.prediction_run import run_prediction
+from app.services.prediction_upload import predict_from_csv
 from app.services.risk_export import export_risk_list
 
 router = APIRouter(tags=["predictions"])
@@ -387,6 +388,20 @@ def run_prediction_endpoint(payload: RunPredictionRequest, db: DbSession) -> dic
             repository_id=payload.repository_id,
         )
     )
+
+
+@router.post("/predictions/upload", summary="用 CSV 提交清单预测")
+async def predict_upload_endpoint(
+    db: DbSession,
+    file: Annotated[UploadFile, File(description="CSV：commit_hash + Kamei 14 维特征")],
+    model_run_id: Annotated[int, Form(ge=1, description="模型标识")],
+) -> dict:
+    """用 CSV 里的提交与 14 维特征做预测，不写入数据库。
+
+    只支持 Kamei 14 维特征的模型；语义特征无法从 CSV 提供，返回 FEATURE_SET_MISMATCH。
+    """
+    content = await file.read()
+    return success(predict_from_csv(db, model_run_id=model_run_id, content=content))
 
 
 __all__ = ["AttributionMethodLiteral", "RiskLevelLiteral", "SortLiteral", "router"]

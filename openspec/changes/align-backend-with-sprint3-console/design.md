@@ -27,6 +27,22 @@
 - 传了：只取这些仓库的已标注样本，并把排序后的 id 列表写入模型 `config.repository_ids`；
 - `hyperparams`：原样交给 `train_all()`，同时写入 `config.hyperparams`，便于复现。
 
+### D4：取消是「停止 + 保留已入库数据」
+
+- `POST /repositories/{id}/cancel` 把 `QUEUED` / `RUNNING` 的仓库置为 `CANCELED`，返回已入库提交数；
+  已是终态时幂等返回当前状态。
+- 管线在**每个阶段开始前** `refresh` 仓库状态，遇到 `CANCELED` 抛 `PipelineCancelled`；
+  阶段内部无法中断（例如一次 git clone），但克隆结束后不会再继续后续阶段。
+- worker 捕获 `PipelineCancelled` 时返回 `CANCELED`，不把任务标记为 FAILED；数据库里已写入的提交保留。
+
+### D5：CSV 预测的输入契约
+
+- `multipart/form-data`：`file`（CSV）+ `model_run_id`；
+- CSV 必须包含 `commit_hash` 与 Kamei 14 维特征（短名 `NS`…`NUC` 或列名 `f1_ns`…`f14_nuc` 均可）；
+- 只支持 `kamei14` 特征集的模型；语义特征无法从 CSV 提供，返回 `FEATURE_SET_MISMATCH`；
+- 缺列/编码错误/无有效行返回新增错误码 `PREDICTION_UPLOAD_INVALID`；单行特征非法则跳过并计入 `skipped`；
+- 预测不写 `prediction` 表，只返回逐行结果，避免把临时清单混进仓库风险数据。
+
 ## Risks
 
 - `repository_ids` 只过滤样本，不做权限校验（仓库不存在时只是没有样本）；

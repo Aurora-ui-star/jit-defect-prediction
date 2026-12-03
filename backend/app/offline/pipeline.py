@@ -110,6 +110,10 @@ def input_feature_names(feature_set: str, semantic_dim: int | None) -> list[str]
     return list(ALL_FEATURES)
 
 
+class PipelineCancelled(Exception):
+    """用户取消分析任务：保留已写入的数据，不再执行后续阶段。"""
+
+
 @dataclass
 class PipelineConfig:
     """管线开关：可选阶段默认关闭，避免依赖未就绪时整条链路失败。"""
@@ -563,6 +567,10 @@ def run_pipeline(
         for step in default_steps(effective):
             if not step.enabled:
                 continue
+            # 每个阶段开始前检查是否被取消：取消只保留已写入的数据，不再往下跑
+            session.refresh(repository)
+            if repository.status == TaskStatus.CANCELED.value:
+                raise PipelineCancelled
             # 只写有对外含义的阶段：SAMPLES 这类瞬时步骤沿用上一个阶段，
             # 否则库里会残留内部名，前端无法映射成文案
             mapped = STAGE_TO_ANALYSIS.get(step.name)
@@ -573,11 +581,22 @@ def run_pipeline(
                 session.commit()
             executed.append(step.name)
             step.run(context)
+    except PipelineCancelled:
+        session.rollback()
+        repository.stage = None
+        repository.status = TaskStatus.CANCELED.value
+        session.commit()
+        raise
     except Exception:
         session.rollback()
         repository.status = TaskStatus.FAILED.value
         session.commit()
         raise
+
+    # 最后一个阶段执行期间也可能被取消，收尾前再确认一次
+    session.refresh(repository)
+    if repository.status == TaskStatus.CANCELED.value:
+        raise PipelineCancelled
 
     repository.stage = None
     repository.status = TaskStatus.DONE.value
