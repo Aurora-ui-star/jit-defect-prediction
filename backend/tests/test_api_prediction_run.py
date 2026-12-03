@@ -77,6 +77,33 @@ def test_cross_repo_prediction_records_source(
     assert len(predictions) == 3
 
 
+def test_dataset_model_prediction_keeps_dataset_scope(
+    client, session: Session, tmp_path, monkeypatch
+) -> None:
+    """数据集模型（repository_id 为空 + config.scope=dataset）不能被标成全局模型。"""
+    monkeypatch.setenv("JIT_MODELS_DIR", str(tmp_path))
+    target = _seed_repo(session, "https://github.com/apache/flink")
+    model = ModelRun(
+        name="dataset-logistic",
+        model_type="logistic",
+        repository_id=None,
+        config={"scope": "dataset", "dataset_key": "upload-demo"},
+        auc=0.8,
+    )
+    session.add(model)
+    session.commit()
+    (tmp_path / f"{model.id}.pkl").write_bytes(b"model")
+    monkeypatch.setattr("app.services.prediction_run.load_model", lambda path: _FakeModel())
+
+    response = client.post(
+        "/api/v1/predictions/run",
+        json={"model_run_id": model.id, "repository_id": target.id},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["model_scope"] == "dataset"
+
+
 def test_feature_set_mismatch_is_rejected(client, session: Session, tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("JIT_MODELS_DIR", str(tmp_path))
     source = _seed_repo(session, "https://github.com/apache/activemq")

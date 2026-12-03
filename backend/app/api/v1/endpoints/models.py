@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Path, Query
 from pydantic import BaseModel, Field
@@ -113,14 +113,26 @@ def list_models(
     metrics: Annotated[
         str | None, Query(description="逗号分隔的指标键名，如 auc,mcc；不传返回全部")
     ] = None,
+    repository_id: Annotated[
+        int | None, Query(ge=1, description="只看该仓库训练的模型；不传返回全部")
+    ] = None,
+    scope: Annotated[
+        Literal["repo", "global", "dataset"] | None,
+        Query(description="按作用域过滤：repo / global / dataset；不传返回全部"),
+    ] = None,
 ) -> dict:
-    """返回全部模型记录，按 AUC 降序排列，并标识当前生效模型（API-06）。
+    """返回模型记录，按 AUC 降序排列，并标识当前生效模型（API-06）。
 
     ``metrics`` 可指定只返回部分指标列（如 ``auc,mcc``），不传则返回全部。
+    ``repository_id`` / ``scope`` 可选过滤，避免前端拉全库后自己筛。
     空库时返回 ``{"total": 0, "items": []}``，不报错。
     """
     selected = parse_metrics(metrics)
     models = list_model_evaluations(db)
+    if repository_id is not None:
+        models = [model for model in models if model.repository_id == repository_id]
+    if scope is not None:
+        models = [model for model in models if scope_of(model) == scope]
     return success(
         {
             "total": len(models),
@@ -132,7 +144,7 @@ def list_models(
 
 
 class GlobalTrainRequest(BaseModel):
-    """全局模型训练请求：用所有仓库的样本训练跨仓库兜底模型。"""
+    """全局模型训练请求：用仓库样本训练跨仓库兜底模型。"""
 
     feature_set: str = Field(default="kamei14", max_length=40)
     models: list[str] | None = None
@@ -140,6 +152,10 @@ class GlobalTrainRequest(BaseModel):
     epochs: int | None = None
     learning_rate: float | None = None
     hidden: int | None = None
+    #: 参与训练的仓库；不传或空列表表示全部仓库
+    repository_ids: list[int] | None = None
+    #: 各算法超参覆盖，形状与仓库内训练一致
+    hyperparams: dict[str, dict[str, float | int | str | bool]] | None = None
 
 
 @router.post("/models/global", summary="训练全局模型")

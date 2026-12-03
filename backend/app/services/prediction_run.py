@@ -25,6 +25,7 @@ from app.offline.pipeline import HISTORY_STEPS, history_windows, input_feature_n
 from app.offline.samples import Sample
 from app.repositories import FeatureVectorRepo
 from app.services.model_management import models_dir
+from app.services.model_scope import scope_of
 from app.services.thresholds import threshold_for
 
 
@@ -110,11 +111,14 @@ def run_prediction(session: Session, *, model_run_id: int, repository_id: int) -
         threshold=threshold,
     )
 
-    scope = (
-        "repo"
-        if model.repository_id == repository.id
-        else ("global" if model.repository_id is None else "cross")
-    )
+    # 仓库内模型按归属区分 repo / cross；repository_id 为空时交给 scope_of，
+    # 区分全局兜底模型（global）与公开数据集训练出的模型（dataset）。
+    if model.repository_id == repository.id:
+        scope = "repo"
+    elif model.repository_id is None:
+        scope = scope_of(model)
+    else:
+        scope = "cross"
     return {
         "model_run_id": model.id,
         "model_name": model.name,

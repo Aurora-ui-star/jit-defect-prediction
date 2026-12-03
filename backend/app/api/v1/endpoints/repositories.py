@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Path, Query, status
@@ -27,7 +28,7 @@ router = APIRouter(tags=["repositories"])
 
 DbSession = Annotated[Session, Depends(get_db)]
 
-TaskStatusLiteral = Literal["QUEUED", "RUNNING", "DONE", "FAILED"]
+TaskStatusLiteral = Literal["QUEUED", "RUNNING", "DONE", "FAILED", "CANCELED"]
 
 
 class CreateRepositoryRequest(BaseModel):
@@ -182,6 +183,35 @@ def get_repository(
                 model_run_id=resolved.model.id if resolved is not None else None,
             ),
         )
+    )
+
+
+@router.post("/repositories/{repository_id}/cancel", summary="取消分析任务")
+def cancel_repository_analysis(
+    db: DbSession,
+    repository_id: Annotated[int, Path(ge=1, description="仓库标识")],
+) -> dict:
+    """取消排队中/运行中的分析任务，保留已入库的提交。
+
+    已经是终态（DONE / FAILED / CANCELED）时幂等返回当前状态，不报错；
+    worker 在每个阶段开始前检查状态，遇到 CANCELED 会保留已完成的数据并退出。
+    """
+    repository = db.get(Repository, repository_id)
+    if repository is None:
+        raise ApiError(ErrorCode.REPOSITORY_NOT_FOUND, f"仓库 {repository_id} 不存在")
+
+    kept_commits = commit_count(db, repository.id)
+    if repository.status in {TaskStatus.QUEUED.value, TaskStatus.RUNNING.value}:
+        repository.status = TaskStatus.CANCELED.value
+        repository.stage = None
+        repository.progress_updated_at = datetime.now(UTC).replace(tzinfo=None)
+        db.commit()
+    return success(
+        {
+            "repository_id": repository.id,
+            "status": repository.status,
+            "kept_commits": kept_commits,
+        }
     )
 
 

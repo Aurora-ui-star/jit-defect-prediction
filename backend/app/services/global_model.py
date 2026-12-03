@@ -64,13 +64,23 @@ def train_global_model(session: Session, payload: dict) -> dict:
         epochs=payload.get("epochs") or GLOBAL_DEFAULT_EPOCHS,
         learning_rate=payload.get("learning_rate") or GLOBAL_DEFAULT_LEARNING_RATE,
         hidden=payload.get("hidden") or GLOBAL_DEFAULT_HIDDEN,
+        hyperparams=payload.get("hyperparams"),
     )
+
+    # 传了仓库范围就只取这些仓库的样本；空列表/未传表示全部仓库
+    repository_ids = sorted(
+        {int(item) for item in (payload.get("repository_ids") or []) if int(item) > 0}
+    )
+    if repository_ids:
+        config["repository_ids"] = repository_ids
 
     feature_set = config["feature_set"]
     rows = FeatureVectorRepo(session).list_all_labeled(
         feature_set=feature_set,
         include_superset=feature_set == FeatureSet.KAMEI14.value,
     )
+    if repository_ids:
+        rows = [row for row in rows if row[1].repository_id in repository_ids]
     with_semantic = feature_set == FeatureSet.KAMEI14_SEMANTIC.value
     samples = [
         sample
