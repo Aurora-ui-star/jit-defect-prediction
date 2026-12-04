@@ -2,13 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import type { Repository } from "../api/types";
 import {
-  EMPTY_MODEL_SUMMARY,
   REPO_MILESTONE_WEIGHTS,
   repoMilestones,
   repoProgressPercent,
 } from "./repositoryProgress";
 
-/** 造一个已完成解析、有样本、有缺陷的仓库。 */
+/** 造一个已完成解析、有样本的仓库。 */
 function repo(overrides: Partial<Repository> = {}): Repository {
   return {
     id: 1,
@@ -36,53 +35,36 @@ describe("repoMilestones", () => {
     expect(total).toBe(100);
   });
 
+  it("只有三步：分析只管接入、解析、样本", () => {
+    const milestones = repoMilestones(repo());
+    expect(milestones.map((item) => item.key)).toEqual([
+      "repository",
+      "analyzed",
+      "samples",
+    ]);
+    // 训练与预测是用户在别的页面主动做的事，不该算进分析进度
+    expect(milestones.some((item) => item.key === "training")).toBe(false);
+    expect(milestones.some((item) => item.key === "predicted")).toBe(false);
+  });
+
   it("刚接入、还没解析的仓库只完成第一步", () => {
     const milestones = repoMilestones(
       repo({ status: "QUEUED", commits: 0, high_risk_commits: 0 }),
     );
-    expect(milestones.map((item) => item.done)).toEqual([
-      true,
-      false,
-      false,
-      false,
-      false,
-      false,
-      false,
-    ]);
+    expect(milestones.map((item) => item.done)).toEqual([true, false, false]);
     expect(repoProgressPercent(milestones)).toBe(REPO_MILESTONE_WEIGHTS.repository);
   });
 
-  it("解析完成且有样本，但没训练过模型时停在样本这一步", () => {
-    const milestones = repoMilestones(
-      repo({ status: "DONE", commits: 200, high_risk_commits: 0 }),
-      EMPTY_MODEL_SUMMARY,
-    );
-    expect(repoProgressPercent(milestones)).toBe(
-      REPO_MILESTONE_WEIGHTS.repository +
-        REPO_MILESTONE_WEIGHTS.analyzed +
-        REPO_MILESTONE_WEIGHTS.samples,
-    );
-    // 没训练过却显示已完成预测，说明判定串了
-    expect(milestones.find((m) => m.key === "training")?.done).toBe(false);
-    expect(milestones.find((m) => m.key === "predicted")?.done).toBe(false);
-  });
-
-  it("训练、指标、生效、预测都到位时进度为 100", () => {
-    const milestones = repoMilestones(repo(), {
-      count: 2,
-      hasMetrics: true,
-    });
+  it("解析完成且有样本就是满格，不再等训练和预测", () => {
+    const milestones = repoMilestones(repo());
     expect(repoProgressPercent(milestones)).toBe(100);
     expect(milestones.every((item) => item.done)).toBe(true);
   });
 
-  it("模型有记录但没算出 AUC 时，训练完成而指标未就绪", () => {
-    const milestones = repoMilestones(repo(), {
-      count: 1,
-      hasMetrics: false,
-    });
-    expect(milestones.find((m) => m.key === "training")?.done).toBe(true);
-    expect(milestones.find((m) => m.key === "metrics")?.done).toBe(false);
+  it("解析中时样本不算就绪", () => {
+    const milestones = repoMilestones(repo({ status: "RUNNING", commits: 0 }));
+    expect(milestones.find((m) => m.key === "analyzed")?.done).toBe(false);
+    expect(milestones.find((m) => m.key === "samples")?.done).toBe(false);
   });
 
   it("失败的仓库不会因为 commits 残留而算成已完成解析", () => {
@@ -91,6 +73,12 @@ describe("repoMilestones", () => {
     );
     expect(milestones.find((m) => m.key === "analyzed")?.done).toBe(false);
     // 失败前已入库的样本仍然算数，这部分数据是有效的
+    expect(milestones.find((m) => m.key === "samples")?.done).toBe(true);
+  });
+
+  it("已取消但保住了样本的仓库同样保留样本进度", () => {
+    const milestones = repoMilestones(repo({ status: "CANCELED", commits: 300 }));
+    expect(milestones.find((m) => m.key === "analyzed")?.done).toBe(false);
     expect(milestones.find((m) => m.key === "samples")?.done).toBe(true);
   });
 });
