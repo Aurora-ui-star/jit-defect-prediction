@@ -587,6 +587,11 @@ export function TrainingPage() {
       {
         title: "模型",
         dataIndex: "name",
+        // 给宽度并左对齐：不给宽度时这一列会吃掉整张表的剩余空间，
+        // 模型名后面拖出一条几百像素的空白，状态和评估被推到最右边，
+        // 一行里要横跨半屏才读得完。
+        // 220px 刚好装下「Transformer · 543ae6」这类最长的名字。
+        width: 220,
         sorter: (left: TrainingModelState, right: TrainingModelState) =>
           modelOrderIndex(left.key) - modelOrderIndex(right.key),
         render: (name: string, row) => (
@@ -615,13 +620,21 @@ export function TrainingPage() {
         // 训练完就已经有结论了。
         title: "评估",
         key: "evaluated",
-        width: 140,
+        width: 120,
         align: "center" as const,
         render: (_: unknown, row: TrainingModelState) => {
           if (row.status !== "DONE") return <span className="muted">—</span>;
           if (!row.evaluated) return <Tag>未评估</Tag>;
           return <Tag color="green">已评估</Tag>;
         },
+      },
+      {
+        // 空列吸收剩余宽度。三列都定宽后总宽小于容器，剩余空间会被平均分给
+        // 各列，模型列又被撑开；留一列没有宽度的占位列，余量全落在它身上，
+        // 前三列就能保持固定宽度。
+        title: "",
+        key: "spacer",
+        render: () => null,
       },
     ],
     [],
