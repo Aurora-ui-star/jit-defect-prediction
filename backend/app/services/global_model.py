@@ -81,7 +81,10 @@ def train_global_model(session: Session, payload: dict) -> dict:
     )
     if repository_ids:
         rows = [row for row in rows if row[1].repository_id in repository_ids]
-    with_semantic = feature_set == FeatureSet.KAMEI14_SEMANTIC.value
+    with_semantic = feature_set in {
+        FeatureSet.SEMANTIC.value,
+        FeatureSet.KAMEI14_SEMANTIC.value,
+    }
     samples = [
         sample
         for vector, commit in rows
@@ -110,7 +113,7 @@ def train_global_model(session: Session, payload: dict) -> dict:
             f"全局测试集正例仅 {test_positives} 个（门槛 {MIN_TEST_POSITIVES}）",
         )
 
-    feature_names = _feature_names(train)
+    feature_names = _feature_names(train, config["feature_set"])
     data_train = training_data_from_samples(train, feature_names=feature_names)
     data_test = training_data_from_samples(test, feature_names=feature_names)
     # 与仓库内训练同口径：区间只用训练集拟合，再变换两侧，随模型保存

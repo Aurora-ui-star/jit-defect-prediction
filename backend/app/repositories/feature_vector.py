@@ -22,6 +22,10 @@ def _feature_set_condition(feature_set: str | None, include_superset: bool):
     """
     if feature_set is None:
         return None
+    # 语义向量只落 `kamei14+semantic` 行；「仅语义」读同一个存储视图，只是训练时
+    # 只用语义列，所以查询层要把它映射到组合特征集
+    if feature_set == FeatureSet.SEMANTIC.value:
+        feature_set = FeatureSet.KAMEI14_SEMANTIC.value
     if include_superset and feature_set == FeatureSet.KAMEI14.value:
         return FeatureVector.feature_set.in_(
             (FeatureSet.KAMEI14.value, FeatureSet.KAMEI14_SEMANTIC.value)

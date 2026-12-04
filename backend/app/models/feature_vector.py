@@ -29,9 +29,11 @@ if TYPE_CHECKING:
 
 
 class FeatureSet(StrEnum):
-    """特征集类型：仅专家特征，或专家特征 + 代码语义特征。"""
+    """特征集类型：仅专家特征、仅代码语义，或两者组合。"""
 
     KAMEI14 = "kamei14"
+    #: 仅语义：模型输入只有代码语义向量各维，不喂 Kamei 14 维
+    SEMANTIC = "semantic"
     KAMEI14_SEMANTIC = "kamei14+semantic"
 
 
