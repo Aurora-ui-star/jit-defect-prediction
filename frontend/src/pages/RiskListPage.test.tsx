@@ -33,9 +33,26 @@ function stubFetch(
   } = {},
 ): string[] {
   const calls: string[] = [];
-  vi.stubGlobal("fetch", (url: string) => {
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
     const target = String(url);
     calls.push(target);
+
+    // 阈值保存：PUT /repositories/{id}/threshold
+    if (target.includes("/threshold") && (init?.method ?? "GET") === "PUT") {
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () =>
+          Promise.resolve(
+            okEnvelope({
+              repository_id: 5,
+              threshold: 0.7,
+              repositories: 1,
+              regraded: 100,
+            }),
+          ),
+      } as unknown as Response);
+    }
 
     // 顶部徽标要显示模型名，会额外请求一次 /models
     if (/\/models(\?|$)/.test(target)) {
@@ -225,6 +242,32 @@ describe("RiskListPage —— 列表展示", () => {
     expect(within(badge).getByText("0.62")).toBeTruthy();
     expect(within(badge).getByText("本仓库")).toBeTruthy();
     expect(within(badge).queryByText("全局默认")).toBeNull();
+  });
+
+  it("本页提供阈值控件，保存时按仓库写入并提示重算条数", async () => {
+    const calls = stubFetch(riskPage(), { repoThreshold: 0.62 });
+    renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
+
+    await screen.findByText("aaa111");
+    // 与评估页共用同一个仓库级设置，页面上必须能直接改
+    const input = screen.getByRole("spinbutton", { name: "缺陷阈值" });
+    expect((input as HTMLInputElement).value).toBe("0.62");
+
+    // antd InputNumber 是受控组件，userEvent.clear 清不干净，
+    // 用键盘全选再输入才能稳定替换
+    await userEvent.click(input);
+    await userEvent.keyboard("{Control>}a{/Control}0.70");
+    await userEvent.click(screen.getByRole("button", { name: "保存阈值" }));
+
+    // PUT 到当前仓库，而不是别的仓库
+    expect(calls.some((url) => url.includes("/repositories/5/threshold"))).toBe(true);
+    // 成功提示是浮层（message.success），测试里不等它。
+    // 真正要保证的是保存后列表会重拉——风险等级是后端按新阈值重算的，
+    // 不重拉页面还显示旧结论。
+    await waitFor(() => {
+      const predictedCalls = calls.filter((url) => url.includes("/repositories/5/predictions"));
+      expect(predictedCalls.length).toBeGreaterThan(1);
+    });
   });
 
   it("缺陷概率列头解释概率与阈值的判定关系", async () => {
@@ -428,7 +471,7 @@ describe("RiskListPage —— 三种空状态（规格要求区分）", () => {
 });
 
 describe("RiskListPage —— 错误处理", () => {
-  it("分析未完成时给出专门提示并带上错误码", async () => {
+  it("还没有预测结果时给出专门提示并带上去预测的入口", async () => {
     stubFetch(
       { code: "PREDICTION_NOT_READY", message: "预测结果尚未就绪", data: null, traceId: "t" },
       { ok: false, status: 409 },
@@ -436,8 +479,10 @@ describe("RiskListPage —— 错误处理", () => {
     renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
 
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("PREDICTION_NOT_READY");
-    expect(alert.textContent).toContain("离线分析尚未完成");
+    // 文案要说准原因：没跑过预测，而不是「离线分析没做完」——
+    // 后者会让人去仓库页干等一个永远不会自己完成的任务
+    expect(alert.textContent).toContain("还没有可审查的预测结果");
+    expect(screen.getByRole("button", { name: "去预测" })).toBeTruthy();
   });
 
   it("其它错误码按通用失败提示展示", async () => {

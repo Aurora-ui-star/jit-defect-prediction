@@ -14,6 +14,7 @@ from app.models.prediction import Prediction
 from app.models.repository import Repository
 from app.repositories import RepositoryRepo
 from app.services import training_batches
+from app.services.model_evaluation import evaluate_model
 
 
 @pytest.fixture()
@@ -111,7 +112,13 @@ def test_train_with_semantic_only_feature_set(session, tmp_path, monkeypatch) ->
     session.expire_all()
     model = session.query(ModelRun).filter_by(batch_id=batch["batch_id"]).one()
     assert model.feature_set == "semantic"
-    assert model.auc is not None
+    # 训练只产出模型，指标要显式评估后才有
+    assert model.auc is None
+    assert model.evaluated_at is None
+
+    # 本用例直接调服务层，没有 client，用同一层的评估函数
+    evaluated = evaluate_model(session, model)
+    assert evaluated["metrics"]["auc"] is not None
 
 
 def test_semantic_only_prediction(client, session, tmp_path, monkeypatch) -> None:

@@ -523,13 +523,6 @@ function PredictPageInner() {
             onChange={pickModel}
             options={modelOptions}
           />
-          {selectedModelMeta && (
-            <span className="ui-field-hint">
-              {scopeLabel(scopeOfModel(selectedModelMeta, repo))} ·{" "}
-              {featureSetLabel(selectedModelMeta.feature_set)} · AUC{" "}
-              {selectedModelMeta.auc === null ? "—" : selectedModelMeta.auc.toFixed(3)}
-            </span>
-          )}
           <label className="filter-check predict-model-history">
             <Switch
               size="small"

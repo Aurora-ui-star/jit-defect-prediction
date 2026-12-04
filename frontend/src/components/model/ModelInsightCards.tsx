@@ -223,6 +223,14 @@ export function MultiModelCompareCard({
   selected: number[];
 }) {
   const picked = models.filter((model) => selected.includes(model.id));
+  /**
+   * 未评估的模型不参与指标对比。
+   *
+   * 训练只产出模型、不算指标，指标要用户到评估页确认才有。这里原来直接读
+   * `model[column.key]`，于是「未评估」的模型也会把库里残留的旧指标值显示出来——
+   * 上方表格明明写着「待评估」，下面却给出了 AUC 和 Popt，两处说法相反。
+   * 数字比「待评估」更让人相信，用户会拿一组没确认过的数去下结论。
+   */
   const rows = MODEL_METRIC_COLUMNS.map((column) => ({
     key: column.key,
     label: column.label,
@@ -230,13 +238,20 @@ export function MultiModelCompareCard({
     values: picked.map((model) => ({
       id: model.id,
       name: modelDisplayName(model),
-      value: model[column.key],
+      value: model.evaluated_at ? model[column.key] : null,
+      pending: !model.evaluated_at,
     })),
   }));
+  const pendingCount = picked.filter((model) => !model.evaluated_at).length;
 
   return (
     <SectionCard
       title="多模型对比"
+      extra={
+        pendingCount > 0 ? (
+          <span className="muted">其中 {pendingCount} 个还没评估，指标留空</span>
+        ) : undefined
+      }
     >
       {picked.length < 2 ? (
         <p className="muted">请选择至少 2 个模型进行对比。</p>
@@ -262,7 +277,13 @@ export function MultiModelCompareCard({
                     <span className="compare-hint">{row.hint}</span>
                   </th>
                   {row.values.map((item) => (
-                    <td key={item.id}>{metricText(item.value)}</td>
+                    <td key={item.id}>
+                      {item.pending ? (
+                        <span className="muted">待评估</span>
+                      ) : (
+                        metricText(item.value)
+                      )}
+                    </td>
                   ))}
                 </tr>
               ))}

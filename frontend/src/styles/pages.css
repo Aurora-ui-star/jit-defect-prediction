@@ -363,11 +363,30 @@
   border-radius: var(--md-shape-sm);
 }
 
+/*
+ * 接入仓库表单。
+ *
+ * 三列时是「地址 + 上限 + 按钮」一行走完，加了特征集就塞不下了：
+ * 四列挤在一行，地址栏被压到放不下完整 URL，按钮也被拉到最右边孤零零一个。
+ * 改成两行：
+ * - 第一行：仓库地址（吃掉剩余宽度）+ 提交数上限（定宽）
+ * - 第二行：特征集（左，占大半）+ 开始分析（右，与输入框右边缘对齐）
+ * 这样每组字段的宽度都由自己的用途决定，不再互相挤压。
+ */
 .repo-form {
   display: grid;
-  grid-template-columns: minmax(260px, 1fr) 150px auto;
-  gap: 16px;
-  align-items: end;
+  grid-template-columns: minmax(0, 1fr) 160px;
+  gap: 16px 20px;
+  align-items: start;
+}
+
+/* 特征集占第一列，按钮落第二列并与上方「提交数上限」右对齐 */
+.repo-form .repo-form-url-item {
+  grid-column: 1;
+}
+
+.repo-form .repo-form-limit-item {
+  grid-column: 2;
 }
 
 .repo-form .ant-form-item {
@@ -400,6 +419,23 @@
 .repo-form .repo-form-url-item,
 .repo-form .repo-form-limit-item {
   margin-inline-end: 0;
+}
+
+/* 特征集在第 2 行第 1 列。
+   第一列是弹性列，铺满会拉到上千像素——选项最长也就「Kamei 14 维 + 代码语义」
+   十几个字，框跟着列宽走反而显得空。这里给一个够用即止的宽度上限。 */
+.repo-form .repo-form-featureset-item {
+  grid-column: 1;
+  grid-row: 2;
+  max-width: 420px;
+}
+
+.repo-form .repo-form-submit-item {
+  grid-column: 2;
+  grid-row: 2;
+  /* 与特征集那一列的下缘对齐而不是上缘：两列高度不同（特征集有说明文字），
+     按钮按底对齐才和整行看起来是一组 */
+  align-self: end;
 }
 
 .repo-form .repo-form-submit-item .ant-btn {
@@ -522,12 +558,13 @@
 
 .row-actions {
   display: flex;
-  flex-wrap: nowrap;
+  /* 允许换行：操作列里可能有两三个按钮（评估 + 删除），
+     强制 nowrap 会让它们在窄列里溢出，文字浮到表格外 */
+  flex-wrap: wrap;
   gap: 4px;
   width: 100%;
   align-items: center;
-  justify-content: flex-end;
-  padding-right: 14px;
+  justify-content: center;
   white-space: nowrap;
 }
 
@@ -1440,6 +1477,52 @@
 
 .chart-panel .echarts-for-react {
   width: 100%;
+}
+
+/* 风险分布图的分档图例
+   放在图表上方而不是 canvas 里：每档要带区间（10–25%），
+   ECharts 图例只能显示系列名，写不进区间，字号也跟页面文字对不齐。 */
+.module-dist-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  /* 与图表之间留一点距离；不用父级 flex 的 gap，那会把图表也裹进 flex 容器 */
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.module-dist-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--md-on-surface-variant);
+  line-height: 1;
+}
+
+.module-dist-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  /* 浅档最接近卡片底色，加一圈极淡的描边，形状才立得住 */
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 8%);
+}
+
+.module-dist-legend-label {
+  color: var(--md-on-surface);
+}
+
+/* 前置说明（条长含义）用更淡的字重，与后面的色块档位区分开：
+   它是「怎么读这根条」，不是某一档 */
+.module-dist-legend-note {
+  margin-inline-end: auto;
+  color: var(--md-on-surface-variant);
+}
+
+/* 区间数字用等宽：各档宽度一致，"10–25%" 与 "≥50%" 不会一长一短地错位 */
+.module-dist-legend-range {
+  font-variant-numeric: tabular-nums;
 }
 
 .chart-empty {
@@ -2445,6 +2528,12 @@
   white-space: nowrap;
 }
 
+.model-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
 .model-name .ant-tag {
   flex: 0 0 auto;
   margin-inline-end: 0;
@@ -2952,12 +3041,20 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* 窄屏：单列堆叠，顺序为 地址 → 上限 → 特征集 → 按钮 */
   .repo-form {
-    grid-template-columns: minmax(0, 1fr) 150px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .repo-form .repo-form-url-item,
+  .repo-form .repo-form-limit-item,
+  .repo-form .repo-form-featureset-item,
+  .repo-form .repo-form-submit-item {
+    grid-column: 1;
+    grid-row: auto;
   }
 
   .repo-form .repo-form-submit-item {
-    grid-column: 1 / -1;
     justify-self: start;
   }
 
@@ -3840,10 +3937,20 @@
 }
 
 /* 阈值面板：大数字 + 刻度滑杆 + 主按钮 */
+/*
+ * 阈值控件：数字 + 滑块 + 保存。
+ *
+ * 三列宽度按用途分：数字定宽、滑块吃掉剩余、按钮定宽。
+ * 之前用 `minmax(0, 1fr) auto` 让按钮按内容宽度收缩，滑块一路铺到按钮边上，
+ * 末位刻度 0.90 被按钮压住——滑块末端的刻度文字是往右溢出一点的，
+ * 必须给它留出位置，否则最重要的上限读数反而看不清。
+ */
 .threshold-panel {
   display: grid;
-  grid-template-columns: 150px minmax(0, 1fr) auto;
-  gap: 28px;
+  /* 数字定宽、滑块吃掉剩余宽度、按钮定宽：三块铺满卡片，视觉上是一组控件。
+     滑块末端刻度的右溢出由 .threshold-slider 的内边距留位解决，不用再收窄整列 */
+  grid-template-columns: 150px minmax(0, 1fr) 132px;
+  gap: 24px;
   align-items: center;
 }
 
@@ -3874,8 +3981,18 @@
   color: var(--md-on-surface);
 }
 
+/* 末端刻度是右溢出的，给滑块留出右侧余量，否则 0.90 会被保存按钮压住 */
+.threshold-slider {
+  padding-inline-end: 14px;
+}
+
 .threshold-slider .ant-slider {
   margin: 8px 4px;
+}
+
+/* 按钮定宽并撑满所在列，三列的下缘才对得齐 */
+.threshold-panel > .ant-btn {
+  width: 100%;
 }
 
 @media (max-width: 900px) {
@@ -4064,35 +4181,108 @@
   box-shadow: none !important;
 }
 
-/* ---- 训练集 / 测试集切分展示 ----
-   训练页最容易被误解的一处：用户以为系统随机挑了两堆提交。
-   用一根比例条 + 一句规则说明把「按时间切一刀」讲清楚。 */
-.split-summary {
+/* ---- 训练结果：数据切分 + 模型结果 ----
+   两大块共用一套小节标题和表格样式。
+
+   早先它们各自成段：切分块自带边框和底色、明细收在折叠面板里、模型表用 antd
+   默认样式，于是同一张卡片里出现了三种表头色、两种行高、三句互相重复的说明
+   （页头「实际切分」、切分块标题、折叠标题），读起来像把几块内容拼在一起。
+   现在统一成：一个标题行（左标题 + 右统计）、一条比例条、一张表。 */
+.result-section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-bottom: 16px;
-  padding: 12px 14px;
-  border: 1px solid var(--md-outline-variant);
-  border-radius: 10px;
-  background: var(--md-surface-container-low);
+  gap: 12px;
 }
 
-.split-summary-head {
+/* 两块之间用一条细线分隔，比各自加边框/底色安静得多 */
+.result-section + .result-section {
+  margin-top: 22px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+
+.result-section-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  font-size: 12.5px;
+}
+
+.result-section-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--md-on-surface);
+}
+
+.result-section-meta {
+  font-size: 11.5px;
+  color: var(--md-on-surface-variant);
+  /* 等宽数字：翻页时统计值不会左右跳动 */
+  font-variant-numeric: tabular-nums;
+}
+
+/* 两张表共用：表头同一色阶、行高一致，才不会一强一弱 */
+.result-table .ant-table {
+  font-size: var(--text-xs);
+  background: transparent;
+}
+
+.result-table .ant-table-thead > tr > th {
+  padding: 8px 10px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--md-on-surface-variant);
+  background: var(--md-surface-container-low);
+  border-bottom: 1px solid var(--border);
+}
+
+.result-table .ant-table-thead > tr > th::before {
+  /* antd 默认给表头单元格之间加分隔竖线，和细边框叠在一起显脏 */
+  display: none;
+}
+
+.result-table .ant-table-tbody > tr > td {
+  padding: 8px 10px;
+}
+
+/* 首列去掉左内边距、末列去掉右内边距：表格内容与上面的小节标题
+   落在同一条竖线上。差这 10px 时，标题看着像浮在表格外面，
+   两块内容就各自成段。 */
+.result-table .ant-table-thead > tr > th:first-child,
+.result-table .ant-table-tbody > tr > td:first-child {
+  padding-inline-start: 0;
+}
+
+.result-table .ant-table-thead > tr > th:last-child,
+.result-table .ant-table-tbody > tr > td:last-child {
+  padding-inline-end: 0;
+}
+
+/* 行高一致：单元格内一律单行，长文本交给 ellipsis。
+   允许折行时，长作者名那一行会顶成两行高，同一张表里行高忽高忽低。 */
+.result-table .ant-table-tbody > tr > td {
+  white-space: nowrap;
+}
+
+/* 分页条压到表下方、靠左，与左对齐的标题成一条竖线；靠右会像另一个区块 */
+.result-table .ant-table-pagination.ant-pagination {
+  margin: 12px 0 0;
+  justify-content: flex-start;
+}
+
+/* 表格在小屏下不该横向溢出：这几列都是短文本，让容器自己滚 */
+.result-table .ant-table-container {
+  overflow-x: auto;
 }
 
 .split-bar {
   display: flex;
-  height: 28px;
-  border-radius: 8px;
+  height: 20px;
+  border-radius: 6px;
   overflow: hidden;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
 }
 
@@ -4118,14 +4308,7 @@
   white-space: nowrap;
 }
 
-.split-bar-legend {
-  margin: 0;
-  font-size: 11.5px;
-  color: var(--md-on-surface-variant);
-}
-
-/* 表单字段下的补充说明（不是错误，只是约束） */
-.ui-field-hint {
+/* 表单字段下的补充说明（不是错误，只是约束） */.ui-field-hint {
   font-size: 11.5px;
   color: var(--md-on-surface-variant);
 }
@@ -4201,47 +4384,8 @@
 }
 
 /* ---- 模块分布图例 ----
-   图表本身只用「长度 + 颜色深浅」两个编码，必须配一行图例，
-   否则用户不知道深色代表什么。 */
-.module-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-  margin-top: 6px;
-  padding-top: 8px;
-  border-top: 1px dashed var(--md-outline-variant);
-  font-size: 11.5px;
-  color: var(--md-on-surface-variant);
-}
-
-.module-legend-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.module-legend-bar {
-  display: inline-block;
-  width: 22px;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--md-primary);
-}
-
-.module-legend-swatch {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 2px;
-}
-
-.module-legend-swatch.is-light {
-  background: color-mix(in srgb, var(--md-error) 24%, var(--md-surface));
-}
-
-.module-legend-swatch.is-dark {
-  background: var(--md-error);
-}
+   图例已改由 ModuleDistributionChart 用 DOM 渲染（见 .module-dist-legend），
+   这里旧的 .module-legend 系列随图下那串说明一并删除。 */
 
 /* ---- 风险页头部徽标区：模型 + 缺陷阈值 ----
    阈值和模型必须并排展示：两者共同决定「哪些提交被判为有缺陷」，
@@ -4301,14 +4445,28 @@
   row-gap: 4px;
 }
 
-/* 占位文字在多选里是绝对定位的，高度由内容撑开时会偏上，
-   改成随内容流居中，位置就跟着选择器一起走 */
+/*
+ * 多选下拉的占位文字。
+ *
+ * 原先改成 position: static 让占位符随内容流居中，在原有用处（配一排标签时
+ * 不会偏上）。但单独放在表单里、没有任何标签时，它会和同一行里的搜索框抢宽度，
+ * 结果既不在最左也不居中，斜着漂在框中间。
+ *
+ * 这里改成绝对定位并显式靠左：left 0 取容器左边缘，text-align: start 保证
+ * 文字本身也从左开始，垂直方向用 top 50% + translateY 居中。不再依赖
+ * flex 分配宽度的结果，位置是确定的。
+ */
 .ant-select.ant-select-multiple .ant-select-selection-placeholder {
-  position: static;
-  transform: none;
-  inset-inline: auto;
+  position: absolute;
+  inset-inline-start: 0;
+  inset-inline-end: auto;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  max-width: 100%;
   margin-inline-start: 0;
-  line-height: 24px;
+  padding-inline: 0;
+  text-align: start;
+  line-height: 1.4;
 }
 
 /* ---- 预测页表单：拉开行距 ----
