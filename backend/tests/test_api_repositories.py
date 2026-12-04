@@ -175,3 +175,42 @@ def test_list_repositories_high_risk_is_zero_without_predictions(client) -> None
     body = client.get("/api/v1/repositories").json()["data"]
 
     assert body["items"][0]["high_risk_commits"] == 0
+
+
+# ---- 接入时选定特征集 ----
+# 需求：接入仓库时就要决定用哪套特征训练，之后训练页与数据集页只提供这一档，
+# 避免同一个仓库先后用不同特征集训练、模型口径对不上。
+
+
+def test_create_repository_stores_feature_set(client) -> None:
+    body = _create(client, feature_set="semantic").json()
+
+    assert body["data"]["feature_set"] == "semantic"
+
+
+def test_create_repository_defaults_feature_set_to_kamei14(client) -> None:
+    """不传时按 kamei14：老客户端不该因为这个新字段而失效。"""
+    body = _create(client).json()
+
+    assert body["data"]["feature_set"] == "kamei14"
+
+
+def test_create_repository_rejects_unknown_feature_set(client) -> None:
+    response = _create(client, feature_set="no-such-set")
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "TRAIN_CONFIG_INVALID"
+
+
+def test_resubmit_updates_feature_set(client) -> None:
+    """同一个地址再次接入时要更新特征集，不能静默忽略。
+
+    用户在接入表单里改了选择却什么都没发生，比报错更让人困惑。
+    """
+    first = _create(client, feature_set="kamei14").json()
+    assert first["data"]["feature_set"] == "kamei14"
+
+    second = _create(client, feature_set="kamei14+semantic").json()
+    # 复用同一条记录（地址唯一），但特征集要跟着改
+    assert second["data"]["id"] == first["data"]["id"]
+    assert second["data"]["feature_set"] == "kamei14+semantic"

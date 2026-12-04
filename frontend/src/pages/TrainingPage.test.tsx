@@ -356,7 +356,7 @@ describe("训练页", () => {
     stubApi();
     renderWithState(<TrainingPage />, { view: "training", repo: 7 });
 
-    const help = await screen.findByRole("button", { name: "说明：三种特征口径" });
+    const help = await screen.findByRole("button", { name: "说明：这个仓库用什么特征训练" });
 
     // <label> 内含 <button> 违反 HTML 规范（label 只能包它标注的那一个控件），
     // 浏览器会把点击转发给 label 关联的 Select，表现就是「点问号点不出框」。
@@ -365,7 +365,7 @@ describe("训练页", () => {
 
     // 点问号只展开解释，不应打开特征集下拉
     await userEvent.click(help);
-    expect(await screen.findByText(/仅代码语义需要后端补齐训练管线/)).toBeTruthy();
+    expect(await screen.findByText(/接入仓库时就已经选定/)).toBeTruthy();
   });
 
   it("没有可选仓库时无法开始训练", async () => {

@@ -48,3 +48,29 @@ export const FEATURE_SET_DESCRIPTIONS: Record<FeatureSetChoice, string> = {
   "kamei14+semantic":
     "两者都用。语义特征补充「改了什么」，14 维度量补充「改了多少、谁改的」，一般效果最好但训练最慢。",
 };
+
+/**
+ * 某个仓库可用的特征集。
+ *
+ * 接入仓库时就选定了这套特征，之后的训练页与数据集页**只给这一档**，
+ * 不再让用户切到别的档。原因：同一个仓库先后用不同特征集训练，产出的模型
+ * 口径不一致，横向比较就失去意义；也会让「这个仓库到底用哪套特征」变得说不清。
+ *
+ * 想要别的特征集？接入一个新仓库并选它——这是明确的边界，而不是一个可以
+ * 随手切换的下拉框。
+ *
+ * 老仓库没有 `feature_set` 字段时按 `kamei14` 处理：这是后端回填的默认值，
+ * 也是原先唯一能直接训练的一档。
+ */
+export function featureSetChoicesFor(
+  repositoryFeatureSet: string | null | undefined,
+): { value: FeatureSetChoice; label: string }[] {
+  // 空串也要兜住：`??` 只管 null/undefined，后端偶尔会回 ""（例如字段刚加、
+  // 老行还没回填时的中间态），不处理就会给出一个值为空、标签也空的下拉项
+  const raw = repositoryFeatureSet?.trim();
+  const value = (raw ? raw : "kamei14") as FeatureSetChoice;
+  const known = FEATURE_SET_CHOICES.find((item) => item.value === value);
+  // 认不出的值原样返回一项，不悄悄换成别的档——那会让用户以为选的是另一套
+  if (!known) return [{ value, label: FEATURE_SET_LABELS[value] ?? value }];
+  return [known];
+}

@@ -44,7 +44,7 @@ import { useRepositories } from "../state/repositories";
 import { StateHint } from "../components/StateHint";
 import { TablePagination } from "../components/TablePagination";
 import { FEATURE_META } from "../utils/features";
-import { FEATURE_SET_FILTER_OPTIONS } from "../utils/featureSet";
+import { featureSetChoicesFor } from "../utils/featureSet";
 import { FEATURE_SCROLL_WIDTH, featureColumns } from "../components/FeatureColumns";
 import { HelpTip, LabelWithTip } from "../components/HelpTip";
 import { formatAuthor, formatDateTime } from "../utils/format";
@@ -65,9 +65,6 @@ const CLEANING_STEPS: { value: CleaningStep; label: string; hint: string }[] = [
     hint: "14 维特征完全相同、标注却相反的样本（标签噪声），整组排除",
   },
 ];
-
-const FEATURE_SET_OPTIONS: { value: FeatureSet; label: string }[] =
-  FEATURE_SET_FILTER_OPTIONS as { value: FeatureSet; label: string }[];
 
 interface CleaningDraft {
   steps: CleaningStep[];
@@ -133,8 +130,8 @@ export function DatasetPage() {
   // 这正是九宫格 ① 要求的「重开后自动填充用户已做的设置」
   const consoleState = useConsoleState();
   const repositoryId = consoleState.repo;
-  const featureSet = consoleState.featureSet;
   const { items: repositories, reload: reloadRepositories } = useRepositories();
+
   const [mode, setMode] = useState<"repo" | "public">("repo");
 
   const [page, setPage] = useState(1);
@@ -160,6 +157,21 @@ export function DatasetPage() {
   const [after, setAfter] = useState<FeatureDistribution | null>(null);
 
   const [exporting, setExporting] = useState(false);
+
+  /**
+   * 当前仓库，以及它接入时定下的特征集。
+   *
+   * 特征集只读：仓库在接入时就选定了，数据集页再让用户切换，会出现「这个仓库的
+   * 样本到底按哪套口径算的」说不清的问题，也会和训练页的口径对不上。
+   *
+   * 这两个值要定义在 loadSamples 之前——它依赖 featureSet 去拉数据。
+   */
+  const currentRepository = useMemo(
+    () => repositories.find((item) => item.id === repositoryId) ?? null,
+    [repositories, repositoryId],
+  );
+  const featureSetChoices = featureSetChoicesFor(currentRepository?.feature_set);
+  const featureSet = (featureSetChoices[0]?.value ?? "kamei14") as FeatureSet;
 
   /** 统计与样本一起刷新，保证「四个数字」与「表格总数」不矛盾。 */
   const loadSamples = useCallback(
@@ -196,10 +208,6 @@ export function DatasetPage() {
   }, [repositoryId, page, loadSamples]);
 
   /** 当前仓库的离线分析状态：解析中要自己轮询，否则用户必须手动刷新才能看到样本。 */
-  const currentRepository = useMemo(
-    () => repositories.find((item) => item.id === repositoryId) ?? null,
-    [repositories, repositoryId],
-  );
   const analyzing =
     currentRepository?.status === "QUEUED" || currentRepository?.status === "RUNNING";
   const wasAnalyzingRef = useRef(false);
@@ -270,10 +278,6 @@ export function DatasetPage() {
   const handleRepositoryChange = (value: number) => {
     setConsoleState({ repo: value });
     setCleaning(null);
-  };
-
-  const handleFeatureSetChange = (value: FeatureSet) => {
-    setConsoleState({ featureSet: value });
   };
 
   const toggleStep = (step: CleaningStep, checked: boolean) => {
@@ -433,22 +437,22 @@ export function DatasetPage() {
           </div>
           <div className="filter-block">
             <span className="filter-label">
-              <LabelWithTip label="特征集" title="两套特征口径">
+              <LabelWithTip label="特征集" title="这个仓库用什么特征">
                 <p>
-                  <strong>Kamei 14 维</strong>：改动规模、熵、作者经验等 14 个人能读懂的量。
+                  由接入这个仓库时选定的特征集决定，数据集页不提供切换。
                 </p>
                 <p>
-                  <strong>14 维 + 代码语义</strong>：在上面的基础上，再加上把改动内容编码成的语义向量。
+                  同一批提交在不同口径下算出的分布、训练出的模型都不一样；让一个仓库
+                  中途换口径，样本与模型就对不上了。想用别的口径，接入一个新仓库并选它。
                 </p>
-                <p>同一批提交在两套口径下算出的分布、训练出的模型都不同，切换后表格会重新加载。</p>
               </LabelWithTip>
             </span>
             <Select
               aria-label="特征集"
               style={{ width: "100%" }}
+              disabled
               value={featureSet}
-              onChange={handleFeatureSetChange}
-              options={FEATURE_SET_OPTIONS}
+              options={featureSetChoices}
             />
           </div>
         </FilterBar>

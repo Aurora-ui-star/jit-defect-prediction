@@ -10,6 +10,7 @@ from sqlalchemy import DateTime, Float, Integer, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, BigIntPK
+from app.models.feature_vector import FeatureSet
 
 if TYPE_CHECKING:
     from app.models.commit import Commit
@@ -74,6 +75,17 @@ class Repository(Base):
     # 为空时沿用全局设置 JIT_DEFECT_THRESHOLD（默认 0.5）；
     # 修改后由接口重算该仓库存量预测的风险等级。
     defect_threshold: Mapped[float | None] = mapped_column(Float)
+
+    # ---- 接入时选定的特征集 ----
+    # 用户在接入仓库时就要决定这个仓库用哪套特征训练，之后的训练页与数据集页
+    # 只提供这一套（及其子集），避免同一个仓库的训练结果口径不一。
+    # 存字符串而不是枚举：老数据回填为 kamei14，且新增特征集时不必改表结构。
+    feature_set: Mapped[str] = mapped_column(
+        String(30),
+        nullable=False,
+        default=FeatureSet.KAMEI14.value,
+        server_default=FeatureSet.KAMEI14.value,
+    )
 
     commits: Mapped[list[Commit]] = relationship(
         back_populates="repository", cascade="all, delete-orphan"

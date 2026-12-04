@@ -46,11 +46,7 @@ import {
 } from "../utils/modelTable";
 import { formatRepositoryLabel } from "../utils/repositoryLabel";
 import { notifyDataChanged } from "../hooks/useAutoRefresh";
-import {
-  FEATURE_SET_CHOICES,
-  FEATURE_SET_DESCRIPTIONS,
-  FEATURE_SET_LABELS,
-} from "../utils/featureSet";
+import { FEATURE_SET_LABELS, featureSetChoicesFor } from "../utils/featureSet";
 import type { FeatureSetChoice } from "../utils/featureSet";
 import { paramHelp } from "../utils/paramHelp";
 
@@ -272,8 +268,16 @@ export function TrainingPage() {
   );
   /** 训练来源；默认仓库训练，与最常用的路径一致。 */
   const [trainSource, setTrainSource] = useState<TrainSource>("repo");
-  /** 特征集：三种口径，存在 URL 里与数据集页共享。 */
-  const featureSet = consoleState.featureSet as FeatureSetChoice;
+  /**
+   * 特征集：由接入仓库时选定，这里只读不选。
+   *
+   * 同一个仓库先后用不同特征集训练，产出的模型口径就对不上，
+   * 横向比较也失去意义。所以训练页不再提供切换，只显示这个仓库定下的那一档。
+   * 想要别的口径，接入一个新仓库并选它。
+   */
+  const currentRepository = repositories.find((item) => item.id === repositoryId) ?? null;
+  const featureSetChoices = featureSetChoicesFor(currentRepository?.feature_set);
+  const featureSet = (featureSetChoices[0]?.value ?? "kamei14") as FeatureSetChoice;
   /** 全局训练选中的仓库（多选）。 */
   const [globalRepoIds, setGlobalRepoIds] = useState<number[]>([]);
 
@@ -751,34 +755,45 @@ export function TrainingPage() {
             </label>
           )}
 
-          {/* 特征集：三种口径。公开数据集固定自带 14 维，因此该模式下不开放选择 */}
+          {/* 特征集只读：接入仓库时就定下了，这里只负责显示。
+              公开数据集模式固定自带 14 维，与仓库的特征集无关。 */}
           <div className="ui-field">
             <span className="ui-field-label">
-              <LabelWithTip label="特征集" title="三种特征口径">
-                <ul>
-                  {FEATURE_SET_CHOICES.map((choice) => (
-                    <li key={choice.value}>
-                      <strong>{choice.label}</strong>：{FEATURE_SET_DESCRIPTIONS[choice.value]}
-                    </li>
-                  ))}
-                </ul>
-                <p>
-                  仅代码语义需要后端补齐训练管线；选它若报错，说明后端还没支持，
-                  先改用另外两种。
-                </p>
+              <LabelWithTip label="特征集" title="这个仓库用什么特征训练">
+                {trainSource === "dataset" ? (
+                  <p>公开数据集自带 14 维特征，口径固定。</p>
+                ) : (
+                  <>
+                    <p>
+                      接入仓库时就已经选定，训练页不提供切换：同一个仓库换特征集训练，
+                      模型口径会对不上，横向比较也就没有意义。
+                    </p>
+                    <p>
+                      想用别的特征集，请接入一个新仓库并在接入时选它。
+                    </p>
+                  </>
+                )}
               </LabelWithTip>
             </span>
             <Select
               aria-label="特征集"
               style={{ width: "100%" }}
-              disabled={trainSource === "dataset"}
+              // 只读：一份选项 + 禁用，避免用户在这里切换失败
+              disabled
               value={trainSource === "dataset" ? DATASET_FEATURE_SET : featureSet}
-              onChange={(value) => setConsoleState({ featureSet: value as FeatureSet })}
-              options={FEATURE_SET_CHOICES}
+              options={
+                trainSource === "dataset"
+                  ? [{ value: DATASET_FEATURE_SET, label: FEATURE_SET_LABELS[DATASET_FEATURE_SET] }]
+                  : featureSetChoices
+              }
             />
-            {trainSource === "dataset" && (
-              <span className="ui-field-hint">公开数据集自带 14 维特征，口径固定</span>
-            )}
+            <span className="ui-field-hint">
+              {trainSource === "dataset"
+                ? "公开数据集自带 14 维特征，口径固定"
+                : currentRepository
+                  ? `接入「${formatRepositoryLabel(currentRepository)}」时选定，如需更改请重新接入`
+                  : "选定仓库后显示该仓库的特征集"}
+            </span>
           </div>
 
           <div className="ui-field">
