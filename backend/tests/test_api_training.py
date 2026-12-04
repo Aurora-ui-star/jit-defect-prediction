@@ -93,6 +93,17 @@ def background_session(engine, monkeypatch):
     return factory
 
 
+def _evaluate(client, model_run_id: int) -> dict:
+    """显式评估一个模型。
+
+    训练只产出模型不算指标（指标要用户在评估页确认后才算），
+    所以任何「训练完就有 AUC」的断言都得先调一次这个。
+    """
+    response = client.post(f"/api/v1/models/{model_run_id}/evaluate")
+    assert response.status_code == 200, response.text
+    return response.json()["data"]
+
+
 def _wait_batch(client, batch_id: str, timeout: float = 120.0) -> dict:
     """等批次结束。
 
@@ -131,10 +142,16 @@ def test_train_single_model_runs_in_background(
     model = batch["models"][0]
     assert model["key"] == "logistic"
     assert model["status"] == "DONE"
-    assert model["metrics"]["auc"] is not None
-    # 分类指标按 0.5 判定阈值落库，并记录 Recall
-    assert model["metrics"]["recall"] is not None
-    assert model["metrics"]["threshold"] == pytest.approx(0.5)
+    # 训练完还没评估：指标整列为 null，而不是给一串用户没确认过的数
+    assert model["evaluated"] is False
+    assert model["metrics"] is None
+
+    # 评估要用户显式触发，评估后才算指标
+    evaluated = _evaluate(client, model["model_run_id"])
+    assert evaluated["metrics"]["auc"] is not None
+    # 分类指标按当前阈值算，并记录用了哪条阈值
+    assert evaluated["metrics"]["recall"] is not None
+    assert evaluated["threshold"] == pytest.approx(0.5)
     # 归一化区间只用训练集拟合，随模型保存
     normalization = batch["config"]["normalization"]
     assert normalization["method"] == "min-max"
@@ -195,8 +212,11 @@ def test_train_comparison_uses_same_split_and_models(
     assert expert["status"] == "DONE"
     assert semantic["status"] == "DONE"
     assert expert["split"] == semantic["split"]
-    assert expert["models"][0]["metrics"]["auc"] is not None
-    assert semantic["models"][0]["metrics"]["auc"] is not None
+    # 训练不算指标，要对比 AUC 得先把两条都评一遍
+    assert expert["models"][0]["metrics"] is None
+    assert semantic["models"][0]["metrics"] is None
+    assert _evaluate(client, expert["models"][0]["model_run_id"])["metrics"]["auc"] is not None
+    assert _evaluate(client, semantic["models"][0]["model_run_id"])["metrics"]["auc"] is not None
     assert expert["config"]["comparison_id"] == data["comparison_id"]
     assert semantic["config"]["comparison_id"] == data["comparison_id"]
     assert expert["config"]["auto_activate"] is False

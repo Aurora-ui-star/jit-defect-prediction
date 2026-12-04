@@ -5,7 +5,7 @@
  * 用户看不出是哪个算法打的分。本文件补齐这一环。
  */
 
-import { apiDelete, apiGet } from "./client";
+import { apiDelete, apiGet, apiPost } from "./client";
 import type { ModelScope } from "./types";
 
 /** 一条模型记录。指标可能为 null（训练失败或尚未评估），原样保留不省略。 */
@@ -36,6 +36,14 @@ export interface ModelRun {
   dataset_key?: string | null;
   /** 所属训练批次 id，用于识别「最近一批」 */
   batch_id?: string | null;
+  /**
+   * 评估完成时间；为空表示还没在评估页确认过。
+   *
+   * 训练只产出模型不算指标，所以指标全为 null 分两种：
+   * 还没评估（这个字段为空），或评估了但样本不足算不出来。
+   * 两者要分开，前者可以点「开始评估」，后者点了也没用。
+   */
+  evaluated_at?: string | null;
 }
 
 export interface ModelList {
@@ -98,6 +106,23 @@ export function fetchModels(metrics?: MetricKey[]): Promise<ModelList> {
       ? `/models?metrics=${metrics.join(",")}`
       : "/models";
   return apiGet<ModelList>(path);
+}
+
+/**
+ * 评估一个模型（API-06 的补充）。
+ *
+ * 训练只产出模型，指标要用户确认后才算；调这个接口按仓库当前缺陷阈值
+ * 算出 AUC / F1 / Precision / Recall / MCC / Popt 并落库。
+ * 可重复调用：调过阈值后重新评估，分类指标会跟着变。
+ */
+export function evaluateModel(modelRunId: number): Promise<{
+  model_run_id: number;
+  evaluated_at: string | null;
+  threshold: number;
+  samples: number;
+  metrics: Record<string, number | null>;
+}> {
+  return apiPost(`/models/${modelRunId}/evaluate`, {});
 }
 
 /** 在模型列表中按 id 找出当前生效的那条；找不到返回 null。 */
