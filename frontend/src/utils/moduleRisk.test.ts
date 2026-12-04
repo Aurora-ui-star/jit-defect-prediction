@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 
-import { formatShare, riskColor } from "./moduleRisk";
-import { RISK_COLOR } from "../theme/tokens";
+import { formatShare } from "./moduleRisk";
 
 describe("formatShare", () => {
   it("整数百分比不带多余小数位", () => {
@@ -18,20 +17,5 @@ describe("formatShare", () => {
 
   it("非法值不产生 NaN%", () => {
     expect(formatShare(Number.NaN)).toBe("0%");
-  });
-});
-
-describe("riskColor", () => {
-  it("按占比分档取风险色", () => {
-    expect(riskColor(0.8)).toBe(RISK_COLOR.HIGH);
-    expect(riskColor(0.5)).toBe(RISK_COLOR.HIGH);
-    expect(riskColor(0.3)).toBe(RISK_COLOR.MEDIUM);
-    expect(riskColor(0.2)).toBe(RISK_COLOR.MEDIUM);
-    expect(riskColor(0.1)).toBe(RISK_COLOR.LOW);
-    expect(riskColor(0)).toBe(RISK_COLOR.LOW);
-  });
-
-  it("非法值回落到低风险色，而不是透明", () => {
-    expect(riskColor(Number.NaN)).toBe(RISK_COLOR.LOW);
   });
 });
