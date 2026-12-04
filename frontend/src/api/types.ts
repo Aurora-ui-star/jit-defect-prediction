@@ -43,7 +43,13 @@ export interface RiskListQuery {
 }
 
 /** 离线分析任务状态，取值与后端 `TaskStatus` 一致。 */
-export type RepoStatus = "QUEUED" | "RUNNING" | "DONE" | "FAILED";
+/**
+ * 仓库分析状态。
+ *
+ * `CANCELED` 是用户主动停止的结果，与 `FAILED` 不同：失败是系统出错，
+ * 取消是人的决定，两者在界面上的措辞与颜色必须能分开。
+ */
+export type RepoStatus = "QUEUED" | "RUNNING" | "DONE" | "FAILED" | "CANCELED";
 
 /** 分析过程中可被观测到的阶段（与后端 AnalysisStage 一致）。 */
 export type AnalysisStage = "CLONE" | "PARSE";

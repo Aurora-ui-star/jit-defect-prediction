@@ -13,15 +13,20 @@ import {
 import type { RepoStatus } from "../api/types";
 
 describe("REPO_STATUS_LABELS", () => {
-  it("四种状态都有中文标签，且互不相同", () => {
+  it("五种状态都有中文标签，且互不相同", () => {
     const values = Object.values(REPO_STATUS_LABELS);
-    expect(values).toHaveLength(4);
-    expect(new Set(values).size).toBe(4);
+    expect(values).toHaveLength(5);
+    expect(new Set(values).size).toBe(5);
   });
 
   it("覆盖后端的 TaskStatus 全部取值", () => {
-    const statuses: RepoStatus[] = ["QUEUED", "RUNNING", "DONE", "FAILED"];
+    const statuses: RepoStatus[] = ["QUEUED", "RUNNING", "DONE", "FAILED", "CANCELED"];
     statuses.forEach((status) => expect(REPO_STATUS_LABELS[status]).toBeTruthy());
+  });
+
+  it("CANCELED 不能写成「失败」——取消是人的决定，不是系统出错", () => {
+    expect(REPO_STATUS_LABELS.CANCELED).toBe("已取消");
+    expect(REPO_STATUS_LABELS.CANCELED).not.toBe(REPO_STATUS_LABELS.FAILED);
   });
 });
 
@@ -34,6 +39,10 @@ describe("isPendingStatus", () => {
   it("DONE 与 FAILED 属于终态", () => {
     expect(isPendingStatus("DONE")).toBe(false);
     expect(isPendingStatus("FAILED")).toBe(false);
+  });
+
+  it("CANCELED 也是终态，不该继续轮询", () => {
+    expect(isPendingStatus("CANCELED")).toBe(false);
   });
 });
 

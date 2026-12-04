@@ -64,20 +64,21 @@ export function deleteRepository(
 /**
  * 取消（停止）正在进行的分析任务。
  *
- * 契约（后端尚未实现，见 `后端待补清单-20261127.md`）：
+ * 契约（PR #89 已实现）：
  * - `POST /repositories/{id}/cancel`，无请求体；
  * - 返回 `{ repository_id, status, kept_commits }`：
  *   `status` 为 `CANCELED`，`kept_commits` 是停下时已经入库的提交数。
+ * - 已是终态时幂等返回当前状态，不报错。
  *
  * 语义上要区分两件事，不能混：
  * - **暂停**：任务让出 worker，之后可以接着跑。需要断点续跑能力。
  * - **停止**：任务作废，已经入库的数据保留（不要回滚，否则白跑），
  *   下次「同步」从头开始或按增量补齐。
  *
- * 当前实现选择「停止 + 保留已入库数据」，因为断点续跑的粒度依赖解析器
+ * 后端选择「停止 + 保留已入库数据」，因为断点续跑的粒度依赖解析器
  * 内部状态，短期做不到；而「保留已完成的部分」对用户已经够用。
  */
-export const REPOSITORY_CANCEL_READY = false;
+export const REPOSITORY_CANCEL_READY = true;
 
 export interface CancelRepositoryResult {
   repository_id: number;

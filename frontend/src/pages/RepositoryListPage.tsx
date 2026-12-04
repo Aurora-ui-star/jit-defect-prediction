@@ -241,7 +241,8 @@ export function RepositoryListPage() {
    * 用确认弹窗而不是直接执行：停止会让这次分析半途而废，虽然已入库的提交会保留，
    * 但下次同步要重新排队，属于用户会后悔的动作。
    *
-   * 后端接口尚未实现，此时给出明确的说明而不是假装成功。
+   * `REPOSITORY_CANCEL_READY` 现在是 true（PR #89 已实现接口），
+   * 保留这个判断是为了在后端回滚时能一句话关掉，不至于点了报错。
    */
   const handleCancel = (repositoryId: number) => {
     const target = items.find((repo) => repo.id === repositoryId);
