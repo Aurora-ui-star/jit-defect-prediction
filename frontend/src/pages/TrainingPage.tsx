@@ -30,7 +30,7 @@ import type {
   TrainingModelState,
 } from "../api/training";
 import { EpochChart } from "../components/charts/EpochChart";
-import { HelpTip, LabelWithTip } from "../components/HelpTip";
+import { LabelWithTip } from "../components/HelpTip";
 import { PageFrame } from "../components/console/PageFrame";
 import { WorkflowNext } from "../components/console/WorkflowNext";
 import { goTo, setConsoleState, useConsoleState } from "../state/consoleState";
@@ -39,16 +39,13 @@ import { StateHint } from "../components/StateHint";
 import { usePersistedSetting } from "../hooks/usePersistedSetting";
 import { buildDemoTrainingBatch } from "../demo/mockConsoleData";
 import { modelOrderIndex } from "../utils/modelOrder";
-import {
-  MODEL_METRIC_COLUMNS,
-  metricText,
-  modelDisplayName,
-} from "../utils/modelTable";
+import { modelDisplayName } from "../utils/modelTable";
 import { formatRepositoryLabel } from "../utils/repositoryLabel";
 import { notifyDataChanged } from "../hooks/useAutoRefresh";
 import { FEATURE_SET_LABELS, featureSetChoicesFor } from "../utils/featureSet";
 import type { FeatureSetChoice } from "../utils/featureSet";
 import { paramHelp } from "../utils/paramHelp";
+import { SplitTable } from "../components/SplitTable";
 
 /** 轮询间隔：训练在 worker 里跑，2 秒足够跟上状态又不至于打爆接口。 */
 const POLL_INTERVAL_MS = 2000;
@@ -196,43 +193,42 @@ function SplitSummary({
   const trainPercent = total === 0 ? 0 : (split.train_samples / total) * 100;
 
   return (
-    <div className="split-summary">
-      <div className="split-summary-head">
-        <LabelWithTip label="本次数据切分" title="训练集与测试集是怎么分的">
-          <p>
-            把该样本来源下<strong>所有已标注样本按提交时间从早到晚排序</strong>，然后在
-            {ratio === null ? "设定" : ` ${(ratio * 100).toFixed(0)}% `}
-            的位置切一刀：
-          </p>
-          <ul>
-            <li>
-              <strong>训练集</strong>：切口之前的提交，比较早，模型从这些样本学规律；
-            </li>
-            <li>
-              <strong>测试集</strong>：切口之后的提交，比较新，模型训练时完全没看过，
-              只用来检验对没见过的提交判得准不准。
-            </li>
-          </ul>
-          <p>
-            按时间切而不用随机切，是因为真实场景就是用过去的数据预测将来的提交。
-            随机切会让模型提前见过未来，指标虚高。
-          </p>
-        </LabelWithTip>
-        <span className="muted">
-          共 {total} 条 · 训练 {split.train_samples} / 测试 {split.test_samples}
+    <div className="result-section">
+      <div className="result-section-head">
+        <h3 className="result-section-title">
+          <LabelWithTip label="数据切分" title="训练集与测试集是怎么分的">
+            <p>
+              把该样本来源下<strong>所有已标注样本按提交时间从早到晚排序</strong>，然后在
+              {ratio === null ? "设定" : ` ${(ratio * 100).toFixed(0)}% `}
+              的位置切一刀：
+            </p>
+            <ul>
+              <li>
+                <strong>训练集</strong>：切口之前的提交，比较早，模型从这些样本学规律；
+              </li>
+              <li>
+                <strong>测试集</strong>：切口之后的提交，比较新，模型训练时完全没看过，
+                只用来检验对没见过的提交判得准不准。
+              </li>
+            </ul>
+            <p>
+              按时间切而不用随机切，是因为真实场景就是用过去的数据预测将来的提交。
+              随机切会让模型提前见过未来，指标虚高。
+            </p>
+          </LabelWithTip>
+        </h3>
+        <span className="result-section-meta">
+          共 {total} 条 · 训练 {split.train_samples} · 测试 {split.test_samples}
         </span>
       </div>
       <div className="split-bar" role="img" aria-label="训练集与测试集比例">
         <span className="split-bar-train" style={{ width: `${trainPercent}%` }}>
-          训练集 {split.train_samples}
+          训练 {split.train_samples}
         </span>
         <span className="split-bar-test" style={{ width: `${100 - trainPercent}%` }}>
-          测试集 {split.test_samples}
+          测试 {split.test_samples}
         </span>
       </div>
-      <p className="split-bar-legend">
-        左段较早、右段较新；测试集不参与训练，只看最终效果。
-      </p>
     </div>
   );
 }
@@ -613,22 +609,20 @@ export function TrainingPage() {
             statusTag(status)
           ),
       },
-      ...MODEL_METRIC_COLUMNS.map((metric) => ({
-        title: (
-          <span className="feature-col-head">
-            {metric.label}
-            <HelpTip title={metric.label}>
-              <p>{metric.hint}</p>
-            </HelpTip>
-          </span>
-        ),
-        key: metric.key,
-        width: 110,
-        align: "right" as const,
-        className: "num-cell",
-        render: (_: unknown, row: TrainingModelState) =>
-          metricText(row.metrics?.[metric.key]),
-      })),
+      {
+        // 指标不放这里：训练只产出模型，评估是评估页上的一次显式动作。
+        // 这一列只说明「评没评过」，把指标数搬到本页会让用户误以为
+        // 训练完就已经有结论了。
+        title: "评估",
+        key: "evaluated",
+        width: 140,
+        align: "center" as const,
+        render: (_: unknown, row: TrainingModelState) => {
+          if (row.status !== "DONE") return <span className="muted">—</span>;
+          if (!row.evaluated) return <Tag>未评估</Tag>;
+          return <Tag color="green">已评估</Tag>;
+        },
+      },
     ],
     [],
   );
@@ -649,19 +643,12 @@ export function TrainingPage() {
       (model) => model.status === "DONE" && model.model_run_id !== null,
     ) ?? false;
   const hasActiveModel = batch?.models.some((model) => model.is_active) ?? false;
+  /** 训练完成但还没到评估页确认过的模型数；为 0 时不额外提一句 */
+  const pendingEvaluation =
+    batch?.models.filter((model) => model.status === "DONE" && !model.evaluated).length ?? 0;
 
   return (
-    <PageFrame
-      eyebrow="模型与评估"
-      title="模型训练"
-      actions={
-        batch?.split && (
-          <span className="muted">
-            实际切分：训练 {batch.split.train_samples} 条 / 测试 {batch.split.test_samples} 条
-          </span>
-        )
-      }
-    >
+    <PageFrame eyebrow="模型与评估" title="模型训练">
       {repositories.length === 0 && (
         <Alert
           type="info"
@@ -799,13 +786,6 @@ export function TrainingPage() {
                   : featureSetChoices
               }
             />
-            <span className="ui-field-hint">
-              {trainSource === "dataset"
-                ? "公开数据集自带 14 维特征，口径固定"
-                : currentRepository
-                  ? `可选范围来自接入「${formatRepositoryLabel(currentRepository)}」时的勾选，如需增减请重新接入`
-                  : "选定仓库后显示该仓库可用的特征集"}
-            </span>
           </div>
 
           <div className="ui-field">
@@ -991,10 +971,21 @@ export function TrainingPage() {
             </p>
           )}
 
-          {/* 第 18 项：把「哪些数据成了训练集/测试集」摆在结果最前面 */}
-          {batch.split && (
-            <SplitSummary split={batch.split} ratio={batch.config.train_ratio ?? null} />
-          )}
+          {/* 第 18 项：把「哪些数据成了训练集/测试集」摆在结果最前面。
+              仓库训练时给出逐条明细表（能看出哪些提交进了训练、哪些没进）；
+              数据集训练没有仓库可查样本，退回原来的比例条。 */}
+          {batch.split &&
+            (batch.repository_id === null ? (
+              <SplitSummary split={batch.split} ratio={batch.config.train_ratio ?? null} />
+            ) : (
+              <SplitTable
+                repositoryId={batch.repository_id}
+                featureSet={(batch.config.feature_set ?? "kamei14") as FeatureSet}
+                trainSamples={batch.split.train_samples}
+                testSamples={batch.split.test_samples}
+                ratio={batch.config.train_ratio ?? null}
+              />
+            ))}
 
           {pollStopped && pollStopped !== "finished" && (
             <Alert
@@ -1015,24 +1006,38 @@ export function TrainingPage() {
           )}
 
           {batch.models.length === 0 ? (
-            <StateHint kind="loading" message="训练已排队，正在等待 worker 执行…" />
+            <div className="result-section">
+              <div className="result-section-head">
+                <h3 className="result-section-title">模型结果</h3>
+              </div>
+              <StateHint kind="loading" message="训练已排队，正在等待 worker 执行…" />
+            </div>
           ) : (
-            <Table<TrainingModelState>
-              rowKey="key"
-              size="small"
-              dataSource={orderedBatchModels}
-              columns={columns}
-              pagination={false}
-              scroll={{ x: 900 }}
-              expandable={{
-                expandedRowRender: (row) => (
-                  <EpochChart
-                    history={row.history}
-                    label={modelDisplayName({ name: row.name, model_type: row.key })}
-                  />
-                ),
-              }}
-            />
+            <div className="result-section">
+              <div className="result-section-head">
+                <h3 className="result-section-title">模型结果</h3>
+                <span className="result-section-meta">
+                  {batch.models.length} 个模型
+                  {pendingEvaluation > 0 && ` · ${pendingEvaluation} 个待评估`}
+                </span>
+              </div>
+              <Table<TrainingModelState>
+                rowKey="key"
+                size="small"
+                className="result-table"
+                dataSource={orderedBatchModels}
+                columns={columns}
+                pagination={false}
+                expandable={{
+                  expandedRowRender: (row) => (
+                    <EpochChart
+                      history={row.history}
+                      label={modelDisplayName({ name: row.name, model_type: row.key })}
+                    />
+                  ),
+                }}
+              />
+            </div>
           )}
         </Card>
       )}

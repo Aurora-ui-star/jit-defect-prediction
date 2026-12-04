@@ -558,12 +558,13 @@
 
 .row-actions {
   display: flex;
-  flex-wrap: nowrap;
+  /* 允许换行：操作列里可能有两三个按钮（评估 + 删除），
+     强制 nowrap 会让它们在窄列里溢出，文字浮到表格外 */
+  flex-wrap: wrap;
   gap: 4px;
   width: 100%;
   align-items: center;
-  justify-content: flex-end;
-  padding-right: 14px;
+  justify-content: center;
   white-space: nowrap;
 }
 
@@ -2481,6 +2482,12 @@
   white-space: nowrap;
 }
 
+.model-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
 .model-name .ant-tag {
   flex: 0 0 auto;
   margin-inline-end: 0;
@@ -4128,35 +4135,108 @@
   box-shadow: none !important;
 }
 
-/* ---- 训练集 / 测试集切分展示 ----
-   训练页最容易被误解的一处：用户以为系统随机挑了两堆提交。
-   用一根比例条 + 一句规则说明把「按时间切一刀」讲清楚。 */
-.split-summary {
+/* ---- 训练结果：数据切分 + 模型结果 ----
+   两大块共用一套小节标题和表格样式。
+
+   早先它们各自成段：切分块自带边框和底色、明细收在折叠面板里、模型表用 antd
+   默认样式，于是同一张卡片里出现了三种表头色、两种行高、三句互相重复的说明
+   （页头「实际切分」、切分块标题、折叠标题），读起来像把几块内容拼在一起。
+   现在统一成：一个标题行（左标题 + 右统计）、一条比例条、一张表。 */
+.result-section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-bottom: 16px;
-  padding: 12px 14px;
-  border: 1px solid var(--md-outline-variant);
-  border-radius: 10px;
-  background: var(--md-surface-container-low);
+  gap: 12px;
 }
 
-.split-summary-head {
+/* 两块之间用一条细线分隔，比各自加边框/底色安静得多 */
+.result-section + .result-section {
+  margin-top: 22px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+
+.result-section-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  font-size: 12.5px;
+}
+
+.result-section-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--md-on-surface);
+}
+
+.result-section-meta {
+  font-size: 11.5px;
+  color: var(--md-on-surface-variant);
+  /* 等宽数字：翻页时统计值不会左右跳动 */
+  font-variant-numeric: tabular-nums;
+}
+
+/* 两张表共用：表头同一色阶、行高一致，才不会一强一弱 */
+.result-table .ant-table {
+  font-size: var(--text-xs);
+  background: transparent;
+}
+
+.result-table .ant-table-thead > tr > th {
+  padding: 8px 10px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--md-on-surface-variant);
+  background: var(--md-surface-container-low);
+  border-bottom: 1px solid var(--border);
+}
+
+.result-table .ant-table-thead > tr > th::before {
+  /* antd 默认给表头单元格之间加分隔竖线，和细边框叠在一起显脏 */
+  display: none;
+}
+
+.result-table .ant-table-tbody > tr > td {
+  padding: 8px 10px;
+}
+
+/* 首列去掉左内边距、末列去掉右内边距：表格内容与上面的小节标题
+   落在同一条竖线上。差这 10px 时，标题看着像浮在表格外面，
+   两块内容就各自成段。 */
+.result-table .ant-table-thead > tr > th:first-child,
+.result-table .ant-table-tbody > tr > td:first-child {
+  padding-inline-start: 0;
+}
+
+.result-table .ant-table-thead > tr > th:last-child,
+.result-table .ant-table-tbody > tr > td:last-child {
+  padding-inline-end: 0;
+}
+
+/* 行高一致：单元格内一律单行，长文本交给 ellipsis。
+   允许折行时，长作者名那一行会顶成两行高，同一张表里行高忽高忽低。 */
+.result-table .ant-table-tbody > tr > td {
+  white-space: nowrap;
+}
+
+/* 分页条压到表下方、靠左，与左对齐的标题成一条竖线；靠右会像另一个区块 */
+.result-table .ant-table-pagination.ant-pagination {
+  margin: 12px 0 0;
+  justify-content: flex-start;
+}
+
+/* 表格在小屏下不该横向溢出：这几列都是短文本，让容器自己滚 */
+.result-table .ant-table-container {
+  overflow-x: auto;
 }
 
 .split-bar {
   display: flex;
-  height: 28px;
-  border-radius: 8px;
+  height: 20px;
+  border-radius: 6px;
   overflow: hidden;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
 }
 
@@ -4182,14 +4262,7 @@
   white-space: nowrap;
 }
 
-.split-bar-legend {
-  margin: 0;
-  font-size: 11.5px;
-  color: var(--md-on-surface-variant);
-}
-
-/* 表单字段下的补充说明（不是错误，只是约束） */
-.ui-field-hint {
+/* 表单字段下的补充说明（不是错误，只是约束） */.ui-field-hint {
   font-size: 11.5px;
   color: var(--md-on-surface-variant);
 }
