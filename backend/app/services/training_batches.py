@@ -43,6 +43,7 @@ from app.repositories import FeatureVectorRepo
 from app.services.model_cleanup import prune_models
 from app.services.model_management import models_dir
 from app.services.model_metrics import metrics_for_run
+from app.services.model_runs import register_default_model
 
 VALID_FEATURE_SETS = {item.value for item in FeatureSet}
 DEFAULT_TRAIN_RATIO = 0.8
@@ -445,9 +446,11 @@ def _execute(
             save_model(model, artifacts_dir / f"{run.id}.pkl")
 
         session.commit()
-        # 这里不再登记生效模型：训练不算指标，没有 AUC 可比，「谁最优」还无从谈起。
-        # 登记挪到评估之后（见 services/model_evaluation.py），
-        # 否则会出现「生效模型还没有任何指标」的空窗。
+        # 训练完指定一个**默认**模型，让模型训完就能直接用（预测页会默认选中它）。
+        # 注意这不同于「最优」：此时还没有指标，比不出高下；而且只在当前作用域
+        # 没有生效模型时才登记，不覆盖用户已在用的那个。
+        # 真正的「最优」由评估后调用 register_best_model 按 AUC 选出并替换。
+        register_default_model(session, [run for run in runs.values() if run.status == "DONE"])
         # 每组只保留三份模型（默认 + 本批最优 + 历史最优），其余连产物清理
         prune_models(session)
     except Exception as exc:  # noqa: BLE001 - 训练失败要落状态而不是只打日志
