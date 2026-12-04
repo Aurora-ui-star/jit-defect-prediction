@@ -55,7 +55,7 @@ router = APIRouter(tags=["predictions"])
 DbSession = Annotated[Session, Depends(get_db)]
 
 RiskLevelLiteral = Literal["HIGH", "MEDIUM", "LOW"]
-SortLiteral = Literal["risk_desc", "time_desc"]
+SortLiteral = Literal["risk_desc", "time_desc", "effort_aware"]
 
 
 def _load_repository(

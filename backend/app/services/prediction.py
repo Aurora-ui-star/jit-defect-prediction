@@ -24,10 +24,11 @@ from app.repositories import CommitRepo, PredictionRepo
 from app.repositories.feature_vector import FeatureVectorRepo
 from app.services.model_scope import scope_of
 
-#: 列表排序方式：按缺陷概率降序（默认）或按提交时间降序。
+#: 列表排序方式：按缺陷概率降序（默认）、按提交时间降序，或按审查效率（effort-aware）。
 SORT_RISK_DESC = "risk_desc"
 SORT_TIME_DESC = "time_desc"
-VALID_SORTS = (SORT_RISK_DESC, SORT_TIME_DESC)
+SORT_EFFORT_AWARE = "effort_aware"
+VALID_SORTS = (SORT_RISK_DESC, SORT_TIME_DESC, SORT_EFFORT_AWARE)
 
 
 @dataclass(frozen=True)
@@ -186,6 +187,7 @@ def list_risk_predictions(
         sort=sort,
         offset=offset,
         limit=page_size,
+        feature_set=model.feature_set,
     )
     items = [RiskListItem(commit=commit, prediction=prediction) for prediction, commit in rows]
     return RiskListPage(

@@ -57,6 +57,8 @@ export const RISK_LEVEL_OPTIONS: ReadonlyArray<{ value: RiskLevel | null; label:
 export const RISK_SORT_OPTIONS: ReadonlyArray<{ value: RiskSort; label: string }> = [
   { value: "risk_desc", label: "缺陷概率降序" },
   { value: "time_desc", label: "提交时间降序" },
+  // effort-aware：按「缺陷概率 / sqrt(改动行数 + 1)」排序，适合审查预算有限时使用。
+  { value: "effort_aware", label: "审查效率降序" },
 ];
 
 /** 列表默认排序。 */
@@ -64,5 +66,7 @@ export const DEFAULT_RISK_SORT: RiskSort = "risk_desc";
 
 /** 把下拉框的值解析成排序方式；非法值回落到默认排序，避免下发后端不认的值。 */
 export function parseRiskSort(value: string): RiskSort {
-  return value === "time_desc" ? "time_desc" : DEFAULT_RISK_SORT;
+  if (value === "time_desc") return "time_desc";
+  if (value === "effort_aware") return "effort_aware";
+  return DEFAULT_RISK_SORT;
 }

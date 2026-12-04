@@ -119,6 +119,33 @@ def test_list_sort_by_time_desc(client, session: Session) -> None:
     assert times == sorted(times, reverse=True)
 
 
+def test_list_sort_by_effort_aware(client, session: Session) -> None:
+    """按审查效率排序：概率最高但改动巨大的提交应排到后面。"""
+    repository, _ = _seed(session)
+    # 第 1 条提交概率 0.92，但改动 10000 行；另外两条改动很小。
+    big_change = (
+        session.query(FeatureVector)
+        .join(Commit, Commit.id == FeatureVector.commit_id)
+        .filter(Commit.commit_hash == f"{1:040x}")
+        .one()
+    )
+    big_change.f5_la = 10000
+    session.commit()
+
+    data = _list(client, repository.id, sort="effort_aware").json()["data"]
+
+    # 0.45/sqrt(47) ≈ 0.066 > 0.15/sqrt(47) ≈ 0.022 > 0.92/sqrt(10047) ≈ 0.009
+    assert [item["risk_probability"] for item in data["items"]] == [0.45, 0.15, 0.92]
+
+
+def test_list_rejects_unknown_sort(client, session: Session) -> None:
+    repository, _ = _seed(session)
+
+    response = _list(client, repository.id, sort="random")
+
+    assert response.status_code == 422
+
+
 def test_list_filter_by_risk_level(client, session: Session) -> None:
     repository, _ = _seed(session)
 

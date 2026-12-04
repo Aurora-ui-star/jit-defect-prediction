@@ -31,8 +31,8 @@ export interface RiskPredictionPage {
   items: RiskPredictionItem[];
 }
 
-/** 列表排序方式：按缺陷概率降序（默认）或按提交时间降序。 */
-export type RiskSort = "risk_desc" | "time_desc";
+/** 列表排序方式：按缺陷概率降序（默认）、按提交时间降序，或按审查效率（effort-aware）。 */
+export type RiskSort = "risk_desc" | "time_desc" | "effort_aware";
 
 /** API-03 的查询参数。 */
 export interface RiskListQuery {

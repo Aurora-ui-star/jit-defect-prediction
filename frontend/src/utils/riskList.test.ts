@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { EMPTY_MESSAGES, emptyKindOf } from "./riskList";
+import { EMPTY_MESSAGES, RISK_SORT_OPTIONS, emptyKindOf, parseRiskSort } from "./riskList";
 
 describe("emptyKindOf", () => {
   it("有数据时返回 none", () => {
@@ -30,5 +30,24 @@ describe("emptyKindOf", () => {
     expect(messages).toHaveLength(3);
     expect(new Set(messages).size).toBe(3);
     messages.forEach((message) => expect(message.length).toBeGreaterThan(0));
+  });
+});
+
+describe("parseRiskSort", () => {
+  it("识别审查效率排序", () => {
+    expect(parseRiskSort("effort_aware")).toBe("effort_aware");
+  });
+
+  it("保留时间排序", () => {
+    expect(parseRiskSort("time_desc")).toBe("time_desc");
+  });
+
+  it("非法值回落到默认排序", () => {
+    expect(parseRiskSort("random")).toBe("risk_desc");
+    expect(parseRiskSort("")).toBe("risk_desc");
+  });
+
+  it("下拉选项包含审查效率排序", () => {
+    expect(RISK_SORT_OPTIONS.map((option) => option.value)).toContain("effort_aware");
   });
 });
