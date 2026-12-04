@@ -204,9 +204,7 @@ def test_create_repository_empty_feature_sets_falls_back(client) -> None:
 
 def test_create_repository_dedupes_feature_sets(client) -> None:
     """重复勾同一档只留一次，且保持用户勾选的顺序。"""
-    body = _create(
-        client, feature_sets=["semantic", "kamei14", "semantic"]
-    ).json()
+    body = _create(client, feature_sets=["semantic", "kamei14", "semantic"]).json()
 
     assert body["data"]["feature_sets"] == ["semantic", "kamei14"]
 

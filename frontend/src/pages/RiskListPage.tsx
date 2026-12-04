@@ -98,7 +98,6 @@ export function RiskListPage() {
   const [thresholdDraft, setThresholdDraft] = useState<number | null>(null);
   const [thresholdSaving, setThresholdSaving] = useState(false);
   const [thresholdError, setThresholdError] = useState<string | null>(null);
-  const [thresholdNote, setThresholdNote] = useState<string | null>(null);
   const [savedFilters, setSavedFilters, savedFiltersReady] =
     usePersistedSetting<RiskFilterDraft>("risk.filters", DEFAULT_RISK_FILTERS);
   const filtersRestoredRef = useRef(false);
@@ -310,7 +309,6 @@ export function RiskListPage() {
   useEffect(() => {
     setThresholdDraft(null);
     setThresholdError(null);
-    setThresholdNote(null);
   }, [repositoryId]);
 
   /**
@@ -330,10 +328,10 @@ export function RiskListPage() {
     }
     setThresholdSaving(true);
     setThresholdError(null);
-    setThresholdNote(null);
     try {
       const result = await updateThreshold(repositoryId, { threshold: thresholdValue });
-      setThresholdNote(
+      // 成功用轻提示：横条会一直占着版面，而这条信息看一眼就够
+      message.success(
         `已保存阈值 ${thresholdValue.toFixed(2)}，本仓库 ${result.regraded} 条预测已按新阈值重算`,
       );
       // 草稿清零，让显示回到后端返回的真实值
@@ -600,7 +598,6 @@ export function RiskListPage() {
             saving={thresholdSaving}
             onSave={() => void handleSaveThreshold()}
             error={thresholdError}
-            note={thresholdNote}
           />
         )}
       </SectionCard>

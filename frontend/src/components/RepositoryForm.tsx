@@ -120,7 +120,6 @@ export function RepositoryForm({
         rules={[
           { required: true, message: "至少选一档特征集", type: "array", min: 1 },
         ]}
-        extra="可多选；选定后不可更改，要换口径请重新接入一个仓库。"
       >
         <Select
           aria-label="特征集"

@@ -261,9 +261,13 @@ describe("RiskListPage —— 列表展示", () => {
 
     // PUT 到当前仓库，而不是别的仓库
     expect(calls.some((url) => url.includes("/repositories/5/threshold"))).toBe(true);
-    expect(await screen.findByText(/已保存阈值 0.70/)).toBeTruthy();
-    // 重算条数要写出来，否则用户不知道这次改动影响了多少条历史预测
-    expect(screen.getByText(/100 条预测已按新阈值重算/)).toBeTruthy();
+    // 成功提示是浮层（message.success），测试里不等它。
+    // 真正要保证的是保存后列表会重拉——风险等级是后端按新阈值重算的，
+    // 不重拉页面还显示旧结论。
+    await waitFor(() => {
+      const predictedCalls = calls.filter((url) => url.includes("/repositories/5/predictions"));
+      expect(predictedCalls.length).toBeGreaterThan(1);
+    });
   });
 
   it("缺陷概率列头解释概率与阈值的判定关系", async () => {

@@ -11,8 +11,6 @@ interface ThresholdPanelProps {
   onSave: () => void;
   /** 保存失败的原因；为 null 时不占位 */
   error?: string | null;
-  /** 保存成功后的说明；为 null 时不占位 */
-  note?: string | null;
   /** 保存按钮文案，默认「保存阈值」 */
   saveText?: string;
 }
@@ -33,7 +31,6 @@ export function ThresholdPanel({
   saving = false,
   onSave,
   error = null,
-  note = null,
   saveText = "保存阈值",
 }: ThresholdPanelProps) {
   return (
@@ -69,8 +66,9 @@ export function ThresholdPanel({
           {saveText}
         </Button>
       </div>
+      {/* 失败要留在页面上：它需要用户处理，飘一下就没的提示容易被错过。
+          成功则走轻提示（父级调 message.success），不占版面。 */}
       {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 12 }} />}
-      {note && <Alert type="success" showIcon message={note} style={{ marginBottom: 12 }} />}
     </>
   );
 }
