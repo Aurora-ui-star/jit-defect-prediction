@@ -6,11 +6,7 @@ import { asApiError } from "../api/client";
 import { fetchDatasets } from "../api/datasets";
 import type { DatasetSummary } from "../api/datasets";
 import { fetchModels } from "../api/models";
-import {
-  PREDICTION_UPLOAD_READY,
-  runPrediction,
-  runPredictionFromCsv,
-} from "../api/predictions";
+import { runPrediction, runPredictionFromCsv } from "../api/predictions";
 import type {
   PredictionRunResult,
   PredictionUploadRow,
@@ -416,8 +412,22 @@ function PredictPageInner() {
 
   const currentRepository =
     repositories.find((item) => item.id === repo) ?? null;
+
+  /**
+   * CSV 预测只支持 Kamei 14 维特征的模型。
+   *
+   * 原因：CSV 里的列就是那 14 个度量，语义向量没法从一个表格里提供。
+   * 后端会直接拒绝（FEATURE_SET_MISMATCH），但那时候用户已经选了文件、
+   * 点了按钮，才知道要换模型。这里提前判断，让提示出现在选择阶段。
+   */
+  const csvModelMismatch =
+    dataSource === "csv" &&
+    selectedModelMeta !== null &&
+    selectedModelMeta.feature_set !== "kamei14";
+
   const canRun =
     selectedModel !== null &&
+    !csvModelMismatch &&
     (dataSource === "csv" ? csvFile !== null : repo !== null);
 
   return (
@@ -581,19 +591,12 @@ function PredictPageInner() {
 
         {dataSource === "csv" ? (
           <>
-            {!PREDICTION_UPLOAD_READY && (
-              <Alert
-                type="warning"
-                showIcon
-                style={{ marginBottom: 12 }}
-                message="CSV 预测需要后端接口支持"
-                description="前端流程已就绪（选文件、预览、选模型），后端 POST /predictions/upload 尚未实现；在此之前请用「已有仓库」的方式预测。"
-              />
-            )}
             <div className="upload-strip">
               <label className="file-picker" htmlFor="predict-csv">
                 <span className="file-picker-title">选择 CSV 文件</span>
-                <span className="file-picker-hint">需含提交标识列；最大 100 MB</span>
+                <span className="file-picker-hint">
+                  需含 commit_hash 与 Kamei 14 维特征；最大 20 MB
+                </span>
                 <input
                   id="predict-csv"
                   aria-label="选择待预测 CSV"
@@ -617,6 +620,17 @@ function PredictPageInner() {
                 </Button>
               </div>
             </div>
+            {csvModelMismatch && (
+              <Alert
+                type="warning"
+                showIcon
+                style={{ marginTop: 12 }}
+                message="这个模型用不了 CSV 预测"
+                description={`当前选中的是「${featureSetLabel(
+                  selectedModelMeta?.feature_set ?? "",
+                )}」模型。CSV 里只有 Kamei 14 维特征，语义特征没法从表格里提供，请回上面换成 Kamei 14 维的模型。`}
+              />
+            )}
             {csvError && (
               <Alert type="warning" showIcon message={csvError} style={{ marginTop: 12 }} />
             )}

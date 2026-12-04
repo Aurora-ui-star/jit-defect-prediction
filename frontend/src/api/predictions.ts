@@ -75,18 +75,19 @@ export function runPrediction(payload: {
 }
 
 /**
- * 用上传的 CSV 做预测（**后端接口尚未提供**）。
+ * 用上传的 CSV 做预测。
  *
  * 场景：手头只有一份「还没打标签」的提交清单或导出样本，想在入库前先看看
- * 模型判出来的风险分布。与仓库预测的区别只在于样本从哪来——特征仍由后端算。
+ * 模型判出来的风险分布。
  *
- * 契约（待后端实现后按此对齐）：
+ * 契约（PR #89 已实现）：
  * - 请求：`POST /predictions/upload`，`multipart/form-data`，
  *   字段 `file`（CSV）、`model_run_id`；
- * - 返回：`PredictionUploadResult`，含逐行概率与整体分布。
- *
- * 现在调用会拿到一个可读的失败原因，而不是伪造的成功结果——
- * 让「功能没做完」暴露在界面上，比让它假装能用要诚实。
+ * - CSV 必须含 `commit_hash` 与 Kamei 14 维特征（短名 `NS`…`NUC`
+ *   或列名 `f1_ns`…`f14_nuc` 都认），上限 20 MB / 5 万行；
+ * - **只支持 Kamei 14 维特征集训练的模型**。语义特征没法从 CSV 提供，
+ *   选到语义模型会返回 `FEATURE_SET_MISMATCH`；
+ * - 返回：`PredictionUploadResult`，含逐行概率与整体分布，不写入数据库。
  */
 export interface PredictionUploadRow {
   commit_hash: string;
@@ -104,7 +105,7 @@ export interface PredictionUploadResult {
   rows: PredictionUploadRow[];
 }
 
-export const PREDICTION_UPLOAD_READY = false;
+export const PREDICTION_UPLOAD_READY = true;
 
 export function runPredictionFromCsv(
   file: File,

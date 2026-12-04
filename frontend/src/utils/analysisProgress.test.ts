@@ -61,6 +61,24 @@ describe("progressViewOf —— 完成 / 失败 / 排队", () => {
     expect(view.percent).toBeNull();
     expect(view.detail).toBe("已等待 8 天");
   });
+
+  it("取消态不复用排队文案，并说明已入库数据被保留", () => {
+    const view = progressViewOf({ status: "CANCELED", progress_done: 42 }, NOW);
+
+    // 落到最后一个分支会让用户看到「等待开始」，以为没停下来
+    expect(view.detail).not.toBe("等待开始");
+    expect(view.detail).toContain("42 条");
+    expect(view.detail).toContain("同步");
+    // 取消不是故障，不该用 failed 形态
+    expect(view.shape).not.toBe("failed");
+  });
+
+  it("取消时一条都没入库，就不提保留条数", () => {
+    const view = progressViewOf({ status: "CANCELED", progress_done: 0 }, NOW);
+
+    expect(view.detail).not.toContain("0 条");
+    expect(view.detail).toContain("重新开始");
+  });
 });
 
 describe("progressViewOf —— 运行中", () => {

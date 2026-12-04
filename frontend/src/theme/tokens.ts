@@ -169,12 +169,14 @@ export const RISK_TAG_BG = {
   LOW: MATERIAL_LIGHT.successContainer,
 } as const;
 
-/** 分析状态：排队灰、解析中主色、完成绿、失败红 */
+/** 分析状态：排队灰、解析中主色、完成绿、失败红、已取消中性灰 */
 export const STATUS_COLOR = {
   QUEUED: "#6f7775",
   RUNNING: BRAND,
   DONE: MATERIAL_LIGHT.success,
   FAILED: MATERIAL_LIGHT.error,
+  // 取消是用户主动操作，不是故障，用中性灰而不是红色，避免误读成出错
+  CANCELED: "#6f7775",
 } as const;
 
 /* ---------- 尺寸 ---------- */
