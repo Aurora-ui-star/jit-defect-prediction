@@ -363,11 +363,30 @@
   border-radius: var(--md-shape-sm);
 }
 
+/*
+ * 接入仓库表单。
+ *
+ * 三列时是「地址 + 上限 + 按钮」一行走完，加了特征集就塞不下了：
+ * 四列挤在一行，地址栏被压到放不下完整 URL，按钮也被拉到最右边孤零零一个。
+ * 改成两行：
+ * - 第一行：仓库地址（吃掉剩余宽度）+ 提交数上限（定宽）
+ * - 第二行：特征集（左，占大半）+ 开始分析（右，与输入框右边缘对齐）
+ * 这样每组字段的宽度都由自己的用途决定，不再互相挤压。
+ */
 .repo-form {
   display: grid;
-  grid-template-columns: minmax(260px, 1fr) 150px auto;
-  gap: 16px;
-  align-items: end;
+  grid-template-columns: minmax(0, 1fr) 160px;
+  gap: 16px 20px;
+  align-items: start;
+}
+
+/* 特征集占第一列，按钮落第二列并与上方「提交数上限」右对齐 */
+.repo-form .repo-form-url-item {
+  grid-column: 1;
+}
+
+.repo-form .repo-form-limit-item {
+  grid-column: 2;
 }
 
 .repo-form .ant-form-item {
@@ -400,6 +419,23 @@
 .repo-form .repo-form-url-item,
 .repo-form .repo-form-limit-item {
   margin-inline-end: 0;
+}
+
+/* 特征集在第 2 行第 1 列。
+   第一列是弹性列，铺满会拉到上千像素——选项最长也就「Kamei 14 维 + 代码语义」
+   十几个字，框跟着列宽走反而显得空。这里给一个够用即止的宽度上限。 */
+.repo-form .repo-form-featureset-item {
+  grid-column: 1;
+  grid-row: 2;
+  max-width: 420px;
+}
+
+.repo-form .repo-form-submit-item {
+  grid-column: 2;
+  grid-row: 2;
+  /* 与特征集那一列的下缘对齐而不是上缘：两列高度不同（特征集有说明文字），
+     按钮按底对齐才和整行看起来是一组 */
+  align-self: end;
 }
 
 .repo-form .repo-form-submit-item .ant-btn {
@@ -2952,12 +2988,20 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* 窄屏：单列堆叠，顺序为 地址 → 上限 → 特征集 → 按钮 */
   .repo-form {
-    grid-template-columns: minmax(0, 1fr) 150px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .repo-form .repo-form-url-item,
+  .repo-form .repo-form-limit-item,
+  .repo-form .repo-form-featureset-item,
+  .repo-form .repo-form-submit-item {
+    grid-column: 1;
+    grid-row: auto;
   }
 
   .repo-form .repo-form-submit-item {
-    grid-column: 1 / -1;
     justify-self: start;
   }
 
@@ -3840,10 +3884,20 @@
 }
 
 /* 阈值面板：大数字 + 刻度滑杆 + 主按钮 */
+/*
+ * 阈值控件：数字 + 滑块 + 保存。
+ *
+ * 三列宽度按用途分：数字定宽、滑块吃掉剩余、按钮定宽。
+ * 之前用 `minmax(0, 1fr) auto` 让按钮按内容宽度收缩，滑块一路铺到按钮边上，
+ * 末位刻度 0.90 被按钮压住——滑块末端的刻度文字是往右溢出一点的，
+ * 必须给它留出位置，否则最重要的上限读数反而看不清。
+ */
 .threshold-panel {
   display: grid;
-  grid-template-columns: 150px minmax(0, 1fr) auto;
-  gap: 28px;
+  /* 数字定宽、滑块吃掉剩余宽度、按钮定宽：三块铺满卡片，视觉上是一组控件。
+     滑块末端刻度的右溢出由 .threshold-slider 的内边距留位解决，不用再收窄整列 */
+  grid-template-columns: 150px minmax(0, 1fr) 132px;
+  gap: 24px;
   align-items: center;
 }
 
@@ -3874,8 +3928,18 @@
   color: var(--md-on-surface);
 }
 
+/* 末端刻度是右溢出的，给滑块留出右侧余量，否则 0.90 会被保存按钮压住 */
+.threshold-slider {
+  padding-inline-end: 14px;
+}
+
 .threshold-slider .ant-slider {
   margin: 8px 4px;
+}
+
+/* 按钮定宽并撑满所在列，三列的下缘才对得齐 */
+.threshold-panel > .ant-btn {
+  width: 100%;
 }
 
 @media (max-width: 900px) {
@@ -4301,14 +4365,28 @@
   row-gap: 4px;
 }
 
-/* 占位文字在多选里是绝对定位的，高度由内容撑开时会偏上，
-   改成随内容流居中，位置就跟着选择器一起走 */
+/*
+ * 多选下拉的占位文字。
+ *
+ * 原先改成 position: static 让占位符随内容流居中，在原有用处（配一排标签时
+ * 不会偏上）。但单独放在表单里、没有任何标签时，它会和同一行里的搜索框抢宽度，
+ * 结果既不在最左也不居中，斜着漂在框中间。
+ *
+ * 这里改成绝对定位并显式靠左：left 0 取容器左边缘，text-align: start 保证
+ * 文字本身也从左开始，垂直方向用 top 50% + translateY 居中。不再依赖
+ * flex 分配宽度的结果，位置是确定的。
+ */
 .ant-select.ant-select-multiple .ant-select-selection-placeholder {
-  position: static;
-  transform: none;
-  inset-inline: auto;
+  position: absolute;
+  inset-inline-start: 0;
+  inset-inline-end: auto;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  max-width: 100%;
   margin-inline-start: 0;
-  line-height: 24px;
+  padding-inline: 0;
+  text-align: start;
+  line-height: 1.4;
 }
 
 /* ---- 预测页表单：拉开行距 ----

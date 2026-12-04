@@ -7,6 +7,7 @@ import { ERROR_CODES } from "../api/errors";
 import { describeModelScope, fetchModels, findModelById, modelLabel } from "../api/models";
 import type { ModelRun } from "../api/models";
 import { exportRiskList, fetchRiskPredictions } from "../api/predictions";
+import { updateThreshold } from "../api/repositories";
 import type {
   RiskPredictionItem,
   RiskPredictionPage,
@@ -15,6 +16,7 @@ import type {
 import { PageFrame } from "../components/console/PageFrame";
 import { FilterBar } from "../components/console/FilterBar";
 import { SectionCard } from "../components/console/SectionCard";
+import { ThresholdPanel } from "../components/ThresholdPanel";
 import { WorkflowNext } from "../components/console/WorkflowNext";
 import { goTo, setConsoleState, useConsoleState } from "../state/consoleState";
 import { useRepositories } from "../state/repositories";
@@ -79,6 +81,7 @@ export function RiskListPage() {
     current: currentRepository,
     loaded: reposLoaded,
     error: reposError,
+    reload: reloadRepositories,
   } = useRepositories();
 
   const [data, setData] = useState<RiskPredictionPage | null>(null);
@@ -86,6 +89,16 @@ export function RiskListPage() {
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  /**
+   * 阈值的草稿值与保存反馈。
+   *
+   * 输入框和滑块改的是草稿，点保存才写库：阈值一改，后端要重算这个仓库
+   * 全部存量预测的风险等级，边拖边写会打出一串请求。
+   */
+  const [thresholdDraft, setThresholdDraft] = useState<number | null>(null);
+  const [thresholdSaving, setThresholdSaving] = useState(false);
+  const [thresholdError, setThresholdError] = useState<string | null>(null);
+  const [thresholdNote, setThresholdNote] = useState<string | null>(null);
   const [savedFilters, setSavedFilters, savedFiltersReady] =
     usePersistedSetting<RiskFilterDraft>("risk.filters", DEFAULT_RISK_FILTERS);
   const filtersRestoredRef = useRef(false);
@@ -287,6 +300,53 @@ export function RiskListPage() {
   const repoThreshold = currentRepository?.threshold ?? null;
   const threshold = repoThreshold ?? DEFECT_THRESHOLD;
   const thresholdFromRepo = repoThreshold !== null;
+  /**
+   * 输入框显示的值：用户还没动过就用仓库当前值。
+   *
+   * 仓库切换后草稿要作废，否则看到的是上一个仓库的阈值——
+   * 保存下去就把两个仓库的设置搞混了。
+   */
+  const thresholdValue = thresholdDraft ?? threshold;
+  useEffect(() => {
+    setThresholdDraft(null);
+    setThresholdError(null);
+    setThresholdNote(null);
+  }, [repositoryId]);
+
+  /**
+   * 保存阈值。
+   *
+   * 与评估页调同一个接口：阈值是仓库级设置，两页改的是同一个值。
+   * 保存后必须重拉列表——风险等级是后端按新阈值重算的，不重拉页面还显示旧结论。
+   */
+  const handleSaveThreshold = async () => {
+    if (!(thresholdValue > 0 && thresholdValue < 1)) {
+      setThresholdError("阈值需满足 0 < 阈值 < 1");
+      return;
+    }
+    if (repositoryId === null) {
+      setThresholdError("先选择一个仓库，阈值是按仓库设置的");
+      return;
+    }
+    setThresholdSaving(true);
+    setThresholdError(null);
+    setThresholdNote(null);
+    try {
+      const result = await updateThreshold(repositoryId, { threshold: thresholdValue });
+      setThresholdNote(
+        `已保存阈值 ${thresholdValue.toFixed(2)}，本仓库 ${result.regraded} 条预测已按新阈值重算`,
+      );
+      // 草稿清零，让显示回到后端返回的真实值
+      setThresholdDraft(null);
+      // 列表里的风险等级与仓库行上的有缺陷数都变了，两处都要刷新
+      setReloadKey((value) => value + 1);
+      await reloadRepositories();
+    } catch (cause) {
+      setThresholdError(asApiError(cause).message);
+    } finally {
+      setThresholdSaving(false);
+    }
+  };
 
   const columns: ColumnsType<RiskPredictionItem> = [
     {
@@ -509,6 +569,41 @@ export function RiskListPage() {
           </article>
         </section>
       )}
+
+      {/* 阈值卡片放在筛选之前：它决定整张表的「有缺陷 / 无缺陷」怎么分，
+          先看到判定线再筛，比筛完再回头找不到原因要好。
+          与评估页是同一个仓库级设置，改这里评估页的指标也会跟着重算。 */}
+      <SectionCard
+        title={
+          <LabelWithTip label="缺陷阈值" title="阈值决定什么">
+            <p>
+              模型输出的是这条提交引入缺陷的概率，取值 0 到 1。概率达到阈值判为
+              <strong>有缺陷</strong>，低于阈值判为<strong>无缺陷</strong>。
+            </p>
+            <p>
+              阈值调低，更多提交被判为有缺陷，漏报少但误报多，审查负担重；
+              阈值调高，只报最可疑的，误报少但可能漏掉真问题。
+            </p>
+            <p>
+              这是<strong>仓库级设置</strong>，与模型评估页共用同一个值：
+              在这里改完，评估页的 F1、Precision、Recall、MCC 会按新阈值重算。
+            </p>
+          </LabelWithTip>
+        }
+      >
+        {repositoryId === null ? (
+          <p className="muted">先选择一个仓库，阈值是按仓库设置的。</p>
+        ) : (
+          <ThresholdPanel
+            value={thresholdValue}
+            onChange={setThresholdDraft}
+            saving={thresholdSaving}
+            onSave={() => void handleSaveThreshold()}
+            error={thresholdError}
+            note={thresholdNote}
+          />
+        )}
+      </SectionCard>
 
       <SectionCard
         className="risk-filter-panel"

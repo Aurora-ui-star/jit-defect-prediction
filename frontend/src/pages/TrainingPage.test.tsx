@@ -365,7 +365,7 @@ describe("训练页", () => {
 
     // 点问号只展开解释，不应打开特征集下拉
     await userEvent.click(help);
-    expect(await screen.findByText(/接入仓库时就已经选定/)).toBeTruthy();
+    expect(await screen.findByText(/选项范围由接入这个仓库时勾选的特征集决定/)).toBeTruthy();
   });
 
   it("没有可选仓库时无法开始训练", async () => {

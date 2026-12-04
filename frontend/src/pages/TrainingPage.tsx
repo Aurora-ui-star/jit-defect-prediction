@@ -269,15 +269,22 @@ export function TrainingPage() {
   /** 训练来源；默认仓库训练，与最常用的路径一致。 */
   const [trainSource, setTrainSource] = useState<TrainSource>("repo");
   /**
-   * 特征集：由接入仓库时选定，这里只读不选。
+   * 特征集：只能在「接入这个仓库时勾选的那几档」之间切换。
    *
-   * 同一个仓库先后用不同特征集训练，产出的模型口径就对不上，
-   * 横向比较也失去意义。所以训练页不再提供切换，只显示这个仓库定下的那一档。
-   * 想要别的口径，接入一个新仓库并选它。
+   * 不让用户切到范围外的口径：同一个仓库用没勾过的特征训练，模型就和这个仓库
+   * 的其他模型对不上，跨算法比较也失去意义。想用别的口径，接入一个新仓库并勾它。
+   *
+   * 勾了多档时这里可以切换，正是为了做消融对比：同一批样本、同一个切分，
+   * 只有特征不同，差异才说明是特征带来的。
    */
   const currentRepository = repositories.find((item) => item.id === repositoryId) ?? null;
-  const featureSetChoices = featureSetChoicesFor(currentRepository?.feature_set);
-  const featureSet = (featureSetChoices[0]?.value ?? "kamei14") as FeatureSetChoice;
+  const featureSetChoices = featureSetChoicesFor(currentRepository?.feature_sets);
+  const allowedFeatureSets = featureSetChoices.map((choice) => choice.value);
+  const featureSet = (
+    allowedFeatureSets.includes(consoleState.featureSet as FeatureSetChoice)
+      ? consoleState.featureSet
+      : (allowedFeatureSets[0] ?? "kamei14")
+  ) as FeatureSetChoice;
   /** 全局训练选中的仓库（多选）。 */
   const [globalRepoIds, setGlobalRepoIds] = useState<number[]>([]);
 
@@ -765,11 +772,14 @@ export function TrainingPage() {
                 ) : (
                   <>
                     <p>
-                      接入仓库时就已经选定，训练页不提供切换：同一个仓库换特征集训练，
-                      模型口径会对不上，横向比较也就没有意义。
+                      选项范围由接入这个仓库时勾选的特征集决定，这里只能在勾过的几档之间切换。
                     </p>
                     <p>
-                      想用别的特征集，请接入一个新仓库并在接入时选它。
+                      勾了多档就能在同一批样本上做消融对比：训练集切分相同、模型相同，
+                      只有特征不同，差异才说明是特征带来的。
+                    </p>
+                    <p>
+                      想用勾选范围外的口径，请接入一个新仓库并在接入时勾上它。
                     </p>
                   </>
                 )}
@@ -778,9 +788,11 @@ export function TrainingPage() {
             <Select
               aria-label="特征集"
               style={{ width: "100%" }}
-              // 只读：一份选项 + 禁用，避免用户在这里切换失败
-              disabled
+              // 只有一档时禁用（点开也只有一个选项，不如直接灰掉）；
+              // 多档时可选，但选项已限定在接入时勾选的范围里
+              disabled={trainSource !== "dataset" && featureSetChoices.length <= 1}
               value={trainSource === "dataset" ? DATASET_FEATURE_SET : featureSet}
+              onChange={(value) => setConsoleState({ featureSet: value as FeatureSet })}
               options={
                 trainSource === "dataset"
                   ? [{ value: DATASET_FEATURE_SET, label: FEATURE_SET_LABELS[DATASET_FEATURE_SET] }]
@@ -791,8 +803,8 @@ export function TrainingPage() {
               {trainSource === "dataset"
                 ? "公开数据集自带 14 维特征，口径固定"
                 : currentRepository
-                  ? `接入「${formatRepositoryLabel(currentRepository)}」时选定，如需更改请重新接入`
-                  : "选定仓库后显示该仓库的特征集"}
+                  ? `可选范围来自接入「${formatRepositoryLabel(currentRepository)}」时的勾选，如需增减请重新接入`
+                  : "选定仓库后显示该仓库可用的特征集"}
             </span>
           </div>
 

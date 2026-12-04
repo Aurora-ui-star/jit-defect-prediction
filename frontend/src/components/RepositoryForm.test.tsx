@@ -29,7 +29,7 @@ describe("RepositoryForm", () => {
         url: "https://github.com/a/b",
         maxCommits: "500",
         // 没动特征集时默认 Kamei 14 维，与后端回填的默认值一致
-        featureSet: "kamei14",
+        featureSets: ["kamei14"],
       }),
     );
   });

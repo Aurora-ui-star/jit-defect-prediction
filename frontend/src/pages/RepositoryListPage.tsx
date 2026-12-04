@@ -151,7 +151,7 @@ export function RepositoryListPage() {
   const handleSubmit = async (input: {
     url: string;
     maxCommits: string;
-    featureSet: FeatureSetChoice;
+    featureSets: FeatureSetChoice[];
   }) => {
     setSubmitError(null);
 
@@ -164,7 +164,7 @@ export function RepositoryListPage() {
       await createRepository({
         url: input.url.trim(),
         max_commits: parseMaxCommits(input.maxCommits),
-        feature_set: input.featureSet,
+        feature_sets: input.featureSets,
       });
       if (!aliveRef.current) return;
       // 不把新仓库插入本地列表，直接重新拉取以拿到后端的初始状态

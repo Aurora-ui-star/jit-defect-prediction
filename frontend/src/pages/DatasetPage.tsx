@@ -170,7 +170,7 @@ export function DatasetPage() {
     () => repositories.find((item) => item.id === repositoryId) ?? null,
     [repositories, repositoryId],
   );
-  const featureSetChoices = featureSetChoicesFor(currentRepository?.feature_set);
+  const featureSetChoices = featureSetChoicesFor(currentRepository?.feature_sets);
   const featureSet = (featureSetChoices[0]?.value ?? "kamei14") as FeatureSet;
 
   /** 统计与样本一起刷新，保证「四个数字」与「表格总数」不矛盾。 */
@@ -439,19 +439,22 @@ export function DatasetPage() {
             <span className="filter-label">
               <LabelWithTip label="特征集" title="这个仓库用什么特征">
                 <p>
-                  由接入这个仓库时选定的特征集决定，数据集页不提供切换。
+                  可选范围由接入这个仓库时勾选的特征集决定，只能在勾过的几档之间切换。
                 </p>
                 <p>
-                  同一批提交在不同口径下算出的分布、训练出的模型都不一样；让一个仓库
-                  中途换口径，样本与模型就对不上了。想用别的口径，接入一个新仓库并选它。
+                  同一批提交在不同口径下算出的分布不一样。勾了多档时在这里切换，
+                  就能在一样本上对比两套特征——这正是判断「加语义特征有没有用」的依据。
                 </p>
+                <p>想用勾选范围外的口径，请接入一个新仓库并在接入时勾上它。</p>
               </LabelWithTip>
             </span>
             <Select
               aria-label="特征集"
               style={{ width: "100%" }}
-              disabled
+              // 只有一档时禁用；多档时可选，但选项已限定在勾选范围内
+              disabled={featureSetChoices.length <= 1}
               value={featureSet}
+              onChange={(value) => setConsoleState({ featureSet: value as FeatureSet })}
               options={featureSetChoices}
             />
           </div>

@@ -1,13 +1,4 @@
-import {
-  Alert,
-  App as AntApp,
-  Button,
-  InputNumber,
-  Modal,
-  Slider,
-  Table,
-  Tag,
-} from "antd";
+import { App as AntApp, Button, Modal, Table, Tag } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -35,6 +26,7 @@ import type { DatasetSummary } from "../api/datasets";
 import { ModelFilterToolbar } from "../components/model/ModelFilterToolbar";
 import type { ModelSourceKind } from "../components/model/ModelFilterToolbar";
 import { MultiModelCompareCard } from "../components/model/ModelInsightCards";
+import { ThresholdPanel } from "../components/ThresholdPanel";
 import { setConsoleState, useConsoleState } from "../state/consoleState";
 import {
   CLASSIC_MODEL_TYPES,
@@ -453,43 +445,14 @@ function EvaluationPageInner() {
           </LabelWithTip>
         }
       >
-        <div className="threshold-panel">
-          <div className="threshold-readout">
-            <span className="threshold-caption">当前阈值</span>
-            <InputNumber
-              aria-label="缺陷阈值"
-              className="threshold-input"
-              min={0.01}
-              max={0.99}
-              step={0.01}
-              precision={2}
-              controls={false}
-              value={threshold}
-              onChange={(v) => setThreshold(Number(v ?? DEFECT_THRESHOLD))}
-            />
-          </div>
-          <div className="threshold-slider">
-            <Slider
-              ariaLabelForHandle="缺陷阈值滑块"
-              min={0.1}
-              max={0.9}
-              step={0.01}
-              value={threshold}
-              onChange={setThreshold}
-              marks={{ 0.1: "0.10", 0.5: "0.50", 0.9: "0.90" }}
-              tooltip={{ formatter: (value) => Number(value).toFixed(2) }}
-            />
-          </div>
-          <Button type="primary" size="large" loading={busy} onClick={() => void handleSave()}>
-            保存阈值
-          </Button>
-        </div>
-        {error && (
-          <Alert type="error" showIcon message={error} style={{ marginBottom: 12 }} />
-        )}
-        {note && (
-          <Alert type="success" showIcon message={note} style={{ marginBottom: 12 }} />
-        )}
+        <ThresholdPanel
+          value={threshold}
+          onChange={setThreshold}
+          saving={busy}
+          onSave={() => void handleSave()}
+          error={error}
+          note={note}
+        />
       </SectionCard>
 
       <SectionCard

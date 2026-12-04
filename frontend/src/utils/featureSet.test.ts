@@ -2,36 +2,48 @@ import { describe, expect, it } from "vitest";
 
 import { FEATURE_SET_LABELS, featureSetChoicesFor, featureSetLabel } from "./featureSet";
 
-describe("featureSetChoicesFor —— 仓库只提供接入时选定的那一档", () => {
-  it("选了哪一档就只给哪一档", () => {
-    for (const value of ["kamei14", "semantic", "kamei14+semantic"]) {
-      const choices = featureSetChoicesFor(value);
-      expect(choices).toHaveLength(1);
-      expect(choices[0].value).toBe(value);
-    }
+describe("featureSetChoicesFor —— 只提供接入时勾选的那几档", () => {
+  it("勾一档就只给一档", () => {
+    const choices = featureSetChoicesFor(["kamei14"]);
+    expect(choices.map((item) => item.value)).toEqual(["kamei14"]);
   });
 
-  it("选「14 维 + 语义」时不附赠「仅 14 维」——要对比就接入两个仓库", () => {
-    const choices = featureSetChoicesFor("kamei14+semantic");
-    expect(choices.map((item) => item.value)).toEqual(["kamei14+semantic"]);
+  it("勾多档就都给出来，供训练页与数据集页切换", () => {
+    const choices = featureSetChoicesFor(["kamei14", "kamei14+semantic"]);
+    expect(choices.map((item) => item.value)).toEqual(["kamei14", "kamei14+semantic"]);
   });
 
-  it("老仓库没有该字段时按 kamei14 处理", () => {
-    for (const empty of [null, undefined, ""]) {
-      expect(featureSetChoicesFor(empty)[0].value).toBe("kamei14");
+  it("顺序按固定口径，不按勾选顺序——否则选项在自己跑", () => {
+    const reversed = featureSetChoicesFor(["kamei14+semantic", "kamei14"]);
+    expect(reversed.map((item) => item.value)).toEqual(["kamei14", "kamei14+semantic"]);
+  });
+
+  it("三档全勾时三档都在", () => {
+    const choices = featureSetChoicesFor(["kamei14", "semantic", "kamei14+semantic"]);
+    expect(choices).toHaveLength(3);
+  });
+
+  it("老仓库没有该字段、或空数组时兜底到 kamei14", () => {
+    // 空着会让训练页一个选项都没有，比默认一档更糟
+    for (const empty of [null, undefined, [], [""], ["  "]]) {
+      expect(featureSetChoicesFor(empty).map((item) => item.value)).toEqual(["kamei14"]);
     }
   });
 
   it("认不出的值原样返回，不悄悄换成别的档", () => {
-    const choices = featureSetChoicesFor("some-future-set");
+    const choices = featureSetChoicesFor(["some-future-set"]);
     expect(choices).toHaveLength(1);
     expect(choices[0].value).toBe("some-future-set");
-    // 没有显示名时回退到原值，而不是猜一个
     expect(choices[0].label).toBe("some-future-set");
   });
 
+  it("已知档与未知档混在一起时都保留，已知的排在前面", () => {
+    const choices = featureSetChoicesFor(["custom", "kamei14"]);
+    expect(choices.map((item) => item.value)).toEqual(["kamei14", "custom"]);
+  });
+
   it("返回的显示名与他人看到的说法一致", () => {
-    expect(featureSetChoicesFor("semantic")[0].label).toBe(FEATURE_SET_LABELS.semantic);
+    expect(featureSetChoicesFor(["semantic"])[0].label).toBe(FEATURE_SET_LABELS.semantic);
   });
 });
 

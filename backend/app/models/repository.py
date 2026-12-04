@@ -6,11 +6,17 @@ from datetime import datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, Float, Integer, String, UniqueConstraint, func
+from sqlalchemy import JSON, DateTime, Float, Integer, String, UniqueConstraint, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, BigIntPK
 from app.models.feature_vector import FeatureSet
+
+
+def _default_feature_sets() -> list[str]:
+    """新仓库默认只开 Kamei 14 维：这是最稳的一档，也是原先唯一能直接训练的。"""
+    return [FeatureSet.KAMEI14.value]
+
 
 if TYPE_CHECKING:
     from app.models.commit import Commit
@@ -76,15 +82,17 @@ class Repository(Base):
     # 修改后由接口重算该仓库存量预测的风险等级。
     defect_threshold: Mapped[float | None] = mapped_column(Float)
 
-    # ---- 接入时选定的特征集 ----
-    # 用户在接入仓库时就要决定这个仓库用哪套特征训练，之后的训练页与数据集页
-    # 只提供这一套（及其子集），避免同一个仓库的训练结果口径不一。
-    # 存字符串而不是枚举：老数据回填为 kamei14，且新增特征集时不必改表结构。
-    feature_set: Mapped[str] = mapped_column(
-        String(30),
+    # ---- 接入时选定的特征集（可多选）----
+    # 用户在接入仓库时决定这个仓库能用哪几套特征训练，之后的训练页与数据集页
+    # 只提供这几套，避免同一个仓库的训练结果口径不一。
+    # 多选而不是单选：同时选「仅 14 维」和「14 维 + 语义」，就能在同一个仓库上
+    # 做消融对比，比接入两个一模一样的仓库干净得多。
+    # 存 JSON 数组而不是逗号分隔：读出来直接是列表，不用在每个调用点拆字符串。
+    feature_sets: Mapped[list[str]] = mapped_column(
+        JSON,
         nullable=False,
-        default=FeatureSet.KAMEI14.value,
-        server_default=FeatureSet.KAMEI14.value,
+        default=_default_feature_sets,
+        server_default=text("'[\"kamei14\"]'"),
     )
 
     commits: Mapped[list[Commit]] = relationship(

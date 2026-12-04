@@ -15,7 +15,7 @@ interface RepositoryFormProps {
   onSubmit: (input: {
     url: string;
     maxCommits: string;
-    featureSet: FeatureSetChoice;
+    featureSets: FeatureSetChoice[];
   }) => void;
   /** 后端返回的字段级错误，优先于本地校验展示 */
   serverErrors?: RepositoryFormErrors;
@@ -38,7 +38,7 @@ export function RepositoryForm({
   const [form] = Form.useForm<{
     url: string;
     maxCommits: string;
-    featureSet: FeatureSetChoice;
+    featureSets: FeatureSetChoice[];
   }>();
 
   return (
@@ -47,12 +47,12 @@ export function RepositoryForm({
       layout="vertical"
       colon={false}
       requiredMark={false}
-      initialValues={{ url: "", maxCommits: "", featureSet: "kamei14" }}
+      initialValues={{ url: "", maxCommits: "", featureSets: ["kamei14"] }}
       onFinish={(values) =>
         onSubmit({
           url: values.url ?? "",
           maxCommits: values.maxCommits ?? "",
-          featureSet: (values.featureSet ?? "kamei14") as FeatureSetChoice,
+          featureSets: (values.featureSets ?? []) as FeatureSetChoice[],
         })
       }
       className="repo-form"
@@ -89,15 +89,17 @@ export function RepositoryForm({
         />
       </Form.Item>
 
-      {/* 特征集：接入时定下，之后这个仓库的训练与数据集只用这一档。
+      {/* 特征集：接入时勾选，之后这个仓库的训练与数据集只用勾过的这几档。
           放在接入环节而不是训练页，是为了让口径在仓库级别固定下来 —— 
-          同一个仓库先后用不同特征集训练，模型之间就没法比了。 */}
+          同一个仓库先后用不同特征集训练，模型之间就没法比了。
+          多选的意义：同时勾「仅 14 维」和「14 维 + 语义」，就能在同一批样本上
+          做消融对比，比接入两个一模一样的仓库干净得多。 */}
       <Form.Item
         label={
-          <LabelWithTip label="特征集" title="这一步选定后就不能改了">
+          <LabelWithTip label="特征集" title="可以多选，选定后不能改">
             <p>
-              决定这个仓库用哪套特征训练。选定后，训练页与数据集页<strong>只提供这一档</strong>，
-              不再让你切换。
+              决定这个仓库能用哪几套特征训练。<strong>可以多选</strong>，
+              选定后训练页与数据集页只在这几档之间切换，不会再出现别的口径。
             </p>
             <ul>
               {FEATURE_SET_CHOICES.map((choice) => (
@@ -107,18 +109,24 @@ export function RepositoryForm({
               ))}
             </ul>
             <p>
-              想让同一个仓库用另一套特征训练？再接入一个仓库并选那一档。
-              两个仓库的代码相同但特征不同，正好可以对比两套特征的效果。
+              想对比「加了语义特征到底有没有用」，把前两档一起勾上就行：
+              同一批样本、同一个训练集切分，只有特征不同，差异才说明是特征带来的。
             </p>
+            <p>选定后不可更改；要换口径请重新接入一个仓库。</p>
           </LabelWithTip>
         }
-        name="featureSet"
+        name="featureSets"
         className="repo-form-featureset-item"
-        extra="选定后不可更改；要换口径请重新接入一个仓库。"
+        rules={[
+          { required: true, message: "至少选一档特征集", type: "array", min: 1 },
+        ]}
+        extra="可多选；选定后不可更改，要换口径请重新接入一个仓库。"
       >
         <Select
           aria-label="特征集"
+          mode="multiple"
           style={{ width: "100%" }}
+          placeholder="至少选一档"
           options={FEATURE_SET_CHOICES}
         />
       </Form.Item>

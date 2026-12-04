@@ -50,27 +50,30 @@ export const FEATURE_SET_DESCRIPTIONS: Record<FeatureSetChoice, string> = {
 };
 
 /**
- * 某个仓库可用的特征集。
+ * 某个仓库可用的特征集（接入时勾选的那几档）。
  *
- * 接入仓库时就选定了这套特征，之后的训练页与数据集页**只给这一档**，
- * 不再让用户切到别的档。原因：同一个仓库先后用不同特征集训练，产出的模型
- * 口径不一致，横向比较就失去意义；也会让「这个仓库到底用哪套特征」变得说不清。
+ * 返回顺序按 FEATURE_SET_CHOICES 的固定顺序，不按用户勾选顺序：
+ * 下拉里的次序每次都一样，用户才不会觉得「选项在自己跑」。
  *
- * 想要别的特征集？接入一个新仓库并选它——这是明确的边界，而不是一个可以
- * 随手切换的下拉框。
- *
- * 老仓库没有 `feature_set` 字段时按 `kamei14` 处理：这是后端回填的默认值，
- * 也是原先唯一能直接训练的一档。
+ * 兜底规则：
+ * - 没有该字段（老仓库）或空数组 → kamei14。这是后端回填的默认值，
+ *   也是原先唯一能直接训练的一档，空着会让训练页一个选项都没有。
+ * - 认不出的值原样保留，不悄悄换成别的档——那会让用户以为选的是另一套。
  */
 export function featureSetChoicesFor(
-  repositoryFeatureSet: string | null | undefined,
+  repositoryFeatureSets: readonly string[] | null | undefined,
 ): { value: FeatureSetChoice; label: string }[] {
-  // 空串也要兜住：`??` 只管 null/undefined，后端偶尔会回 ""（例如字段刚加、
-  // 老行还没回填时的中间态），不处理就会给出一个值为空、标签也空的下拉项
-  const raw = repositoryFeatureSet?.trim();
-  const value = (raw ? raw : "kamei14") as FeatureSetChoice;
-  const known = FEATURE_SET_CHOICES.find((item) => item.value === value);
-  // 认不出的值原样返回一项，不悄悄换成别的档——那会让用户以为选的是另一套
-  if (!known) return [{ value, label: FEATURE_SET_LABELS[value] ?? value }];
-  return [known];
+  const values = (repositoryFeatureSets ?? []).filter((item) => item && item.trim());
+  if (values.length === 0) {
+    return [FEATURE_SET_CHOICES[0]];
+  }
+  const known = FEATURE_SET_CHOICES.filter((choice) => values.includes(choice.value));
+  const unknown = values.filter(
+    (value) => !FEATURE_SET_CHOICES.some((choice) => choice.value === value),
+  );
+  // 未收录的原样给一项，标签回退到原值，而不是猜一个
+  return [
+    ...known,
+    ...unknown.map((value) => ({ value: value as FeatureSetChoice, label: FEATURE_SET_LABELS[value] ?? value })),
+  ];
 }

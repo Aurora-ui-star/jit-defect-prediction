@@ -287,7 +287,7 @@ describe("RepositoryListPage —— 接入表单", () => {
       url: "https://github.com/owner/new",
       max_commits: 500,
       // 特征集跟着接入表单一起提交，后端据此固定这个仓库的训练口径
-      feature_set: "kamei14",
+      feature_sets: ["kamei14"],
     });
   });
 
@@ -308,7 +308,7 @@ describe("RepositoryListPage —— 接入表单", () => {
     expect(post?.body).toEqual({
       url: "https://a.com/b",
       max_commits: undefined,
-      feature_set: "kamei14",
+      feature_sets: ["kamei14"],
     });
   });
 

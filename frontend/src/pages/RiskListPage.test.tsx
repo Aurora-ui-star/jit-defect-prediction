@@ -33,9 +33,26 @@ function stubFetch(
   } = {},
 ): string[] {
   const calls: string[] = [];
-  vi.stubGlobal("fetch", (url: string) => {
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
     const target = String(url);
     calls.push(target);
+
+    // 阈值保存：PUT /repositories/{id}/threshold
+    if (target.includes("/threshold") && (init?.method ?? "GET") === "PUT") {
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () =>
+          Promise.resolve(
+            okEnvelope({
+              repository_id: 5,
+              threshold: 0.7,
+              repositories: 1,
+              regraded: 100,
+            }),
+          ),
+      } as unknown as Response);
+    }
 
     // 顶部徽标要显示模型名，会额外请求一次 /models
     if (/\/models(\?|$)/.test(target)) {
@@ -225,6 +242,28 @@ describe("RiskListPage —— 列表展示", () => {
     expect(within(badge).getByText("0.62")).toBeTruthy();
     expect(within(badge).getByText("本仓库")).toBeTruthy();
     expect(within(badge).queryByText("全局默认")).toBeNull();
+  });
+
+  it("本页提供阈值控件，保存时按仓库写入并提示重算条数", async () => {
+    const calls = stubFetch(riskPage(), { repoThreshold: 0.62 });
+    renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
+
+    await screen.findByText("aaa111");
+    // 与评估页共用同一个仓库级设置，页面上必须能直接改
+    const input = screen.getByRole("spinbutton", { name: "缺陷阈值" });
+    expect((input as HTMLInputElement).value).toBe("0.62");
+
+    // antd InputNumber 是受控组件，userEvent.clear 清不干净，
+    // 用键盘全选再输入才能稳定替换
+    await userEvent.click(input);
+    await userEvent.keyboard("{Control>}a{/Control}0.70");
+    await userEvent.click(screen.getByRole("button", { name: "保存阈值" }));
+
+    // PUT 到当前仓库，而不是别的仓库
+    expect(calls.some((url) => url.includes("/repositories/5/threshold"))).toBe(true);
+    expect(await screen.findByText(/已保存阈值 0.70/)).toBeTruthy();
+    // 重算条数要写出来，否则用户不知道这次改动影响了多少条历史预测
+    expect(screen.getByText(/100 条预测已按新阈值重算/)).toBeTruthy();
   });
 
   it("缺陷概率列头解释概率与阈值的判定关系", async () => {
