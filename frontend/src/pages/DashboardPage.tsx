@@ -450,8 +450,14 @@ export function DashboardPage() {
                   越长说明这块改动越频繁。
                 </p>
                 <p>
-                  <strong>颜色深浅</strong>是该模块里被判为有缺陷的<strong>占比</strong>，
-                  越深说明这块改动越容易出问题。
+                  <strong>条形的深色段</strong>是这个模块里被判为有缺陷的提交，
+                  长度直接就是这些提交的数量。
+                </p>
+                <p>
+                  <strong>深色段的颜色</strong>按有缺陷<strong>占比</strong>分五档：
+                  10% 以下、10–25%、25–50%、50–75%、75% 以上，越深越危险。
+                  分档是为了让 12% 和 48% 不至于长得一模一样——
+                  只有两种颜色时，它们都是同一块红。
                 </p>
                 <p>
                   条尾文字给出提交数与缺陷占比的原始数值。只看颜色分不清两条里中两条和两百条里中两条，
@@ -487,21 +493,9 @@ export function DashboardPage() {
                 </p>
               </div>
             ) : (
-              <>
-                <ModuleDistributionChart modules={modules} />
-                <div className="module-legend" aria-label="图例">
-                  <span className="module-legend-item">
-                    <i className="module-legend-bar" aria-hidden="true" />
-                    条越长 = 提交越多
-                  </span>
-                  <span className="module-legend-item">
-                    <i className="module-legend-swatch is-light" aria-hidden="true" />
-                    <i className="module-legend-swatch is-dark" aria-hidden="true" />
-                    颜色越深 = 缺陷占比越高
-                  </span>
-                  <span className="module-legend-item">条尾数字 = 提交数 / 缺陷占比</span>
-                </div>
-              </>
+              // 图例由 ModuleDistributionChart 自己给出：条长含义与四档颜色
+              // 在同一行里，不再由图下另挂一串说明
+              <ModuleDistributionChart modules={modules} />
             )}
           </Card>
 

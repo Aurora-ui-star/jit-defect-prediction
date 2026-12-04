@@ -1479,6 +1479,52 @@
   width: 100%;
 }
 
+/* 风险分布图的分档图例
+   放在图表上方而不是 canvas 里：每档要带区间（10–25%），
+   ECharts 图例只能显示系列名，写不进区间，字号也跟页面文字对不齐。 */
+.module-dist-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  /* 与图表之间留一点距离；不用父级 flex 的 gap，那会把图表也裹进 flex 容器 */
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.module-dist-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--md-on-surface-variant);
+  line-height: 1;
+}
+
+.module-dist-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  /* 浅档最接近卡片底色，加一圈极淡的描边，形状才立得住 */
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 8%);
+}
+
+.module-dist-legend-label {
+  color: var(--md-on-surface);
+}
+
+/* 前置说明（条长含义）用更淡的字重，与后面的色块档位区分开：
+   它是「怎么读这根条」，不是某一档 */
+.module-dist-legend-note {
+  margin-inline-end: auto;
+  color: var(--md-on-surface-variant);
+}
+
+/* 区间数字用等宽：各档宽度一致，"10–25%" 与 "≥50%" 不会一长一短地错位 */
+.module-dist-legend-range {
+  font-variant-numeric: tabular-nums;
+}
+
 .chart-empty {
   display: flex;
   flex-direction: column;
@@ -4338,47 +4384,8 @@
 }
 
 /* ---- 模块分布图例 ----
-   图表本身只用「长度 + 颜色深浅」两个编码，必须配一行图例，
-   否则用户不知道深色代表什么。 */
-.module-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-  margin-top: 6px;
-  padding-top: 8px;
-  border-top: 1px dashed var(--md-outline-variant);
-  font-size: 11.5px;
-  color: var(--md-on-surface-variant);
-}
-
-.module-legend-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.module-legend-bar {
-  display: inline-block;
-  width: 22px;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--md-primary);
-}
-
-.module-legend-swatch {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 2px;
-}
-
-.module-legend-swatch.is-light {
-  background: color-mix(in srgb, var(--md-error) 24%, var(--md-surface));
-}
-
-.module-legend-swatch.is-dark {
-  background: var(--md-error);
-}
+   图例已改由 ModuleDistributionChart 用 DOM 渲染（见 .module-dist-legend），
+   这里旧的 .module-legend 系列随图下那串说明一并删除。 */
 
 /* ---- 风险页头部徽标区：模型 + 缺陷阈值 ----
    阈值和模型必须并排展示：两者共同决定「哪些提交被判为有缺陷」，
