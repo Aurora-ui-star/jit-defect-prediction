@@ -72,6 +72,7 @@ def export_risk_list(
         model_run_id=model.id,
         sort=sort,
         risk_level=risk_level,
+        feature_set=model.feature_set,
     )
 
     records = [_record(prediction, commit) for prediction, commit in rows]

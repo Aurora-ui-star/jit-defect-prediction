@@ -530,7 +530,15 @@ export function RiskListPage() {
           </div>
 
           <div className="filter-block">
-            <span className="filter-label">排序</span>
+            <span className="filter-label">
+              <LabelWithTip label="排序" title="两种排序口径怎么选">
+                <p>缺陷概率降序：按模型输出的概率排，适合配合 AUC 等概率指标理解。</p>
+                <p>
+                  审查效率降序：按「缺陷概率 / √改动行数」排，优先看「每审一行能抓到多少缺陷」，
+                  适合审查预算有限时使用；该口径看 Popt / Recall@20%LOC，不看 AUC。
+                </p>
+              </LabelWithTip>
+            </span>
             <Select
               value={sort}
               onChange={(value) => changeSort(value)}

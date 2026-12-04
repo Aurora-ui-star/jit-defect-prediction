@@ -126,7 +126,8 @@ export function parseConsoleState(search: string): ConsoleState {
     commit: commitHash,
     model: modelId === null || modelId < 1 ? null : modelId,
     level: LEVELS.includes(level as RiskLevel) ? (level as RiskLevel) : null,
-    sort: sort === "time_desc" ? "time_desc" : DEFAULT_RISK_SORT,
+    sort:
+      sort === "time_desc" || sort === "effort_aware" ? sort : DEFAULT_RISK_SORT,
     page: toInt(params.get("page"), 1, 1, MAX_PAGE),
     size: toInt(params.get("size"), DEFAULT_PAGE_SIZE, 1, MAX_SIZE),
     granularity: granularity === "week" ? "week" : "month",
