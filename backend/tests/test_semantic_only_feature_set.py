@@ -47,8 +47,13 @@ class _FakeSemanticModel:
         return [0.8 for _ in features]
 
 
-def _seed_repository(session: Session, *, count: int = 200) -> Repository:
-    repository = Repository(url="https://github.com/demo/semantic-only")
+def _seed_repository(
+    session: Session,
+    *,
+    count: int = 200,
+    url: str = "https://github.com/demo/semantic-only",
+) -> Repository:
+    repository = Repository(url=url)
     session.add(repository)
     session.flush()
     base = datetime(2025, 1, 1)
@@ -134,6 +139,68 @@ def test_semantic_only_prediction(client, session, tmp_path, monkeypatch) -> Non
     assert data["predicted"] == 20
     session.expire_all()
     assert session.query(Prediction).filter_by(model_run_id=model.id).count() == 20
+
+
+def test_attribution_uses_semantic_columns_only(session: Session) -> None:
+    """仅语义模型的解释输入只含 s0..sN，不能把 14 维专家列误当成语义列。"""
+    from app.api.v1.endpoints.predictions import _attribution_row, _feature_names_for
+
+    repository = _seed_repository(session, count=2)
+    commit = session.query(Commit).filter_by(repository_id=repository.id).first()
+    vector = session.query(FeatureVector).filter_by(commit_id=commit.id).one()
+    commit.is_defect_introducing = True
+    session.commit()
+    model = ModelRun(
+        name="semantic-explain",
+        model_type="logistic",
+        feature_set="semantic",
+        repository_id=repository.id,
+    )
+    session.add(model)
+    session.commit()
+
+    names = _feature_names_for(model, vector)
+    row = _attribution_row(names, vector)
+
+    assert names == ["s0", "s1", "s2", "s3"]
+    assert row == [0.1, 0.2, 0.3, 0.4]
+
+
+def test_attribution_requires_semantic_vector(session: Session) -> None:
+    from app.api.v1.endpoints.predictions import _feature_names_for
+
+    repository = _seed_repository(session, count=1)
+    commit = session.query(Commit).filter_by(repository_id=repository.id).first()
+    vector = session.query(FeatureVector).filter_by(commit_id=commit.id).one()
+    vector.semantic_vector = None
+    session.commit()
+    model = ModelRun(
+        name="semantic-explain-missing",
+        model_type="logistic",
+        feature_set="semantic",
+        repository_id=repository.id,
+    )
+
+    with pytest.raises(ValueError, match="没有语义向量"):
+        _feature_names_for(model, vector)
+
+
+def test_train_global_model_with_semantic_only(session, tmp_path, monkeypatch) -> None:
+    """全局模型也要支持仅语义特征集。"""
+    pytest.importorskip("sklearn", reason='需要机器学习依赖：pip install -e ".[ml]"')
+    monkeypatch.setenv("JIT_MODELS_DIR", str(tmp_path))
+    _seed_repository(session, count=80, url="https://github.com/demo/semantic-global-a")
+    _seed_repository(session, count=80, url="https://github.com/demo/semantic-global-b")
+
+    from app.services.global_model import train_global_model
+
+    result = train_global_model(
+        session,
+        {"feature_set": "semantic", "models": ["logistic"], "train_ratio": 0.8},
+    )
+
+    assert result["feature_set"] == "semantic"
+    assert result["is_active"] is True
 
 
 def test_semantic_only_requires_semantic_vectors(session: Session) -> None:

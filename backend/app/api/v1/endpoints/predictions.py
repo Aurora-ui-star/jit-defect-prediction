@@ -209,9 +209,28 @@ def _cached_attributions(prediction: Prediction) -> dict[str, list[dict[str, Any
 def _feature_names_for(run: ModelRun, vector) -> list[str]:
     """按模型的特征集决定输入列序；语义特征集缺语义向量时给出可诊断的原因。"""
     semantic_dim = len(vector.semantic_vector or [])
-    if run.feature_set == FeatureSet.KAMEI14_SEMANTIC.value and semantic_dim == 0:
+    if (
+        run.feature_set
+        in {
+            FeatureSet.SEMANTIC.value,
+            FeatureSet.KAMEI14_SEMANTIC.value,
+        }
+        and semantic_dim == 0
+    ):
         raise ValueError("生效模型使用语义特征集，但该提交没有语义向量")
     return input_feature_names(run.feature_set, semantic_dim)
+
+
+def _attribution_row(names: list[str], vector) -> list[float]:
+    """按列序从特征向量取一行输入：专家列取列值，语义列取向量对应维度。"""
+    row: list[float] = []
+    for name in names:
+        column = FEATURE_TO_COLUMN.get(name)
+        if column is not None:
+            row.append(float(getattr(vector, column)))
+        else:
+            row.append(float(vector.semantic_vector[int(name[1:])]))
+    return row
 
 
 def _compute_attribution(
@@ -236,12 +255,13 @@ def _compute_attribution(
     names = _feature_names_for(run, current)
 
     def row_of(vector) -> list[float]:
-        values = [float(getattr(vector, column)) for column in FEATURE_TO_COLUMN.values()]
-        values.extend(float(value) for value in (vector.semantic_vector or []))
-        return values[: len(names)]
+        return _attribution_row(names, vector)
 
     background: list[list[float]] = []
-    wants_semantic = run.feature_set == FeatureSet.KAMEI14_SEMANTIC.value
+    wants_semantic = run.feature_set in {
+        FeatureSet.SEMANTIC.value,
+        FeatureSet.KAMEI14_SEMANTIC.value,
+    }
     for item in repo.list_by_repository(commit.repository_id):
         if len(background) >= BACKGROUND_SAMPLES:
             break

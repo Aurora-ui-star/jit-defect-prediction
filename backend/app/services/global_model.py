@@ -81,7 +81,10 @@ def train_global_model(session: Session, payload: dict) -> dict:
     )
     if repository_ids:
         rows = [row for row in rows if row[1].repository_id in repository_ids]
-    with_semantic = feature_set == FeatureSet.KAMEI14_SEMANTIC.value
+    with_semantic = feature_set in {
+        FeatureSet.SEMANTIC.value,
+        FeatureSet.KAMEI14_SEMANTIC.value,
+    }
     samples = [
         sample
         for vector, commit in rows
