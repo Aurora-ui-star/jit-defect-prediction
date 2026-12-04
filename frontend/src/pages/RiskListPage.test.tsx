@@ -471,7 +471,7 @@ describe("RiskListPage —— 三种空状态（规格要求区分）", () => {
 });
 
 describe("RiskListPage —— 错误处理", () => {
-  it("分析未完成时给出专门提示并带上错误码", async () => {
+  it("还没有预测结果时给出专门提示并带上去预测的入口", async () => {
     stubFetch(
       { code: "PREDICTION_NOT_READY", message: "预测结果尚未就绪", data: null, traceId: "t" },
       { ok: false, status: 409 },
@@ -479,8 +479,10 @@ describe("RiskListPage —— 错误处理", () => {
     renderWithState(<RiskListPage />, { view: "risks", repo: 5 });
 
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("PREDICTION_NOT_READY");
-    expect(alert.textContent).toContain("离线分析尚未完成");
+    // 文案要说准原因：没跑过预测，而不是「离线分析没做完」——
+    // 后者会让人去仓库页干等一个永远不会自己完成的任务
+    expect(alert.textContent).toContain("还没有可审查的预测结果");
+    expect(screen.getByRole("button", { name: "去预测" })).toBeTruthy();
   });
 
   it("其它错误码按通用失败提示展示", async () => {

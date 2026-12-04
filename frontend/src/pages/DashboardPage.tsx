@@ -475,10 +475,10 @@ export function DashboardPage() {
             ) : modulesError?.code === ERROR_CODES.PREDICTION_NOT_READY ? (
               <StateHint
                 kind="empty"
-                message="尚无生效模型，无法统计各模块的风险分布。完成训练后即可查看。"
+                message="该仓库还没有跑过预测，无法统计各模块的风险分布。"
                 action={
-                  <Button type="primary" onClick={() => goTo({ view: "evaluation" })}>
-                    去模型评估
+                  <Button type="primary" onClick={() => goTo({ view: "predict" })}>
+                    去预测
                   </Button>
                 }
               />

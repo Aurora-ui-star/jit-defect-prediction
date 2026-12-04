@@ -729,13 +729,13 @@ export function RiskListPage() {
             kind="error"
             message={
               notReady
-                ? `${error.message}（${error.code}）该仓库的离线分析尚未完成，完成后即可查看风险提交。`
+                ? "该仓库还没有可审查的预测结果。先训练模型，再到预测页跑一次预测。"
                 : `加载失败：${error.message}`
             }
             action={
               notReady ? (
-                <Button type="primary" onClick={() => goTo({ view: "repositories" })}>
-                  查看仓库进度
+                <Button type="primary" onClick={() => goTo({ view: "predict" })}>
+                  去预测
                 </Button>
               ) : (
                 <Button type="primary" onClick={() => setReloadKey((value) => value + 1)}>

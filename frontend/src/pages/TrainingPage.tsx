@@ -522,9 +522,11 @@ export function TrainingPage() {
         hyperparams,
       });
       setGlobalResult(
-        `全局模型已训练完成：${model.name} · ${FEATURE_SET_LABELS[model.feature_set] ?? model.feature_set} · AUC ${
-          model.auc === null ? "—" : model.auc.toFixed(3)
-        }`,
+        // 不再拼 AUC：训练不产出指标，硬拼出来只会是「AUC —」，
+        // 用户会以为训练失败。指标要他去评估页确认。
+        `全局模型已训练完成：${model.name} · ${
+          FEATURE_SET_LABELS[model.feature_set] ?? model.feature_set
+        }。到模型评估页确认指标。`,
       );
       notifyDataChanged();
     } catch (cause) {
