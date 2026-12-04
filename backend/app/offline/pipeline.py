@@ -105,6 +105,8 @@ def input_feature_names(feature_set: str, semantic_dim: int | None) -> list[str]
     语义特征集下追加语义向量各维；缺少可用语义维度时退回 14 维，
     由调用方决定是否跳过训练/预测，避免拼出与模型不匹配的矩阵。
     """
+    if feature_set == FeatureSet.SEMANTIC.value:
+        return semantic_feature_names(semantic_dim) if semantic_dim else []
     if feature_set == FeatureSet.KAMEI14_SEMANTIC.value and semantic_dim:
         return [*ALL_FEATURES, *semantic_feature_names(semantic_dim)]
     return list(ALL_FEATURES)
@@ -304,7 +306,10 @@ def _semantic(context: PipelineContext) -> None:
 
 def _samples(context: PipelineContext) -> None:
     vectors = FeatureVectorRepo(context.session)
-    wants_semantic = context.config.feature_set == FeatureSet.KAMEI14_SEMANTIC.value
+    wants_semantic = context.config.feature_set in {
+        FeatureSet.SEMANTIC.value,
+        FeatureSet.KAMEI14_SEMANTIC.value,
+    }
     records: list[CommitRecord] = []
     for commit in context.commits():
         vector = vectors.get_by_commit(commit.id)
@@ -469,7 +474,10 @@ def _predicting(context: PipelineContext) -> None:
     artifact = Path(context.config.models_dir or DEFAULT_MODELS_DIR) / f"{active.id}.pkl"
     model = load_model(artifact)
 
-    wants_semantic = active.feature_set == FeatureSet.KAMEI14_SEMANTIC.value
+    wants_semantic = active.feature_set in {
+        FeatureSet.SEMANTIC.value,
+        FeatureSet.KAMEI14_SEMANTIC.value,
+    }
     if wants_semantic and context.semantic_dim is None:
         context.notes.append("生效模型使用语义特征集，但本仓库没有语义向量，跳过预测")
         return

@@ -175,7 +175,10 @@ def _samples_for_feature_set(
         feature_set=feature_set,
         include_superset=feature_set == FeatureSet.KAMEI14.value,
     )
-    with_semantic = feature_set == FeatureSet.KAMEI14_SEMANTIC.value
+    with_semantic = feature_set in {
+        FeatureSet.SEMANTIC.value,
+        FeatureSet.KAMEI14_SEMANTIC.value,
+    }
     return [
         sample
         for vector, commit in rows
@@ -183,12 +186,14 @@ def _samples_for_feature_set(
     ]
 
 
-def _feature_names(samples: list[Sample]) -> list[str]:
-    """按样本实际包含的键决定列序；有语义特征时追加 s0..sN。"""
+def _feature_names(samples: list[Sample], feature_set: str) -> list[str]:
+    """按特征集决定模型输入列序：「仅语义」不喂 14 维专家特征。"""
     semantic = sorted(
         (key for key in samples[0].features if key.startswith("s")),
         key=lambda key: int(key[1:]),
     )
+    if feature_set == FeatureSet.SEMANTIC.value:
+        return semantic
     return [*ALL_FEATURES, *semantic]
 
 
@@ -280,7 +285,10 @@ def _prepare(
         feature_set=config["feature_set"],
         include_superset=config["feature_set"] == FeatureSet.KAMEI14.value,
     )
-    with_semantic = config["feature_set"] == FeatureSet.KAMEI14_SEMANTIC.value
+    with_semantic = config["feature_set"] in {
+        FeatureSet.SEMANTIC.value,
+        FeatureSet.KAMEI14_SEMANTIC.value,
+    }
 
     samples = [
         sample
@@ -322,7 +330,7 @@ def _prepare(
             f"测试集正例只有 {test_positives} 个（门槛 {MIN_TEST_POSITIVES}），请扩大仓库范围",
         )
 
-    feature_names = _feature_names(train)
+    feature_names = _feature_names(train, config["feature_set"])
     windows = history_windows(samples)
     config["split"] = {"train_samples": len(train), "test_samples": len(test)}
 

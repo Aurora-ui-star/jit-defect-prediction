@@ -64,7 +64,10 @@ def run_prediction(session: Session, *, model_run_id: int, repository_id: int) -
             f"目标仓库没有特征集 {model.feature_set} 的数据，无法用该模型预测",
         )
 
-    wants_semantic = model.feature_set == FeatureSet.KAMEI14_SEMANTIC.value
+    wants_semantic = model.feature_set in {
+        FeatureSet.SEMANTIC.value,
+        FeatureSet.KAMEI14_SEMANTIC.value,
+    }
     semantic_dim = next(
         (len(vector.semantic_vector) for vector, _ in vectors if vector.semantic_vector), None
     )
