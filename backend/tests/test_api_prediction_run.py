@@ -104,6 +104,29 @@ def test_dataset_model_prediction_keeps_dataset_scope(
     assert response.json()["data"]["model_scope"] == "dataset"
 
 
+def test_prediction_skips_missing_feature(client, session: Session, tmp_path, monkeypatch) -> None:
+    """缺特征的提交不能被当作 0 输入，应跳过并计入 skipped。"""
+    monkeypatch.setenv("JIT_MODELS_DIR", str(tmp_path))
+    repository = _seed_repo(session, "https://github.com/apache/missing-feature", count=3)
+    model = _model(session, repository.id)
+    (tmp_path / f"{model.id}.pkl").write_bytes(b"model")
+    monkeypatch.setattr("app.services.prediction_run.load_model", lambda path: _FakeModel())
+
+    vector = session.query(FeatureVector).filter_by(commit_id=1).one()
+    vector.f5_la = None
+    session.commit()
+
+    response = client.post(
+        "/api/v1/predictions/run",
+        json={"model_run_id": model.id, "repository_id": repository.id},
+    )
+
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert data["predicted"] == 2
+    assert data["skipped"] == 1
+
+
 def test_feature_set_mismatch_is_rejected(client, session: Session, tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("JIT_MODELS_DIR", str(tmp_path))
     source = _seed_repo(session, "https://github.com/apache/activemq")

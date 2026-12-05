@@ -108,20 +108,22 @@ class FeatureVector(Base):
         BigIntFK, ForeignKey("commit.id", ondelete="CASCADE"), nullable=False
     )
 
-    f1_ns: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    f2_nd: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    f3_nf: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    f4_entropy: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
-    f5_la: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    f6_ld: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    f7_lt: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    f8_fix: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    f9_ndev: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    f10_age: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
-    f11_sexp: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
-    f12_rexp: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
-    f13_exp: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
-    f14_nuc: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # 允许为空：外部导入/历史脏样本可能缺某维特征，清洗步骤据此识别「缺失特征」；
+    # 正常分析管线始终写满 14 维。训练/预测遇到空值会跳过该样本，而不是当 0 使用。
+    f1_ns: Mapped[int | None] = mapped_column(Integer, nullable=True, default=0)
+    f2_nd: Mapped[int | None] = mapped_column(Integer, nullable=True, default=0)
+    f3_nf: Mapped[int | None] = mapped_column(Integer, nullable=True, default=0)
+    f4_entropy: Mapped[float | None] = mapped_column(Float, nullable=True, default=0.0)
+    f5_la: Mapped[int | None] = mapped_column(Integer, nullable=True, default=0)
+    f6_ld: Mapped[int | None] = mapped_column(Integer, nullable=True, default=0)
+    f7_lt: Mapped[int | None] = mapped_column(Integer, nullable=True, default=0)
+    f8_fix: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=False)
+    f9_ndev: Mapped[int | None] = mapped_column(Integer, nullable=True, default=0)
+    f10_age: Mapped[float | None] = mapped_column(Float, nullable=True, default=0.0)
+    f11_sexp: Mapped[float | None] = mapped_column(Float, nullable=True, default=0.0)
+    f12_rexp: Mapped[float | None] = mapped_column(Float, nullable=True, default=0.0)
+    f13_exp: Mapped[float | None] = mapped_column(Float, nullable=True, default=0.0)
+    f14_nuc: Mapped[int | None] = mapped_column(Integer, nullable=True, default=0)
 
     extracted_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, server_default=func.now()
