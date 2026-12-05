@@ -88,12 +88,20 @@ def run_prediction(session: Session, *, model_run_id: int, repository_id: int) -
         if wants_semantic and not vector.semantic_vector:
             continue
         row: list[float] = []
+        missing_feature = False
         for name in names:
             column = FEATURE_TO_COLUMN.get(name)
             if column is not None:
-                row.append(float(getattr(vector, column)))
+                value = getattr(vector, column)
+                # 缺失特征不能当 0 喂模型：跳过该提交，计入 skipped
+                if value is None:
+                    missing_feature = True
+                    break
+                row.append(float(value))
             else:
                 row.append(float(vector.semantic_vector[int(name[1:])]))
+        if missing_feature:
+            continue
         commit_ids.append(commit.id)
         features.append(row)
         history.append(windows.get(commit.commit_hash, pad))
