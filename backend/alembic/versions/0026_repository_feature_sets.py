@@ -11,6 +11,11 @@
 （或有语义的 `kamei14+semantic`，但那属于同一族的超集）。回填成 kamei14
 不会让已有仓库的训练选项变少。
 
+为什么不写 `server_default`：MySQL 8 不允许 JSON 列带字面量默认值
+（`ERROR 1101: BLOB, TEXT, GEOMETRY or JSON column can't have a default value`），
+只支持 8.0.13+ 的表达式默认；而表达式默认 SQLite 又不认。所以这里走
+「加可空列 → 回填 → 收紧为 NOT NULL」，两个数据库都能执行。
+
 编号跳过了 0025：历史上分支里出现过 `0025_add_system_settings`，虽然没合进
 dev，但已有本地库把版本号记成了它。用同一编号会让人分不清是哪一个。
 """
@@ -27,17 +32,26 @@ depends_on = None
 
 
 def upgrade() -> None:
-    # server_default 让已有行直接拿到 ["kamei14"]，不必再写一条 UPDATE。
-    # 用 text() 而不是字符串：JSON 列的默认值要原样落到 SQL 里。
-    op.add_column(
-        "repository",
-        sa.Column(
-            "feature_sets",
-            sa.JSON(),
-            nullable=False,
-            server_default=sa.text("'[\"kamei14\"]'"),
-        ),
-    )
+    op.add_column("repository", sa.Column("feature_sets", sa.JSON(), nullable=True))
+
+    # 回填既有行：MySQL 用 JSON_ARRAY 构造真正的 JSON 值，SQLite 直接写 JSON 文本。
+    bind = op.get_bind()
+    if bind.dialect.name == "mysql":
+        bind.execute(
+            sa.text(
+                "UPDATE repository SET feature_sets = JSON_ARRAY('kamei14') "
+                "WHERE feature_sets IS NULL"
+            )
+        )
+    else:
+        bind.execute(
+            sa.text(
+                "UPDATE repository SET feature_sets = '[\"kamei14\"]' WHERE feature_sets IS NULL"
+            )
+        )
+
+    with op.batch_alter_table("repository") as batch:
+        batch.alter_column("feature_sets", existing_type=sa.JSON(), nullable=False)
 
 
 def downgrade() -> None:

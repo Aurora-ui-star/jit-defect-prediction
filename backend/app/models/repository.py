@@ -6,7 +6,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from sqlalchemy import JSON, DateTime, Float, Integer, String, UniqueConstraint, func, text
+from sqlalchemy import JSON, DateTime, Float, Integer, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, BigIntPK
@@ -88,11 +88,12 @@ class Repository(Base):
     # 多选而不是单选：同时选「仅 14 维」和「14 维 + 语义」，就能在同一个仓库上
     # 做消融对比，比接入两个一模一样的仓库干净得多。
     # 存 JSON 数组而不是逗号分隔：读出来直接是列表，不用在每个调用点拆字符串。
+    # 不设 server_default：MySQL 不接受 JSON 列的字面量默认值，跨库可移植的写法是
+    # 建表/迁移时不给默认值，由 Python 侧 default 与迁移里的回填负责。
     feature_sets: Mapped[list[str]] = mapped_column(
         JSON,
         nullable=False,
         default=_default_feature_sets,
-        server_default=text("'[\"kamei14\"]'"),
     )
 
     commits: Mapped[list[Commit]] = relationship(
