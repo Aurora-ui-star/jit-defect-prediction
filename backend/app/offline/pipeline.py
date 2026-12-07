@@ -489,6 +489,7 @@ def _predicting(context: PipelineContext) -> None:
     commit_ids: list[int] = []
     features: list[list[float]] = []
     history: list[list[float]] = []
+    skipped_missing = 0
     for commit in context.commits():
         vector = vectors.get_by_commit(commit.id)
         if vector is None:
@@ -496,15 +497,25 @@ def _predicting(context: PipelineContext) -> None:
         if wants_semantic and not vector.semantic_vector:
             continue
         row: list[float] = []
+        missing_feature = False
         for name in names:
             column = FEATURE_TO_COLUMN.get(name)
             if column is not None:
-                row.append(float(getattr(vector, column)))
+                value = getattr(vector, column)
+                if value is None:
+                    missing_feature = True
+                    break
+                row.append(float(value))
             else:
                 row.append(float(vector.semantic_vector[int(name[1:])]))
+        if missing_feature:
+            skipped_missing += 1
+            continue
         commit_ids.append(commit.id)
         features.append(row)
         history.append(windows.get(commit.commit_hash, pad))
+    if skipped_missing:
+        context.notes.append(f"{skipped_missing} 条提交缺少特征，未参与预测")
     if not commit_ids:
         context.notes.append("没有可预测的提交")
         return
