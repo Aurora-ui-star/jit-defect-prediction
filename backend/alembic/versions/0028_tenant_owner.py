@@ -52,7 +52,11 @@ def upgrade() -> None:
     # 否则中止迁移——宁可失败，也不要留下一批「没有归属」的数据。
     owner_id = _first_user_id(bind)
     if owner_id is None:
-        if _has_rows(bind, "repository") or _has_rows(bind, "dataset") or _has_rows(bind, "model_run"):
+        if (
+            _has_rows(bind, "repository")
+            or _has_rows(bind, "dataset")
+            or _has_rows(bind, "model_run")
+        ):
             raise RuntimeError(
                 "tenant migration aborted: 存在业务数据但没有任何账号，无法回填 owner_id"
             )

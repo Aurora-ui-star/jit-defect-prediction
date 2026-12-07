@@ -51,9 +51,7 @@ def upgrade() -> None:
         sa.Column("started_at", sa.DateTime(), nullable=True),
         sa.Column("finished_at", sa.DateTime(), nullable=True),
     )
-    op.create_index(
-        "ix_training_job_status_created", "training_job", ["status", "created_at"]
-    )
+    op.create_index("ix_training_job_status_created", "training_job", ["status", "created_at"])
     op.create_index("ix_training_job_owner", "training_job", ["owner_id"])
 
 

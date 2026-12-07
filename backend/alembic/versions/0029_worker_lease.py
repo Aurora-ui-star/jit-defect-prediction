@@ -25,9 +25,7 @@ def upgrade() -> None:
     with op.batch_alter_table("repository") as batch:
         batch.add_column(sa.Column("worker_id", sa.String(length=64), nullable=True))
         batch.add_column(sa.Column("lease_until", sa.DateTime(), nullable=True))
-        batch.add_column(
-            sa.Column("attempts", sa.Integer(), nullable=False, server_default="0")
-        )
+        batch.add_column(sa.Column("attempts", sa.Integer(), nullable=False, server_default="0"))
         batch.create_index("ix_repository_worker_id", ["worker_id"], unique=False)
 
 
