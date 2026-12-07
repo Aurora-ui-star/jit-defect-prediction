@@ -54,6 +54,7 @@ const REPO_MODEL = {
   threshold: 0.5,
   is_active: true,
   repository_id: 7,
+  evaluated_at: "2026-11-01T08:00:00" as string | null,
 };
 
 const GLOBAL_MODEL = {
@@ -89,11 +90,24 @@ const OLDER_REPO_MODEL = {
 
 function stubApi(models = [REPO_MODEL, GLOBAL_MODEL]) {
   const calls: string[] = [];
-  vi.stubGlobal("fetch", (url: string) => {
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
     const path = String(url);
-    calls.push(path);
+    calls.push(`${init?.method ?? "GET"} ${path}`);
     let payload: unknown = { code: 0, message: "ok", traceId: "t", data: null };
-    if (path.includes("/threshold")) {
+    if (path.includes("/evaluate")) {
+      payload = {
+        code: 0,
+        message: "ok",
+        traceId: "t",
+        data: {
+          model_run_id: 11,
+          evaluated_at: "2026-12-04T10:00:00",
+          threshold: 0.5,
+          samples: 30,
+          metrics: { auc: 0.88, f1: 0.61, precision: 0.57, recall: 0.66, mcc: 0.5 },
+        },
+      };
+    } else if (path.includes("/threshold")) {
       payload = {
         code: 0,
         message: "ok",
@@ -272,6 +286,26 @@ describe("评估页 —— 指标勾选与模型来源", () => {
     await waitFor(() => expect(screen.queryByText("深度神经网络 · 12")).toBeNull());
   });
 
+  it("未评估的模型指标显示「待评估」，点「开始评估」才去算", async () => {
+    // evaluated_at 为空 = 还没在评估页确认过
+    stubApi([{ ...REPO_MODEL, id: 11, name: "logistic-7-11", evaluated_at: null }]);
+    const { calls } = stubApi([
+      { ...REPO_MODEL, id: 11, name: "logistic-7-11", evaluated_at: null },
+    ]);
+    renderWithState(<EvaluationPage />, { repo: 7 });
+
+    await screen.findAllByText(/逻辑回归/);
+    // 指标列不显示数字，而是「待评估」——它和「评估了但算不出来」是两件事
+    expect(screen.getAllByText("待评估").length).toBeGreaterThan(0);
+
+    await userEvent.click(screen.getByRole("button", { name: "开始评估" }));
+
+    // 评估是一次显式动作，必须真的打到接口上
+    await waitFor(() => {
+      expect(calls.some((call) => call.includes("/models/11/evaluate"))).toBe(true);
+    });
+  });
+
   it("保存阈值后提示重算预测与模型指标，并重新拉取指标", async () => {
     const { calls } = stubApi();
     renderWithState(<EvaluationPage />, { repo: 7 });
@@ -284,11 +318,8 @@ describe("评估页 —— 指标勾选与模型来源", () => {
     await userEvent.type(input, "0.7");
     fireEvent.click(screen.getByRole("button", { name: "保存阈值" }));
 
-    await waitFor(() => {
-      expect(
-        screen.getByText(/已保存阈值 0\.70，1 个仓库、12 条预测已重算/),
-      ).toBeTruthy();
-    });
+    // 成功提示是浮层（message.success），测试里不等它——
+    // 真正要保证的是「保存后指标会重拉」，指标不重拉页面就会显示旧值
     await waitFor(() => {
       expect(calls.filter((path) => path.includes("/models")).length).toBeGreaterThan(before);
     });

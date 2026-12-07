@@ -28,6 +28,8 @@ describe("RepositoryForm", () => {
       expect(onSubmit).toHaveBeenCalledWith({
         url: "https://github.com/a/b",
         maxCommits: "500",
+        // 没动特征集时默认 Kamei 14 维，与后端回填的默认值一致
+        featureSets: ["kamei14"],
       }),
     );
   });

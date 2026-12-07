@@ -356,7 +356,7 @@ describe("训练页", () => {
     stubApi();
     renderWithState(<TrainingPage />, { view: "training", repo: 7 });
 
-    const help = await screen.findByRole("button", { name: "说明：三种特征口径" });
+    const help = await screen.findByRole("button", { name: "说明：这个仓库用什么特征训练" });
 
     // <label> 内含 <button> 违反 HTML 规范（label 只能包它标注的那一个控件），
     // 浏览器会把点击转发给 label 关联的 Select，表现就是「点问号点不出框」。
@@ -365,7 +365,7 @@ describe("训练页", () => {
 
     // 点问号只展开解释，不应打开特征集下拉
     await userEvent.click(help);
-    expect(await screen.findByText(/仅代码语义需要后端补齐训练管线/)).toBeTruthy();
+    expect(await screen.findByText(/选项范围由接入这个仓库时勾选的特征集决定/)).toBeTruthy();
   });
 
   it("没有可选仓库时无法开始训练", async () => {
@@ -422,17 +422,22 @@ describe("训练页", () => {
     expect(body.models).toEqual(["random_forest"]);
   });
 
-  it("训练完成后展示切分结果、指标与生效标记", async () => {
+  it("训练完成后展示切分结果，但不给指标——评估是评估页的单独动作", async () => {
     stubApi();
     renderWithState(<TrainingPage />, { view: "training", repo: 7 });
 
     await selectRandomForest();
     await userEvent.click(screen.getByRole("button", { name: "开始训练" }));
 
-    expect(await screen.findByText(/训练 40 条 \/ 测试 11 条/, {}, { timeout: 8000 })).toBeTruthy();
-    expect(screen.getByText("0.812")).toBeTruthy();
-    // 指标为 null 时显示「—」，不能显示 0
-    expect(screen.getAllByText("—").length).toBeGreaterThan(0);
+    // 切分写在「数据切分」小节标题右侧，不再挂在页头——两处同时报一遍是重复
+    expect(
+      await screen.findByText(/共 51 条 · 训练 40 · 测试 11/, {}, { timeout: 8000 }),
+    ).toBeTruthy();
+    // 这一页不再出现任何指标数值：训练只产出模型，指标要用户到评估页确认
+    expect(screen.queryByText("0.812")).toBeNull();
+    expect(screen.queryByText("AUC")).toBeNull();
+    // 取而代之的是评估状态
+    expect(screen.getAllByText("未评估").length).toBeGreaterThan(0);
   });
 
   it("逐轮曲线与「无轮次」提示分别对应两类算法", async () => {

@@ -105,9 +105,15 @@ def input_feature_names(feature_set: str, semantic_dim: int | None) -> list[str]
     语义特征集下追加语义向量各维；缺少可用语义维度时退回 14 维，
     由调用方决定是否跳过训练/预测，避免拼出与模型不匹配的矩阵。
     """
+    if feature_set == FeatureSet.SEMANTIC.value:
+        return semantic_feature_names(semantic_dim) if semantic_dim else []
     if feature_set == FeatureSet.KAMEI14_SEMANTIC.value and semantic_dim:
         return [*ALL_FEATURES, *semantic_feature_names(semantic_dim)]
     return list(ALL_FEATURES)
+
+
+class PipelineCancelled(Exception):
+    """用户取消分析任务：保留已写入的数据，不再执行后续阶段。"""
 
 
 @dataclass
@@ -300,7 +306,10 @@ def _semantic(context: PipelineContext) -> None:
 
 def _samples(context: PipelineContext) -> None:
     vectors = FeatureVectorRepo(context.session)
-    wants_semantic = context.config.feature_set == FeatureSet.KAMEI14_SEMANTIC.value
+    wants_semantic = context.config.feature_set in {
+        FeatureSet.SEMANTIC.value,
+        FeatureSet.KAMEI14_SEMANTIC.value,
+    }
     records: list[CommitRecord] = []
     for commit in context.commits():
         vector = vectors.get_by_commit(commit.id)
@@ -465,7 +474,10 @@ def _predicting(context: PipelineContext) -> None:
     artifact = Path(context.config.models_dir or DEFAULT_MODELS_DIR) / f"{active.id}.pkl"
     model = load_model(artifact)
 
-    wants_semantic = active.feature_set == FeatureSet.KAMEI14_SEMANTIC.value
+    wants_semantic = active.feature_set in {
+        FeatureSet.SEMANTIC.value,
+        FeatureSet.KAMEI14_SEMANTIC.value,
+    }
     if wants_semantic and context.semantic_dim is None:
         context.notes.append("生效模型使用语义特征集，但本仓库没有语义向量，跳过预测")
         return
@@ -477,6 +489,7 @@ def _predicting(context: PipelineContext) -> None:
     commit_ids: list[int] = []
     features: list[list[float]] = []
     history: list[list[float]] = []
+    skipped_missing = 0
     for commit in context.commits():
         vector = vectors.get_by_commit(commit.id)
         if vector is None:
@@ -484,15 +497,25 @@ def _predicting(context: PipelineContext) -> None:
         if wants_semantic and not vector.semantic_vector:
             continue
         row: list[float] = []
+        missing_feature = False
         for name in names:
             column = FEATURE_TO_COLUMN.get(name)
             if column is not None:
-                row.append(float(getattr(vector, column)))
+                value = getattr(vector, column)
+                if value is None:
+                    missing_feature = True
+                    break
+                row.append(float(value))
             else:
                 row.append(float(vector.semantic_vector[int(name[1:])]))
+        if missing_feature:
+            skipped_missing += 1
+            continue
         commit_ids.append(commit.id)
         features.append(row)
         history.append(windows.get(commit.commit_hash, pad))
+    if skipped_missing:
+        context.notes.append(f"{skipped_missing} 条提交缺少特征，未参与预测")
     if not commit_ids:
         context.notes.append("没有可预测的提交")
         return
@@ -563,6 +586,10 @@ def run_pipeline(
         for step in default_steps(effective):
             if not step.enabled:
                 continue
+            # 每个阶段开始前检查是否被取消：取消只保留已写入的数据，不再往下跑
+            session.refresh(repository)
+            if repository.status == TaskStatus.CANCELED.value:
+                raise PipelineCancelled
             # 只写有对外含义的阶段：SAMPLES 这类瞬时步骤沿用上一个阶段，
             # 否则库里会残留内部名，前端无法映射成文案
             mapped = STAGE_TO_ANALYSIS.get(step.name)
@@ -573,11 +600,22 @@ def run_pipeline(
                 session.commit()
             executed.append(step.name)
             step.run(context)
+    except PipelineCancelled:
+        session.rollback()
+        repository.stage = None
+        repository.status = TaskStatus.CANCELED.value
+        session.commit()
+        raise
     except Exception:
         session.rollback()
         repository.status = TaskStatus.FAILED.value
         session.commit()
         raise
+
+    # 最后一个阶段执行期间也可能被取消，收尾前再确认一次
+    session.refresh(repository)
+    if repository.status == TaskStatus.CANCELED.value:
+        raise PipelineCancelled
 
     repository.stage = None
     repository.status = TaskStatus.DONE.value

@@ -8,6 +8,7 @@
 
 import { render } from "@testing-library/react";
 import type { RenderResult } from "@testing-library/react";
+import { App as AntApp } from "antd";
 import type { ReactElement } from "react";
 
 import {
@@ -42,7 +43,11 @@ export function renderWithState(
   resetConsole(initial);
   // 先写进 URL，页面挂载时读到的就是这份状态
   writeConsoleState(initial, "replace");
-  return render(ui);
+  // 包一层 antd 的 App：页面里 `AntApp.useApp()` 拿到的 message / modal
+  // 依赖这个 context，不包的话在测试里是 undefined，
+  // 调用 `message.success(...)` 会直接抛 "not a function"。
+  // 真实入口（main.tsx → App.tsx）本来就包了这一层，测试跟上才算同一环境。
+  return render(<AntApp>{ui}</AntApp>);
 }
 
 /** 读当前地址栏里的状态，断言「点击后 URL 变成什么」时用。 */

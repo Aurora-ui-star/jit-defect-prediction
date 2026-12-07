@@ -8,18 +8,22 @@ export const REPO_STATUS_LABELS: Record<RepoStatus, string> = {
   RUNNING: "解析中",
   DONE: "已完成",
   FAILED: "失败",
+  // 用户自己点停止的结果，不能写成「失败」——那会让人以为系统出错了
+  CANCELED: "已取消",
 };
 
 /**
  * 状态对应的样式类名。
  * RUNNING 复用 tag-medium（进行中，需等待），DONE 复用 tag-low（正常完成），
  * FAILED 复用 tag-high（异常，需关注）。
+ * CANCELED 用中性灰：既不是成功也不是故障，继续用 tag-queued 那种安静的颜色。
  */
 export const REPO_STATUS_CLASS: Record<RepoStatus, string> = {
   QUEUED: "tag-queued",
   RUNNING: "tag-medium",
   DONE: "tag-low",
   FAILED: "tag-high",
+  CANCELED: "tag-queued",
 };
 
 /** 尚未进入终态的状态；处于这些状态时页面需要继续轮询。 */

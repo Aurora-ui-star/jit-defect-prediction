@@ -128,6 +128,39 @@ def test_distribution_unknown_feature(client, session: Session) -> None:
     assert response.json()["code"] == "FEATURE_UNKNOWN"
 
 
+def test_stats_counts_missing_and_drop_missing(client, session: Session) -> None:
+    repository = RepositoryRepo(session).upsert("https://github.com/demo/missing-feature")
+    session.commit()
+    for index in range(2):
+        commit = Commit(
+            repository_id=repository.id,
+            commit_hash=f"{800 + index:040x}",
+            author="alice",
+            committed_at=datetime(2026, 4, index + 1),
+            is_defect_introducing=index % 2 == 0,
+        )
+        session.add(commit)
+        session.flush()
+        vector = FeatureVector(commit_id=commit.id, f5_la=10 + index)
+        session.add(vector)
+        session.flush()
+        if index == 0:
+            # 列默认值会把 None 变成 0，插入后再置空才是真正的缺失
+            vector.f5_la = None
+    session.commit()
+
+    before = client.get(f"/api/v1/repositories/{repository.id}/sample-stats").json()["data"]
+    assert before["missing"] == 1
+
+    cleaned = client.post(
+        f"/api/v1/repositories/{repository.id}/clean",
+        json={"steps": ["drop_missing"]},
+    ).json()["data"]
+
+    assert cleaned["before"]["total"] == 2
+    assert cleaned["after"]["total"] == 1
+
+
 def test_clean_unknown_repository(client) -> None:
     response = client.post("/api/v1/repositories/9999/clean", json={"steps": ["dedupe"]})
 

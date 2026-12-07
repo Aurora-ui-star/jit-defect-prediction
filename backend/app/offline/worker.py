@@ -22,7 +22,7 @@ from app.db.session import SessionLocal
 from app.models.feature_vector import FeatureSet
 from app.models.repository import AnalysisStage, Repository, TaskStatus
 from app.offline.ingest import CloneError, clone_repository
-from app.offline.pipeline import PipelineConfig, run_pipeline
+from app.offline.pipeline import PipelineCancelled, PipelineConfig, run_pipeline
 from app.offline.semantic import CodeEncoder
 from app.offline.sync import sync_all
 from app.repositories import CommitRepo
@@ -117,6 +117,12 @@ def run_once(
         logger.exception("仓库 %s 克隆失败", repository.id)
         _mark_failed(session, repository)
         return WorkerResult(repository.id, TaskStatus.FAILED.value, 0)
+    except PipelineCancelled:
+        # 用户取消：保留已入库的数据，不把任务判成失败
+        session.rollback()
+        commits = CommitRepo(session).count_by_repository(repository.id)
+        logger.info("仓库 %s 分析已取消，保留 %d 条提交", repository.id, commits)
+        return WorkerResult(repository.id, TaskStatus.CANCELED.value, commits)
     except Exception:  # noqa: BLE001 - worker 不能因单个任务失败而退出
         logger.exception("仓库 %s 分析失败", repository.id)
         _mark_failed(session, repository)

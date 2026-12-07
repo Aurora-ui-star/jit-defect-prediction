@@ -1,12 +1,22 @@
-import { Button, Form, Input } from "antd";
+import { Button, Form, Input, Select } from "antd";
 
+import {
+  FEATURE_SET_CHOICES,
+  FEATURE_SET_DESCRIPTIONS,
+} from "../utils/featureSet";
+import type { FeatureSetChoice } from "../utils/featureSet";
+import { LabelWithTip } from "./HelpTip";
 import { MAX_COMMITS_RANGE } from "../utils/repositories";
 import type { RepositoryFormErrors } from "../utils/repositories";
 
 interface RepositoryFormProps {
   submitting: boolean;
   /** 提交接入表单；由父组件负责实际请求与校验结果回填 */
-  onSubmit: (input: { url: string; maxCommits: string }) => void;
+  onSubmit: (input: {
+    url: string;
+    maxCommits: string;
+    featureSets: FeatureSetChoice[];
+  }) => void;
   /** 后端返回的字段级错误，优先于本地校验展示 */
   serverErrors?: RepositoryFormErrors;
   /** 非字段级错误（如网络失败）的整体提示 */
@@ -25,7 +35,11 @@ export function RepositoryForm({
   serverErrors,
   errorMessage,
 }: RepositoryFormProps) {
-  const [form] = Form.useForm<{ url: string; maxCommits: string }>();
+  const [form] = Form.useForm<{
+    url: string;
+    maxCommits: string;
+    featureSets: FeatureSetChoice[];
+  }>();
 
   return (
     <Form
@@ -33,9 +47,13 @@ export function RepositoryForm({
       layout="vertical"
       colon={false}
       requiredMark={false}
-      initialValues={{ url: "", maxCommits: "" }}
+      initialValues={{ url: "", maxCommits: "", featureSets: ["kamei14"] }}
       onFinish={(values) =>
-        onSubmit({ url: values.url ?? "", maxCommits: values.maxCommits ?? "" })
+        onSubmit({
+          url: values.url ?? "",
+          maxCommits: values.maxCommits ?? "",
+          featureSets: (values.featureSets ?? []) as FeatureSetChoice[],
+        })
       }
       className="repo-form"
     >
@@ -68,6 +86,47 @@ export function RepositoryForm({
           allowClear
           autoComplete="off"
           inputMode="numeric"
+        />
+      </Form.Item>
+
+      {/* 特征集：接入时勾选，之后这个仓库的训练与数据集只用勾过的这几档。
+          放在接入环节而不是训练页，是为了让口径在仓库级别固定下来 —— 
+          同一个仓库先后用不同特征集训练，模型之间就没法比了。
+          多选的意义：同时勾「仅 14 维」和「14 维 + 语义」，就能在同一批样本上
+          做消融对比，比接入两个一模一样的仓库干净得多。 */}
+      <Form.Item
+        label={
+          <LabelWithTip label="特征集" title="可以多选，选定后不能改">
+            <p>
+              决定这个仓库能用哪几套特征训练。<strong>可以多选</strong>，
+              选定后训练页与数据集页只在这几档之间切换，不会再出现别的口径。
+            </p>
+            <ul>
+              {FEATURE_SET_CHOICES.map((choice) => (
+                <li key={choice.value}>
+                  <strong>{choice.label}</strong>：{FEATURE_SET_DESCRIPTIONS[choice.value]}
+                </li>
+              ))}
+            </ul>
+            <p>
+              想对比「加了语义特征到底有没有用」，把前两档一起勾上就行：
+              同一批样本、同一个训练集切分，只有特征不同，差异才说明是特征带来的。
+            </p>
+            <p>选定后不可更改；要换口径请重新接入一个仓库。</p>
+          </LabelWithTip>
+        }
+        name="featureSets"
+        className="repo-form-featureset-item"
+        rules={[
+          { required: true, message: "至少选一档特征集", type: "array", min: 1 },
+        ]}
+      >
+        <Select
+          aria-label="特征集"
+          mode="multiple"
+          style={{ width: "100%" }}
+          placeholder="至少选一档"
+          options={FEATURE_SET_CHOICES}
         />
       </Form.Item>
 

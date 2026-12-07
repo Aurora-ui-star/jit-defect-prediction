@@ -22,6 +22,7 @@ from app.models.model_run import ModelRun
 from app.models.prediction import Prediction
 from app.repositories import CommitRepo, PredictionRepo
 from app.repositories.feature_vector import FeatureVectorRepo
+from app.services.model_scope import scope_of
 
 #: 列表排序方式：按缺陷概率降序（默认）或按提交时间降序。
 SORT_RISK_DESC = "risk_desc"
@@ -99,10 +100,12 @@ def resolve_review_model(session: Session, repository_id: int) -> ResolvedModel 
         .limit(1)
     ).first()
     if latest is not None:
+        # 仓库内模型按归属区分 repo / cross；repository_id 为空时用统一口径区分
+        # 全局兜底模型（global）与公开数据集模型（dataset）。
         if latest.repository_id == repository_id:
             scope = "repo"
         elif latest.repository_id is None:
-            scope = "global"
+            scope = scope_of(latest)
         else:
             scope = "cross"
         return ResolvedModel(latest, scope)

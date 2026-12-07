@@ -85,6 +85,13 @@ class ModelRun(Base):
     #: PENDING / RUNNING / DONE / FAILED
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="DONE")
     error: Mapped[str | None] = mapped_column(Text)
+    #: 评估完成时间；为空表示还没在评估页确认过。
+    #:
+    #: 训练只产出模型（predict_proba 可用、产物已落盘），指标要等用户到评估页
+    #: 点「开始评估」才算——训练完自动算一堆指标，用户既不知道这些数是什么口径，
+    #: 也不知道它们会不会影响已有结论。留成一次显式动作，责任边界才清楚。
+    #: 老数据在迁移时按 trained_at 回填，视为已评估，不必重新点一遍。
+    evaluated_at: Mapped[datetime | None] = mapped_column(DateTime)
 
     predictions: Mapped[list[Prediction]] = relationship(back_populates="model_run")
     epochs: Mapped[list[TrainingEpoch]] = relationship(

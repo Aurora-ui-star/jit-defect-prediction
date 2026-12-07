@@ -129,6 +129,19 @@ export function progressViewOf(
     return { shape: "failed", percent: null, detail: "可点「重新连接」重试", stale: false };
   }
 
+  /*
+   * 用户主动停止。
+   *
+   * 不能落到最后的「等待开始」分支——那是给排队中的仓库用的，
+   * 用户点了停止却看到「等待开始」会以为没停下来。
+   * 也不用 failed 形态（红色）：取消不是故障。
+   * 已经入库的提交是保留的，所以告诉用户停在哪一步、数据还在。
+   */
+  if (repo.status === "CANCELED") {
+    const kept = done > 0 ? `已入库 ${done} 条提交保留，可点「同步」继续` : "可点「同步」重新开始";
+    return { shape: "empty", percent: null, detail: kept, stale: false };
+  }
+
   if (repo.status === "RUNNING") {
     // 心跳过久未更新 → 提示可能停止。这是「有真实功能」的关键：
     // 只有百分比没有心跳，用户无法区分「慢」与「死」。

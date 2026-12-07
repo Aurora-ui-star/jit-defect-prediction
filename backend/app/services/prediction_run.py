@@ -25,6 +25,7 @@ from app.offline.pipeline import HISTORY_STEPS, history_windows, input_feature_n
 from app.offline.samples import Sample
 from app.repositories import FeatureVectorRepo
 from app.services.model_management import models_dir
+from app.services.model_scope import scope_of
 from app.services.thresholds import threshold_for
 
 
@@ -63,7 +64,10 @@ def run_prediction(session: Session, *, model_run_id: int, repository_id: int) -
             f"目标仓库没有特征集 {model.feature_set} 的数据，无法用该模型预测",
         )
 
-    wants_semantic = model.feature_set == FeatureSet.KAMEI14_SEMANTIC.value
+    wants_semantic = model.feature_set in {
+        FeatureSet.SEMANTIC.value,
+        FeatureSet.KAMEI14_SEMANTIC.value,
+    }
     semantic_dim = next(
         (len(vector.semantic_vector) for vector, _ in vectors if vector.semantic_vector), None
     )
@@ -84,12 +88,20 @@ def run_prediction(session: Session, *, model_run_id: int, repository_id: int) -
         if wants_semantic and not vector.semantic_vector:
             continue
         row: list[float] = []
+        missing_feature = False
         for name in names:
             column = FEATURE_TO_COLUMN.get(name)
             if column is not None:
-                row.append(float(getattr(vector, column)))
+                value = getattr(vector, column)
+                # 缺失特征不能当 0 喂模型：跳过该提交，计入 skipped
+                if value is None:
+                    missing_feature = True
+                    break
+                row.append(float(value))
             else:
                 row.append(float(vector.semantic_vector[int(name[1:])]))
+        if missing_feature:
+            continue
         commit_ids.append(commit.id)
         features.append(row)
         history.append(windows.get(commit.commit_hash, pad))
@@ -110,11 +122,14 @@ def run_prediction(session: Session, *, model_run_id: int, repository_id: int) -
         threshold=threshold,
     )
 
-    scope = (
-        "repo"
-        if model.repository_id == repository.id
-        else ("global" if model.repository_id is None else "cross")
-    )
+    # 仓库内模型按归属区分 repo / cross；repository_id 为空时交给 scope_of，
+    # 区分全局兜底模型（global）与公开数据集训练出的模型（dataset）。
+    if model.repository_id == repository.id:
+        scope = "repo"
+    elif model.repository_id is None:
+        scope = scope_of(model)
+    else:
+        scope = "cross"
     return {
         "model_run_id": model.id,
         "model_name": model.name,

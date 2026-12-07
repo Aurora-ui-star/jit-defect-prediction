@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Path, Query, status
@@ -15,6 +16,7 @@ from app.api.v1.serializers import iso_utc
 from app.core.config import get_settings
 from app.core.errors import ApiError, ErrorCode, success
 from app.db.session import get_db
+from app.models.feature_vector import FeatureSet
 from app.models.prediction import RiskLevel
 from app.models.repository import Repository, TaskStatus
 from app.repositories import PredictionRepo
@@ -27,7 +29,7 @@ router = APIRouter(tags=["repositories"])
 
 DbSession = Annotated[Session, Depends(get_db)]
 
-TaskStatusLiteral = Literal["QUEUED", "RUNNING", "DONE", "FAILED"]
+TaskStatusLiteral = Literal["QUEUED", "RUNNING", "DONE", "FAILED", "CANCELED"]
 
 
 class CreateRepositoryRequest(BaseModel):
@@ -41,6 +43,29 @@ class CreateRepositoryRequest(BaseModel):
     url: str = Field(max_length=255)
     # 与《产品设计文档》一致：上限 10000 条（前端输入框同样限制在 100~10000）
     max_commits: int | None = Field(default=None)
+    #: 接入时选定的特征集，可多选；不传按 kamei14（老客户端与老数据都落到这一档）
+    feature_sets: list[str] | None = Field(default=None)
+
+
+def _normalize_feature_sets(values: list[str] | None) -> list[str]:
+    """校验并规范化用户勾选的特征集。
+
+    - 不传或空列表 → 默认 kamei14（老客户端不该因为这个新字段而失效）
+    - 去重并保持用户勾选的顺序，方便回显时顺序稳定
+    - 出现未知取值直接报错，而不是静默丢掉：用户勾了三档结果只生效两档，
+      比报错更难查
+    """
+    known = {item.value for item in FeatureSet}
+    if not values:
+        return [FeatureSet.KAMEI14.value]
+    deduped = list(dict.fromkeys(value for value in values if value))
+    unknown = [value for value in deduped if value not in known]
+    if unknown:
+        raise ApiError(
+            ErrorCode.TRAIN_CONFIG_INVALID,
+            "未知特征集：" + "、".join(unknown),
+        )
+    return deduped or [FeatureSet.KAMEI14.value]
 
 
 def _repository_payload(repo: Repository, *, commits: int = 0, high_risk_commits: int = 0) -> dict:
@@ -71,6 +96,7 @@ def _repository_payload(repo: Repository, *, commits: int = 0, high_risk_commits
         "url": repo.url,
         "default_branch": repo.default_branch,
         "max_commits": repo.max_commits,
+        "feature_sets": list(repo.feature_sets or []),
         "threshold": threshold,
         "status": task_status,
         "commits": commits,
@@ -110,11 +136,15 @@ def create_repository(payload: CreateRepositoryRequest, db: DbSession) -> dict:
     # 与《产品设计文档》一致：上限 10000 条，校验放在业务层以返回 400（而非 Pydantic 的 422）
     if payload.max_commits is not None and not 1 <= payload.max_commits <= 10000:
         raise ApiError(ErrorCode.MAX_COMMITS_OUT_OF_RANGE, "max_commits 需在 1~10000 之间")
+    feature_sets = _normalize_feature_sets(payload.feature_sets)
     result = register_repository(db, payload.url, max_commits=payload.max_commits)
     # 新仓库沿用当前全局阈值，避免新接入的仓库悄悄退回 0.5
     if result.repository.defect_threshold is None:
         result.repository.defect_threshold = current_threshold(db)
-        db.commit()
+    # 复用既有记录重新排队时也更新特征集：用户在接入表单里改过选择，
+    # 静默忽略会让他以为改了但实际没生效
+    result.repository.feature_sets = feature_sets
+    db.commit()
     return success(_repository_payload(result.repository))
 
 
@@ -182,6 +212,35 @@ def get_repository(
                 model_run_id=resolved.model.id if resolved is not None else None,
             ),
         )
+    )
+
+
+@router.post("/repositories/{repository_id}/cancel", summary="取消分析任务")
+def cancel_repository_analysis(
+    db: DbSession,
+    repository_id: Annotated[int, Path(ge=1, description="仓库标识")],
+) -> dict:
+    """取消排队中/运行中的分析任务，保留已入库的提交。
+
+    已经是终态（DONE / FAILED / CANCELED）时幂等返回当前状态，不报错；
+    worker 在每个阶段开始前检查状态，遇到 CANCELED 会保留已完成的数据并退出。
+    """
+    repository = db.get(Repository, repository_id)
+    if repository is None:
+        raise ApiError(ErrorCode.REPOSITORY_NOT_FOUND, f"仓库 {repository_id} 不存在")
+
+    kept_commits = commit_count(db, repository.id)
+    if repository.status in {TaskStatus.QUEUED.value, TaskStatus.RUNNING.value}:
+        repository.status = TaskStatus.CANCELED.value
+        repository.stage = None
+        repository.progress_updated_at = datetime.now(UTC).replace(tzinfo=None)
+        db.commit()
+    return success(
+        {
+            "repository_id": repository.id,
+            "status": repository.status,
+            "kept_commits": kept_commits,
+        }
     )
 
 

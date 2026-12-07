@@ -96,7 +96,16 @@ export interface TrainingModelState {
   name: string;
   status: ModelTrainingStatus;
   error: string | null;
+  /**
+   * 指标；**未评估时为 null**。
+   *
+   * 训练只产出模型，不算指标。要看指标得去评估页点「开始评估」：
+   * 这样页面上每个数字都是用户确认过的，也知道是按哪条阈值算的。
+   */
   metrics: ModelMetrics | null;
+  /** 是否已在评估页确认过（与 `metrics === null` 同义，单独给出便于渲染） */
+  evaluated?: boolean;
+  evaluated_at?: string | null;
   history: EpochPoint[];
   is_active: boolean;
 }

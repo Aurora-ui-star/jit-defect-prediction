@@ -318,7 +318,7 @@ describe("DashboardPage —— 按模块的风险分布（任务 8.7）", () => 
     expect(screen.queryByTestId("module-chart")).toBeNull();
   });
 
-  it("无生效模型时给出提示，而不是通用错误", async () => {
+  it("还没有预测结果时给出提示并给出去预测的入口", async () => {
     vi.stubGlobal("fetch", (input: string) => {
       const url = String(input);
       if (url.includes("/risk-distribution")) {
@@ -353,7 +353,11 @@ describe("DashboardPage —— 按模块的风险分布（任务 8.7）", () => 
 
     renderWithState(<DashboardPage />, { view: "dashboard", repo: 1 });
 
-    expect(await screen.findByText(/尚无生效模型，无法统计各模块的风险分布/)).toBeTruthy();
+    // 文案要说准原因：没跑过预测，而不是「训练没完成」或「没有生效模型」
+    expect(
+      await screen.findByText(/该仓库还没有跑过预测，无法统计各模块的风险分布/),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "去预测" })).toBeTruthy();
   });
 
   it("响应缺少 modules 字段时不白屏（滚动发布兼容）", async () => {

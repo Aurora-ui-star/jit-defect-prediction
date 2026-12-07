@@ -43,7 +43,13 @@ export interface RiskListQuery {
 }
 
 /** 离线分析任务状态，取值与后端 `TaskStatus` 一致。 */
-export type RepoStatus = "QUEUED" | "RUNNING" | "DONE" | "FAILED";
+/**
+ * 仓库分析状态。
+ *
+ * `CANCELED` 是用户主动停止的结果，与 `FAILED` 不同：失败是系统出错，
+ * 取消是人的决定，两者在界面上的措辞与颜色必须能分开。
+ */
+export type RepoStatus = "QUEUED" | "RUNNING" | "DONE" | "FAILED" | "CANCELED";
 
 /** 分析过程中可被观测到的阶段（与后端 AnalysisStage 一致）。 */
 export type AnalysisStage = "CLONE" | "PARSE";
@@ -75,6 +81,14 @@ export interface Repository {
   progress_updated_at: string | null;
   /** 缺陷阈值：概率 ≥ 该值判为有缺陷；未配置时为 null，表示沿用全局 0.5 */
   threshold?: number | null;
+  /**
+   * 接入这个仓库时勾选的特征集（可多选）。
+   *
+   * 训练页与数据集页只提供这几档，避免同一个仓库先后用别的特征集训练，
+   * 模型之间的口径对不上。
+   * 老仓库没有该字段时按 kamei14 处理。
+   */
+  feature_sets?: string[] | null;
 }
 
 /** API-02 的分页响应数据。 */
@@ -90,6 +104,12 @@ export interface CreateRepositoryRequest {
   url: string;
   /** 省略时由后端使用默认值 2000 */
   max_commits?: number;
+  /**
+   * 接入时勾选的特征集（可多选），之后这个仓库的训练与数据集只提供这几档。
+   * 同时勾「仅 14 维」和「14 维 + 语义」，就能在同一个仓库上做消融对比。
+   * 省略或空数组时后端按 kamei14 处理，保持对老调用方的兼容。
+   */
+  feature_sets?: string[];
 }
 
 /** API-04 中的单条风险因素（由后端把 top_factors 的 JSON 转为带说明的列表）。 */

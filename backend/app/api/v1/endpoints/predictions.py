@@ -9,7 +9,7 @@ import io
 import logging
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Path, Query
+from fastapi import APIRouter, Depends, File, Form, Path, Query, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -45,6 +45,7 @@ from app.services.prediction import (
     resolve_review_model,
 )
 from app.services.prediction_run import run_prediction
+from app.services.prediction_upload import predict_from_csv
 from app.services.risk_export import export_risk_list
 
 router = APIRouter(tags=["predictions"])
@@ -208,9 +209,28 @@ def _cached_attributions(prediction: Prediction) -> dict[str, list[dict[str, Any
 def _feature_names_for(run: ModelRun, vector) -> list[str]:
     """按模型的特征集决定输入列序；语义特征集缺语义向量时给出可诊断的原因。"""
     semantic_dim = len(vector.semantic_vector or [])
-    if run.feature_set == FeatureSet.KAMEI14_SEMANTIC.value and semantic_dim == 0:
+    if (
+        run.feature_set
+        in {
+            FeatureSet.SEMANTIC.value,
+            FeatureSet.KAMEI14_SEMANTIC.value,
+        }
+        and semantic_dim == 0
+    ):
         raise ValueError("生效模型使用语义特征集，但该提交没有语义向量")
     return input_feature_names(run.feature_set, semantic_dim)
+
+
+def _attribution_row(names: list[str], vector) -> list[float]:
+    """按列序从特征向量取一行输入：专家列取列值，语义列取向量对应维度。"""
+    row: list[float] = []
+    for name in names:
+        column = FEATURE_TO_COLUMN.get(name)
+        if column is not None:
+            row.append(float(getattr(vector, column)))
+        else:
+            row.append(float(vector.semantic_vector[int(name[1:])]))
+    return row
 
 
 def _compute_attribution(
@@ -235,12 +255,13 @@ def _compute_attribution(
     names = _feature_names_for(run, current)
 
     def row_of(vector) -> list[float]:
-        values = [float(getattr(vector, column)) for column in FEATURE_TO_COLUMN.values()]
-        values.extend(float(value) for value in (vector.semantic_vector or []))
-        return values[: len(names)]
+        return _attribution_row(names, vector)
 
     background: list[list[float]] = []
-    wants_semantic = run.feature_set == FeatureSet.KAMEI14_SEMANTIC.value
+    wants_semantic = run.feature_set in {
+        FeatureSet.SEMANTIC.value,
+        FeatureSet.KAMEI14_SEMANTIC.value,
+    }
     for item in repo.list_by_repository(commit.repository_id):
         if len(background) >= BACKGROUND_SAMPLES:
             break
@@ -387,6 +408,20 @@ def run_prediction_endpoint(payload: RunPredictionRequest, db: DbSession) -> dic
             repository_id=payload.repository_id,
         )
     )
+
+
+@router.post("/predictions/upload", summary="用 CSV 提交清单预测")
+async def predict_upload_endpoint(
+    db: DbSession,
+    file: Annotated[UploadFile, File(description="CSV：commit_hash + Kamei 14 维特征")],
+    model_run_id: Annotated[int, Form(ge=1, description="模型标识")],
+) -> dict:
+    """用 CSV 里的提交与 14 维特征做预测，不写入数据库。
+
+    只支持 Kamei 14 维特征的模型；语义特征无法从 CSV 提供，返回 FEATURE_SET_MISMATCH。
+    """
+    content = await file.read()
+    return success(predict_from_csv(db, model_run_id=model_run_id, content=content))
 
 
 __all__ = ["AttributionMethodLiteral", "RiskLevelLiteral", "SortLiteral", "router"]

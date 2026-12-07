@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.commit import Commit
@@ -83,6 +84,35 @@ def test_train_global_model(client, session, tmp_path, monkeypatch) -> None:
     assert session.get(ModelRun, repo_model.id).is_active is True
 
 
+def test_train_global_model_uses_requested_repositories_and_hyperparams(
+    client, session, tmp_path, monkeypatch
+) -> None:
+    """全局训练只使用指定仓库，并把仓库范围与超参记录到模型配置。"""
+    pytest.importorskip("sklearn", reason='需要机器学习依赖：pip install -e ".[ml]"')
+    monkeypatch.setenv("JIT_MODELS_DIR", str(tmp_path))
+    repositories = _seed_repos(session, repos=3, per_repo=80)
+    selected = [repositories[0].id, repositories[1].id]
+
+    response = client.post(
+        "/api/v1/models/global",
+        json={
+            "models": ["logistic"],
+            "repository_ids": selected,
+            "hyperparams": {"logistic": {"C": 0.5}},
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    session.expire_all()
+    run = session.scalars(select(ModelRun).where(ModelRun.batch_id == data["batch_id"])).first()
+    assert run is not None
+    assert run.config["repository_ids"] == selected
+    assert run.config["hyperparams"]["logistic"]["C"] == 0.5
+    # 两个仓库 160 条样本，8:2 切分
+    assert run.config["split"] == {"train_samples": 128, "test_samples": 32}
+
+
 def test_train_global_model_rejects_unknown_model(client, session) -> None:
     _seed_repos(session)
 
@@ -136,6 +166,40 @@ def test_risk_list_marks_global_scope(client, session: Session) -> None:
 
     assert data["model_scope"] == "global"
     assert data["total"] == 1
+
+
+def test_risk_list_marks_dataset_scope(client, session: Session) -> None:
+    """数据集模型产出的预测，作用域必须是 dataset，而不是 global。"""
+    repository = RepositoryRepo(session).upsert("https://github.com/apache/activemq")
+    session.commit()
+    commit = Commit(
+        repository_id=repository.id,
+        commit_hash="d" * 40,
+        author="dave",
+        committed_at=datetime(2026, 1, 4),
+    )
+    model = ModelRun(
+        name="dataset-logistic-a",
+        model_type="logistic",
+        repository_id=None,
+        config={"scope": "dataset", "dataset_key": "upload-demo"},
+        auc=0.8,
+    )
+    session.add_all([commit, model])
+    session.flush()
+    session.add(
+        Prediction(
+            commit_id=commit.id,
+            model_run_id=model.id,
+            risk_probability=0.7,
+            risk_level="HIGH",
+        )
+    )
+    session.commit()
+
+    data = client.get(f"/api/v1/repositories/{repository.id}/predictions").json()["data"]
+
+    assert data["model_scope"] == "dataset"
 
 
 def test_risk_list_marks_repo_scope(client, session: Session) -> None:
