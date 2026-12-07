@@ -54,6 +54,7 @@ def register_repository(
     url: str,
     *,
     max_commits: int | None = None,
+    owner_id: int | None = None,
 ) -> RegistrationResult:
     """接入一个仓库（3.1 / 3.2）：校验 → 查重 → 置 QUEUED → 投递任务。
 
@@ -61,22 +62,34 @@ def register_repository(
     - 上限越界 → MAX_COMMITS_OUT_OF_RANGE
     - 已存在且正在分析 → REPO_ALREADY_ANALYZING
     - 已存在但非运行中 → 复用记录并重新排队（reused=True）
+
+    `owner_id` 是接入者；两个账号接入同一个地址会各自得到一条记录。
     """
     checked_url = validate_url(url)
     limit = validate_max_commits(max_commits)
 
     repo_repo = RepositoryRepo(session)
-    existing = repo_repo.get_by_url(checked_url)
+    existing = repo_repo.get_by_url(checked_url, owner_id)
     if existing is not None:
         if existing.status == TaskStatus.RUNNING.value:
             raise ApiError(ErrorCode.REPO_ALREADY_ANALYZING)
-        updated = repo_repo.upsert(checked_url, max_commits=limit, status=TaskStatus.QUEUED.value)
+        updated = repo_repo.upsert(
+            checked_url,
+            owner_id=owner_id,
+            max_commits=limit,
+            status=TaskStatus.QUEUED.value,
+        )
         session.commit()
         session.refresh(updated)
         dispatch_analysis(updated)
         return RegistrationResult(repository=updated, reused=True)
 
-    created = repo_repo.upsert(checked_url, max_commits=limit, status=TaskStatus.QUEUED.value)
+    created = repo_repo.upsert(
+        checked_url,
+        owner_id=owner_id,
+        max_commits=limit,
+        status=TaskStatus.QUEUED.value,
+    )
     session.commit()
     session.refresh(created)
     dispatch_analysis(created)
@@ -98,6 +111,7 @@ def list_repositories(
     page: int = 1,
     size: int | None = None,
     status: str | None = None,
+    owner_id: int | None = None,
 ) -> tuple[list[Repository], int]:
     """分页查询仓库列表，按 created_at 倒序（API-02）。
 
@@ -109,7 +123,9 @@ def list_repositories(
 
     repo_repo = RepositoryRepo(session)
     offset = (page - 1) * page_size
-    items, total = repo_repo.page_recent(status=status, offset=offset, limit=page_size)
+    items, total = repo_repo.page_recent(
+        status=status, offset=offset, limit=page_size, owner_id=owner_id
+    )
     return items, total
 
 

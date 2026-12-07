@@ -75,7 +75,7 @@ def test_prune_keeps_active_latest_and_best(session: Session, models_dir: Path) 
     removed = prune_models(session)
 
     assert removed == 2
-    kept = {model.name for model in session.query(ModelRun).all()}
+    kept = {model.name for model in session.query(ModelRun).filter(ModelRun.deleted_at.is_(None))}
     assert kept == {"active", "latest", "best"}
     assert artifacts[low.id].exists() is False
     assert artifacts[lower.id].exists() is False
@@ -101,6 +101,6 @@ def test_prune_without_batch_keeps_active_and_best(session: Session, models_dir:
     worse_two = _model(session, name="worse-2", auc=0.40, trained_at=base)
 
     assert prune_models(session) == 2
-    kept = {model.name for model in session.query(ModelRun).all()}
+    kept = {model.name for model in session.query(ModelRun).filter(ModelRun.deleted_at.is_(None))}
     assert kept == {active.name, best.name}
     assert worse_one.id is not None and worse_two.id is not None

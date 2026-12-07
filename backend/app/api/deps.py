@@ -11,6 +11,7 @@ from app.core.errors import ApiError, ErrorCode
 from app.core.security import parse_token
 from app.db.session import get_db
 from app.models.user import User
+from app.tenancy import Principal
 
 
 def get_current_user(
@@ -27,3 +28,15 @@ def get_current_user(
     if user is None:
         raise ApiError(ErrorCode.UNAUTHORIZED)
     return user
+
+
+def get_principal(user: Annotated[User, Depends(get_current_user)]) -> Principal:
+    """把登录用户包装成租户身份；接口层只依赖它来判断数据归属。"""
+    return Principal(user_id=user.id, is_admin=False)
+
+
+CurrentUser = Annotated[User, Depends(get_current_user)]
+PrincipalDep = Annotated[Principal, Depends(get_principal)]
+
+
+__all__ = ["CurrentUser", "PrincipalDep", "get_current_user", "get_principal"]

@@ -6,7 +6,17 @@ from datetime import datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from sqlalchemy import JSON, DateTime, Float, Integer, String, UniqueConstraint, func
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, BigIntPK
@@ -54,9 +64,15 @@ class Repository(Base):
     """一个待分析或已分析的公开 Git 仓库。"""
 
     __tablename__ = "repository"
-    __table_args__ = (UniqueConstraint("url", name="uq_repository_url"),)
+    __table_args__ = (UniqueConstraint("owner_id", "url", name="uq_repository_owner_url"),)
 
     id: Mapped[int] = mapped_column(BigIntPK, primary_key=True, autoincrement=True)
+    #: 归属账号。接口层写入时必填；历史上已存在的数据由迁移 0028 回填。
+    #: 列本身保持可空，是为了让 worker 等无登录上下文的内部链路仍能读写，
+    #: 归属校验由接口层与仓储层的作用域函数统一把关。
+    owner_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("user.id", ondelete="CASCADE"), index=True
+    )
     #: 用户可见的独立序号；与数据库主键解耦，删除仓库后也不复用、不重排。
     sequence_no: Mapped[int | None] = mapped_column(Integer, unique=True, index=True)
     url: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -76,6 +92,13 @@ class Repository(Base):
     progress_done: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     progress_total: Mapped[int | None] = mapped_column(Integer)
     progress_updated_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+    # ---- worker 租约（P1 并发）----
+    # 多个 worker 抢同一个仓库时，靠「原子领取 + 租约」保证只有一个在跑；
+    # worker 崩溃后租约过期，任务才会被别的 worker 重新领取。
+    worker_id: Mapped[str | None] = mapped_column(String(64))
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
 
     # ---- 仓库级缺陷阈值（二分类） ----
     # 为空时沿用全局设置 JIT_DEFECT_THRESHOLD（默认 0.5）；

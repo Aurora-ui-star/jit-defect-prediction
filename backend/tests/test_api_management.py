@@ -49,7 +49,8 @@ def test_delete_model_removes_record_and_artifact(
 
     assert response.status_code == 200
     session.expire_all()
-    assert session.get(ModelRun, model_id) is None
+    stored = session.get(ModelRun, model_id)
+    assert stored is not None and stored.deleted_at is not None
     assert not artifact.exists()
 
 
@@ -66,7 +67,8 @@ def test_delete_active_model_is_allowed(client, session: Session, tmp_path, monk
 
     assert response.status_code == 200
     session.expire_all()
-    assert session.get(ModelRun, model_id) is None
+    stored = session.get(ModelRun, model_id)
+    assert stored is not None and stored.deleted_at is not None
 
 
 def test_delete_active_model_promotes_successor(

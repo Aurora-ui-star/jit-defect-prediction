@@ -125,7 +125,7 @@ def test_list_samples_returns_commit_time_and_features(client, session) -> None:
     assert first["features"] == {"f1_ns": 3.0, "f5_la": 12.0}
     assert second["author"] is None
     assert second["committed_at"] is None
-    assert second["features"] is None
+    assert second["features"] == {}
 
 
 def test_upload_reads_author_column(client) -> None:

@@ -254,6 +254,7 @@ def _batch_payload(session: Session, runs: list[ModelRun]) -> dict:
     return {
         "batch_id": runs[0].batch_id if runs else None,
         "repository_id": runs[0].repository_id if runs else None,
+        "owner_id": runs[0].owner_id if runs else None,
         "status": status,
         "message": next((run.error for run in runs if run.error), None),
         "config": config,
@@ -508,6 +509,11 @@ def start_training(
             f"该仓库已有训练批次 {running.batch_id} 正在进行",
         )
 
+    # 队列模式与线程模式共用一张任务表；并发上限按账号和全库各算一次
+    from app.services import training_jobs
+
+    training_jobs.check_concurrency(session, repository.owner_id)
+
     prep = _prepare(session, repository, config)
 
     batch_id = uuid.uuid4().hex
@@ -523,11 +529,25 @@ def start_training(
             status="PENDING",
         )
         session.add(run)
+        run.owner_id = repository.owner_id
         runs[model_type] = run
     session.flush()
+    training_jobs.enqueue_job(
+        session,
+        batch_id=batch_id,
+        kind="repo",
+        owner_id=repository.owner_id,
+        repository_id=repository.id,
+        payload={"feature_set": config["feature_set"], "models": config["models"]},
+    )
     session.commit()
 
     if background:
+        from app.core.config import get_settings
+
+        if get_settings().training_execution == "queue":
+            # 交给 `python -m app.offline.train_worker` 领取执行
+            return _batch_payload(session, list(runs.values()))
         threading.Thread(target=_run_batch, args=(batch_id, prep, config), daemon=True).start()
         return _batch_payload(session, list(runs.values()))
 
@@ -711,6 +731,28 @@ def recover_interrupted_batches() -> int:
         if rows:
             session.commit()
         return len(rows)
+
+
+def execute_batch(session: Session, batch_id: str) -> None:
+    """按 batch_id 重放一次训练：从数据库恢复配置与仓库，重新准备数据后执行。
+
+    队列模式的执行器用它跑任务；线程模式仍走 `_run_batch`（prep 已在内存里）。
+    """
+    runs = {
+        run.model_type: run
+        for run in session.scalars(select(ModelRun).where(ModelRun.batch_id == batch_id))
+    }
+    if not runs:
+        raise RuntimeError(f"批次 {batch_id} 没有模型记录")
+    first = next(iter(runs.values()))
+    config = first.config or {}
+    if first.repository_id is None:
+        raise RuntimeError(f"批次 {batch_id} 不支持队列执行（缺少仓库）")
+    repository = session.get(Repository, first.repository_id)
+    if repository is None:
+        raise RuntimeError(f"批次 {batch_id} 的仓库已删除")
+    prep = _prepare(session, repository, config)
+    _execute(session, runs, config, prep)
 
 
 def get_batch(session: Session, batch_id: str) -> dict:

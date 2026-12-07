@@ -100,6 +100,7 @@ def import_csv_samples(
     name: str,
     source: str | None,
     content: bytes,
+    owner_id: int | None = None,
 ) -> tuple[Dataset, QualityReport]:
     """解析 CSV 并落库，返回数据集记录与质量报告。"""
     if len(content) > MAX_UPLOAD_BYTES:
@@ -206,6 +207,7 @@ def import_csv_samples(
         label_scheme=layout.label_column,
         sample_count=report.valid,
         quality_note=report.note,
+        owner_id=owner_id,
     )
     session.add(dataset)
     session.flush()
