@@ -370,8 +370,8 @@ describe("RiskListPage —— 筛选与排序", () => {
     });
     expect(lastCall(calls)).toContain("page=1");
     // jsdom 下 antd 表格 + 下拉的交互较重（含 getComputedStyle 开销），
-    // 该用例本地约 2.5s、CI 慢机上易贴近默认 5s 上限而偶发超时，故放宽到 10s。
-  }, 10000);
+    // 该用例本地约 2.5s、CI 慢机上易贴近默认 5s 上限而偶发超时，故放宽到 20s。
+  }, 20000);
 
   it("切换排序方式后下发对应的 sort 值", async () => {
     const calls = stubFetch(riskPage());
