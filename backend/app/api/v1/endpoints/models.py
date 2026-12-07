@@ -19,6 +19,7 @@ from app.db.session import get_db
 from app.models.model_run import ModelRun
 from app.services.dataset_model import start_dataset_training
 from app.services.global_model import train_global_model
+from app.services.model_evaluation import evaluate_model
 from app.services.model_management import delete_model
 from app.services.model_metrics import metrics_for_run
 from app.services.model_runs import list_model_evaluations
@@ -104,6 +105,9 @@ def _model_payload(
     payload["scope"] = scope_of(model)
     payload["dataset_key"] = dataset_key_of(model)
     payload["batch_id"] = model.batch_id
+    # 未评估的模型指标列都是 null；单独给个时间戳，前端据此区分
+    # 「还没评估」与「评估了但算不出指标」
+    payload["evaluated_at"] = _iso(model.evaluated_at)
     return payload
 
 
@@ -180,6 +184,22 @@ class DatasetTrainRequest(BaseModel):
 def train_dataset(payload: DatasetTrainRequest, db: DbSession) -> dict:
     """用数据集自带特征训练模型，产物作为跨仓库模型登记（不自动生效）。"""
     return success(start_dataset_training(db, payload.model_dump()))
+
+
+@router.post("/models/{model_run_id}/evaluate", summary="评估模型")
+def evaluate_model_endpoint(model_run_id: Annotated[int, Path(ge=1)], db: DbSession) -> dict:
+    """按仓库当前缺陷阈值评估模型，把指标写回记录（API-06 的补充）。
+
+    训练只产出模型，不算指标。用户到评估页点「开始评估」才调这个接口：
+    这样页面上的每个数字都是他确认过的，也知道是按哪条阈值算的。
+
+    可重复调用：输入只有训练时留存的测试集打分，同一份数据反复评估结果一致；
+    调过阈值后重新评估，F1 / Precision / Recall 会跟着变。
+    """
+    run = db.get(ModelRun, model_run_id)
+    if run is None:
+        raise ApiError(ErrorCode.MODEL_RUN_NOT_FOUND)
+    return success(evaluate_model(db, run))
 
 
 @router.delete("/models/{model_run_id}", summary="删除模型记录")

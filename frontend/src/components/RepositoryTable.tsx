@@ -3,12 +3,7 @@ import type { ColumnsType } from "antd/es/table";
 
 import type { Repository, RepoStatus } from "../api/types";
 import { STATUS_COLOR } from "../theme/tokens";
-import {
-  EMPTY_MODEL_SUMMARY,
-  repoMilestones,
-  repoProgressPercent,
-} from "../utils/repositoryProgress";
-import type { RepoModelSummary } from "../utils/repositoryProgress";
+import { repoMilestones, repoProgressPercent } from "../utils/repositoryProgress";
 import { progressViewOf } from "../utils/analysisProgress";
 import { LabelWithTip } from "./HelpTip";
 import { formatDateTime } from "../utils/format";
@@ -31,13 +26,6 @@ interface RepositoryTableProps {
    * 传入新值即可让判断跟着走；测试里也能固定时间。
    */
   now?: number;
-  /**
-   * 每个仓库的模型汇总，用于算全流程进度。
-   *
-   * 由列表页一次性拉 `/models` 后按 repository_id 聚合再传进来，
-   * 避免每一行各发一次请求。
-   */
-  modelsByRepo?: Record<number, RepoModelSummary>;
 }
 
 /** 从仓库地址里取出 `owner/name`，作为主名称显示。 */
@@ -48,7 +36,7 @@ function repoSlug(url: string): string {
 }
 
 /**
- * 状态列：状态词 + 全流程进度。
+ * 状态列：状态词 + 分析进度。
  *
  * 只留一根进度条。原来这里还有一根解析进度（worker 节流写库的 `progress_*`），
  * 两根挨在一起时读起来像同一件事的两种画法，多数人分不清哪根是任务进度、
@@ -56,31 +44,23 @@ function repoSlug(url: string): string {
  * 其余状态都是满格或空条，占位远大于价值。
  *
  * 解析过程本身没有丢：状态词仍会显示排队中 / 解析中 / 已完成 / 失败，
- * 全流程进度里的第 2 步「解析完成」也直接反映这件事。真要追细节，
- * 点开全流程进度的弹层能看到每一步的达成条件。
+ * 分析进度里的第 2 步「解析完成」也直接反映这件事。真要追细节，
+ * 点开分析进度的弹层能看到每一步的达成条件。
  *
- * 全流程进度按仓库计算，跟着这一行走。挂在侧栏时是全站口径，
+ * 分析进度按仓库计算，跟着这一行走。挂在侧栏时是全站口径，
  * 看哪个仓库都显示同一个数字，看不出手上这个仓库走到哪。
  */
-function StatusCell({
-  repo,
-  now,
-  models,
-}: {
-  repo: Repository;
-  now: number;
-  models: RepoModelSummary;
-}) {
+function StatusCell({ repo, now }: { repo: Repository; now: number }) {
   const view = progressViewOf(repo, now);
-  const milestones = repoMilestones(repo, models);
+  const milestones = repoMilestones(repo);
   const percent = repoProgressPercent(milestones);
   const doneCount = milestones.filter((item) => item.done).length;
 
   const detail = (
     <div className="status-flow-detail">
       <p className="status-flow-detail-head">
-        全流程共 {milestones.length} 步，已完成 {doneCount} 步。
-        {percent === 100 ? "这个仓库的所有环节都已跑通。" : "每一步都按实际数据判定。"}
+        分析共 {milestones.length} 步，已完成 {doneCount} 步。
+        {percent === 100 ? "解析已完成，样本可以拿去训练。" : "每一步都按实际数据判定。"}
       </p>
       <ol className="status-flow-steps">
         {milestones.map((item, index) => (
@@ -112,10 +92,12 @@ function StatusCell({
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={percent}
-          aria-label={`全流程进度 ${percent}%，已完成 ${doneCount} 步`}
+          aria-label={`分析进度 ${percent}%，已完成 ${doneCount} 步`}
         >
           <span className="status-flow-head">
-            <span className="status-flow-label">全流程</span>
+            {/* 标签从「全流程」改「分析」：现在只算接入、解析、样本三步，
+                训练与预测不在这里，再叫全流程就名不副实了 */}
+            <span className="status-flow-label">分析</span>
             <strong className="status-flow-value">{percent}%</strong>
           </span>
           <span className="status-flow-track">
@@ -140,7 +122,6 @@ export function RepositoryTable({
   onDelete,
   onCancel,
   now = Date.now(),
-  modelsByRepo,
 }: RepositoryTableProps) {
   const columns: ColumnsType<Repository> = [
     {
@@ -224,15 +205,9 @@ export function RepositoryTable({
     {
       title: "分析状态",
       dataIndex: "status",
-      // 加宽：要放「状态词 + 解析进度 + 全流程进度」三层内容
+      // 加宽：要放「状态词 + 分析进度」两层内容
       width: 200,
-      render: (_status: RepoStatus, repo) => (
-        <StatusCell
-          repo={repo}
-          now={now}
-          models={modelsByRepo?.[repo.id] ?? EMPTY_MODEL_SUMMARY}
-        />
-      ),
+      render: (_status: RepoStatus, repo) => <StatusCell repo={repo} now={now} />,
     },
     {
       title: "操作",

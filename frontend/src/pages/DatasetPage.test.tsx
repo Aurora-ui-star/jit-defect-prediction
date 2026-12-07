@@ -357,20 +357,14 @@ describe("数据集页", () => {
     expect(screen.getByLabelText(/2024 正例率 25.0%/)).toBeTruthy();
   });
 
-  it("切换特征集后重新拉取样本", async () => {
-    const paths = stubApi();
+  it("特征集跟随接入时的选择，页面上不给切换", async () => {
+    stubApi();
     render(<DatasetPage />);
     await screen.findByText("8405");
 
     const featureSetSelect = screen.getByRole("combobox", { name: "特征集" });
-    await userEvent.click(featureSetSelect);
-    await userEvent.click(await screen.findByTitle("Kamei 14 维 + 代码语义"));
-
-    await waitFor(() =>
-      expect(
-        paths.some((p) => p.includes("/samples") && p.includes("kamei14%2Bsemantic")),
-      ).toBe(true),
-    );
+    // 只读：仓库在接入时就定下了口径，这里再让用户切会造成样本与模型对不上
+    expect((featureSetSelect as HTMLInputElement).disabled).toBe(true);
   });
 
   it("翻到下一页会把 page 参数传给样本接口", async () => {

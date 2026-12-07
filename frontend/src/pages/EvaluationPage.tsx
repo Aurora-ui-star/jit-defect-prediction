@@ -1,13 +1,4 @@
-import {
-  Alert,
-  App as AntApp,
-  Button,
-  InputNumber,
-  Modal,
-  Slider,
-  Table,
-  Tag,
-} from "antd";
+import { App as AntApp, Button, Modal, Table, Tag } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -16,6 +7,7 @@ import {
   ALL_METRIC_KEYS,
   deleteModel,
   describeModelScope,
+  evaluateModel,
   fetchModels,
   modelLabel,
 } from "../api/models";
@@ -35,6 +27,7 @@ import type { DatasetSummary } from "../api/datasets";
 import { ModelFilterToolbar } from "../components/model/ModelFilterToolbar";
 import type { ModelSourceKind } from "../components/model/ModelFilterToolbar";
 import { MultiModelCompareCard } from "../components/model/ModelInsightCards";
+import { ThresholdPanel } from "../components/ThresholdPanel";
 import { setConsoleState, useConsoleState } from "../state/consoleState";
 import {
   CLASSIC_MODEL_TYPES,
@@ -105,7 +98,7 @@ function EvaluationPageInner() {
   const [threshold, setThreshold] = useState<number>(DEFECT_THRESHOLD);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [note, setNote] = useState<string | null>(null);
+
   const [selected, setSelected] = useState<number[]>([]);
   /** 模型来源：仓库模型 / 全局模型 / 数据集模型，配合右侧下拉选择具体仓库或数据集。 */
   const [sourceKind, setSourceKind] = useState<ModelSourceKind>("repo");
@@ -129,6 +122,37 @@ function EvaluationPageInner() {
       })
       .catch(() => setDatasets([]));
   }, []);
+
+  /**
+   * 正在评估的模型 id 集合。
+   *
+   * 用集合而不是单个 id：批量评估时会有多条同时转圈，
+   * 只记一个会让其余行看起来没反应。
+   */
+  const [evaluating, setEvaluating] = useState<number[]>([]);
+
+  /**
+   * 评估一个模型。
+   *
+   * 训练只产出模型，不算指标；这一步是用户显式确认「我要看这个模型的表现」。
+   * 评估按仓库当前缺陷阈值算，所以调过阈值后重新评估会得到新数字。
+   */
+  const handleEvaluate = async (modelId: number) => {
+    setEvaluating((current) => [...current, modelId]);
+    try {
+      const result = await evaluateModel(modelId);
+      const auc = result.metrics.auc;
+      message.success(
+        `评估完成：${result.samples} 条测试样本，阈值 ${result.threshold.toFixed(2)}` +
+          (auc === null || auc === undefined ? "" : `，AUC ${auc.toFixed(3)}`),
+      );
+      await loadModels();
+    } catch (cause) {
+      message.error(asApiError(cause).message);
+    } finally {
+      setEvaluating((current) => current.filter((id) => id !== modelId));
+    }
+  };
 
   /** 一次拉全量模型，来源、算法与特征集的筛选都在前端做，勾选指标只裁剪列。 */
   const loadModels = useCallback(
@@ -273,32 +297,63 @@ function EvaluationPageInner() {
               跑完预测之后，风险提交列表、提交详情、趋势与导出都跟着那次预测用的模型走。
             </p>
             <p>
-              标了<strong>最优</strong>的那条，是同算法同特征集里 AUC 最高的一条，
-              由训练自动选出，不能手动改。它只在两个时候派上用场：
+              标了<strong>最优</strong>的那条，是评估后同算法同特征集里 AUC 最高的一条；
+              刚训练完还没评估时，本批会先挑一个标<strong>默认</strong>，
+              让预测页有东西可选。它只在两个时候派上用场：
               预测页还没选模型时默认选中它；某个仓库还没跑过任何预测时，先用它兜底。
             </p>
             <p>
-              最优标记会随训练自动移动。下次训练产出的模型更好，标记就换到新模型上，
-              这属于正常现象。
+              标记会随训练和评估自动移动。下次训练产出的模型更好，或者你评估完一批模型，
+              标记就换到更优的那条上，这属于正常现象。
             </p>
           </LabelWithTip>
         ),
         dataIndex: "name",
-        width: 240,
+        // 名称列只管名称：标签挪到独立的「标记」列。
+        // 挤在一列时两个标签吃掉一半宽度，名字被压成「逻辑回归 …」，
+        // 而这个名字正是用户用来区分模型的唯一信息。
+        width: 200,
         sorter: compareModelsByDefault,
         render: (_: unknown, row: ModelRun) => (
           <span className="model-name">
-            <strong>{modelDisplayName(row)}</strong>
+            <strong title={modelDisplayName(row)}>{modelDisplayName(row)}</strong>
+          </span>
+        ),
+      },
+      {
+        // 原来这列直接把 model_type 再写一遍，而名称里已经含算法名
+        // （「逻辑回归 · 73d0988」），等于同一个词出现两次。
+        // 改成专放标记：本次训练 / 最优。
+        title: "标记",
+        key: "badges",
+        width: 150,
+        render: (_: unknown, row: ModelRun) => (
+          <span className="model-badges">
             {isLatest(row) && (
               <Tag color="green" className="model-latest-tag">
                 本次训练
               </Tag>
             )}
-            {row.is_active && (
-              <Tag color="blue" title="同算法同特征集里 AUC 最高的一条，由训练自动选出">
-                最优
-              </Tag>
-            )}
+            {row.is_active &&
+              // 「生效」现在有两种来源，不能都叫「最优」：
+              // 训练刚结束时只是挑了一个默认的（还没指标，谈不上最优），
+              // 评估后按 AUC 选出来的才配叫最优。
+              (row.evaluated_at ? (
+                <Tag
+                  color="blue"
+                  title="同算法同特征集里 AUC 最高的一条，由评估自动选出"
+                >
+                  最优
+                </Tag>
+              ) : (
+                <Tag
+                  color="blue"
+                  title="训练完先指定它当默认，还没评估过；评估后会按 AUC 重新选出最优"
+                >
+                  默认
+                </Tag>
+              ))}
+            {!isLatest(row) && !row.is_active && <span className="muted">—</span>}
           </span>
         ),
       },
@@ -365,8 +420,14 @@ function EvaluationPageInner() {
           if (rightValue === null) return -1;
           return leftValue - rightValue;
         },
-        render: (_: unknown, row: ModelRun) =>
-          metricText(row[item.key] as number | null),
+        render: (_: unknown, row: ModelRun) => {
+          // 未评估时整行指标都是空的。直接显示「—」会和「评估了但算不出来」
+          // 混在一起，用户不知道该不该点评估。
+          if (!row.evaluated_at) {
+            return <span className="muted">待评估</span>;
+          }
+          return metricText(row[item.key] as number | null);
+        },
       })),
       {
         title: (
@@ -380,16 +441,34 @@ function EvaluationPageInner() {
         ),
         key: "recall",
         width: 120,
-        render: (_: unknown, row: ModelRun) => metricText(row.recall),
+        render: (_: unknown, row: ModelRun) =>
+          row.evaluated_at ? metricText(row.recall) : <span className="muted">待评估</span>,
       },
       {
         title: "操作",
         key: "actions",
-        width: 90,
+        // 两个按钮（开始评估 / 删除）放不进 90px：固定列会按声明宽度裁切，
+        // 文字溢出后浮在表格上。给足宽度并允许换行，按钮才排在单元格里。
+        width: 156,
         align: "center" as const,
         fixed: "right" as const,
         render: (_: unknown, row: ModelRun) => (
           <div className="row-actions">
+            {/* 未评估的模型给「开始评估」；已评估的给「重新评估」——
+                调过阈值之后需要重算一遍分类指标 */}
+            <Button
+              type="link"
+              size="small"
+              loading={evaluating.includes(row.id)}
+              title={
+                row.evaluated_at
+                  ? "按仓库当前阈值重算指标"
+                  : "按仓库当前阈值算出指标并落库"
+              }
+              onClick={() => void handleEvaluate(row.id)}
+            >
+              {row.evaluated_at ? "重新评估" : "开始评估"}
+            </Button>
             <Button
               type="link"
               size="small"
@@ -403,7 +482,8 @@ function EvaluationPageInner() {
         ),
       },
     ],
-    [repositories, visibleMetrics, isLatest],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- handleEvaluate 每次渲染重建，但它只读稳定状态
+    [repositories, visibleMetrics, isLatest, evaluating],
   );
 
   const handleSave = async () => {
@@ -420,7 +500,8 @@ function EvaluationPageInner() {
     setError(null);
     try {
       const result = await updateThreshold(target, { threshold });
-      setNote(
+      // 成功用轻提示：横条会一直占着版面，而这条信息看一眼就够
+      message.success(
         `已保存阈值 ${threshold.toFixed(2)}，${result.repositories} 个仓库、${result.regraded} 条预测已重算`,
       );
       // 指标是后端按新阈值实时重算的，这里必须重新拉一次才能看到变化
@@ -453,43 +534,13 @@ function EvaluationPageInner() {
           </LabelWithTip>
         }
       >
-        <div className="threshold-panel">
-          <div className="threshold-readout">
-            <span className="threshold-caption">当前阈值</span>
-            <InputNumber
-              aria-label="缺陷阈值"
-              className="threshold-input"
-              min={0.01}
-              max={0.99}
-              step={0.01}
-              precision={2}
-              controls={false}
-              value={threshold}
-              onChange={(v) => setThreshold(Number(v ?? DEFECT_THRESHOLD))}
-            />
-          </div>
-          <div className="threshold-slider">
-            <Slider
-              ariaLabelForHandle="缺陷阈值滑块"
-              min={0.1}
-              max={0.9}
-              step={0.01}
-              value={threshold}
-              onChange={setThreshold}
-              marks={{ 0.1: "0.10", 0.5: "0.50", 0.9: "0.90" }}
-              tooltip={{ formatter: (value) => Number(value).toFixed(2) }}
-            />
-          </div>
-          <Button type="primary" size="large" loading={busy} onClick={() => void handleSave()}>
-            保存阈值
-          </Button>
-        </div>
-        {error && (
-          <Alert type="error" showIcon message={error} style={{ marginBottom: 12 }} />
-        )}
-        {note && (
-          <Alert type="success" showIcon message={note} style={{ marginBottom: 12 }} />
-        )}
+        <ThresholdPanel
+          value={threshold}
+          onChange={setThreshold}
+          saving={busy}
+          onSave={() => void handleSave()}
+          error={error}
+        />
       </SectionCard>
 
       <SectionCard

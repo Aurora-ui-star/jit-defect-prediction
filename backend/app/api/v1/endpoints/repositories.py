@@ -16,6 +16,7 @@ from app.api.v1.serializers import iso_utc
 from app.core.config import get_settings
 from app.core.errors import ApiError, ErrorCode, success
 from app.db.session import get_db
+from app.models.feature_vector import FeatureSet
 from app.models.prediction import RiskLevel
 from app.models.repository import Repository, TaskStatus
 from app.repositories import PredictionRepo
@@ -42,6 +43,29 @@ class CreateRepositoryRequest(BaseModel):
     url: str = Field(max_length=255)
     # 与《产品设计文档》一致：上限 10000 条（前端输入框同样限制在 100~10000）
     max_commits: int | None = Field(default=None)
+    #: 接入时选定的特征集，可多选；不传按 kamei14（老客户端与老数据都落到这一档）
+    feature_sets: list[str] | None = Field(default=None)
+
+
+def _normalize_feature_sets(values: list[str] | None) -> list[str]:
+    """校验并规范化用户勾选的特征集。
+
+    - 不传或空列表 → 默认 kamei14（老客户端不该因为这个新字段而失效）
+    - 去重并保持用户勾选的顺序，方便回显时顺序稳定
+    - 出现未知取值直接报错，而不是静默丢掉：用户勾了三档结果只生效两档，
+      比报错更难查
+    """
+    known = {item.value for item in FeatureSet}
+    if not values:
+        return [FeatureSet.KAMEI14.value]
+    deduped = list(dict.fromkeys(value for value in values if value))
+    unknown = [value for value in deduped if value not in known]
+    if unknown:
+        raise ApiError(
+            ErrorCode.TRAIN_CONFIG_INVALID,
+            "未知特征集：" + "、".join(unknown),
+        )
+    return deduped or [FeatureSet.KAMEI14.value]
 
 
 def _repository_payload(repo: Repository, *, commits: int = 0, high_risk_commits: int = 0) -> dict:
@@ -72,6 +96,7 @@ def _repository_payload(repo: Repository, *, commits: int = 0, high_risk_commits
         "url": repo.url,
         "default_branch": repo.default_branch,
         "max_commits": repo.max_commits,
+        "feature_sets": list(repo.feature_sets or []),
         "threshold": threshold,
         "status": task_status,
         "commits": commits,
@@ -111,11 +136,15 @@ def create_repository(payload: CreateRepositoryRequest, db: DbSession) -> dict:
     # 与《产品设计文档》一致：上限 10000 条，校验放在业务层以返回 400（而非 Pydantic 的 422）
     if payload.max_commits is not None and not 1 <= payload.max_commits <= 10000:
         raise ApiError(ErrorCode.MAX_COMMITS_OUT_OF_RANGE, "max_commits 需在 1~10000 之间")
+    feature_sets = _normalize_feature_sets(payload.feature_sets)
     result = register_repository(db, payload.url, max_commits=payload.max_commits)
     # 新仓库沿用当前全局阈值，避免新接入的仓库悄悄退回 0.5
     if result.repository.defect_threshold is None:
         result.repository.defect_threshold = current_threshold(db)
-        db.commit()
+    # 复用既有记录重新排队时也更新特征集：用户在接入表单里改过选择，
+    # 静默忽略会让他以为改了但实际没生效
+    result.repository.feature_sets = feature_sets
+    db.commit()
     return success(_repository_payload(result.repository))
 
 

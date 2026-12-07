@@ -30,12 +30,6 @@ from app.models.training_epoch import TrainingEpoch
 from app.offline.artifact import save_model
 from app.offline.features import ALL_FEATURES, FEATURE_TO_COLUMN
 from app.offline.hyperparams import InvalidHyperparameterError, resolve
-from app.offline.metrics import (
-    DEFAULT_THRESHOLD,
-    effort_unaware_metrics,
-    popt,
-    recall_at_effort,
-)
 from app.offline.models import ModelRegistry
 from app.offline.normalization import bounds_to_config, fit_bounds, scale_rows
 from app.offline.pipeline import MIN_TEST_POSITIVES, history_windows
@@ -49,7 +43,7 @@ from app.repositories import FeatureVectorRepo
 from app.services.model_cleanup import prune_models
 from app.services.model_management import models_dir
 from app.services.model_metrics import metrics_for_run
-from app.services.model_runs import register_best_model
+from app.services.model_runs import register_default_model
 
 VALID_FEATURE_SETS = {item.value for item in FeatureSet}
 DEFAULT_TRAIN_RATIO = 0.8
@@ -224,8 +218,11 @@ def _batch_payload(session: Session, runs: list[ModelRun]) -> dict:
             {"epoch": epoch.epoch, "loss": epoch.loss, "val_auc": epoch.val_auc}
             for epoch in sorted(run.epochs, key=lambda item: item.epoch)
         ]
-        # 训练时按 0.5 口径算的存值仅供参考，Recall 与判定阈值按当前仓库阈值读时重算（C8）
-        recomputed = metrics_for_run(session, run)
+        # 未评估的模型没有指标可给：训练只产出模型，指标要等用户在评估页确认。
+        # 这里不再回落任何存值——把 null 原样传出去，前端显示「未评估」，
+        # 比显示一串不知道哪来的数字诚实。
+        evaluated = run.evaluated_at is not None
+        recomputed = metrics_for_run(session, run) if evaluated else None
         models.append(
             {
                 "model_run_id": run.id,
@@ -233,16 +230,22 @@ def _batch_payload(session: Session, runs: list[ModelRun]) -> dict:
                 "name": run.name,
                 "status": run.status,
                 "error": run.error,
-                "metrics": {
-                    "auc": run.auc,
-                    "f1": recomputed["f1"],
-                    "precision": recomputed["precision"],
-                    "recall": recomputed["recall"],
-                    "mcc": run.mcc,
-                    "recall_at_20pct_loc": run.recall_at_20pct_loc,
-                    "popt": run.popt,
-                    "threshold": recomputed["threshold"],
-                },
+                "evaluated": evaluated,
+                "evaluated_at": run.evaluated_at.isoformat() if run.evaluated_at else None,
+                "metrics": (
+                    {
+                        "auc": run.auc,
+                        "f1": recomputed["f1"] if recomputed else None,
+                        "precision": recomputed["precision"] if recomputed else None,
+                        "recall": recomputed["recall"] if recomputed else None,
+                        "mcc": run.mcc,
+                        "recall_at_20pct_loc": run.recall_at_20pct_loc,
+                        "popt": run.popt,
+                        "threshold": recomputed["threshold"] if recomputed else None,
+                    }
+                    if evaluated
+                    else None
+                ),
                 "history": history,
                 "is_active": run.is_active,
             }
@@ -410,25 +413,26 @@ def _execute(
                 continue
 
             scores = model.predict_proba(prep.data_test.features, history=prep.history_test)
-            # 判定阈值固定用 0.5 落指标：仓库阈值是「这条提交算不算有缺陷」的口径，
-            # 两者可以不同；评估页读的 F1 / Precision / Recall 由 model_metrics 按当前阈值重算。
-            unaware = effort_unaware_metrics(
-                prep.data_test.labels, scores, threshold=DEFAULT_THRESHOLD
-            )
-            run.auc = unaware.auc
-            run.f1 = unaware.f1
-            run.precision = unaware.precision
-            run.mcc = unaware.mcc
-            run.recall_at_20pct_loc = recall_at_effort(prep.data_test.labels, scores, prep.effort)
-            run.popt = popt(prep.data_test.labels, scores, prep.effort)
-            # C8：留存测试集打分，评估页按仓库当前阈值重算 F1/Precision/Recall
+            # 训练只负责产出模型，不算指标：
+            # 指标是一次显式的「评估」动作，由评估页点「开始评估」触发
+            # （POST /models/{id}/evaluate）。这样训练页上的数字全部是用户
+            # 主动确认过的，不存在「一堆不知道哪来的数」。
+            #
+            # 但测试集打分必须现在留存：模型已经训好，测试集的标签与分数是评估的
+            # 唯一输入，过后再想算就得重跑训练。留存不等于评估——
+            # `evaluated_at` 为空，指标列也是空的。
             run.test_scores = {
                 "labels": [int(label) for label in prep.data_test.labels],
                 "scores": [float(score) for score in scores],
+                # effort 也要留：effort-aware 指标（Recall@20%LOC / Popt）依赖它，
+                # 而它由测试集里每个提交的改动行数算出，评估时无法从别处恢复
+                "effort": [int(value) for value in prep.effort],
             }
             run.trained_at = datetime.now(UTC).replace(tzinfo=None)
             run.status = "DONE"
             run.error = None
+            # 未评估：让评估页知道该模型还等着用户确认
+            run.evaluated_at = None
             session.flush()
             for epoch, loss, auc in collected.get(model_type, []):
                 session.add(
@@ -442,8 +446,11 @@ def _execute(
             save_model(model, artifacts_dir / f"{run.id}.pkl")
 
         session.commit()
-        if config.get("auto_activate", True):
-            register_best_model(session, [run for run in runs.values() if run.status == "DONE"])
+        # 训练完指定一个**默认**模型，让模型训完就能直接用（预测页会默认选中它）。
+        # 注意这不同于「最优」：此时还没有指标，比不出高下；而且只在当前作用域
+        # 没有生效模型时才登记，不覆盖用户已在用的那个。
+        # 真正的「最优」由评估后调用 register_best_model 按 AUC 选出并替换。
+        register_default_model(session, [run for run in runs.values() if run.status == "DONE"])
         # 每组只保留三份模型（默认 + 本批最优 + 历史最优），其余连产物清理
         prune_models(session)
     except Exception as exc:  # noqa: BLE001 - 训练失败要落状态而不是只打日志

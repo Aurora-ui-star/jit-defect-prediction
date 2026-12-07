@@ -1104,9 +1104,37 @@
   transition: width 320ms ease;
 }
 
-/* 弹层里的七步明细 */
+/* 弹层里的三步明细 */
 .status-flow-tip {
   max-width: 320px;
+}
+
+/*
+ * 弹层换成浅色。
+ *
+ * antd 的 Tooltip 默认是深色底 + 浅色字，但这里塞的是一小段带编号的
+ * 说明文字（标题 + 逐条描述），不是一句提示。深色底下：
+ * - 描述文字用的是 --md-on-surface-variant，那是给浅色卡片配的灰，
+ *   放在深底上几乎看不清；
+ * - 已完成与未完成靠「主色 / 灰色」区分，深底上两者对比更弱。
+ * 所以改成与页面同色系的浅底 + 深字，直接复用卡片上的文字颜色。
+ */
+.status-flow-tip .ant-tooltip-inner {
+  padding: 12px 14px;
+  border-radius: var(--md-shape-md);
+  background: var(--md-surface);
+  box-shadow: 0 6px 24px color-mix(in srgb, #000 14%, transparent);
+  color: var(--md-on-surface);
+}
+
+/* 箭头默认继承 antd 的深色背景，要单独改，否则会在浅底旁边留一个深三角 */
+.status-flow-tip .ant-tooltip-arrow::before {
+  background: var(--md-surface);
+}
+
+/* 浅底上给一圈描边，避免和背后的白卡片糊在一起 */
+.status-flow-tip .ant-tooltip-inner {
+  border: 1px solid var(--md-outline-variant);
 }
 
 .status-flow-detail {

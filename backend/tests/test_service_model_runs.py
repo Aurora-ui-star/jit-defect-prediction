@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.models.feature_vector import FeatureSet
 from app.models.model_run import ModelRun
 from app.repositories import ModelRunRepo
-from app.services import register_best_model
+from app.services import register_best_model, register_default_model
 
 
 def _model(session: Session, *, name: str, auc: float | None, active: bool = False) -> ModelRun:
@@ -100,3 +100,85 @@ def test_ties_are_broken_by_lowest_id_for_determinism(session: Session) -> None:
     assert outcome.activated is first
     assert first.is_active is True
     assert second.is_active is False
+
+
+# ---- 训练时的默认模型登记 ----
+# 训练刚结束还没有指标，比不出「最优」；但也不能让仓库一条生效模型都没有，
+# 否则预测页默认选中项为空、训练页也说「没有可用模型」。所以先登记一个「默认」。
+
+
+def _finished(session: Session, *, name: str, status: str = "DONE") -> ModelRun:
+    """造一条本批训练产出的记录；训练完 auc 为空。"""
+    model = ModelRun(
+        name=name,
+        model_type="logistic",
+        feature_set=FeatureSet.KAMEI14.value,
+        auc=None,
+        status=status,
+    )
+    session.add(model)
+    session.flush()
+    return model
+
+
+def test_register_default_picks_first_completed_model(session: Session) -> None:
+    """没有生效模型时，给本批挑一个默认的，让模型训完就能用。"""
+    first = _finished(session, name="first")
+    second = _finished(session, name="second")
+
+    outcome = register_default_model(session, [second, first])
+
+    assert outcome.changed is True
+    # 取 id 最小的一条，与传入顺序无关：同一批并行训出来，先后没有优劣
+    assert outcome.activated is first
+    assert first.is_active is True
+    assert second.is_active is False
+
+
+def test_register_default_does_not_override_existing_active(session: Session) -> None:
+    """用户已经在用的生效模型不能被悄悄换掉。
+
+    每训一次就改默认，用户刚在预测页选好的模型会变，属于最难排查的那类问题。
+    """
+    active = _model(session, name="active", auc=0.80, active=True)
+    fresh = _finished(session, name="fresh")
+
+    outcome = register_default_model(session, [fresh])
+
+    assert outcome.changed is False
+    assert outcome.activated is active
+    assert active.is_active is True
+    assert fresh.is_active is False
+
+
+def test_register_default_skips_failed_models(session: Session) -> None:
+    """失败的训练不该成为默认模型——它没有可用产物。"""
+    failed = _finished(session, name="failed", status="FAILED")
+    ok = _finished(session, name="ok")
+
+    outcome = register_default_model(session, [failed, ok])
+
+    assert outcome.activated is ok
+    assert failed.is_active is False
+
+
+def test_register_best_replaces_default_after_evaluation(session: Session) -> None:
+    """评估后有 AUC 了，按最优替换掉训练时先登记的那个默认。
+
+    这是「默认」与「最优」的衔接点：默认那条没有指标，因此一定让位于
+    真正算出 AUC 的最优项。
+    """
+    default_one = _finished(session, name="default")
+    register_default_model(session, [default_one])
+    assert default_one.is_active is True
+
+    # 评估后两条都有 AUC，另一条更优
+    default_one.auc = 0.75
+    better = _model(session, name="better", auc=0.88)
+    session.flush()
+
+    outcome = register_best_model(session, [default_one, better])
+
+    assert outcome.activated is better
+    assert better.is_active is True
+    assert default_one.is_active is False
