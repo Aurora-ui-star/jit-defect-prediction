@@ -1,8 +1,10 @@
-# 一键运行单元测试（后端 + 前端），并刷新覆盖率报告
-# 用法：powershell -ExecutionPolicy Bypass -File unit_test\tests\run_unit_tests.ps1
+﻿# 一键运行单元测试（后端 + 前端），并刷新覆盖率报告
+# 用法：直接执行 unit_test\tests\run_unit_tests.cmd（推荐，会以 Bypass 策略调用本脚本）
+#       或 powershell -ExecutionPolicy Bypass -File unit_test\tests\run_unit_tests.ps1
 
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+& chcp.com 65001 | Out-Null
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 if (-not (Test-Path (Join-Path $root "backend"))) { $root = (Get-Location).Path }
 

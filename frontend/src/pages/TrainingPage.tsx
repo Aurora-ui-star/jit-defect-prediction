@@ -298,6 +298,8 @@ export function TrainingPage() {
   const [datasetsError, setDatasetsError] = useState<string | null>(null);
 
   const failuresRef = useRef(0);
+  // 轮询令牌：开始新训练或切换仓库时 +1，用来丢弃上一批次的迟到响应
+  const pollTokenRef = useRef(0);
 
   // 数据集清单：只在挂载时拉一次；切页面回来会重新挂载，足够跟上新上传的数据集
   useEffect(() => {
@@ -377,9 +379,11 @@ export function TrainingPage() {
   };
 
   /** 轮询批次进度；进入终态后停止，读取失败只降速重试、不再让页面假死。 */
-  const poll = useCallback(async (batchId: string) => {
+  const poll = useCallback(async (batchId: string, token: number) => {
+    if (token !== pollTokenRef.current) return;
     try {
       const data = await fetchTrainingBatch(batchId);
+      if (token !== pollTokenRef.current) return;
       failuresRef.current = 0;
       setPollWarning(null);
       setBatch(data);
@@ -401,8 +405,10 @@ export function TrainingPage() {
     if (!batch || pollStopped) return;
     const batchId = batch.batch_id;
     const delay = pollWarning ? SLOW_POLL_INTERVAL_MS : POLL_INTERVAL_MS;
+    const token = pollTokenRef.current + 1;
+    pollTokenRef.current = token;
     const timer = window.setInterval(() => {
-      void poll(batchId);
+      void poll(batchId, token);
     }, delay);
     return () => window.clearInterval(timer);
   }, [batch, pollStopped, poll, pollWarning]);
@@ -410,6 +416,7 @@ export function TrainingPage() {
   // 切走页面后组件会卸载；回来时按仓库恢复最近一次训练批次，
   // 否则训练结果看起来“消失了”，只能靠重复训练重新生成。
   useEffect(() => {
+    if (submitting || datasetTraining) return;
     if (repositoryId === null || batch !== null) return;
     const batchId = lastBatches[String(repositoryId)];
     if (!batchId) return;
@@ -428,7 +435,7 @@ export function TrainingPage() {
     return () => {
       cancelled = true;
     };
-  }, [repositoryId, batch, lastBatches]);
+  }, [repositoryId, batch, lastBatches, submitting, datasetTraining]);
 
   const handleTrain = async () => {
     if (!canSubmit) return;
@@ -444,6 +451,8 @@ export function TrainingPage() {
     setSubmitting(true);
     setError(null);
     setPollStopped(null);
+    setBatch(null);
+    pollTokenRef.current += 1;
     failuresRef.current = 0;
     try {
       if (consoleState.demo) {
@@ -533,6 +542,8 @@ export function TrainingPage() {
     setDatasetTraining(true);
     setDatasetError(null);
     setPollStopped(null);
+    setBatch(null);
+    pollTokenRef.current += 1;
     failuresRef.current = 0;
     // 深度模型的超参由上面同一组算法卡片收集；取第一个被勾选的深度模型的设置
     const deepKey = selected.find((key) => key in DATASET_DEEP_DEFAULTS);
