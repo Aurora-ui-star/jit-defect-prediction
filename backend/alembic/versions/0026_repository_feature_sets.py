@@ -16,8 +16,9 @@
 只支持 8.0.13+ 的表达式默认；而表达式默认 SQLite 又不认。所以这里走
 「加可空列 → 回填 → 收紧为 NOT NULL」，两个数据库都能执行。
 
-编号跳过了 0025：历史上分支里出现过 `0025_add_system_settings`，虽然没合进
-dev，但已有本地库把版本号记成了它。用同一编号会让人分不清是哪一个。
+接在 dev 的 `0025_feature_vector_nullable` 之后：本分支起草时 0025 还没合进 dev，
+现在合入后会与 dev 形成两个 head（`Multiple head revisions ...`），所以把
+down_revision 从 0024 改到 0025，保持单链。
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "0026_repository_feature_sets"
-down_revision = "0024_dataset_sample_author"
+down_revision = "0025_feature_vector_nullable"
 branch_labels = None
 depends_on = None
 
