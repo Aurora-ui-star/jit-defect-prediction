@@ -26,6 +26,7 @@ import {
 import type {
   AlgorithmMeta,
   ParamMeta,
+  SelectionMetric,
   TrainingBatch,
   TrainingModelState,
 } from "../api/training";
@@ -262,6 +263,11 @@ export function TrainingPage() {
     "training.train_ratio",
     0.8,
   );
+  /** 最优模型口径：AUC（默认，整体排序）或 Popt（有限审查预算下的收益）。 */
+  const [selectionMetric, setSelectionMetric] = usePersistedSetting<SelectionMetric>(
+    "training.selection_metric",
+    "auc",
+  );
   /** 训练来源；默认仓库训练，与最常用的路径一致。 */
   const [trainSource, setTrainSource] = useState<TrainSource>("repo");
   /**
@@ -482,6 +488,7 @@ export function TrainingPage() {
         models: selected,
         train_ratio: trainRatio,
         hyperparams,
+        selection_metric: selectionMetric,
       });
       setLastBatches((current) => ({
         ...current,
@@ -529,6 +536,7 @@ export function TrainingPage() {
         // 多仓库样本来源：后端目前取全库样本，`repository_ids` 待后端支持
         repository_ids: globalRepoIds,
         hyperparams,
+        selection_metric: selectionMetric,
       });
       setGlobalResult(
         // 不再拼 AUC：训练不产出指标，硬拼出来只会是「AUC —」，
@@ -841,6 +849,35 @@ export function TrainingPage() {
               <span className="field-error">
                 允许 {TRAIN_RATIO_MIN} ~ {TRAIN_RATIO_MAX}
               </span>
+            )}
+          </div>
+
+          <div className="ui-field">
+            <span className="ui-field-label">
+              <LabelWithTip label="最优模型口径" title="训完之后按什么选生效模型">
+                <p>
+                  <strong>AUC</strong>：看整体排序能力，适合「按概率排序」的常规审查。
+                </p>
+                <p>
+                  <strong>Popt</strong>：看有限审查预算下的收益，适合「只审一部分改动」的
+                  场景；与风险列表的「审查效率降序」配合使用。
+                </p>
+                <p>只影响「哪个模型被设为生效」，不改各模型已算出的指标。</p>
+              </LabelWithTip>
+            </span>
+            <Select
+              aria-label="最优模型口径"
+              style={{ width: "100%" }}
+              disabled={trainSource === "dataset"}
+              value={selectionMetric}
+              onChange={(value) => setSelectionMetric(value as SelectionMetric)}
+              options={[
+                { value: "auc", label: "AUC（整体排序）" },
+                { value: "popt", label: "Popt（审查预算收益）" },
+              ]}
+            />
+            {trainSource === "dataset" && (
+              <span className="ui-field-hint">数据集训练的选优口径固定为 AUC</span>
             )}
           </div>
         </div>

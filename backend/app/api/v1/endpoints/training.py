@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Path
 from pydantic import BaseModel, Field
@@ -32,6 +32,8 @@ class TrainRequest(BaseModel):
     learning_rate: float | None = None
     hidden: int | None = None
     hyperparams: dict[str, dict[str, Any]] | None = None
+    #: 最优模型口径：auc（默认，整体排序）或 popt（有限审查预算下的收益）
+    selection_metric: Literal["auc", "popt"] = "auc"
 
 
 class ComparisonRequest(BaseModel):
@@ -43,6 +45,7 @@ class ComparisonRequest(BaseModel):
     learning_rate: float | None = None
     hidden: int | None = None
     hyperparams: dict[str, dict[str, Any]] | None = None
+    selection_metric: Literal["auc", "popt"] = "auc"
 
 
 @router.post("/repositories/{repository_id}/train", summary="发起训练批次")

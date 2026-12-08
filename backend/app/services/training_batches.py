@@ -43,7 +43,11 @@ from app.repositories import FeatureVectorRepo
 from app.services.model_cleanup import prune_models
 from app.services.model_management import models_dir
 from app.services.model_metrics import metrics_for_run
-from app.services.model_runs import register_default_model
+from app.services.model_runs import (
+    SELECTION_AUC,
+    VALID_SELECTION_METRICS,
+    register_default_model,
+)
 
 VALID_FEATURE_SETS = {item.value for item in FeatureSet}
 DEFAULT_TRAIN_RATIO = 0.8
@@ -68,10 +72,16 @@ def validate_config(
     learning_rate: float | None = None,
     hidden: int | None = None,
     hyperparams: dict[str, dict] | None = None,
+    selection_metric: str = SELECTION_AUC,
 ) -> dict:
     """校验训练配置，非法时抛 TRAIN_CONFIG_INVALID；返回归一化配置。"""
     if feature_set not in VALID_FEATURE_SETS:
         raise ApiError(ErrorCode.TRAIN_CONFIG_INVALID, f"未知特征集：{feature_set}")
+    if selection_metric not in VALID_SELECTION_METRICS:
+        raise ApiError(
+            ErrorCode.TRAIN_CONFIG_INVALID,
+            f"selection_metric 取值非法：{selection_metric}（可选 auc / popt）",
+        )
 
     available = _models_map()
     selected = list(dict.fromkeys(models or sorted(available)))
@@ -125,6 +135,7 @@ def validate_config(
         "feature_set": feature_set,
         "models": selected,
         "train_ratio": train_ratio,
+        "selection_metric": selection_metric,
         "epochs": epochs if epochs is not None else DEFAULT_EPOCHS,
         "learning_rate": learning_rate if learning_rate is not None else DEFAULT_LEARNING_RATE,
         "hidden": hidden if hidden is not None else DEFAULT_HIDDEN,
@@ -450,7 +461,8 @@ def _execute(
         # 训练完指定一个**默认**模型，让模型训完就能直接用（预测页会默认选中它）。
         # 注意这不同于「最优」：此时还没有指标，比不出高下；而且只在当前作用域
         # 没有生效模型时才登记，不覆盖用户已在用的那个。
-        # 真正的「最优」由评估后调用 register_best_model 按 AUC 选出并替换。
+        # 真正的「最优」由评估后调用 register_best_model 按 run.config 里的
+        # selection_metric（默认 AUC）选出并替换。
         register_default_model(session, [run for run in runs.values() if run.status == "DONE"])
         # 每组只保留三份模型（默认 + 本批最优 + 历史最优），其余连产物清理
         prune_models(session)
@@ -495,6 +507,7 @@ def start_training(
         learning_rate=payload.get("learning_rate"),
         hidden=payload.get("hidden"),
         hyperparams=payload.get("hyperparams"),
+        selection_metric=payload.get("selection_metric", SELECTION_AUC),
     )
 
     # 同一仓库同时只允许一个训练批次，避免并发写模型与生效标记
@@ -599,6 +612,7 @@ def start_comparison(
         learning_rate=payload.get("learning_rate"),
         hidden=payload.get("hidden"),
         hyperparams=hyperparams,
+        selection_metric=payload.get("selection_metric", SELECTION_AUC),
     )
 
     expert_samples = _samples_for_feature_set(session, repository, FeatureSet.KAMEI14.value)
@@ -656,6 +670,7 @@ def start_comparison(
             learning_rate=payload.get("learning_rate"),
             hidden=payload.get("hidden"),
             hyperparams=hyperparams,
+            selection_metric=payload.get("selection_metric", SELECTION_AUC),
         )
         config["comparison_id"] = comparison_id
         config["comparison_label"] = label

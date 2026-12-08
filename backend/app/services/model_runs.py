@@ -34,13 +34,32 @@ class ActivationOutcome:
     """本次调用是否改变了生效模型。"""
 
 
-def _best_by_auc(candidates: Sequence[ModelRun]) -> ModelRun | None:
-    """取 AUC 最高的候选；并列时取 id 较小者，保证结果确定、可复现。"""
-    scored = [model for model in candidates if model.auc is not None]
+SELECTION_AUC = "auc"
+"""按 AUC 选最优：默认口径，衡量整体排序能力。"""
+
+SELECTION_POPT = "popt"
+"""按 Popt 选最优：偏向「有限审查预算下的排序收益」。"""
+
+VALID_SELECTION_METRICS = (SELECTION_AUC, SELECTION_POPT)
+
+
+def _metric_value(model: ModelRun, metric: str) -> float | None:
+    """取模型在指定口径下的指标值；缺失时返回 None（调用方回落到 AUC）。"""
+    if metric == SELECTION_POPT:
+        return model.popt
+    return model.auc
+
+
+def _best_by_metric(candidates: Sequence[ModelRun], metric: str) -> ModelRun | None:
+    """按指定指标取最优候选；并列时取 id 较小者，保证结果确定、可复现。"""
+    scored = [model for model in candidates if _metric_value(model, metric) is not None]
+    if not scored and metric != SELECTION_AUC:
+        # 兼容历史记录 / 未计算 Popt 的批次：回落到 AUC，不改变原有行为
+        return _best_by_metric(candidates, SELECTION_AUC)
     if not scored:
         return None
     ordered = sorted(scored, key=lambda model: model.id)
-    return max(ordered, key=lambda model: model.auc)  # type: ignore[arg-type,return-value]
+    return max(ordered, key=lambda model: _metric_value(model, metric))  # type: ignore[arg-type,return-value]
 
 
 def register_default_model(
@@ -79,8 +98,13 @@ def register_default_model(
 def register_best_model(
     session: Session,
     candidates: Sequence[ModelRun],
+    *,
+    metric: str = SELECTION_AUC,
 ) -> ActivationOutcome:
     """从本批训练结果中登记最优模型（任务 5.5）。
+
+    `metric` 决定「最优」的口径：`auc`（默认）看整体排序能力，`popt` 看
+    有限审查预算下的收益；指标缺失时回落到 AUC。
 
     `candidates` 应为本轮训练产出的全部 ``model_run`` 记录。无论是否发生替换，
     本批记录本身都已在库中留存，供横向对比与审计。
@@ -92,10 +116,12 @@ def register_best_model(
     # 低 AUC 模型也会被别处的生效模型挡住（或反过来把别人顶掉）
     scope_id = candidates[0].repository_id if candidates else None
     active = repo.get_active_for_repository(scope_id)
-    best = _best_by_auc(candidates)
+    if metric not in VALID_SELECTION_METRICS:
+        metric = SELECTION_AUC
+    best = _best_by_metric(candidates, metric)
 
     if best is None:
-        # 本批没有任何可比较的 AUC：不改变现状
+        # 本批没有任何可比较的指标：不改变现状
         return ActivationOutcome(activated=active, previous=None, changed=False)
 
     if active is None:
@@ -103,10 +129,12 @@ def register_best_model(
         session.commit()
         return ActivationOutcome(activated=best, previous=None, changed=True)
 
-    # 生效模型缺失 AUC 时无法比较，按「新模型更优」处理，避免模型永远无法替换。
+    best_value = _metric_value(best, metric)
+    active_value = _metric_value(active, metric)
+    # 生效模型缺失指标时无法比较，按「新模型更优」处理，避免模型永远无法替换。
     # 这条也覆盖「训练时先登记的默认模型」：它当时没有指标，评估后应当被
     # 真正算出的最优项替换掉。
-    if active.auc is None or best.auc > active.auc:  # type: ignore[operator]
+    if active_value is None or (best_value is not None and best_value > active_value):
         repo.activate(best)
         session.commit()
         return ActivationOutcome(activated=best, previous=active, changed=True)

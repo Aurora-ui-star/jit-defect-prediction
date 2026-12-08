@@ -133,6 +133,9 @@ class PipelineConfig:
     min_test_positives: int = MIN_TEST_POSITIVES
     """测试集正例数下限；低于该值跳过训练，避免 AUC 失真。"""
 
+    selection_metric: str = "auc"
+    """最优模型口径：`auc`（默认）或 `popt`（有限审查预算下的收益）。"""
+
     def feature_names(self, semantic_dim: int | None) -> list[str]:
         """本配置下的模型输入列序。"""
         return input_feature_names(self.feature_set, semantic_dim)
@@ -442,9 +445,13 @@ def _training(context: PipelineContext) -> None:
         )
 
     # 本仓库自己的最佳模型：预测阶段只用它，绝不串用别的仓库的模型
+    metric = context.config.selection_metric
     if candidates:
-        context.active_local = max(candidates, key=lambda run: run.auc or 0.0)
-    outcome = register_best_model(context.session, candidates)
+        context.active_local = max(
+            candidates,
+            key=lambda run: (run.popt if metric == "popt" else run.auc) or run.auc or 0.0,
+        )
+    outcome = register_best_model(context.session, candidates, metric=metric)
     active = outcome.activated
     context.notes.append(
         f"训练 {len(candidates)} 个模型，生效模型：{active.name if active else '无'}"

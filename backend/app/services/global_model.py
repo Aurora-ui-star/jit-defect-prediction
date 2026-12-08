@@ -27,6 +27,7 @@ from app.offline.training import TrainingData, train_all, training_data_from_sam
 from app.repositories import FeatureVectorRepo
 from app.services.model_cleanup import prune_models
 from app.services.model_management import models_dir
+from app.services.model_runs import SELECTION_AUC
 from app.services.training_batches import (
     _feature_names,
     _models_map,
@@ -55,6 +56,12 @@ GLOBAL_DEFAULT_LEARNING_RATE = 0.005
 GLOBAL_DEFAULT_HIDDEN = 32
 
 
+def _selection_value(model: ModelRun, metric: str) -> float:
+    """取模型在选优口径下的指标；缺失时回落到 AUC，再缺失按 0 处理。"""
+    value = model.popt if metric == "popt" else model.auc
+    return value if value is not None else (model.auc or 0.0)
+
+
 def train_global_model(session: Session, payload: dict, *, owner_id: int | None = None) -> dict:
     """用所有仓库样本训练全局模型，返回最优模型的 payload。"""
     config = validate_config(
@@ -65,6 +72,7 @@ def train_global_model(session: Session, payload: dict, *, owner_id: int | None 
         learning_rate=payload.get("learning_rate") or GLOBAL_DEFAULT_LEARNING_RATE,
         hidden=payload.get("hidden") or GLOBAL_DEFAULT_HIDDEN,
         hyperparams=payload.get("hyperparams"),
+        selection_metric=payload.get("selection_metric", SELECTION_AUC),
     )
 
     # 传了仓库范围就只取这些仓库的样本；空列表/未传表示全部仓库
@@ -197,7 +205,8 @@ def train_global_model(session: Session, payload: dict, *, owner_id: int | None 
         run.status = "DONE"
         session.flush()
         save_model(model, artifacts_dir / f"{run.id}.pkl")
-        if best is None or (run.auc or 0.0) > (best.auc or 0.0):
+        metric = config.get("selection_metric", SELECTION_AUC)
+        if best is None or _selection_value(run, metric) > _selection_value(best, metric):
             best = run
 
     # 全局训练完成后把最优全局模型设为生效。

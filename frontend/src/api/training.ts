@@ -149,11 +149,15 @@ export interface ModelRunRecord {
   popt: number | null;
 }
 
+/** 最优模型口径：整体排序（auc）或有限审查预算下的收益（popt）。 */
+export type SelectionMetric = "auc" | "popt";
+
 export interface TrainRequest {
   feature_set?: FeatureSet;
   models?: string[];
   train_ratio?: number;
   hyperparams?: Record<string, Record<string, number | string | boolean>>;
+  selection_metric?: SelectionMetric;
 }
 
 /** 公开数据集训练请求：用数据集自带的 14 维特征与标签训练经典模型。 */
@@ -245,6 +249,7 @@ export interface GlobalTrainRequest {
   epochs?: number;
   learning_rate?: number;
   hidden?: number;
+  selection_metric?: SelectionMetric;
   /**
    * 参与训练的仓库；不传表示使用全部仓库的已标注样本。
    *

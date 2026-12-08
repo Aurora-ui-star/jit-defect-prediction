@@ -14,13 +14,21 @@ from app.repositories import ModelRunRepo
 from app.services import register_best_model, register_default_model
 
 
-def _model(session: Session, *, name: str, auc: float | None, active: bool = False) -> ModelRun:
-    """造一条模型记录；AUC 可为空，用于覆盖「无法比较」的分支。"""
+def _model(
+    session: Session,
+    *,
+    name: str,
+    auc: float | None,
+    popt: float | None = None,
+    active: bool = False,
+) -> ModelRun:
+    """造一条模型记录；AUC / Popt 可为空，用于覆盖「无法比较」的分支。"""
     model = ModelRun(
         name=name,
         model_type="logistic",
         feature_set=FeatureSet.KAMEI14.value,
         auc=auc,
+        popt=popt,
         is_active=active,
     )
     session.add(model)
@@ -182,3 +190,33 @@ def test_register_best_replaces_default_after_evaluation(session: Session) -> No
     assert outcome.activated is better
     assert better.is_active is True
     assert default_one.is_active is False
+def test_selects_by_popt_when_requested(session: Session) -> None:
+    """按 Popt 选优时，AUC 较低但 Popt 更高的模型应生效。"""
+    high_auc = _model(session, name="high-auc", auc=0.90, popt=0.40)
+    high_popt = _model(session, name="high-popt", auc=0.72, popt=0.78)
+
+    outcome = register_best_model(session, [high_auc, high_popt], metric="popt")
+
+    assert outcome.activated is high_popt
+    assert high_popt.is_active is True
+    assert high_auc.is_active is False
+
+
+def test_default_metric_still_uses_auc(session: Session) -> None:
+    """不传口径时保持既有行为：按 AUC 选优。"""
+    high_auc = _model(session, name="high-auc", auc=0.90, popt=0.40)
+    high_popt = _model(session, name="high-popt", auc=0.72, popt=0.78)
+
+    outcome = register_best_model(session, [high_auc, high_popt])
+
+    assert outcome.activated is high_auc
+
+
+def test_popt_selection_falls_back_to_auc_when_popt_missing(session: Session) -> None:
+    """本批都没有 Popt（历史记录）时回落到 AUC，不把无法比较的模型推上去。"""
+    first = _model(session, name="first", auc=0.80)
+    second = _model(session, name="second", auc=0.86)
+
+    outcome = register_best_model(session, [first, second], metric="popt")
+
+    assert outcome.activated is second

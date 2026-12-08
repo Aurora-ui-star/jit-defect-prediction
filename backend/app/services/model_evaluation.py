@@ -84,7 +84,9 @@ def evaluate_model(session: Session, run: ModelRun) -> dict[str, Any]:
     # 评估完才有 AUC，此时才谈得上「谁最优」。
     # 训练阶段不再登记生效模型（那时没有指标可比），登记挪到这里：
     # 一个仓库第一次训练并评估后，才有生效模型可用。
-    register_best_model(session, [run])
+    # 选优口径取自训练配置（默认 AUC），Popt 缺失时由 register_best_model 回落。
+    metric = (run.config or {}).get("selection_metric", "auc")
+    register_best_model(session, [run], metric=metric)
 
     return {
         "model_run_id": run.id,

@@ -168,6 +168,8 @@ class GlobalTrainRequest(BaseModel):
     repository_ids: list[int] | None = None
     #: 各算法超参覆盖，形状与仓库内训练一致
     hyperparams: dict[str, dict[str, float | int | str | bool]] | None = None
+    #: 最优模型口径：auc（默认）或 popt
+    selection_metric: Literal["auc", "popt"] = "auc"
 
 
 @router.post("/models/global", summary="训练全局模型")
