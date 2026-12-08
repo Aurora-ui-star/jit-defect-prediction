@@ -10,7 +10,8 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Path, Query
 from sqlalchemy.orm import Session
 
-from app.core.errors import ApiError, ErrorCode, success
+from app.api.deps import PrincipalDep
+from app.core.errors import success
 from app.db.session import get_db
 from app.models.repository import Repository
 from app.services.trend import (
@@ -22,6 +23,7 @@ from app.services.trend import (
     MAX_WEEKS,
     build_trend,
 )
+from app.tenancy import owned_repository
 
 router = APIRouter(tags=["trend"])
 
@@ -29,16 +31,16 @@ DbSession = Annotated[Session, Depends(get_db)]
 GranularityLiteral = Literal["month", "week"]
 
 
-def _load_repository(db: Session, repository_id: int) -> Repository:
-    repository = db.get(Repository, repository_id)
-    if repository is None:
-        raise ApiError(ErrorCode.REPOSITORY_NOT_FOUND, f"仓库 {repository_id} 不存在")
-    return repository
+def _load_repository(
+    db: Session, repository_id: int, principal: PrincipalDep | None = None
+) -> Repository:
+    return owned_repository(db, principal, repository_id)
 
 
 @router.get("/repositories/{repository_id}/trend", summary="查询缺陷引入趋势")
 def get_trend(
     db: DbSession,
+    principal: PrincipalDep,
     repository_id: Annotated[int, Path(ge=1, description="仓库标识")],
     granularity: Annotated[GranularityLiteral, Query(description="时间粒度：月 / 周")] = (
         GRANULARITY_MONTH
@@ -55,7 +57,7 @@ def get_trend(
     `months` 与 `weeks` 分别控制对应粒度的窗口；响应保留 `months` 作为
     旧客户端兼容字段，新增 `granularity` 与 `window`。
     """
-    repository = _load_repository(db, repository_id)
+    repository = _load_repository(db, repository_id, principal)
     window = weeks if granularity == GRANULARITY_WEEK else months
     summary = build_trend(
         db,

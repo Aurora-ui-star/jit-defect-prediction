@@ -45,6 +45,22 @@ class Settings(BaseSettings):
     #: 登录 token 有效期（小时）。
     token_ttl_hours: int = 24
 
+    # ---- 租户隔离（见 openspec/changes/add-tenant-isolation） ----
+    #: 是否按账号隔离数据。默认开启；出问题时设为 false 可退回升级前的全量可见行为
+    #: （数据本身仍带 owner_id，只是不再参与过滤，重新打开立即生效）。
+    tenancy_enabled: bool = True
+    #: 训练执行方式：thread = API 进程内线程（默认，单机简单）；queue = 写入任务表由
+    #: `python -m app.offline.train_worker` 领取，适合多进程部署。
+    training_execution: str = "thread"
+    #: 同一账号允许同时跑的批次数；超过返回 409。
+    training_max_per_owner: int = 2
+    #: 全库允许同时跑的批次数；超过返回 409，避免把机器压死。
+    training_max_concurrent: int = 4
+    #: 每账号配额（数量口径）：仓库 / 数据集 / 模型。
+    quota_max_repositories: int = 20
+    quota_max_datasets: int = 20
+    quota_max_models: int = 200
+
     #: 启动时清理没有对应模型记录的孤儿 `.pkl` 产物（B8）。
     #:
     #: 默认关闭：删除是破坏性操作，「库为空 / 连错库 / 目录配错」时无法区分

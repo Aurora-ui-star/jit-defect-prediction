@@ -23,6 +23,7 @@ class ModelRunRepo(BaseRepo[ModelRun]):
         return self.session.scalar(
             select(ModelRun)
             .where(ModelRun.repository_id.is_(None))
+            .where(ModelRun.deleted_at.is_(None))
             .where(ModelRun.is_active.is_(True))
         )
 
@@ -33,6 +34,7 @@ class ModelRunRepo(BaseRepo[ModelRun]):
         return self.session.scalar(
             select(ModelRun)
             .where(ModelRun.repository_id == repository_id)
+            .where(ModelRun.deleted_at.is_(None))
             .where(ModelRun.is_active.is_(True))
         )
 
@@ -43,7 +45,9 @@ class ModelRunRepo(BaseRepo[ModelRun]):
         （否则前端对比表在刷新后可能整行换位）。
         """
         order = ModelRun.auc.desc() if descending else ModelRun.auc.asc()
-        stmt = select(ModelRun).order_by(order, ModelRun.id.asc())
+        stmt = (
+            select(ModelRun).where(ModelRun.deleted_at.is_(None)).order_by(order, ModelRun.id.asc())
+        )
         return list(self.session.scalars(stmt))
 
     def activate(self, model: ModelRun) -> ModelRun:

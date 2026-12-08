@@ -24,6 +24,7 @@ from app.offline.normalization import scale_for_model
 from app.offline.pipeline import HISTORY_STEPS, history_windows, input_feature_names
 from app.offline.samples import Sample
 from app.repositories import FeatureVectorRepo
+from app.services.locks import repository_lock
 from app.services.model_management import models_dir
 from app.services.model_scope import scope_of
 from app.services.thresholds import threshold_for
@@ -115,12 +116,13 @@ def run_prediction(session: Session, *, model_run_id: int, repository_id: int) -
     model_object = load_model(artifact)
     probabilities = model_object.predict_proba(features, history=history)
     threshold = threshold_for(repository)
-    batch = persist_predictions(
-        session,
-        model,
-        list(zip(commit_ids, probabilities, strict=True)),
-        threshold=threshold,
-    )
+    with repository_lock(session, repository_id):
+        batch = persist_predictions(
+            session,
+            model,
+            list(zip(commit_ids, probabilities, strict=True)),
+            threshold=threshold,
+        )
 
     # 仓库内模型按归属区分 repo / cross；repository_id 为空时交给 scope_of，
     # 区分全局兜底模型（global）与公开数据集训练出的模型（dataset）。

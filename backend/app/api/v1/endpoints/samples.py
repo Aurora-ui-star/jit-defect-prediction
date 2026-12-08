@@ -14,6 +14,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.api.deps import PrincipalDep
 from app.core.config import get_settings
 from app.core.errors import ApiError, ErrorCode, success
 from app.db.session import get_db
@@ -31,22 +32,23 @@ from app.services.sample_export import (
     export_samples,
     parse_feature_set,
 )
+from app.tenancy import owned_repository
 
 router = APIRouter(tags=["samples"])
 
 DbSession = Annotated[Session, Depends(get_db)]
 
 
-def _load_repository(db: Session, repository_id: int) -> Repository:
-    repository = db.get(Repository, repository_id)
-    if repository is None:
-        raise ApiError(ErrorCode.REPOSITORY_NOT_FOUND, f"仓库 {repository_id} 不存在")
-    return repository
+def _load_repository(
+    db: Session, repository_id: int, principal: PrincipalDep | None = None
+) -> Repository:
+    return owned_repository(db, principal, repository_id)
 
 
 @router.get("/repositories/{repository_id}/samples", summary="分页查询样本")
 def list_sample_rows(
     db: DbSession,
+    principal: PrincipalDep,
     repository_id: Annotated[int, Path(ge=1, description="仓库标识")],
     page: Annotated[int, Query(ge=1)] = 1,
     size: Annotated[int | None, Query(ge=1)] = None,
@@ -54,7 +56,7 @@ def list_sample_rows(
     labeled_only: Annotated[bool, Query()] = False,
 ) -> dict:
     """分页查看某仓库已算出特征的样本（数据集页）。"""
-    repository = _load_repository(db, repository_id)
+    repository = _load_repository(db, repository_id, principal)
     settings = get_settings()
     page_size = settings.page_size_default if size is None else min(size, settings.page_size_max)
 
@@ -95,11 +97,12 @@ def list_sample_rows(
 @router.get("/repositories/{repository_id}/sample-stats", summary="样本统计")
 def get_sample_stats(
     db: DbSession,
+    principal: PrincipalDep,
     repository_id: Annotated[int, Path(ge=1, description="仓库标识")],
     feature_set: Annotated[str | None, Query()] = None,
 ) -> dict:
     """返回四个统计数字 + 重复 / 缺失 / 冲突计数与最近清洗时间。"""
-    repository = _load_repository(db, repository_id)
+    repository = _load_repository(db, repository_id, principal)
 
     if feature_set is not None:
         try:
@@ -134,10 +137,11 @@ class CleanRequest(BaseModel):
 def clean_samples(
     payload: CleanRequest,
     db: DbSession,
+    principal: PrincipalDep,
     repository_id: Annotated[int, Path(ge=1, description="仓库标识")],
 ) -> dict:
     """按所选步骤执行清洗并记录前后计数；步骤非法返回 CLEANING_OPTION_INVALID。"""
-    repository = _load_repository(db, repository_id)
+    repository = _load_repository(db, repository_id, principal)
     run = run_cleaning(db, repository, payload.steps)
     return success(
         {
@@ -152,13 +156,14 @@ def clean_samples(
 @router.get("/repositories/{repository_id}/feature-distribution", summary="特征分布")
 def get_feature_distribution(
     db: DbSession,
+    principal: PrincipalDep,
     repository_id: Annotated[int, Path(ge=1, description="仓库标识")],
     feature: Annotated[str, Query(min_length=1, description="14 维特征键")],
     stage: Annotated[Literal["before", "after"], Query()],
     bins: Annotated[int, Query(ge=2, le=50)] = 10,
 ) -> dict:
     """返回某特征清洗前 / 后的分桶分布；未清洗时 after 返回 available=false。"""
-    repository = _load_repository(db, repository_id)
+    repository = _load_repository(db, repository_id, principal)
     result = feature_distribution(db, repository, feature=feature, stage=stage, bins=bins)
     return success(result)
 
@@ -170,6 +175,7 @@ def get_feature_distribution(
 )
 def export_sample_set(
     db: DbSession,
+    principal: PrincipalDep,
     repository_id: Annotated[int, Path(ge=1, description="仓库标识")],
     feature_set: Annotated[
         str, Query(description="特征集类型：kamei14 或 kamei14+semantic")
@@ -181,9 +187,7 @@ def export_sample_set(
     except InvalidFeatureSetError as exc:
         raise ApiError(ErrorCode.INVALID_FEATURE_SET, str(exc)) from exc
 
-    repository = db.get(Repository, repository_id)
-    if repository is None:
-        raise ApiError(ErrorCode.REPOSITORY_NOT_FOUND, f"仓库 {repository_id} 不存在")
+    repository = owned_repository(db, principal, repository_id)
 
     try:
         result = export_samples(db, repository, feature_set_enum)

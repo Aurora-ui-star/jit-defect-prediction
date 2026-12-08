@@ -95,6 +95,7 @@ def resolve_review_model(session: Session, repository_id: int) -> ResolvedModel 
         .join(Prediction, Prediction.model_run_id == ModelRun.id)
         .join(Commit, Commit.id == Prediction.commit_id)
         .where(Commit.repository_id == repository_id)
+        .where(ModelRun.deleted_at.is_(None))
         # 同一时刻写入的多行预测共用一个时间戳，再用 AUC、id 兜底保证结果稳定
         .order_by(Prediction.predicted_at.desc(), ModelRun.auc.desc(), ModelRun.id.desc())
         .limit(1)

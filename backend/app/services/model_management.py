@@ -10,7 +10,9 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
+from datetime import UTC, datetime
 from pathlib import Path
 
 from sqlalchemy import delete as sql_delete
@@ -77,15 +79,22 @@ def delete_model(session: Session, model_id: int) -> None:
     if model is None:
         raise ApiError(ErrorCode.MODEL_RUN_NOT_FOUND)
 
+    if model.deleted_at is not None:
+        raise ApiError(ErrorCode.MODEL_RUN_NOT_FOUND)
+
     if model.is_active:
         successor = _pick_successor(session, model)
         if successor is not None:
             successor.is_active = True
 
+    # 标记删除：行保留，列表与模型选择立即看不到；预测行一并清掉，避免孤儿
+    model.is_active = False
+    model.deleted_at = datetime.now(UTC).replace(tzinfo=None)
     session.execute(sql_delete(Prediction).where(Prediction.model_run_id == model_id))
-    session.delete(model)
     session.commit()
-    _remove_artifact(model_id)
+    # 产物删除放到提交之后，失败也只是留下孤儿文件
+    with contextlib.suppress(OSError):
+        _remove_artifact(model_id)
 
 
 def delete_dataset(session: Session, dataset_id: int) -> None:
