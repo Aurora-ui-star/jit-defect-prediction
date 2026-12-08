@@ -5,9 +5,6 @@
  * 只用 Kamei 14 维、只用代码语义、两者都用。这三种在训练页、评估页、
  * 数据集页、模型表格里反复出现，命名一旦各写各的，用户会以为它们是不同的东西
  * （之前就同时出现过「仅 Kamei 14 维」「14 维 + 代码语义」「专家 + 语义」三种说法）。
- *
- * 后端当前只产出 `kamei14` 与 `kamei14+semantic` 两种特征集；
- * `semantic`（仅代码语义）已在界面上开放选择，由后端补齐训练管线后生效。
  */
 
 /** 界面可选择的三种特征集。 */
@@ -33,9 +30,9 @@ export const FEATURE_SET_CHOICES: { value: FeatureSetChoice; label: string }[] =
   { value: "kamei14+semantic", label: FEATURE_SET_LABELS["kamei14+semantic"] },
 ];
 
-/** 只筛「已有数据」的场景（数据集、评估筛选）用的两项。 */
 export const FEATURE_SET_FILTER_OPTIONS: { value: string; label: string }[] = [
   { value: "kamei14", label: FEATURE_SET_LABELS.kamei14 },
+  { value: "semantic", label: FEATURE_SET_LABELS.semantic },
   { value: "kamei14+semantic", label: FEATURE_SET_LABELS["kamei14+semantic"] },
 ];
 

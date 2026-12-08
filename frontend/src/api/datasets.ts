@@ -76,36 +76,32 @@ export function fetchDatasets(): Promise<DatasetList> {
   return apiGet<DatasetList>("/datasets");
 }
 
-export interface DatasetSampleItem {
+/** 一条已入库的公开数据集样本。`features` 为 14 维特征，缺特征时为空对象。 */
+export interface DatasetSampleRow {
   commit_hash: string;
   is_defect_introducing: boolean | null;
-  /**
-   * 作者与提交时间。
-   *
-   * 后端当前只返回哈希与标签，这两个字段为可选：前端按「有就显示」处理，
-   * 拿到 undefined 时列内显示「—」而不是整列消失——列消失会让用户以为
-   * 这份数据集根本没有这些信息，而实际只是接口还没补。
-   */
   author?: string | null;
   committed_at?: string | null;
-  /** Kamei 14 维特征；后端补齐后即可在表格里直接展示（见待办清单）。 */
-  features?: Record<string, number | null> | null;
+  features?: Record<string, number | string | boolean | null>;
 }
+
+/** 兼容旧命名：公开数据集管理器沿用该名字。 */
+export type DatasetSampleItem = DatasetSampleRow;
 
 export interface DatasetSamplePage {
   total: number;
   page: number;
   size: number;
-  items: DatasetSampleItem[];
+  items: DatasetSampleRow[];
 }
 
+/** 分页查询某个上传数据集解析出的样本。 */
 export function fetchDatasetSamples(
   datasetId: number,
-  page: number,
-  size: number,
+  page = 1,
+  size = 20,
 ): Promise<DatasetSamplePage> {
-  const params = new URLSearchParams({ page: String(page), size: String(size) });
-  return apiGet<DatasetSamplePage>(`/datasets/${datasetId}/samples?${params.toString()}`);
+  return apiGet<DatasetSamplePage>(`/datasets/${datasetId}/samples?page=${page}&size=${size}`);
 }
 
 export function deleteDataset(datasetId: number): Promise<{ deleted: number }> {
