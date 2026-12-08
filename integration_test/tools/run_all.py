@@ -1,0 +1,116 @@
+"""集成测试一键执行：pytest → newman → 报告。
+
+一条命令产出报告里需要的全部实测数字，任何人都能重跑得到同样口径的结果：
+
+    python integration_test/tools/run_all.py
+
+三步各留下机读产物，`gen_reports.py` 只从这些产物读数，不再写死：
+
+1. pytest  → integration_test/junit.xml（用例数/通过数/失败数/耗时）
+             integration_test/tools/endpoint_hits.json（真实命中的端点，用于算覆盖率）
+2. newman  → integration_test/postman/newman_report.json（请求数/断言数/失败数）
+3. 报告    → integration_test/report.docx / report.html / 个人交付文档
+
+为什么不让 gen_reports 自己去猜数：报告一旦出现「跑出来的」和「写进去的」两个数，
+评审只要重跑一次就会发现对不上，比没有数字更糟。
+"""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+INTEGRATION = ROOT / "integration_test"
+PYTHON = ROOT / "backend" / ".venv" / "Scripts" / "python.exe"
+
+
+def _python() -> str:
+    """优先用后端虚拟环境（pytest/requests 都装在那里）。"""
+    return str(PYTHON) if PYTHON.is_file() else sys.executable
+
+
+def _python_with_docx() -> str:
+    """找一个能 import docx 的解释器来生成 Word。
+
+    后端 venv 只装了测试依赖，没有 python-docx；系统 Python 通常有。
+    这里逐个探测而不是写死，避免换机器后又跑不通。
+    """
+    candidates = [sys.executable, str(PYTHON), "python", "python3"]
+    for exe in candidates:
+        try:
+            probe = subprocess.run(
+                [exe, "-c", "import docx"],
+                capture_output=True,
+                timeout=60,
+            )
+            if probe.returncode == 0:
+                return exe
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+    raise SystemExit(
+        "找不到能导入 python-docx 的解释器。请先执行：\n"
+        f"  {sys.executable} -m pip install python-docx openpyxl"
+    )
+
+
+def step(title: str) -> None:
+    print(f"\n{'=' * 62}\n{title}\n{'=' * 62}")
+
+
+def run_pytest() -> int:
+    """跑 pytest，留下 junit.xml 与覆盖率探针产物。"""
+    step("[1/3] pytest + requests（含端点覆盖率探针）")
+    cmd = [
+        _python(),
+        "-m",
+        "pytest",
+        "integration_test/scripts",
+        "-q",
+        "--no-header",
+        f"--junitxml={INTEGRATION / 'junit.xml'}",
+        f"--html={INTEGRATION / 'report.html'}",
+        "--self-contained-html",
+        "-p",
+        "integration_test.tools.coverage_probe",
+    ]
+    return subprocess.run(cmd, cwd=ROOT).returncode
+
+
+def run_newman() -> int:
+    """跑 newman；运行器会自动采集真实 id 并在结束后清理残留数据。"""
+    step("[2/3] newman（Postman Collection）")
+    cmd = [_python(), "integration_test/scripts/run_newman.py"]
+    return subprocess.run(cmd, cwd=ROOT).returncode
+
+
+def run_reports() -> int:
+    """生成 Word 报告、提示词、个人交付文档。"""
+    step("[3/3] 生成报告（数字全部取自上面两步的产物）")
+    cmd = [_python_with_docx(), "integration_test/tools/gen_reports.py"]
+    return subprocess.run(cmd, cwd=ROOT).returncode
+
+
+def main() -> int:
+    pytest_code = run_pytest()
+    newman_code = run_newman()
+    # 即使有用例失败也继续生成报告：报告里会如实写出失败数，
+    # 这比让报告停留在上一轮的「全通过」有用得多。
+    report_code = run_reports()
+
+    step("汇总")
+    print(f"pytest 退出码: {pytest_code}")
+    print(f"newman 退出码: {newman_code}")
+    print(f"报告生成退出码: {report_code}")
+    print(f"\n产物：\n  {INTEGRATION / 'report.docx'}")
+    print(f"  {INTEGRATION / 'report.html'}")
+    print(f"  {ROOT / 'docs' / 'testing' / '韦东川-集成测试.docx'}")
+    if pytest_code or newman_code or report_code:
+        print("\n有步骤未成功，请查看上方输出。")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,2866 @@
+{
+  "info": {
+    "name": "JIT 缺陷预测系统 · 集成测试",
+    "_postman_id": "0f3f6c2e-8a1b-4f5d-9f1e-jitintegration",
+    "description": "接口契约集成测试：42 个端点 × 正常/未授权场景，按模块分文件夹，请求名称带 IT-xxx，描述字段标注来源。\n运行：python integration_test/scripts/run_newman.py （该脚本会先采集真实 id 写入环境文件，再执行 newman）。",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "health",
+      "item": [
+        {
+          "name": "IT-001 健康检查",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/health"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-001：健康检查；对应 pytest 用例 test_it_001_*，两者断言口径一致。"
+        }
+      ]
+    },
+    {
+      "name": "algorithms",
+      "item": [
+        {
+          "name": "IT-005 算法清单",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/algorithms"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-005：算法清单；对应 pytest 用例 test_it_005_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-006 算法清单（未授权）",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/algorithms"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-006：算法清单，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        }
+      ]
+    },
+    {
+      "name": "auth",
+      "item": [
+        {
+          "name": "IT-009 注册",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"username\": \"{{register_username}}\", \"password\": \"{{register_password}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 201', function () { pm.response.to.have.status(201); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-009：注册；对应 pytest 用例 test_it_009_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-013 登录",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"username\": \"{{username}}\", \"password\": \"{{password}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-013：登录；对应 pytest 用例 test_it_013_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-017 当前用户",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/auth/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-017：当前用户；对应 pytest 用例 test_it_017_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-018 当前用户（未授权）",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/auth/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-018：当前用户，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        },
+        {
+          "name": "IT-021 读取设置",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/me/settings"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-021：读取设置；对应 pytest 用例 test_it_021_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-022 读取设置（未授权）",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/me/settings"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-022：读取设置，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        },
+        {
+          "name": "IT-025 保存设置",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/me/settings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"theme\": \"dark\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-025：保存设置；对应 pytest 用例 test_it_025_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-026 保存设置（未授权）",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/me/settings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"theme\": \"dark\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-026：保存设置，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        }
+      ]
+    },
+    {
+      "name": "repositories",
+      "item": [
+        {
+          "name": "IT-028 仓库列表",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories?page=1&size=20"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-028：仓库列表；对应 pytest 用例 test_it_028_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-029 仓库列表（未授权）",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories?page=1&size=20"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-029：仓库列表，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        },
+        {
+          "name": "IT-032 创建仓库",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"url\": \"{{new_repo_url}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 201', function () { pm.response.to.have.status(201); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-032：创建仓库；对应 pytest 用例 test_it_032_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-033 创建仓库（未授权）",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"url\": \"{{new_repo_url}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-033：创建仓库，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        },
+        {
+          "name": "IT-037 仓库详情",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories/{{repo_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-037：仓库详情；对应 pytest 用例 test_it_037_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-038 仓库详情（未授权）",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories/{{repo_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-038：仓库详情，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        },
+        {
+          "name": "IT-041 删除仓库",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories/{{temp_repo_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-041：删除仓库；对应 pytest 用例 test_it_041_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-042 删除仓库（未授权）",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories/{{temp_repo_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-042：删除仓库，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        },
+        {
+          "name": "IT-045 取消分析",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories/{{temp_repo_id2}}/cancel"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-045：取消分析；对应 pytest 用例 test_it_045_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-046 取消分析（未授权）",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories/{{temp_repo_id2}}/cancel"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-046：取消分析，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        },
+        {
+          "name": "IT-049 阈值配置",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories/{{repo_id}}/threshold",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"threshold\": 0.5}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-049：阈值配置；对应 pytest 用例 test_it_049_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-050 阈值配置（未授权）",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories/{{repo_id}}/threshold",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"threshold\": 0.5}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-050：阈值配置，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        }
+      ]
+    },
+    {
+      "name": "samples",
+      "item": [
+        {
+          "name": "IT-077 样本列表",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories/{{repo_id}}/samples?page=1&size=5"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-077：样本列表；对应 pytest 用例 test_it_077_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-078 样本列表（未授权）",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories/{{repo_id}}/samples?page=1&size=5"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-078：样本列表，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        },
+        {
+          "name": "IT-082 样本统计",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories/{{repo_id}}/sample-stats"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-082：样本统计；对应 pytest 用例 test_it_082_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-083 样本统计（未授权）",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories/{{repo_id}}/sample-stats"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-083：样本统计，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        },
+        {
+          "name": "IT-086 数据清洗",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories/{{repo_id}}/clean",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"steps\": [\"dedupe\"]}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-086：数据清洗；对应 pytest 用例 test_it_086_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-087 数据清洗（未授权）",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories/{{repo_id}}/clean",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"steps\": [\"dedupe\"]}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-087：数据清洗，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        },
+        {
+          "name": "IT-090 特征分布",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories/{{repo_id}}/feature-distribution?feature=f1_ns&stage=before"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-090：特征分布；对应 pytest 用例 test_it_090_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-091 特征分布（未授权）",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories/{{repo_id}}/feature-distribution?feature=f1_ns&stage=before"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-091：特征分布，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        },
+        {
+          "name": "IT-094 样本导出",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories/{{repo_id}}/samples/export"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('返回 CSV 类型', function () {",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('text/csv');",
+                  "});",
+                  "pm.test('首行是表头且含提交标识列', function () {",
+                  "  const first = pm.response.text().split('\\n')[0];",
+                  "  pm.expect(first).to.include('commit_hash');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-094：样本导出；对应 pytest 用例 test_it_094_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-095 样本导出（未授权）",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories/{{repo_id}}/samples/export"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-095：样本导出，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        }
+      ]
+    },
+    {
+      "name": "predictions",
+      "item": [
+        {
+          "name": "IT-053 风险列表",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories/{{repo_id}}/predictions?page=1&size=20"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-053：风险列表；对应 pytest 用例 test_it_053_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-054 风险列表（未授权）",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories/{{repo_id}}/predictions?page=1&size=20"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-054：风险列表，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        },
+        {
+          "name": "IT-058 风险导出",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories/{{repo_id}}/predictions/export"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "pm.test('返回 CSV 类型', function () {",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.include('text/csv');",
+                  "});",
+                  "pm.test('首行是表头且含提交标识列', function () {",
+                  "  const first = pm.response.text().split('\\n')[0];",
+                  "  pm.expect(first).to.include('commit_hash');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-058：风险导出；对应 pytest 用例 test_it_058_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-059 风险导出（未授权）",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories/{{repo_id}}/predictions/export"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-059：风险导出，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        },
+        {
+          "name": "IT-062 提交详情",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/commits/{{commit_hash}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-062：提交详情；对应 pytest 用例 test_it_062_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-063 提交详情（未授权）",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/commits/{{commit_hash}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-063：提交详情，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        },
+        {
+          "name": "IT-066 行级定位",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/commits/{{commit_hash}}/localization"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-066：行级定位；对应 pytest 用例 test_it_066_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-067 行级定位（未授权）",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/commits/{{commit_hash}}/localization"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-067：行级定位，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        },
+        {
+          "name": "IT-070 跨仓库预测",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/predictions/run",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"model_run_id\": {{model_run_id}}, \"repository_id\": {{repo_id}}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-070：跨仓库预测；对应 pytest 用例 test_it_070_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-071 跨仓库预测（未授权）",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/predictions/run",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"model_run_id\": {{model_run_id}}, \"repository_id\": {{repo_id}}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-071：跨仓库预测，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        }
+      ]
+    },
+    {
+      "name": "datasets",
+      "item": [
+        {
+          "name": "IT-097 数据集清单",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/datasets"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-097：数据集清单；对应 pytest 用例 test_it_097_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-098 数据集清单（未授权）",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/datasets"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-098：数据集清单，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        },
+        {
+          "name": "IT-101 重复导入（幂等冲突）",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/datasets/import",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"dataset_key\": \"{{dataset_key}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 409', function () { pm.response.to.have.status(409); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回业务错误码且不含数据', function () {",
+                  "  pm.expect(body.code).to.be.a('string');",
+                  "  pm.expect(body.data).to.eql(null);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-101：重复导入（幂等冲突）；对应 pytest 用例 test_it_101_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-102 重复导入（幂等冲突）（未授权）",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/datasets/import",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"dataset_key\": \"{{dataset_key}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-102：重复导入（幂等冲突），不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        },
+        {
+          "name": "IT-105 上传数据集",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "text/csv"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/datasets/upload?name={{new_dataset_name}}",
+            "body": {
+              "mode": "raw",
+              "raw": "commit_hash,is_buggy,NS,ND,NF,Entropy,LA,LD,LT,FIX,NDEV,AGE,SEXP,REXP,EXP,NUC\n00253b3219299d044a08fe7d846b4e0c3908ad65,1,1,1,1,0.5,13,12,97,1,0,0,0,0,0,0\n"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 201', function () { pm.response.to.have.status(201); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-105：上传数据集；对应 pytest 用例 test_it_105_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-106 上传数据集（未授权）",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "text/csv"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/datasets/upload?name={{new_dataset_name}}",
+            "body": {
+              "mode": "raw",
+              "raw": "commit_hash,is_buggy,NS,ND,NF,Entropy,LA,LD,LT,FIX,NDEV,AGE,SEXP,REXP,EXP,NUC\n00253b3219299d044a08fe7d846b4e0c3908ad65,1,1,1,1,0.5,13,12,97,1,0,0,0,0,0,0\n"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-106：上传数据集，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        },
+        {
+          "name": "IT-109 删除数据集",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/datasets/{{temp_dataset_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-109：删除数据集；对应 pytest 用例 test_it_109_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-110 删除数据集（未授权）",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/datasets/{{temp_dataset_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-110：删除数据集，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        },
+        {
+          "name": "IT-113 数据集样本",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/datasets/{{dataset_id}}/samples?page=1&size=5"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-113：数据集样本；对应 pytest 用例 test_it_113_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-114 数据集样本（未授权）",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/datasets/{{dataset_id}}/samples?page=1&size=5"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-114：数据集样本，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        }
+      ]
+    },
+    {
+      "name": "models",
+      "item": [
+        {
+          "name": "IT-117 模型清单",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/models"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-117：模型清单；对应 pytest 用例 test_it_117_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-118 模型清单（未授权）",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/models"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-118：模型清单，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        },
+        {
+          "name": "IT-121 全局训练",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/models/global",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"models\": [\"logistic\"], \"train_ratio\": 0.8}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-121：全局训练；对应 pytest 用例 test_it_121_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-122 全局训练（未授权）",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/models/global",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"models\": [\"logistic\"], \"train_ratio\": 0.8}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-122：全局训练，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        },
+        {
+          "name": "IT-125 数据集训练",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/models/dataset",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"dataset_id\": {{dataset_id}}, \"models\": [\"logistic\"], \"train_ratio\": 0.8}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-125：数据集训练；对应 pytest 用例 test_it_125_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-126 数据集训练（未授权）",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/models/dataset",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"dataset_id\": {{dataset_id}}, \"models\": [\"logistic\"], \"train_ratio\": 0.8}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-126：数据集训练，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        },
+        {
+          "name": "IT-129 删除模型",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/models/{{temp_model_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-129：删除模型；对应 pytest 用例 test_it_129_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-130 删除模型（未授权）",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/models/{{temp_model_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-130：删除模型，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        },
+        {
+          "name": "IT-133 模型评估",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/models/{{model_id}}/evaluate"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-133：模型评估；对应 pytest 用例 test_it_133_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-134 模型评估（未授权）",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/models/{{model_id}}/evaluate"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-134：模型评估，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        }
+      ]
+    },
+    {
+      "name": "training",
+      "item": [
+        {
+          "name": "IT-137 发起训练",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories/{{repo_id}}/train",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"models\": [\"logistic\"], \"train_ratio\": 0.8}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const code = pm.response.code;",
+                  "const body = pm.response.json();",
+                  "pm.test('训练接口返回成功或并发冲突', function () {",
+                  "  pm.expect([200, 400, 409]).to.include(code);",
+                  "});",
+                  "pm.test('冲突时给出明确错误码', function () {",
+                  "  if (code !== 200) {",
+                  "    pm.expect(['REPO_ALREADY_ANALYZING', 'TRAINING_CONCURRENCY_LIMIT'])",
+                  "      .to.include(body.code);",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-137：发起训练；对应 pytest 用例 test_it_137_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-138 发起训练（未授权）",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories/{{repo_id}}/train",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"models\": [\"logistic\"], \"train_ratio\": 0.8}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-138：发起训练，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        },
+        {
+          "name": "IT-142 对比训练",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories/{{repo_id}}/train-comparison",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"models\": [\"logistic\"], \"train_ratio\": 0.8}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const code = pm.response.code;",
+                  "const body = pm.response.json();",
+                  "pm.test('训练接口返回成功或并发冲突', function () {",
+                  "  pm.expect([200, 400, 409]).to.include(code);",
+                  "});",
+                  "pm.test('冲突时给出明确错误码', function () {",
+                  "  if (code !== 200) {",
+                  "    pm.expect(['REPO_ALREADY_ANALYZING', 'TRAINING_CONCURRENCY_LIMIT'])",
+                  "      .to.include(body.code);",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-142：对比训练；对应 pytest 用例 test_it_142_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-143 对比训练（未授权）",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories/{{repo_id}}/train-comparison",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"models\": [\"logistic\"], \"train_ratio\": 0.8}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-143：对比训练，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        },
+        {
+          "name": "IT-146 批次查询",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/training-batches/{{batch_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-146：批次查询；对应 pytest 用例 test_it_146_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-147 批次查询（未授权）",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/training-batches/{{batch_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-147：批次查询，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        },
+        {
+          "name": "IT-150 对比查询",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/training-comparisons/{{comparison_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-150：对比查询；对应 pytest 用例 test_it_150_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-151 对比查询（未授权）",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/training-comparisons/{{comparison_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-151：对比查询，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        }
+      ]
+    },
+    {
+      "name": "szz",
+      "item": [
+        {
+          "name": "IT-153 SZZ 溯源",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/commits/{{commit_hash}}/szz"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-153：SZZ 溯源；对应 pytest 用例 test_it_153_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-154 SZZ 溯源（未授权）",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/commits/{{commit_hash}}/szz"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-154：SZZ 溯源，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        },
+        {
+          "name": "IT-157 标签统计",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories/{{repo_id}}/label-stats"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-157：标签统计；对应 pytest 用例 test_it_157_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-158 标签统计（未授权）",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories/{{repo_id}}/label-stats"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-158：标签统计，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        }
+      ]
+    },
+    {
+      "name": "trend",
+      "item": [
+        {
+          "name": "IT-165 缺陷趋势",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories/{{repo_id}}/trend"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-165：缺陷趋势；对应 pytest 用例 test_it_165_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-166 缺陷趋势（未授权）",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories/{{repo_id}}/trend"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-166：缺陷趋势，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        },
+        {
+          "name": "IT-169 风险分布",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories/{{repo_id}}/risk-distribution"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-169：风险分布；对应 pytest 用例 test_it_169_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-170 风险分布（未授权）",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/repositories/{{repo_id}}/risk-distribution"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-170：风险分布，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        }
+      ]
+    },
+    {
+      "name": "debug",
+      "item": [
+        {
+          "name": "IT-173 调试概览",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/debug/overview?repository_id={{repo_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-173：调试概览；对应 pytest 用例 test_it_173_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-174 调试概览（未授权）",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/debug/overview?repository_id={{repo_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-174：调试概览，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        }
+      ]
+    },
+    {
+      "name": "audit",
+      "item": [
+        {
+          "name": "IT-177 审计日志",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/audit-logs?page=1&size=20"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('业务码为 0 且 data 为对象', function () {",
+                  "  pm.expect(body.code).to.eql(0);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-177：审计日志；对应 pytest 用例 test_it_177_*，两者断言口径一致。"
+        },
+        {
+          "name": "IT-178 审计日志（未授权）",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/audit-logs?page=1&size=20"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                ]
+              }
+            }
+          ],
+          "description": "[AI生成] 用例 IT-178：审计日志，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 中同名用例的缺鉴权场景。"
+        }
+      ]
+    }
+  ],
+  "variable": []
+}
