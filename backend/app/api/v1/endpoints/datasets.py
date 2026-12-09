@@ -15,7 +15,11 @@ from app.db.session import get_db
 from app.models.dataset import Dataset
 from app.offline.datasets import import_dataset
 from app.services.audit import record
-from app.services.dataset_upload import dataset_samples, import_csv_samples
+from app.services.dataset_upload import (
+    dataset_samples,
+    import_csv_samples,
+    validate_dataset_name,
+)
 from app.services.model_management import delete_dataset
 from app.services.quotas import ensure_dataset_quota
 from app.tenancy import is_builtin_dataset, scope_owner, visible_dataset
@@ -72,7 +76,7 @@ def import_public_dataset(
     dataset = import_dataset(
         db,
         payload.dataset_key,
-        name=payload.name,
+        name=validate_dataset_name(payload.name) if payload.name else None,
         source_url=payload.source_url,
         label_scheme=payload.label_scheme,
         clean=payload.clean,
@@ -116,6 +120,7 @@ async def upload_dataset(
 
     请求体为 `text/csv` 原始内容。返回数据集登记信息与质量结论。
     """
+    name = validate_dataset_name(name, require_csv=True)
     content = await request.body()
     ensure_dataset_quota(db, principal.user_id)
     dataset, report = import_csv_samples(

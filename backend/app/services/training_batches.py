@@ -46,6 +46,9 @@ from app.services.model_metrics import metrics_for_run
 from app.services.model_runs import register_default_model
 
 VALID_FEATURE_SETS = {item.value for item in FeatureSet}
+
+#: 训练批次创建锁：避免并发请求同时通过「已有运行批次」检查
+_START_LOCK = threading.Lock()
 DEFAULT_TRAIN_RATIO = 0.8
 DEFAULT_EPOCHS = 30
 DEFAULT_LEARNING_RATE = 0.01
@@ -497,50 +500,52 @@ def start_training(
         hyperparams=payload.get("hyperparams"),
     )
 
-    # 同一仓库同时只允许一个训练批次，避免并发写模型与生效标记
-    running = session.scalars(
-        select(ModelRun)
-        .where(ModelRun.repository_id == repository.id)
-        .where(ModelRun.status.in_(("PENDING", "RUNNING")))
-    ).first()
-    if running is not None:
-        raise ApiError(
-            ErrorCode.REPO_ALREADY_ANALYZING,
-            f"该仓库已有训练批次 {running.batch_id} 正在进行",
-        )
+    # 同一仓库同时只允许一个训练批次：检查 + 建批次必须原子，否则并发请求会看到
+    # 同一个空窗期，各自创建一批。单进程内用锁串行化；多进程由运维保证单 worker。
+    with _START_LOCK:
+        running = session.scalars(
+            select(ModelRun)
+            .where(ModelRun.repository_id == repository.id)
+            .where(ModelRun.status.in_(("PENDING", "RUNNING")))
+        ).first()
+        if running is not None:
+            raise ApiError(
+                ErrorCode.REPO_ALREADY_ANALYZING,
+                f"该仓库已有训练批次 {running.batch_id} 正在进行",
+            )
 
-    # 队列模式与线程模式共用一张任务表；并发上限按账号和全库各算一次
-    from app.services import training_jobs
+        # 队列模式与线程模式共用一张任务表；并发上限按账号和全库各算一次
+        from app.services import training_jobs
 
-    training_jobs.check_concurrency(session, repository.owner_id)
+        training_jobs.check_concurrency(session, repository.owner_id)
 
-    prep = _prepare(session, repository, config)
+        prep = _prepare(session, repository, config)
 
-    batch_id = uuid.uuid4().hex
-    runs: dict[str, ModelRun] = {}
-    for model_type in config["models"]:
-        run = ModelRun(
-            name=f"{model_type}-{repository.id}-{batch_id[:6]}",
-            model_type=model_type,
-            feature_set=config["feature_set"],
-            repository_id=repository.id,
+        batch_id = uuid.uuid4().hex
+        runs: dict[str, ModelRun] = {}
+        for model_type in config["models"]:
+            run = ModelRun(
+                name=f"{model_type}-{repository.id}-{batch_id[:6]}",
+                model_type=model_type,
+                feature_set=config["feature_set"],
+                repository_id=repository.id,
+                batch_id=batch_id,
+                config=config,
+                status="PENDING",
+            )
+            session.add(run)
+            run.owner_id = repository.owner_id
+            runs[model_type] = run
+        session.flush()
+        training_jobs.enqueue_job(
+            session,
             batch_id=batch_id,
-            config=config,
-            status="PENDING",
+            kind="repo",
+            owner_id=repository.owner_id,
+            repository_id=repository.id,
+            payload={"feature_set": config["feature_set"], "models": config["models"]},
         )
-        session.add(run)
-        run.owner_id = repository.owner_id
-        runs[model_type] = run
-    session.flush()
-    training_jobs.enqueue_job(
-        session,
-        batch_id=batch_id,
-        kind="repo",
-        owner_id=repository.owner_id,
-        repository_id=repository.id,
-        payload={"feature_set": config["feature_set"], "models": config["models"]},
-    )
-    session.commit()
+        session.commit()
 
     if background:
         from app.core.config import get_settings

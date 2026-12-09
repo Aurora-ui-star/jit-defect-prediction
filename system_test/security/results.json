@@ -1,0 +1,117 @@
+{
+  "generated_at": "2026-12-09T16:32:10",
+  "cases": [
+    {
+      "id": "SEC-001-detail",
+      "name": "越权访问 A 的仓库（detail）",
+      "attack": "用户 it_user_dbb9ef48 使用 A 的仓库 id=1",
+      "status": 404,
+      "intercepted": true,
+      "evidence": "evidence/SEC-001-detail.txt"
+    },
+    {
+      "id": "SEC-001-predictions",
+      "name": "越权访问 A 的仓库（predictions）",
+      "attack": "用户 it_user_dbb9ef48 使用 A 的仓库 id=1",
+      "status": 404,
+      "intercepted": true,
+      "evidence": "evidence/SEC-001-predictions.txt"
+    },
+    {
+      "id": "SEC-001-export",
+      "name": "越权访问 A 的仓库（export）",
+      "attack": "用户 it_user_dbb9ef48 使用 A 的仓库 id=1",
+      "status": 404,
+      "intercepted": true,
+      "evidence": "evidence/SEC-001-export.txt"
+    },
+    {
+      "id": "SEC-001-delete",
+      "name": "越权访问 A 的仓库（delete）",
+      "attack": "用户 it_user_dbb9ef48 使用 A 的仓库 id=1",
+      "status": 404,
+      "intercepted": true,
+      "evidence": "evidence/SEC-001-delete.txt"
+    },
+    {
+      "id": "SEC-002-no-token",
+      "name": "未授权访问（no-token）",
+      "attack": "no-token",
+      "status": 401,
+      "intercepted": true,
+      "evidence": "evidence/SEC-002-no-token.txt"
+    },
+    {
+      "id": "SEC-002-expired",
+      "name": "未授权访问（expired）",
+      "attack": "expired",
+      "status": 401,
+      "intercepted": true,
+      "evidence": "evidence/SEC-002-expired.txt"
+    },
+    {
+      "id": "SEC-002-forged",
+      "name": "未授权访问（forged）",
+      "attack": "forged",
+      "status": 401,
+      "intercepted": true,
+      "evidence": "evidence/SEC-002-forged.txt"
+    },
+    {
+      "id": "SEC-003-url",
+      "name": "仓库地址 SQL 注入",
+      "attack": "https://github.com/'; DROP TABLE repository;--",
+      "status": 400,
+      "intercepted": true,
+      "evidence": "evidence/SEC-003-url.txt"
+    },
+    {
+      "id": "SEC-003-dataset-name",
+      "name": "数据集名称注入",
+      "attack": "' OR '1'='1",
+      "status": 400,
+      "intercepted": true,
+      "evidence": "evidence/SEC-003-dataset-name.txt"
+    },
+    {
+      "id": "SEC-003-query",
+      "name": "查询参数注入",
+      "attack": "feature=f5_la' OR 1=1--",
+      "status": 400,
+      "intercepted": true,
+      "evidence": "evidence/SEC-003-query.txt"
+    },
+    {
+      "id": "SEC-004-extension",
+      "name": "错误扩展名上传（.exe 内容其实是合法 CSV）",
+      "attack": "文件名 evil.exe，Content-Type application/octet-stream",
+      "status": 400,
+      "intercepted": true,
+      "evidence": "evidence/SEC-004-extension.txt"
+    },
+    {
+      "id": "SEC-004-content",
+      "name": "内容与扩展名不符（二进制冒充 CSV）",
+      "attack": "binary body",
+      "status": 400,
+      "intercepted": true,
+      "evidence": "evidence/SEC-004-content.txt"
+    },
+    {
+      "id": "SEC-004-size",
+      "name": "超大文件上传（>100 MB）",
+      "attack": "101 MB CSV",
+      "status": 400,
+      "intercepted": true,
+      "evidence": "evidence/SEC-004-size.txt"
+    },
+    {
+      "id": "SEC-004-columns",
+      "name": "缺少必要列的上传",
+      "attack": "只有 commit_hash 列",
+      "status": 400,
+      "intercepted": true,
+      "evidence": "evidence/SEC-004-columns.txt"
+    }
+  ]
+}

@@ -20,7 +20,13 @@ depends_on: str | Sequence[str] | None = None
 def upgrade() -> None:
     op.create_table(
         "training_job",
-        sa.Column("id", sa.BigInteger(), primary_key=True, autoincrement=True),
+        # SQLite 只有 INTEGER PRIMARY KEY 才自动递增，BIGINT 会报 NOT NULL
+        sa.Column(
+            "id",
+            sa.BigInteger().with_variant(sa.Integer, "sqlite"),
+            primary_key=True,
+            autoincrement=True,
+        ),
         sa.Column("batch_id", sa.String(length=36), nullable=False, unique=True),
         sa.Column("kind", sa.String(length=16), nullable=False),
         sa.Column("status", sa.String(length=16), nullable=False, server_default="PENDING"),
