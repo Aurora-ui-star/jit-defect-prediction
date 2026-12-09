@@ -1,0 +1,5 @@
+用例：SEC-001-detail 越权访问 A 的仓库（detail）
+攻击输入：用户 it_user_fc215600 使用 A 的仓库 id=1
+响应状态：200
+响应体：{"code":0,"message":"ok","data":{"id":1,"sequence_no":null,"url":"https://github.com/security/user-a-repo","default_branch":null,"max_commits":2000,"threshold":0.5,"status":"DONE","commits":0,"high_risk_commits":0,"created_at":"2026-12-09T07:14:41+00:00","last_analyzed_at":null,"stage":null,"progress_done":0,"progress_total":null,"progress_percent":100.0,"progress_updated_at":null},"traceId":"d7ac83adefa54a5b94d72e6cf962d2c4"}
+是否拦截：否

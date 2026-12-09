@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 
 from sqlalchemy.orm import Session
@@ -28,6 +29,10 @@ from app.services.model_management import models_dir
 from app.services.model_scope import scope_of
 from app.services.thresholds import threshold_for
 
+# 同一进程内串行化预测写库：SQLite 下并发 upsert 会撞唯一约束/锁；
+# 生产多进程部署时由数据库唯一约束兜底，这里主要保证单进程演示环境稳定。
+_PREDICTION_WRITE_LOCK = threading.Lock()
+
 
 def _sample_for_history(commit) -> Sample:
     """历史窗口只需要提交哈希与时间，特征与标签无关紧要。"""
@@ -41,6 +46,13 @@ def _sample_for_history(commit) -> Sample:
 
 def run_prediction(session: Session, *, model_run_id: int, repository_id: int) -> dict:
     """用指定模型预测目标仓库，返回预测摘要与模型来源。"""
+    with _PREDICTION_WRITE_LOCK:
+        return _run_prediction_locked(
+            session, model_run_id=model_run_id, repository_id=repository_id
+        )
+
+
+def _run_prediction_locked(session: Session, *, model_run_id: int, repository_id: int) -> dict:
     model = session.get(ModelRun, model_run_id)
     if model is None:
         raise ApiError(ErrorCode.MODEL_RUN_NOT_FOUND)
