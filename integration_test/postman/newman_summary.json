@@ -1,0 +1,14 @@
+{
+  "generated_at": 1796835669265,
+  "collection": null,
+  "requests": {
+    "total": 83,
+    "failed": 0
+  },
+  "assertions": {
+    "total": 208,
+    "failed": 0
+  },
+  "failures": [],
+  "note": "完整报告 newman_report.json 约 12MB（含全部请求与响应体，且带运行期 token），已被 .gitignore 忽略；执行 python integration_test/tools/run_newman.py 可重新生成。本文件为同一次执行的统计摘要。"
+}
