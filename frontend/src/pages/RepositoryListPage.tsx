@@ -27,6 +27,7 @@ import { fetchLabelStats } from "../api/samples";
 import type { LabelStats } from "../api/samples";
 import {
   POLL_INTERVAL_MS,
+  POLL_MAX_TIMES,
   hasPendingRepositories,
   isFormValid,
   parseMaxCommits,
@@ -69,6 +70,10 @@ export function RepositoryListPage() {
   const [trendRepositoryId, setTrendRepositoryId] = useState<number | null>(null);
   const [labelStats, setLabelStats] = useState<LabelStats | null>(null);
   const [labelStatsError, setLabelStatsError] = useState<string | null>(null);
+  /** 轮询是否因达到时长上限而停止；停止后不再自动刷新，由用户手动刷新。 */
+  const [pollStopped, setPollStopped] = useState(false);
+  /** 当前这轮轮询已触发的次数，用于判断是否到达上限。 */
+  const pollCountRef = useRef(0);
 
   /** 记住组件是否已卸载，避免轮询在卸载后回写状态。 */
   const aliveRef = useRef(true);
@@ -138,15 +143,27 @@ export function RepositoryListPage() {
 
   // 进度轮询：有未完成仓库时定时刷新，全部进入终态后自动停止。
   // 依赖 items 本身，状态变化会重建定时器；用 silent 拉取避免轮询期间闪烁加载态。
+  // 另设时长上限：仓库永久停在 QUEUED 时「全部终态」永不成立，没有上限就会一直请求。
   useEffect(() => {
-    if (!hasPendingRepositories(items)) return;
+    if (!hasPendingRepositories(items)) {
+      pollCountRef.current = 0;
+      setPollStopped(false);
+      return;
+    }
+    if (pollStopped) return;
 
     const timer = window.setInterval(() => {
+      pollCountRef.current += 1;
+      if (pollCountRef.current >= POLL_MAX_TIMES) {
+        window.clearInterval(timer);
+        setPollStopped(true);
+        return;
+      }
       void load(true);
     }, POLL_INTERVAL_MS);
 
     return () => window.clearInterval(timer);
-  }, [items, load]);
+  }, [items, load, pollStopped]);
 
   const handleSubmit = async (input: {
     url: string;
@@ -289,12 +306,24 @@ export function RepositoryListPage() {
           <div className="heading-action-group">
             {items.length > 0 && (
               <span className="heading-status" role="status">
-                {pendingCount > 0
-                  ? `${pendingCount} 个解析中 · 每 ${POLL_INTERVAL_MS / 1000} 秒自动刷新`
-                  : "分析任务已全部结束"}
+                {pendingCount === 0
+                  ? "分析任务已全部结束"
+                  : pollStopped
+                    ? `${pendingCount} 个仍在排队或解析中 · 自动刷新已停止，可点「刷新列表」查看最新状态`
+                    : `${pendingCount} 个解析中 · 每 ${POLL_INTERVAL_MS / 1000} 秒自动刷新`}
               </span>
             )}
-            <Button className="soft-button" onClick={() => void load()} disabled={loading}>
+            <Button
+              className="soft-button"
+              onClick={() => {
+                // 手动刷新视为用户重新开始关注：重置轮询计数与停止标记，
+                // 否则一旦自动刷新到点停止，就只能靠反复手点。
+                pollCountRef.current = 0;
+                setPollStopped(false);
+                void load();
+              }}
+              disabled={loading}
+            >
               刷新列表
             </Button>
           </div>
