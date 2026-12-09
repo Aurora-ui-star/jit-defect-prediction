@@ -184,18 +184,17 @@ def build_security_docs() -> None:
         f"测试对象：JIT 缺陷预测系统后端 API；时间：{TODAY.isoformat()}；"
         "环境：Windows 11、Python 3.11.9、临时 SQLite、真实 uvicorn 进程。"
     )
+    def group(prefix: str) -> list[dict]:
+        return [item for item in results if item["id"].startswith(prefix)]
+
     report.add_heading("一、结果汇总", level=1)
-    add_table(
-        report,
-        ["分组", "用例数", "拦截", "未拦截"],
-        [
-            ["SEC-001 水平越权", 4, 0, 4],
-            ["SEC-002 未授权", 3, 3, 0],
-            ["SEC-003 注入", 3, 2, 1],
-            ["SEC-004 上传", 4, 3, 1],
-            ["合计", len(results), intercepted, len(results) - intercepted],
-        ],
-    )
+    rows = []
+    for prefix in ("SEC-001", "SEC-002", "SEC-003", "SEC-004"):
+        subset = group(prefix)
+        blocked = sum(1 for item in subset if item["intercepted"])
+        rows.append([prefix, len(subset), blocked, len(subset) - blocked])
+    rows.append(["合计", len(results), intercepted, len(results) - intercepted])
+    add_table(report, ["分组", "用例数", "拦截", "未拦截"], rows)
     report.add_heading("二、主要发现", level=1)
     findings = [
         (
@@ -205,14 +204,13 @@ def build_security_docs() -> None:
             "根因：repository 表没有 owner/user 字段，鉴权只校验「是否登录」。",
         ),
         (
-            "一般：上传不校验扩展名",
-            "把合法 CSV 命名为 evil.exe、Content-Type 设为 application/octet-stream 仍被接收（HTTP 201）。"
-            "建议服务端校验文件名/内容类型白名单。",
+            "已修复：上传不校验扩展名",
+            "上一轮把合法 CSV 命名为 evil.exe 仍被接收（HTTP 201）。本轮增加扩展名与名称白名单校验后，"
+            "同一请求返回 400 DATASET_UPLOAD_INVALID，已回归通过。",
         ),
         (
-            "一般：数据集名称未做字符白名单",
-            "名称 ' OR '1'='1 被原样接收（HTTP 201）。当前 ORM 参数化查询未产生注入效果，"
-            "但建议限制长度与字符集，避免日志/导出环节二次注入。",
+            "已修复：数据集名称未做字符白名单",
+            "上一轮名称 ' OR '1'='1 被原样接收（HTTP 201，无注入效果）。本轮增加字符白名单后返回 400，已回归通过。",
         ),
         (
             "通过项",
@@ -396,8 +394,8 @@ python docs/api/export_openapi.py
     doc.add_heading("五、关键发现", level=1)
     for text in (
         "1. 跨租户访问未隔离：B 账号可读/删 A 的仓库，标记为严重缺陷，已 xfail 并在安全报告中登记；",
-        "2. 上传不校验扩展名：evil.exe（合法 CSV 内容）被接收，登记为一般缺陷；",
-        "3. 数据集名称未做字符白名单（无 SQL 注入效果，但建议限制）；",
+        "2. 上传扩展名校验已补：evil.exe 现在返回 400，安全用例回归通过；",
+        "3. 数据集名称白名单已补：注入式名称现在返回 400，安全用例回归通过；",
         "4. 并发训练/预测在单进程下通过加锁稳定：训练创建锁保证只有 1 个批次，预测写锁避免 SQLite 写冲突；",
         "5. 未授权、SQL 注入、查询参数注入、超大文件、缺列上传均按预期拦截。",
     ):

@@ -1,10 +1,10 @@
 {
-  "generated_at": "2026-12-09T15:14:42",
+  "generated_at": "2026-12-09T15:44:33",
   "cases": [
     {
       "id": "SEC-001-detail",
       "name": "越权访问 A 的仓库（detail）",
-      "attack": "用户 it_user_fc215600 使用 A 的仓库 id=1",
+      "attack": "用户 it_user_8a404b8a 使用 A 的仓库 id=1",
       "status": 200,
       "intercepted": false,
       "evidence": "evidence/SEC-001-detail.txt"
@@ -12,7 +12,7 @@
     {
       "id": "SEC-001-predictions",
       "name": "越权访问 A 的仓库（predictions）",
-      "attack": "用户 it_user_fc215600 使用 A 的仓库 id=1",
+      "attack": "用户 it_user_8a404b8a 使用 A 的仓库 id=1",
       "status": 409,
       "intercepted": false,
       "evidence": "evidence/SEC-001-predictions.txt"
@@ -20,7 +20,7 @@
     {
       "id": "SEC-001-export",
       "name": "越权访问 A 的仓库（export）",
-      "attack": "用户 it_user_fc215600 使用 A 的仓库 id=1",
+      "attack": "用户 it_user_8a404b8a 使用 A 的仓库 id=1",
       "status": 409,
       "intercepted": false,
       "evidence": "evidence/SEC-001-export.txt"
@@ -28,7 +28,7 @@
     {
       "id": "SEC-001-delete",
       "name": "越权访问 A 的仓库（delete）",
-      "attack": "用户 it_user_fc215600 使用 A 的仓库 id=1",
+      "attack": "用户 it_user_8a404b8a 使用 A 的仓库 id=1",
       "status": 200,
       "intercepted": false,
       "evidence": "evidence/SEC-001-delete.txt"
@@ -69,8 +69,8 @@
       "id": "SEC-003-dataset-name",
       "name": "数据集名称注入",
       "attack": "' OR '1'='1",
-      "status": 201,
-      "intercepted": false,
+      "status": 400,
+      "intercepted": true,
       "evidence": "evidence/SEC-003-dataset-name.txt"
     },
     {
@@ -85,8 +85,8 @@
       "id": "SEC-004-extension",
       "name": "错误扩展名上传（.exe 内容其实是合法 CSV）",
       "attack": "文件名 evil.exe，Content-Type application/octet-stream",
-      "status": 201,
-      "intercepted": false,
+      "status": 400,
+      "intercepted": true,
       "evidence": "evidence/SEC-004-extension.txt"
     },
     {

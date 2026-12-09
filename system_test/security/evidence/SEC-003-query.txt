@@ -1,5 +1,5 @@
 用例：SEC-003-query 查询参数注入
 攻击输入：feature=f5_la' OR 1=1--
 响应状态：400
-响应体：{"code":"FEATURE_UNKNOWN","message":"未知特征：f5_la' OR 1=1--","data":null,"traceId":"c76e23ea3ea24e24ba14f6cca6a91b38"}
+响应体：{"code":"FEATURE_UNKNOWN","message":"未知特征：f5_la' OR 1=1--","data":null,"traceId":"e3af9f0032e749f59424df4f32e29ab8"}
 是否拦截：是

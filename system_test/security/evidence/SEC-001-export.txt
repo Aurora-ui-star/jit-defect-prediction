@@ -1,5 +1,5 @@
 用例：SEC-001-export 越权访问 A 的仓库（export）
-攻击输入：用户 it_user_fc215600 使用 A 的仓库 id=1
+攻击输入：用户 it_user_8a404b8a 使用 A 的仓库 id=1
 响应状态：409
-响应体：{"code":"PREDICTION_NOT_READY","message":"预测结果尚未生成","data":null,"traceId":"0d86fc3d42dc44858273ade241f625a9"}
+响应体：{"code":"PREDICTION_NOT_READY","message":"预测结果尚未生成","data":null,"traceId":"b44575df8b404c95ad5bd2e8f6c3a8bf"}
 是否拦截：否

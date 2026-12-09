@@ -13,7 +13,11 @@ from app.core.errors import ApiError, ErrorCode, success
 from app.db.session import get_db
 from app.models.dataset import Dataset
 from app.offline.datasets import import_dataset
-from app.services.dataset_upload import dataset_samples, import_csv_samples
+from app.services.dataset_upload import (
+    dataset_samples,
+    import_csv_samples,
+    validate_dataset_name,
+)
 from app.services.model_management import delete_dataset
 
 router = APIRouter(tags=["datasets"])
@@ -61,7 +65,7 @@ def import_public_dataset(payload: ImportDatasetRequest, db: DbSession) -> dict:
     dataset = import_dataset(
         db,
         payload.dataset_key,
-        name=payload.name,
+        name=validate_dataset_name(payload.name) if payload.name else None,
         source_url=payload.source_url,
         label_scheme=payload.label_scheme,
         clean=payload.clean,
@@ -94,6 +98,7 @@ async def upload_dataset(
 
     请求体为 `text/csv` 原始内容。返回数据集登记信息与质量结论。
     """
+    name = validate_dataset_name(name, require_csv=True)
     content = await request.body()
     dataset, report = import_csv_samples(db, name=name, source=source, content=content)
     return success(
