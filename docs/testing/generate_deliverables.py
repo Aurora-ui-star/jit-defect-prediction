@@ -16,6 +16,7 @@ from pathlib import Path
 
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt
 
@@ -40,9 +41,24 @@ def new_document(title: str) -> Document:
     return doc
 
 
+def _table_flags(table) -> None:
+    """表头跨页重复、行内不拆分，避免 Word 里表头被页面切断。"""
+    header = table.rows[0]._tr
+    header_pr = header.get_or_add_trPr()
+    if header_pr.find(qn("w:tblHeader")) is None:
+        flag = OxmlElement("w:tblHeader")
+        flag.set(qn("w:val"), "true")
+        header_pr.append(flag)
+    for row in table.rows:
+        row_pr = row._tr.get_or_add_trPr()
+        if row_pr.find(qn("w:cantSplit")) is None:
+            row_pr.append(OxmlElement("w:cantSplit"))
+
+
 def add_table(doc: Document, headers: list[str], rows: list[list[str]]) -> None:
     table = doc.add_table(rows=1, cols=len(headers))
     table.style = "Table Grid"
+    table.autofit = True
     for index, text in enumerate(headers):
         cell = table.rows[0].cells[index]
         cell.text = ""
@@ -52,6 +68,7 @@ def add_table(doc: Document, headers: list[str], rows: list[list[str]]) -> None:
         cells = table.add_row().cells
         for index, text in enumerate(row):
             cells[index].text = str(text)
+    _table_flags(table)
     doc.add_paragraph()
 
 
