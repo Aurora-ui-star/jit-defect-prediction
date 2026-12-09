@@ -13,7 +13,9 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 from dataclasses import dataclass, field
+from pathlib import Path
 from uuid import uuid4
 
 from sqlalchemy.orm import Session
@@ -30,6 +32,30 @@ MAX_REPORTED_ERRORS = 5
 
 #: 作者列的常见表头（小写、去 BOM 后比较）
 _AUTHOR_HEADERS = ("author", "author_name", "commit_author", "developer", "dev")
+
+#: 数据集名称允许字符：字母/数字/中文/空格与常见标点，拒绝引号、分号、尖括号等
+_SAFE_NAME = re.compile(r"^[\w\u4e00-\u9fff .()（）,\-]+$")
+
+
+def validate_dataset_name(name: str, *, require_csv: bool = False) -> str:
+    """校验数据集名称；带扩展名时必须是 .csv。
+
+    上传接口的 `name` 来自文件名，扩展名错误直接拒绝（安全测试 SEC-004）；
+    名称字符集做白名单，避免引号/分号等进入日志或导出环节（SEC-003）。
+    """
+    stripped = name.strip()
+    if not stripped:
+        raise ApiError(ErrorCode.DATASET_UPLOAD_INVALID, "数据集名称不能为空")
+    if require_csv:
+        suffix = Path(stripped).suffix.lower()
+        if suffix and suffix != ".csv":
+            raise ApiError(ErrorCode.DATASET_UPLOAD_INVALID, "仅支持 .csv 文件")
+    if not _SAFE_NAME.fullmatch(stripped):
+        raise ApiError(
+            ErrorCode.DATASET_UPLOAD_INVALID,
+            "数据集名称只能包含中英文、数字、空格与 . ( ) , - _",
+        )
+    return stripped
 
 
 @dataclass
@@ -100,6 +126,7 @@ def import_csv_samples(
     name: str,
     source: str | None,
     content: bytes,
+    owner_id: int | None = None,
 ) -> tuple[Dataset, QualityReport]:
     """解析 CSV 并落库，返回数据集记录与质量报告。"""
     if len(content) > MAX_UPLOAD_BYTES:
@@ -206,6 +233,7 @@ def import_csv_samples(
         label_scheme=layout.label_column,
         sample_count=report.valid,
         quality_note=report.note,
+        owner_id=owner_id,
     )
     session.add(dataset)
     session.flush()

@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends
 from app.api.deps import get_current_user
 from app.api.v1.endpoints import (
     algorithms,
+    audit,
     auth,
     datasets,
     debug,
@@ -42,6 +43,7 @@ api_router.include_router(algorithms.router, dependencies=PROTECTED_DEPENDENCIES
 api_router.include_router(szz.router, dependencies=PROTECTED_DEPENDENCIES)
 api_router.include_router(diff.router, dependencies=PROTECTED_DEPENDENCIES)
 api_router.include_router(training.router, dependencies=PROTECTED_DEPENDENCIES)
+api_router.include_router(audit.router, dependencies=PROTECTED_DEPENDENCIES)
 
 # 临时调试接口（变更 add-debug-console，skip_specs）：测试完成后连同此 import 一起删除。
 api_router.include_router(debug.router, dependencies=PROTECTED_DEPENDENCIES)

@@ -7,6 +7,10 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
+    // 纯函数单测放在仓库根的 unit_test/tests/frontend，需要允许读取上一级目录。
+    fs: {
+      allow: [".."],
+    },
     proxy: {
       "/api": {
         // 用 127.0.0.1 而非 localhost：Node 会把 localhost 优先解析为 IPv6(::1)，
@@ -20,7 +24,8 @@ export default defineConfig({
     // 默认 node 环境跑纯逻辑单测；需要 DOM 的组件测试在文件头用
     // `// @vitest-environment jsdom` 单独声明，避免整体变慢。
     environment: "node",
-    include: ["src/**/*.test.{ts,tsx}"],
+    // 组件测试在 src 下；纯函数单测按要求放在仓库根的 unit_test/tests/frontend。
+    include: ["src/**/*.test.{ts,tsx}", "../unit_test/tests/frontend/**/*.test.ts"],
     // antd 依赖 matchMedia / ResizeObserver，jsdom 未实现，需在 setup 里补齐
     setupFiles: ["./src/test-setup.ts"],
     // 默认 5s 对驱动 antd 下拉的交互用例不够：CI 机器比本地慢，

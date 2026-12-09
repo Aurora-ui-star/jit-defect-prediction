@@ -125,7 +125,24 @@ def test_list_samples_returns_commit_time_and_features(client, session) -> None:
     assert first["features"] == {"f1_ns": 3.0, "f5_la": 12.0}
     assert second["author"] is None
     assert second["committed_at"] is None
-    assert second["features"] is None
+    assert second["features"] == {}
+
+
+def test_upload_rejects_non_csv_extension(client) -> None:
+    """带扩展名但不是 .csv 的上传直接拒绝（安全测试 SEC-004）。"""
+    response = _upload(client, _csv([f"{'a' * 40},true"]), name="evil.exe")
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "DATASET_UPLOAD_INVALID"
+    assert ".csv" in response.json()["message"]
+
+
+def test_upload_rejects_unsafe_dataset_name(client) -> None:
+    """数据集名称含引号/分号等字符时拒绝（安全测试 SEC-003）。"""
+    response = _upload(client, _csv([f"{'a' * 40},true"]), name="' OR 1=1.csv")
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "DATASET_UPLOAD_INVALID"
 
 
 def test_upload_reads_author_column(client) -> None:

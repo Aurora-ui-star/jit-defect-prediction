@@ -314,12 +314,13 @@ def import_dataset(
     source_url: str | None = None,
     label_scheme: str | None = None,
     clean: bool = True,
+    owner_id: int | None = None,
 ) -> Dataset:
     """导入一个受支持的公开数据集并登记（3.9 的业务逻辑 ①~④）。
 
     重复导入返回既有登记的提示；标识不受支持、质量校验未通过分别抛对应错误码。
     """
-    existing = DatasetRepo(session).get_by_key(dataset_key)
+    existing = DatasetRepo(session).get_by_key(dataset_key, owner_id)
     if existing is not None:
         raise ApiError(
             ErrorCode.DATASET_ALREADY_IMPORTED,
@@ -335,6 +336,7 @@ def import_dataset(
             label_scheme=label_scheme or loader.spec.label_scheme,
             sample_count=result.report.sample_count,
             quality_note=result.report.quality_note(),
+            owner_id=owner_id,
         )
     )
     session.commit()

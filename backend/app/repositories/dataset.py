@@ -21,13 +21,17 @@ class DatasetRepo(BaseRepo[Dataset]):
 
     model = Dataset
 
-    def get_by_key(self, dataset_key: str) -> Dataset | None:
-        """按数据集标识取登记记录。"""
-        return self.session.scalar(select(Dataset).where(Dataset.dataset_key == dataset_key))
+    def get_by_key(self, dataset_key: str, owner_id: int | None = None) -> Dataset | None:
+        """按 (owner_id, dataset_key) 取登记记录；内置数据集的 owner_id 为空。"""
+        stmt = select(Dataset).where(Dataset.dataset_key == dataset_key)
+        stmt = stmt.where(
+            Dataset.owner_id.is_(None) if owner_id is None else Dataset.owner_id == owner_id
+        )
+        return self.session.scalar(stmt.order_by(Dataset.id))
 
     def upsert(self, dataset: Dataset) -> Dataset:
-        """按 dataset_key 幂等写入：重复导入复用既有登记，不新建行。"""
-        existing = self.get_by_key(dataset.dataset_key)
+        """按 (owner_id, dataset_key) 幂等写入：重复导入复用既有登记，不新建行。"""
+        existing = self.get_by_key(dataset.dataset_key, dataset.owner_id)
         if existing is None:
             return self.add(dataset)
         self.merge_fields(existing, dataset, UPDATABLE_FIELDS)

@@ -165,6 +165,7 @@ def start_dataset_training(session: Session, payload: dict) -> dict:
             status="PENDING",
         )
         session.add(run)
+        run.owner_id = dataset.owner_id
         runs[model_type] = run
     session.flush()
     session.commit()

@@ -56,8 +56,9 @@
 ├── backend/                  # 后端服务与离线分析（FastAPI + SQLAlchemy + Alembic）
 │   ├── app/                  # core 配置与错误码 / db / models / repositories / api
 │   ├── alembic/              # 数据库迁移
-│   ├── tests/                # 单元测试（SQLite 内存库）
+│   ├── tests/                # 集成 / 接口测试（SQLite 内存库）
 │   └── pyproject.toml
+├── unit_test/                # 单元测试交付物（测试代码、覆盖率报告、提示词归档）
 ├── frontend/                 # 可视化前端（React + TypeScript + Vite）
 │   ├── src/                  # api 客户端 / utils / 页面
 │   └── package.json

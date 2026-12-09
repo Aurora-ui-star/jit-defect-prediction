@@ -61,16 +61,24 @@ def test_core_tables_registered(engine) -> None:
         "cleaning_run",
         "dataset_sample",
         "training_epoch",
+        "audit_log",
+        "training_job",
     }
 
 
-def test_dataset_key_must_be_unique(session: Session) -> None:
-    session.add(Dataset(dataset_key="kamei2013_activemq", name="Kamei 2013（ActiveMQ）"))
+def test_dataset_key_must_be_unique_per_owner(session: Session) -> None:
+    """同一账号重复登记同一个 key 会冲突，不同账号可以各登记一份。"""
+    session.add(Dataset(dataset_key="upload-shared", name="第一份", owner_id=1))
     session.commit()
 
-    session.add(Dataset(dataset_key="kamei2013_activemq", name="重复登记"))
+    session.add(Dataset(dataset_key="upload-shared", name="重复登记", owner_id=1))
     with pytest.raises(IntegrityError):
         session.commit()
+    session.rollback()
+
+    session.add(Dataset(dataset_key="upload-shared", name="另一个账号", owner_id=2))
+    session.commit()
+    assert session.query(Dataset).filter_by(dataset_key="upload-shared").count() == 2
 
 
 def test_feature_set_defaults_to_kamei14(session: Session) -> None:
@@ -106,12 +114,27 @@ def test_defect_type_is_optional(session: Session) -> None:
     assert commit.defect_type == "逻辑错误"
 
 
-def test_repository_url_must_be_unique(session: Session) -> None:
-    _make_repository(session)
-
-    session.add(Repository(url="https://github.com/apache/activemq", max_commits=500))
+def test_repository_url_must_be_unique_per_owner(session: Session) -> None:
+    """同一账号重复接入同一地址冲突，不同账号各自一份。"""
+    session.add(
+        Repository(
+            url="https://github.com/apache/activemq",
+            max_commits=2000,
+            status=TaskStatus.QUEUED.value,
+            owner_id=1,
+        )
+    )
+    session.commit()
+    session.add(Repository(url="https://github.com/apache/activemq", max_commits=500, owner_id=1))
     with pytest.raises(IntegrityError):
         session.commit()
+    session.rollback()
+
+    session.add(Repository(url="https://github.com/apache/activemq", max_commits=500, owner_id=2))
+    session.commit()
+    assert (
+        session.query(Repository).filter_by(url="https://github.com/apache/activemq").count() == 2
+    )
 
 
 def test_commit_hash_unique_within_repository(session: Session) -> None:

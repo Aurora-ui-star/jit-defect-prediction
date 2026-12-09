@@ -8,13 +8,16 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
+import socket
+import threading
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -33,6 +36,22 @@ logger = logging.getLogger(__name__)
 DEFAULT_WORK_DIR = Path(__file__).resolve().parents[3] / "data" / "repos"
 DEFAULT_POLL_SECONDS = 5.0
 
+#: 租约与心跳：worker 每 15 秒续租一次，租约 5 分钟过期。
+#: 过期只说明「进程可能已经死了」，别的 worker 才能接手；活着时不会过期。
+HEARTBEAT_SECONDS = 15.0
+LEASE_SECONDS = 300.0
+
+#: 同一个仓库最多尝试 3 次，超过判 FAILED，避免反复崩溃拖住队列。
+MAX_ATTEMPTS = 3
+
+#: 进程级 worker 标识，写进 repository.worker_id，用于判断租约是不是自己的。
+WORKER_ID = f"{socket.gethostname()}-{os.getpid()}"
+
+
+def _now() -> datetime:
+    """与库内其它时间字段同口径：UTC 且不带时区。"""
+    return datetime.now(UTC).replace(tzinfo=None)
+
 
 @dataclass(frozen=True)
 class WorkerResult:
@@ -48,36 +67,105 @@ class WorkerResult:
         return self.status == TaskStatus.DONE.value
 
 
-def recover_interrupted_tasks(session: Session) -> int:
-    """把残留的 `RUNNING` 任务复位为 `QUEUED`（D24：单 worker 部署假设）。
+def recover_interrupted_tasks(session: Session, *, now: datetime | None = None) -> int:
+    """回收租约已过期的 `RUNNING` 任务；还没过期的说明 worker 活着，不动。
 
-    返回复位条数；没有中断任务时返回 0。
+    过期且重试次数用尽的直接判 `FAILED`，其余退回 `QUEUED` 等下一个 worker。
+    返回被回收的条数。
     """
-    result = session.execute(
-        update(Repository)
-        .where(Repository.status == TaskStatus.RUNNING.value)
-        .values(status=TaskStatus.QUEUED.value, stage=None)
+    moment = now or _now()
+    expired = list(
+        session.scalars(
+            select(Repository).where(
+                Repository.status == TaskStatus.RUNNING.value,
+                or_(Repository.lease_until.is_(None), Repository.lease_until < moment),
+            )
+        )
     )
+    for repository in expired:
+        if repository.attempts >= MAX_ATTEMPTS:
+            repository.status = TaskStatus.FAILED.value
+        else:
+            repository.status = TaskStatus.QUEUED.value
+        repository.stage = None
+        repository.worker_id = None
+        repository.lease_until = None
     session.commit()
-    recovered = int(result.rowcount or 0)
-    if recovered:
-        logger.info("复位 %d 个中断的分析任务", recovered)
-    return recovered
+    if expired:
+        logger.info("回收 %d 个租约过期的分析任务", len(expired))
+    return len(expired)
 
 
-def _claim(session: Session) -> Repository | None:
-    """领取最早的 QUEUED 任务并置为 RUNNING（D23：单进程，无需加锁）。"""
-    stmt = (
-        select(Repository)
-        .where(Repository.status == TaskStatus.QUEUED.value)
-        .order_by(Repository.id)
-    )
-    repository = session.scalar(stmt)
-    if repository is None:
-        return None
-    repository.status = TaskStatus.RUNNING.value
+def _claim(
+    session: Session, *, worker_id: str = WORKER_ID, now: datetime | None = None
+) -> Repository | None:
+    """原子领取最早的 QUEUED 任务。
+
+    先挑候选，再用「状态必须还是 QUEUED」的条件 UPDATE 抢：两个 worker 同时挑中
+    同一个任务时，只有一个 UPDATE 能命中（rowcount=1），另一个重试下一轮。
+    MySQL 上等价于乐观锁；SQLite 只有单写者，也不会双双成功。
+    """
+    moment = now or _now()
+    for _ in range(5):
+        candidate_id = session.scalar(
+            select(Repository.id)
+            .where(Repository.status == TaskStatus.QUEUED.value)
+            .order_by(Repository.id)
+            .limit(1)
+        )
+        if candidate_id is None:
+            return None
+        result = session.execute(
+            update(Repository)
+            .where(
+                Repository.id == candidate_id,
+                Repository.status == TaskStatus.QUEUED.value,
+            )
+            .values(
+                status=TaskStatus.RUNNING.value,
+                worker_id=worker_id,
+                lease_until=moment + timedelta(seconds=LEASE_SECONDS),
+                attempts=Repository.attempts + 1,
+            )
+        )
+        session.commit()
+        if int(result.rowcount or 0) == 1:
+            return session.get(Repository, candidate_id)
+    return None
+
+
+def _release(session: Session, repository: Repository) -> None:
+    """任务结束（成功/失败/取消）后释放租约。"""
+    repository.worker_id = None
+    repository.lease_until = None
     session.commit()
-    return repository
+
+
+def _start_heartbeat(
+    repository_id: int, worker_id: str, *, interval: float = HEARTBEAT_SECONDS
+) -> threading.Event:
+    """后台续租；返回 stop 事件，任务结束后 set() 停掉线程。"""
+    stop = threading.Event()
+
+    def beat() -> None:
+        while not stop.wait(interval):
+            try:
+                with SessionLocal() as heartbeat_session:
+                    heartbeat_session.execute(
+                        update(Repository)
+                        .where(
+                            Repository.id == repository_id,
+                            Repository.worker_id == worker_id,
+                            Repository.status == TaskStatus.RUNNING.value,
+                        )
+                        .values(lease_until=_now() + timedelta(seconds=LEASE_SECONDS))
+                    )
+                    heartbeat_session.commit()
+            except Exception:  # noqa: BLE001 - 心跳失败不能打断分析
+                logger.exception("续租失败：repository=%s", repository_id)
+
+    threading.Thread(target=beat, name=f"lease-{repository_id}", daemon=True).start()
+    return stop
 
 
 def _mark_failed(session: Session, repository: Repository) -> None:
@@ -100,6 +188,25 @@ def run_once(
     if repository is None:
         return None
 
+    stop_heartbeat = _start_heartbeat(repository.id, WORKER_ID)
+    try:
+        return _execute_claimed(
+            session, repository, work_dir=work_dir, config=config, encoder=encoder
+        )
+    finally:
+        stop_heartbeat.set()
+        _release(session, repository)
+
+
+def _execute_claimed(
+    session: Session,
+    repository: Repository,
+    *,
+    work_dir: Path | str,
+    config: PipelineConfig | None,
+    encoder: CodeEncoder | None,
+) -> WorkerResult:
+    """执行已领取的任务（调用方负责续租与释放）。"""
     target = Path(work_dir) / str(repository.id)
     try:
         # 克隆可能要几十秒，先把阶段写出来——否则这段时间前端只看到「运行中」而无内容，

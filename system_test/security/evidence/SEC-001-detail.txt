@@ -1,0 +1,5 @@
+用例：SEC-001-detail 越权访问 A 的仓库（detail）
+攻击输入：用户 it_user_dbb9ef48 使用 A 的仓库 id=1
+响应状态：404
+响应体：{"code":"REPOSITORY_NOT_FOUND","message":"仓库 1 不存在","data":null,"traceId":"89ce186a17ad4b0bbeb5dceb8d6ad06c"}
+是否拦截：是

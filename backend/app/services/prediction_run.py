@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 
 from sqlalchemy.orm import Session
@@ -24,9 +25,14 @@ from app.offline.normalization import scale_for_model
 from app.offline.pipeline import HISTORY_STEPS, history_windows, input_feature_names
 from app.offline.samples import Sample
 from app.repositories import FeatureVectorRepo
+from app.services.locks import repository_lock
 from app.services.model_management import models_dir
 from app.services.model_scope import scope_of
 from app.services.thresholds import threshold_for
+
+# 同一进程内串行化预测写库：SQLite 下并发 upsert 会撞唯一约束/锁；
+# 生产多进程部署时由数据库唯一约束兜底，这里主要保证单进程演示环境稳定。
+_PREDICTION_WRITE_LOCK = threading.Lock()
 
 
 def _sample_for_history(commit) -> Sample:
@@ -41,6 +47,13 @@ def _sample_for_history(commit) -> Sample:
 
 def run_prediction(session: Session, *, model_run_id: int, repository_id: int) -> dict:
     """用指定模型预测目标仓库，返回预测摘要与模型来源。"""
+    with _PREDICTION_WRITE_LOCK:
+        return _run_prediction_locked(
+            session, model_run_id=model_run_id, repository_id=repository_id
+        )
+
+
+def _run_prediction_locked(session: Session, *, model_run_id: int, repository_id: int) -> dict:
     model = session.get(ModelRun, model_run_id)
     if model is None:
         raise ApiError(ErrorCode.MODEL_RUN_NOT_FOUND)
@@ -115,12 +128,13 @@ def run_prediction(session: Session, *, model_run_id: int, repository_id: int) -
     model_object = load_model(artifact)
     probabilities = model_object.predict_proba(features, history=history)
     threshold = threshold_for(repository)
-    batch = persist_predictions(
-        session,
-        model,
-        list(zip(commit_ids, probabilities, strict=True)),
-        threshold=threshold,
-    )
+    with repository_lock(session, repository_id):
+        batch = persist_predictions(
+            session,
+            model,
+            list(zip(commit_ids, probabilities, strict=True)),
+            threshold=threshold,
+        )
 
     # 仓库内模型按归属区分 repo / cross；repository_id 为空时交给 scope_of，
     # 区分全局兜底模型（global）与公开数据集训练出的模型（dataset）。

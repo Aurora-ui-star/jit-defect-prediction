@@ -80,6 +80,7 @@ export function fetchDatasets(): Promise<DatasetList> {
 export interface DatasetSampleRow {
   commit_hash: string;
   is_defect_introducing: boolean | null;
+  /** 作者：后端暂未返回时，列内显示「—」。 */
   author?: string | null;
   committed_at?: string | null;
   features?: Record<string, number | string | boolean | null>;

@@ -55,7 +55,7 @@ GLOBAL_DEFAULT_LEARNING_RATE = 0.005
 GLOBAL_DEFAULT_HIDDEN = 32
 
 
-def train_global_model(session: Session, payload: dict) -> dict:
+def train_global_model(session: Session, payload: dict, *, owner_id: int | None = None) -> dict:
     """用所有仓库样本训练全局模型，返回最优模型的 payload。"""
     config = validate_config(
         feature_set=payload.get("feature_set", FeatureSet.KAMEI14.value),
@@ -157,6 +157,7 @@ def train_global_model(session: Session, payload: dict) -> dict:
             status="PENDING",
         )
         session.add(run)
+        run.owner_id = owner_id
         runs[model_type] = run
     session.flush()
     session.commit()

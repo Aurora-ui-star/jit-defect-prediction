@@ -16,6 +16,7 @@ from app.models.model_run import ModelRun
 from app.models.prediction import Prediction, classify_risk
 from app.offline.models import DefectModel, Features
 from app.repositories import PredictionRepo
+from app.services.prediction_retention import prune_for_commits
 
 
 @dataclass(frozen=True)
@@ -91,6 +92,8 @@ def persist_predictions(
             Prediction.model_run_id != model_run.id,
         )
     )
+    # 同一仓库只保留最近一次预测：历史模型的预测行不再被读取，留着只会线性膨胀
+    prune_for_commits(session, list(commit_ids))
     session.commit()
     created = sum(1 for commit_id in commit_ids if commit_id not in existing)
     return PredictionBatch(
