@@ -43,6 +43,39 @@ def _best_by_auc(candidates: Sequence[ModelRun]) -> ModelRun | None:
     return max(ordered, key=lambda model: model.auc)  # type: ignore[arg-type,return-value]
 
 
+def register_default_model(
+    session: Session,
+    candidates: Sequence[ModelRun],
+) -> ActivationOutcome:
+    """训练完成后给本批指定一个默认模型，让模型训完就能直接用。
+
+    与 :func:`register_best_model` 的分工：
+
+    - 这里**不比 AUC**——刚训练完还没有指标（指标要用户到评估页确认后才算）。
+      所以它只是「默认」，不代表「最优」。
+    - 只在**该作用域当前没有生效模型**时才登记，不覆盖用户正在用的那个。
+      否则每训一次就换一次默认，用户刚选好的模型会被悄悄改掉。
+
+    挑 id 最小的那个完成项：同一批模型是并行训出来的，先后没有优劣之分，
+    取最小 id 只是为了结果确定、可复现，而不是在暗示它更好。
+    """
+    done = [model for model in candidates if model.status == "DONE"]
+    if not done:
+        return ActivationOutcome(activated=None, previous=None, changed=False)
+
+    repo = ModelRunRepo(session)
+    # 同作用域判断：仓库模型不能把全局模型的默认位顶掉，反之亦然
+    scope_id = done[0].repository_id
+    active = repo.get_active_for_repository(scope_id)
+    if active is not None:
+        return ActivationOutcome(activated=active, previous=None, changed=False)
+
+    first = min(done, key=lambda model: model.id)
+    repo.activate(first)
+    session.commit()
+    return ActivationOutcome(activated=first, previous=None, changed=True)
+
+
 def register_best_model(
     session: Session,
     candidates: Sequence[ModelRun],
@@ -51,6 +84,8 @@ def register_best_model(
 
     `candidates` 应为本轮训练产出的全部 ``model_run`` 记录。无论是否发生替换，
     本批记录本身都已在库中留存，供横向对比与审计。
+
+    评估完成后调用：此时候选都有 AUC，才谈得上「谁最优」。
     """
     repo = ModelRunRepo(session)
     # 只在同一作用域内比较：仓库模型与全局模型互不覆盖，否则一个仓库训练出
@@ -68,7 +103,9 @@ def register_best_model(
         session.commit()
         return ActivationOutcome(activated=best, previous=None, changed=True)
 
-    # 生效模型缺失 AUC 时无法比较，按「新模型更优」处理，避免模型永远无法替换
+    # 生效模型缺失 AUC 时无法比较，按「新模型更优」处理，避免模型永远无法替换。
+    # 这条也覆盖「训练时先登记的默认模型」：它当时没有指标，评估后应当被
+    # 真正算出的最优项替换掉。
     if active.auc is None or best.auc > active.auc:  # type: ignore[operator]
         repo.activate(best)
         session.commit()

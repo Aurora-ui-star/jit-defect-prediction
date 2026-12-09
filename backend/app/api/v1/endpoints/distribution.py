@@ -11,21 +11,22 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Path
 from sqlalchemy.orm import Session
 
-from app.core.errors import ApiError, ErrorCode, success
+from app.api.deps import PrincipalDep
+from app.core.errors import success
 from app.db.session import get_db
 from app.models.repository import Repository
 from app.services.module_distribution import build_module_distribution
+from app.tenancy import owned_repository
 
 router = APIRouter(tags=["trend"])
 
 DbSession = Annotated[Session, Depends(get_db)]
 
 
-def _load_repository(db: Session, repository_id: int) -> Repository:
-    repository = db.get(Repository, repository_id)
-    if repository is None:
-        raise ApiError(ErrorCode.REPOSITORY_NOT_FOUND, f"仓库 {repository_id} 不存在")
-    return repository
+def _load_repository(
+    db: Session, repository_id: int, principal: PrincipalDep | None = None
+) -> Repository:
+    return owned_repository(db, principal, repository_id)
 
 
 @router.get(
@@ -34,6 +35,7 @@ def _load_repository(db: Session, repository_id: int) -> Repository:
 )
 def get_risk_distribution(
     db: DbSession,
+    principal: PrincipalDep,
     repository_id: Annotated[int, Path(ge=1, description="仓库标识")],
 ) -> dict:
     """返回该仓库各模块的提交总数与高风险提交占比（按当前生效模型）。
@@ -41,7 +43,7 @@ def get_risk_distribution(
     仓库不存在返回 REPOSITORY_NOT_FOUND；无生效模型返回 PREDICTION_NOT_READY；
     尚无预测结果时返回空分布，不报错。
     """
-    repository = _load_repository(db, repository_id)
+    repository = _load_repository(db, repository_id, principal)
     distribution = build_module_distribution(db, repository)
 
     return success(

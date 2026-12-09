@@ -7,6 +7,7 @@ from app.services.model_runs import (
     ActivationOutcome,
     list_model_evaluations,
     register_best_model,
+    register_default_model,
 )
 from app.services.prediction import (
     CommitDetail,
@@ -36,6 +37,7 @@ __all__ = [
     "list_repositories",
     "list_risk_predictions",
     "register_best_model",
+    "register_default_model",
     "register_repository",
     "validate_max_commits",
     "validate_url",

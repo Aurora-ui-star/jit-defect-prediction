@@ -14,6 +14,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.api.deps import PrincipalDep
 from app.api.v1.serializers import iso_utc
 from app.core.errors import ApiError, ErrorCode, success
 from app.db.session import get_db
@@ -47,6 +48,7 @@ from app.services.prediction import (
 from app.services.prediction_run import run_prediction
 from app.services.prediction_upload import predict_from_csv
 from app.services.risk_export import export_risk_list
+from app.tenancy import owned_model, owned_repository
 
 router = APIRouter(tags=["predictions"])
 
@@ -56,16 +58,15 @@ RiskLevelLiteral = Literal["HIGH", "MEDIUM", "LOW"]
 SortLiteral = Literal["risk_desc", "time_desc"]
 
 
-def _load_repository(db: Session, repository_id: int) -> Repository:
-    """校验仓库存在；不存在抛 REPOSITORY_NOT_FOUND。
+def _load_repository(
+    db: Session, repository_id: int, principal: PrincipalDep | None = None
+) -> Repository:
+    """校验仓库存在且属于当前账号；否则抛 REPOSITORY_NOT_FOUND。
 
     必须先于「未就绪」判断：仓库 ID 打错时应提示「仓库不存在」，
     而不是含糊的「预测结果尚未生成」——后者会让调用方误以为仓库存在只是没算完。
     """
-    repository = db.get(Repository, repository_id)
-    if repository is None:
-        raise ApiError(ErrorCode.REPOSITORY_NOT_FOUND, f"仓库 {repository_id} 不存在")
-    return repository
+    return owned_repository(db, principal, repository_id)
 
 
 def _list_item_payload(item: RiskListItem) -> dict:
@@ -84,6 +85,7 @@ def _list_item_payload(item: RiskListItem) -> dict:
 @router.get("/repositories/{repository_id}/predictions", summary="查询风险提交列表")
 def list_predictions(
     db: DbSession,
+    principal: PrincipalDep,
     repository_id: Annotated[int, Path(ge=1)],
     sort: Annotated[SortLiteral, Query()] = SORT_RISK_DESC,
     risk_level: Annotated[RiskLevelLiteral | None, Query()] = None,
@@ -96,7 +98,7 @@ def list_predictions(
     仓库不存在返回 REPOSITORY_NOT_FOUND；
     该仓库在当前生效模型下无预测结果时返回 PREDICTION_NOT_READY。
     """
-    _load_repository(db, repository_id)
+    _load_repository(db, repository_id, principal)
     result = list_risk_predictions(
         db,
         repository_id,
@@ -125,6 +127,7 @@ def list_predictions(
 )
 def export_predictions(
     db: DbSession,
+    principal: PrincipalDep,
     repository_id: Annotated[int, Path(ge=1)],
     sort: Annotated[SortLiteral, Query()] = SORT_RISK_DESC,
     risk_level: Annotated[RiskLevelLiteral | None, Query()] = None,
@@ -134,7 +137,7 @@ def export_predictions(
     响应是 `text/csv` 文件流，不套 JSON 信封；失败时仍返回 JSON 错误信封。
     筛选结果为空时返回表头完整的空 CSV。
     """
-    repository = _load_repository(db, repository_id)
+    repository = _load_repository(db, repository_id, principal)
     result = export_risk_list(db, repository, sort=sort, risk_level=risk_level)
 
     payload = io.BytesIO(result.content.encode("utf-8"))
@@ -330,6 +333,7 @@ def _ensure_attribution(
 @router.get("/commits/{commit_hash}", summary="查询提交详情与风险解释")
 def get_commit(
     db: DbSession,
+    principal: PrincipalDep,
     commit_hash: Annotated[str, Path(min_length=1, max_length=40)],
     repository_id: Annotated[int | None, Query(ge=1)] = None,
     method: Annotated[AttributionMethodLiteral, Query()] = AttributionMethod.SHAP.value,
@@ -341,6 +345,7 @@ def get_commit(
     `method` 选择 XAI 方法（`shap` 默认 / `lime`），两种结果结构一致。
     """
     detail = get_commit_detail(db, commit_hash, repository_id=repository_id)
+    owned_repository(db, principal, detail.commit.repository_id)
     # 详情页首次查看时补算归因（按需计算 + 按方法落库缓存）
     factors = _ensure_attribution(db, detail.prediction, detail.commit, method)
     return success(_detail_payload(detail, factors))
@@ -349,6 +354,7 @@ def get_commit(
 @router.get("/commits/{commit_hash}/localization", summary="查询可疑代码行定位")
 def get_commit_localization(
     db: DbSession,
+    principal: PrincipalDep,
     commit_hash: Annotated[str, Path(min_length=1, max_length=40)],
     repository_id: Annotated[int | None, Query(ge=1)] = None,
 ) -> dict:
@@ -361,6 +367,7 @@ def get_commit_localization(
     commit = CommitRepo(db).get_by_hash_any_repository(commit_hash, repository_id=repository_id)
     if commit is None:
         raise ApiError(ErrorCode.COMMIT_NOT_FOUND)
+    owned_repository(db, principal, commit.repository_id)
 
     resolved = resolve_review_model(db, commit.repository_id)
     if resolved is None:
@@ -399,8 +406,12 @@ class RunPredictionRequest(BaseModel):
 
 
 @router.post("/predictions/run", summary="跨仓库预测")
-def run_prediction_endpoint(payload: RunPredictionRequest, db: DbSession) -> dict:
-    """用某个模型预测任意仓库；特征集不匹配返回 FEATURE_SET_MISMATCH。"""
+def run_prediction_endpoint(
+    payload: RunPredictionRequest, db: DbSession, principal: PrincipalDep
+) -> dict:
+    """用某个模型预测自己的仓库；特征集不匹配返回 FEATURE_SET_MISMATCH。"""
+    owned_repository(db, principal, payload.repository_id)
+    owned_model(db, principal, payload.model_run_id)
     return success(
         run_prediction(
             db,
@@ -413,6 +424,7 @@ def run_prediction_endpoint(payload: RunPredictionRequest, db: DbSession) -> dic
 @router.post("/predictions/upload", summary="用 CSV 提交清单预测")
 async def predict_upload_endpoint(
     db: DbSession,
+    principal: PrincipalDep,
     file: Annotated[UploadFile, File(description="CSV：commit_hash + Kamei 14 维特征")],
     model_run_id: Annotated[int, Form(ge=1, description="模型标识")],
 ) -> dict:
@@ -420,6 +432,7 @@ async def predict_upload_endpoint(
 
     只支持 Kamei 14 维特征的模型；语义特征无法从 CSV 提供，返回 FEATURE_SET_MISMATCH。
     """
+    owned_model(db, principal, model_run_id)
     content = await file.read()
     return success(predict_from_csv(db, model_run_id=model_run_id, content=content))
 

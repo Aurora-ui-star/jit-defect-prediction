@@ -48,3 +48,32 @@ export const FEATURE_SET_DESCRIPTIONS: Record<FeatureSetChoice, string> = {
   "kamei14+semantic":
     "两者都用。语义特征补充「改了什么」，14 维度量补充「改了多少、谁改的」，一般效果最好但训练最慢。",
 };
+
+/**
+ * 某个仓库可用的特征集（接入时勾选的那几档）。
+ *
+ * 返回顺序按 FEATURE_SET_CHOICES 的固定顺序，不按用户勾选顺序：
+ * 下拉里的次序每次都一样，用户才不会觉得「选项在自己跑」。
+ *
+ * 兜底规则：
+ * - 没有该字段（老仓库）或空数组 → kamei14。这是后端回填的默认值，
+ *   也是原先唯一能直接训练的一档，空着会让训练页一个选项都没有。
+ * - 认不出的值原样保留，不悄悄换成别的档——那会让用户以为选的是另一套。
+ */
+export function featureSetChoicesFor(
+  repositoryFeatureSets: readonly string[] | null | undefined,
+): { value: FeatureSetChoice; label: string }[] {
+  const values = (repositoryFeatureSets ?? []).filter((item) => item && item.trim());
+  if (values.length === 0) {
+    return [FEATURE_SET_CHOICES[0]];
+  }
+  const known = FEATURE_SET_CHOICES.filter((choice) => values.includes(choice.value));
+  const unknown = values.filter(
+    (value) => !FEATURE_SET_CHOICES.some((choice) => choice.value === value),
+  );
+  // 未收录的原样给一项，标签回退到原值，而不是猜一个
+  return [
+    ...known,
+    ...unknown.map((value) => ({ value: value as FeatureSetChoice, label: FEATURE_SET_LABELS[value] ?? value })),
+  ];
+}

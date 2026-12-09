@@ -14,15 +14,19 @@ from fastapi import APIRouter, Depends, Path, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.api.deps import PrincipalDep
 from app.core.errors import ApiError, ErrorCode, success
 from app.db.session import get_db
 from app.models.model_run import ModelRun
+from app.services.audit import record
 from app.services.dataset_model import start_dataset_training
 from app.services.global_model import train_global_model
+from app.services.model_evaluation import evaluate_model
 from app.services.model_management import delete_model
 from app.services.model_metrics import metrics_for_run
 from app.services.model_runs import list_model_evaluations
 from app.services.model_scope import dataset_key_of, scope_of
+from app.tenancy import owned_model, scope_owner
 
 router = APIRouter(tags=["models"])
 
@@ -104,12 +108,16 @@ def _model_payload(
     payload["scope"] = scope_of(model)
     payload["dataset_key"] = dataset_key_of(model)
     payload["batch_id"] = model.batch_id
+    # 未评估的模型指标列都是 null；单独给个时间戳，前端据此区分
+    # 「还没评估」与「评估了但算不出指标」
+    payload["evaluated_at"] = _iso(model.evaluated_at)
     return payload
 
 
 @router.get("/models", summary="查询模型评估结果")
 def list_models(
     db: DbSession,
+    principal: PrincipalDep,
     metrics: Annotated[
         str | None, Query(description="逗号分隔的指标键名，如 auc,mcc；不传返回全部")
     ] = None,
@@ -128,7 +136,11 @@ def list_models(
     空库时返回 ``{"total": 0, "items": []}``，不报错。
     """
     selected = parse_metrics(metrics)
+    owner = scope_owner(principal)
     models = list_model_evaluations(db)
+    if owner is not None:
+        # 归属为空的是升级前的存量模型，迁移已回填；这里保留兼容，避免老库看不见模型
+        models = [model for model in models if model.owner_id in (None, owner)]
     if repository_id is not None:
         models = [model for model in models if model.repository_id == repository_id]
     if scope is not None:
@@ -159,9 +171,9 @@ class GlobalTrainRequest(BaseModel):
 
 
 @router.post("/models/global", summary="训练全局模型")
-def train_global(payload: GlobalTrainRequest, db: DbSession) -> dict:
-    """用所有仓库的已标注样本训练全局模型，训练完成后最优者自动生效。"""
-    return success(train_global_model(db, payload.model_dump()))
+def train_global(payload: GlobalTrainRequest, db: DbSession, principal: PrincipalDep) -> dict:
+    """用该账号所有仓库的已标注样本训练全局模型，训练完成后最优者自动生效。"""
+    return success(train_global_model(db, payload.model_dump(), owner_id=principal.user_id))
 
 
 class DatasetTrainRequest(BaseModel):
@@ -177,15 +189,46 @@ class DatasetTrainRequest(BaseModel):
 
 
 @router.post("/models/dataset", summary="用公开数据集训练模型")
-def train_dataset(payload: DatasetTrainRequest, db: DbSession) -> dict:
+def train_dataset(payload: DatasetTrainRequest, db: DbSession, principal: PrincipalDep) -> dict:
     """用数据集自带特征训练模型，产物作为跨仓库模型登记（不自动生效）。"""
+    from app.tenancy import visible_dataset
+
+    visible_dataset(db, principal, payload.dataset_id)
     return success(start_dataset_training(db, payload.model_dump()))
 
 
+@router.post("/models/{model_run_id}/evaluate", summary="评估模型")
+def evaluate_model_endpoint(
+    model_run_id: Annotated[int, Path(ge=1)], db: DbSession, principal: PrincipalDep
+) -> dict:
+    """按仓库当前缺陷阈值评估模型，把指标写回记录（API-06 的补充）。
+
+    训练只产出模型，不算指标。用户到评估页点「开始评估」才调这个接口：
+    这样页面上的每个数字都是他确认过的，也知道是按哪条阈值算的。
+
+    可重复调用：输入只有训练时留存的测试集打分，同一份数据反复评估结果一致；
+    调过阈值后重新评估，F1 / Precision / Recall 会跟着变。
+    """
+    run = owned_model(db, principal, model_run_id)
+    return success(evaluate_model(db, run))
+
+
 @router.delete("/models/{model_run_id}", summary="删除模型记录")
-def remove_model(model_run_id: Annotated[int, Path(ge=1)], db: DbSession) -> dict:
+def remove_model(
+    model_run_id: Annotated[int, Path(ge=1)], db: DbSession, principal: PrincipalDep
+) -> dict:
     """删除模型记录与产物；若它是生效模型，同组最优的另一条会自动接替。"""
+    run = owned_model(db, principal, model_run_id)
+    record(
+        db,
+        owner_id=principal.user_id,
+        action="model.delete",
+        target_type="model_run",
+        target_id=model_run_id,
+        detail={"model_type": run.model_type, "feature_set": run.feature_set},
+    )
     delete_model(db, model_run_id)
+    db.commit()
     return success({"deleted": model_run_id})
 
 

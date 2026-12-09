@@ -17,18 +17,19 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.api.deps import PrincipalDep
 from app.core.errors import ApiError, ErrorCode, success
 from app.db.session import get_db
 from app.models.commit import Commit
 from app.models.feature_vector import FeatureVector
 from app.models.model_run import ModelRun
 from app.models.prediction import Prediction
-from app.models.repository import Repository
 from app.offline.features import ALL_FEATURES, FEATURE_TO_COLUMN
 from app.offline.metrics import effort_unaware_metrics
 from app.offline.samples import Sample
 from app.offline.training import training_data_from_samples
 from app.services.prediction import model_for_repository
+from app.tenancy import owned_repository
 
 router = APIRouter(tags=["debug"])
 
@@ -132,10 +133,11 @@ def _ablation(samples: list[Sample], semantic_dim: int) -> dict:
 @router.get("/debug/overview", summary="调试概览（临时接口，测试后删除）")
 def debug_overview(
     db: DbSession,
+    principal: PrincipalDep,
     repository_id: Annotated[int, Query(ge=1, description="仓库标识")],
 ) -> dict:
     """返回特征、标签、模型指标、预测分布与语义消融对比。"""
-    repository = db.get(Repository, repository_id)
+    repository = owned_repository(db, principal, repository_id)
     if repository is None:
         raise ApiError(ErrorCode.REPOSITORY_NOT_FOUND, f"仓库 {repository_id} 不存在")
 

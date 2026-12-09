@@ -47,6 +47,7 @@ from app.offline.semantic import CodeEncoder, extract_semantic_vectors
 from app.offline.szz import classify_defect_type, defect_introducing_map
 from app.offline.training import TrainingData, train_all, training_data_from_samples
 from app.repositories.feature_vector import FeatureVectorRepo
+from app.services.locks import repository_lock
 from app.services.model_runs import register_best_model
 from app.services.thresholds import threshold_for
 
@@ -524,21 +525,22 @@ def _predicting(context: PipelineContext) -> None:
     # 原样返回（等价于当年未做归一化）。
     features = scale_for_model(names, features, active)
 
-    # 每次分析先清掉本仓库的旧预测：历史模型的预测不应该混进统计与列表
+    # 每次分析先清掉本仓库的旧预测：历史模型的预测不应该混进统计与列表。
+    # 删除与写入放在同一把仓库锁里，避免并发预测互相把对方的行删掉。
     ids = [commit.id for commit in context.commits()]
-    if ids:
-        context.session.execute(delete(Prediction).where(Prediction.commit_id.in_(ids)))
-        context.session.commit()
     threshold = threshold_for(context.repository)
-    batch = predict_and_persist(
-        context.session,
-        model,
-        active,
-        features,
-        commit_ids,
-        history=history,
-        threshold=threshold,
-    )
+    with repository_lock(context.session, context.repository.id):
+        if ids:
+            context.session.execute(delete(Prediction).where(Prediction.commit_id.in_(ids)))
+        batch = predict_and_persist(
+            context.session,
+            model,
+            active,
+            features,
+            commit_ids,
+            history=history,
+            threshold=threshold,
+        )
     context.notes.append(f"预测 {batch.predicted} 条提交（按仓库阈值分级）")
 
 

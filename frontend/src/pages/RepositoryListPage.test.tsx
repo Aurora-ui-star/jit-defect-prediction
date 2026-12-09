@@ -283,7 +283,12 @@ describe("RepositoryListPage —— 接入表单", () => {
     await waitFor(() => expect(screen.getByText("https://github.com/owner/repo9")).toBeTruthy());
     const post = calls.find((c) => c.method === "POST");
     expect(post?.url).toBe("/api/v1/repositories");
-    expect(post?.body).toEqual({ url: "https://github.com/owner/new", max_commits: 500 });
+    expect(post?.body).toEqual({
+      url: "https://github.com/owner/new",
+      max_commits: 500,
+      // 特征集跟着接入表单一起提交，后端据此固定这个仓库的训练口径
+      feature_sets: ["kamei14"],
+    });
   });
 
   it("提交数上限留空时不写死默认值，交给后端决定", async () => {
@@ -300,7 +305,11 @@ describe("RepositoryListPage —— 接入表单", () => {
 
     await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
     const post = calls.find((c) => c.method === "POST");
-    expect(post?.body).toEqual({ url: "https://a.com/b", max_commits: undefined });
+    expect(post?.body).toEqual({
+      url: "https://a.com/b",
+      max_commits: undefined,
+      feature_sets: ["kamei14"],
+    });
   });
 
   it("后端的 INVALID_URL 映射到地址字段", async () => {
@@ -381,7 +390,7 @@ describe("RepositoryListPage —— 接入表单", () => {
       } else if (target.includes("/label-stats")) {
         payload = envelope({ granularity: "year", buckets: [] });
       } else {
-        // 一个已完成、有样本、有缺陷提交的仓库：接入/解析/样本/训练/指标/生效/预测 全达成
+        // 一个已完成、有样本的仓库：接入/解析/样本 三步都达成
         payload = page([repo(1, "DONE")]);
       }
       return Promise.resolve({
@@ -393,8 +402,10 @@ describe("RepositoryListPage —— 接入表单", () => {
 
     renderWithState(<RepositoryListPage />);
 
-    // 全流程进度不再是侧栏的一根总条，而是跟着每一行走
-    const flow = await screen.findByLabelText(/^全流程进度/);
+    // 分析进度不再是侧栏的一根总条，而是跟着每一行走。
+    // 只看接入/解析/样本三步：解析完成即有样本就是满格，
+    // 不再等训练和预测（那两件是用户在别的页面主动做的事）。
+    const flow = await screen.findByLabelText(/^分析进度/);
     expect(flow.getAttribute("aria-valuenow")).toBe("100");
   });
 

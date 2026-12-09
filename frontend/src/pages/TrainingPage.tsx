@@ -30,7 +30,7 @@ import type {
   TrainingModelState,
 } from "../api/training";
 import { EpochChart } from "../components/charts/EpochChart";
-import { HelpTip, LabelWithTip } from "../components/HelpTip";
+import { LabelWithTip } from "../components/HelpTip";
 import { PageFrame } from "../components/console/PageFrame";
 import { WorkflowNext } from "../components/console/WorkflowNext";
 import { goTo, setConsoleState, useConsoleState } from "../state/consoleState";
@@ -39,20 +39,13 @@ import { StateHint } from "../components/StateHint";
 import { usePersistedSetting } from "../hooks/usePersistedSetting";
 import { buildDemoTrainingBatch } from "../demo/mockConsoleData";
 import { modelOrderIndex } from "../utils/modelOrder";
-import {
-  MODEL_METRIC_COLUMNS,
-  metricText,
-  modelDisplayName,
-} from "../utils/modelTable";
+import { modelDisplayName } from "../utils/modelTable";
 import { formatRepositoryLabel } from "../utils/repositoryLabel";
 import { notifyDataChanged } from "../hooks/useAutoRefresh";
-import {
-  FEATURE_SET_CHOICES,
-  FEATURE_SET_DESCRIPTIONS,
-  FEATURE_SET_LABELS,
-} from "../utils/featureSet";
+import { FEATURE_SET_LABELS, featureSetChoicesFor } from "../utils/featureSet";
 import type { FeatureSetChoice } from "../utils/featureSet";
 import { paramHelp } from "../utils/paramHelp";
+import { SplitTable } from "../components/SplitTable";
 
 /** 轮询间隔：训练在 worker 里跑，2 秒足够跟上状态又不至于打爆接口。 */
 const POLL_INTERVAL_MS = 2000;
@@ -200,43 +193,42 @@ function SplitSummary({
   const trainPercent = total === 0 ? 0 : (split.train_samples / total) * 100;
 
   return (
-    <div className="split-summary">
-      <div className="split-summary-head">
-        <LabelWithTip label="本次数据切分" title="训练集与测试集是怎么分的">
-          <p>
-            把该样本来源下<strong>所有已标注样本按提交时间从早到晚排序</strong>，然后在
-            {ratio === null ? "设定" : ` ${(ratio * 100).toFixed(0)}% `}
-            的位置切一刀：
-          </p>
-          <ul>
-            <li>
-              <strong>训练集</strong>：切口之前的提交，比较早，模型从这些样本学规律；
-            </li>
-            <li>
-              <strong>测试集</strong>：切口之后的提交，比较新，模型训练时完全没看过，
-              只用来检验对没见过的提交判得准不准。
-            </li>
-          </ul>
-          <p>
-            按时间切而不用随机切，是因为真实场景就是用过去的数据预测将来的提交。
-            随机切会让模型提前见过未来，指标虚高。
-          </p>
-        </LabelWithTip>
-        <span className="muted">
-          共 {total} 条 · 训练 {split.train_samples} / 测试 {split.test_samples}
+    <div className="result-section">
+      <div className="result-section-head">
+        <h3 className="result-section-title">
+          <LabelWithTip label="数据切分" title="训练集与测试集是怎么分的">
+            <p>
+              把该样本来源下<strong>所有已标注样本按提交时间从早到晚排序</strong>，然后在
+              {ratio === null ? "设定" : ` ${(ratio * 100).toFixed(0)}% `}
+              的位置切一刀：
+            </p>
+            <ul>
+              <li>
+                <strong>训练集</strong>：切口之前的提交，比较早，模型从这些样本学规律；
+              </li>
+              <li>
+                <strong>测试集</strong>：切口之后的提交，比较新，模型训练时完全没看过，
+                只用来检验对没见过的提交判得准不准。
+              </li>
+            </ul>
+            <p>
+              按时间切而不用随机切，是因为真实场景就是用过去的数据预测将来的提交。
+              随机切会让模型提前见过未来，指标虚高。
+            </p>
+          </LabelWithTip>
+        </h3>
+        <span className="result-section-meta">
+          共 {total} 条 · 训练 {split.train_samples} · 测试 {split.test_samples}
         </span>
       </div>
       <div className="split-bar" role="img" aria-label="训练集与测试集比例">
         <span className="split-bar-train" style={{ width: `${trainPercent}%` }}>
-          训练集 {split.train_samples}
+          训练 {split.train_samples}
         </span>
         <span className="split-bar-test" style={{ width: `${100 - trainPercent}%` }}>
-          测试集 {split.test_samples}
+          测试 {split.test_samples}
         </span>
       </div>
-      <p className="split-bar-legend">
-        左段较早、右段较新；测试集不参与训练，只看最终效果。
-      </p>
     </div>
   );
 }
@@ -272,8 +264,23 @@ export function TrainingPage() {
   );
   /** 训练来源；默认仓库训练，与最常用的路径一致。 */
   const [trainSource, setTrainSource] = useState<TrainSource>("repo");
-  /** 特征集：三种口径，存在 URL 里与数据集页共享。 */
-  const featureSet = consoleState.featureSet as FeatureSetChoice;
+  /**
+   * 特征集：只能在「接入这个仓库时勾选的那几档」之间切换。
+   *
+   * 不让用户切到范围外的口径：同一个仓库用没勾过的特征训练，模型就和这个仓库
+   * 的其他模型对不上，跨算法比较也失去意义。想用别的口径，接入一个新仓库并勾它。
+   *
+   * 勾了多档时这里可以切换，正是为了做消融对比：同一批样本、同一个切分，
+   * 只有特征不同，差异才说明是特征带来的。
+   */
+  const currentRepository = repositories.find((item) => item.id === repositoryId) ?? null;
+  const featureSetChoices = featureSetChoicesFor(currentRepository?.feature_sets);
+  const allowedFeatureSets = featureSetChoices.map((choice) => choice.value);
+  const featureSet = (
+    allowedFeatureSets.includes(consoleState.featureSet as FeatureSetChoice)
+      ? consoleState.featureSet
+      : (allowedFeatureSets[0] ?? "kamei14")
+  ) as FeatureSetChoice;
   /** 全局训练选中的仓库（多选）。 */
   const [globalRepoIds, setGlobalRepoIds] = useState<number[]>([]);
 
@@ -298,6 +305,8 @@ export function TrainingPage() {
   const [datasetsError, setDatasetsError] = useState<string | null>(null);
 
   const failuresRef = useRef(0);
+  // 轮询令牌：开始新训练或切换仓库时 +1，用来丢弃上一批次的迟到响应
+  const pollTokenRef = useRef(0);
 
   // 数据集清单：只在挂载时拉一次；切页面回来会重新挂载，足够跟上新上传的数据集
   useEffect(() => {
@@ -377,9 +386,11 @@ export function TrainingPage() {
   };
 
   /** 轮询批次进度；进入终态后停止，读取失败只降速重试、不再让页面假死。 */
-  const poll = useCallback(async (batchId: string) => {
+  const poll = useCallback(async (batchId: string, token: number) => {
+    if (token !== pollTokenRef.current) return;
     try {
       const data = await fetchTrainingBatch(batchId);
+      if (token !== pollTokenRef.current) return;
       failuresRef.current = 0;
       setPollWarning(null);
       setBatch(data);
@@ -401,8 +412,10 @@ export function TrainingPage() {
     if (!batch || pollStopped) return;
     const batchId = batch.batch_id;
     const delay = pollWarning ? SLOW_POLL_INTERVAL_MS : POLL_INTERVAL_MS;
+    const token = pollTokenRef.current + 1;
+    pollTokenRef.current = token;
     const timer = window.setInterval(() => {
-      void poll(batchId);
+      void poll(batchId, token);
     }, delay);
     return () => window.clearInterval(timer);
   }, [batch, pollStopped, poll, pollWarning]);
@@ -410,6 +423,7 @@ export function TrainingPage() {
   // 切走页面后组件会卸载；回来时按仓库恢复最近一次训练批次，
   // 否则训练结果看起来“消失了”，只能靠重复训练重新生成。
   useEffect(() => {
+    if (submitting || datasetTraining) return;
     if (repositoryId === null || batch !== null) return;
     const batchId = lastBatches[String(repositoryId)];
     if (!batchId) return;
@@ -428,7 +442,7 @@ export function TrainingPage() {
     return () => {
       cancelled = true;
     };
-  }, [repositoryId, batch, lastBatches]);
+  }, [repositoryId, batch, lastBatches, submitting, datasetTraining]);
 
   const handleTrain = async () => {
     if (!canSubmit) return;
@@ -444,6 +458,8 @@ export function TrainingPage() {
     setSubmitting(true);
     setError(null);
     setPollStopped(null);
+    setBatch(null);
+    pollTokenRef.current += 1;
     failuresRef.current = 0;
     try {
       if (consoleState.demo) {
@@ -515,9 +531,11 @@ export function TrainingPage() {
         hyperparams,
       });
       setGlobalResult(
-        `全局模型已训练完成：${model.name} · ${FEATURE_SET_LABELS[model.feature_set] ?? model.feature_set} · AUC ${
-          model.auc === null ? "—" : model.auc.toFixed(3)
-        }`,
+        // 不再拼 AUC：训练不产出指标，硬拼出来只会是「AUC —」，
+        // 用户会以为训练失败。指标要他去评估页确认。
+        `全局模型已训练完成：${model.name} · ${
+          FEATURE_SET_LABELS[model.feature_set] ?? model.feature_set
+        }。到模型评估页确认指标。`,
       );
       notifyDataChanged();
     } catch (cause) {
@@ -533,6 +551,8 @@ export function TrainingPage() {
     setDatasetTraining(true);
     setDatasetError(null);
     setPollStopped(null);
+    setBatch(null);
+    pollTokenRef.current += 1;
     failuresRef.current = 0;
     // 深度模型的超参由上面同一组算法卡片收集；取第一个被勾选的深度模型的设置
     const deepKey = selected.find((key) => key in DATASET_DEEP_DEFAULTS);
@@ -580,6 +600,11 @@ export function TrainingPage() {
       {
         title: "模型",
         dataIndex: "name",
+        // 给宽度并左对齐：不给宽度时这一列会吃掉整张表的剩余空间，
+        // 模型名后面拖出一条几百像素的空白，状态和评估被推到最右边，
+        // 一行里要横跨半屏才读得完。
+        // 220px 刚好装下「Transformer · 543ae6」这类最长的名字。
+        width: 220,
         sorter: (left: TrainingModelState, right: TrainingModelState) =>
           modelOrderIndex(left.key) - modelOrderIndex(right.key),
         render: (name: string, row) => (
@@ -602,22 +627,28 @@ export function TrainingPage() {
             statusTag(status)
           ),
       },
-      ...MODEL_METRIC_COLUMNS.map((metric) => ({
-        title: (
-          <span className="feature-col-head">
-            {metric.label}
-            <HelpTip title={metric.label}>
-              <p>{metric.hint}</p>
-            </HelpTip>
-          </span>
-        ),
-        key: metric.key,
-        width: 110,
-        align: "right" as const,
-        className: "num-cell",
-        render: (_: unknown, row: TrainingModelState) =>
-          metricText(row.metrics?.[metric.key]),
-      })),
+      {
+        // 指标不放这里：训练只产出模型，评估是评估页上的一次显式动作。
+        // 这一列只说明「评没评过」，把指标数搬到本页会让用户误以为
+        // 训练完就已经有结论了。
+        title: "评估",
+        key: "evaluated",
+        width: 120,
+        align: "center" as const,
+        render: (_: unknown, row: TrainingModelState) => {
+          if (row.status !== "DONE") return <span className="muted">—</span>;
+          if (!row.evaluated) return <Tag>未评估</Tag>;
+          return <Tag color="green">已评估</Tag>;
+        },
+      },
+      {
+        // 空列吸收剩余宽度。三列都定宽后总宽小于容器，剩余空间会被平均分给
+        // 各列，模型列又被撑开；留一列没有宽度的占位列，余量全落在它身上，
+        // 前三列就能保持固定宽度。
+        title: "",
+        key: "spacer",
+        render: () => null,
+      },
     ],
     [],
   );
@@ -638,19 +669,12 @@ export function TrainingPage() {
       (model) => model.status === "DONE" && model.model_run_id !== null,
     ) ?? false;
   const hasActiveModel = batch?.models.some((model) => model.is_active) ?? false;
+  /** 训练完成但还没到评估页确认过的模型数；为 0 时不额外提一句 */
+  const pendingEvaluation =
+    batch?.models.filter((model) => model.status === "DONE" && !model.evaluated).length ?? 0;
 
   return (
-    <PageFrame
-      eyebrow="模型与评估"
-      title="模型训练"
-      actions={
-        batch?.split && (
-          <span className="muted">
-            实际切分：训练 {batch.split.train_samples} 条 / 测试 {batch.split.test_samples} 条
-          </span>
-        )
-      }
-    >
+    <PageFrame eyebrow="模型与评估" title="模型训练">
       {repositories.length === 0 && (
         <Alert
           type="info"
@@ -751,34 +775,43 @@ export function TrainingPage() {
             </label>
           )}
 
-          {/* 特征集：三种口径。公开数据集固定自带 14 维，因此该模式下不开放选择 */}
+          {/* 特征集只读：接入仓库时就定下了，这里只负责显示。
+              公开数据集模式固定自带 14 维，与仓库的特征集无关。 */}
           <div className="ui-field">
             <span className="ui-field-label">
-              <LabelWithTip label="特征集" title="三种特征口径">
-                <ul>
-                  {FEATURE_SET_CHOICES.map((choice) => (
-                    <li key={choice.value}>
-                      <strong>{choice.label}</strong>：{FEATURE_SET_DESCRIPTIONS[choice.value]}
-                    </li>
-                  ))}
-                </ul>
-                <p>
-                  仅代码语义需要后端补齐训练管线；选它若报错，说明后端还没支持，
-                  先改用另外两种。
-                </p>
+              <LabelWithTip label="特征集" title="这个仓库用什么特征训练">
+                {trainSource === "dataset" ? (
+                  <p>公开数据集自带 14 维特征，口径固定。</p>
+                ) : (
+                  <>
+                    <p>
+                      选项范围由接入这个仓库时勾选的特征集决定，这里只能在勾过的几档之间切换。
+                    </p>
+                    <p>
+                      勾了多档就能在同一批样本上做消融对比：训练集切分相同、模型相同，
+                      只有特征不同，差异才说明是特征带来的。
+                    </p>
+                    <p>
+                      想用勾选范围外的口径，请接入一个新仓库并在接入时勾上它。
+                    </p>
+                  </>
+                )}
               </LabelWithTip>
             </span>
             <Select
               aria-label="特征集"
               style={{ width: "100%" }}
-              disabled={trainSource === "dataset"}
+              // 只有一档时禁用（点开也只有一个选项，不如直接灰掉）；
+              // 多档时可选，但选项已限定在接入时勾选的范围里
+              disabled={trainSource !== "dataset" && featureSetChoices.length <= 1}
               value={trainSource === "dataset" ? DATASET_FEATURE_SET : featureSet}
               onChange={(value) => setConsoleState({ featureSet: value as FeatureSet })}
-              options={FEATURE_SET_CHOICES}
+              options={
+                trainSource === "dataset"
+                  ? [{ value: DATASET_FEATURE_SET, label: FEATURE_SET_LABELS[DATASET_FEATURE_SET] }]
+                  : featureSetChoices
+              }
             />
-            {trainSource === "dataset" && (
-              <span className="ui-field-hint">公开数据集自带 14 维特征，口径固定</span>
-            )}
           </div>
 
           <div className="ui-field">
@@ -964,10 +997,21 @@ export function TrainingPage() {
             </p>
           )}
 
-          {/* 第 18 项：把「哪些数据成了训练集/测试集」摆在结果最前面 */}
-          {batch.split && (
-            <SplitSummary split={batch.split} ratio={batch.config.train_ratio ?? null} />
-          )}
+          {/* 第 18 项：把「哪些数据成了训练集/测试集」摆在结果最前面。
+              仓库训练时给出逐条明细表（能看出哪些提交进了训练、哪些没进）；
+              数据集训练没有仓库可查样本，退回原来的比例条。 */}
+          {batch.split &&
+            (batch.repository_id === null ? (
+              <SplitSummary split={batch.split} ratio={batch.config.train_ratio ?? null} />
+            ) : (
+              <SplitTable
+                repositoryId={batch.repository_id}
+                featureSet={(batch.config.feature_set ?? "kamei14") as FeatureSet}
+                trainSamples={batch.split.train_samples}
+                testSamples={batch.split.test_samples}
+                ratio={batch.config.train_ratio ?? null}
+              />
+            ))}
 
           {pollStopped && pollStopped !== "finished" && (
             <Alert
@@ -988,24 +1032,38 @@ export function TrainingPage() {
           )}
 
           {batch.models.length === 0 ? (
-            <StateHint kind="loading" message="训练已排队，正在等待 worker 执行…" />
+            <div className="result-section">
+              <div className="result-section-head">
+                <h3 className="result-section-title">模型结果</h3>
+              </div>
+              <StateHint kind="loading" message="训练已排队，正在等待 worker 执行…" />
+            </div>
           ) : (
-            <Table<TrainingModelState>
-              rowKey="key"
-              size="small"
-              dataSource={orderedBatchModels}
-              columns={columns}
-              pagination={false}
-              scroll={{ x: 900 }}
-              expandable={{
-                expandedRowRender: (row) => (
-                  <EpochChart
-                    history={row.history}
-                    label={modelDisplayName({ name: row.name, model_type: row.key })}
-                  />
-                ),
-              }}
-            />
+            <div className="result-section">
+              <div className="result-section-head">
+                <h3 className="result-section-title">模型结果</h3>
+                <span className="result-section-meta">
+                  {batch.models.length} 个模型
+                  {pendingEvaluation > 0 && ` · ${pendingEvaluation} 个待评估`}
+                </span>
+              </div>
+              <Table<TrainingModelState>
+                rowKey="key"
+                size="small"
+                className="result-table"
+                dataSource={orderedBatchModels}
+                columns={columns}
+                pagination={false}
+                expandable={{
+                  expandedRowRender: (row) => (
+                    <EpochChart
+                      history={row.history}
+                      label={modelDisplayName({ name: row.name, model_type: row.key })}
+                    />
+                  ),
+                }}
+              />
+            </div>
           )}
         </Card>
       )}

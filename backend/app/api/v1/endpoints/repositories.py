@@ -12,17 +12,22 @@ from fastapi import APIRouter, Depends, Path, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.api.deps import PrincipalDep
 from app.api.v1.serializers import iso_utc
 from app.core.config import get_settings
 from app.core.errors import ApiError, ErrorCode, success
 from app.db.session import get_db
+from app.models.feature_vector import FeatureSet
 from app.models.prediction import RiskLevel
 from app.models.repository import Repository, TaskStatus
 from app.repositories import PredictionRepo
+from app.services.audit import record
 from app.services.model_management import delete_repository
 from app.services.prediction import resolve_review_model
+from app.services.quotas import ensure_repository_quota
 from app.services.repository import commit_count, list_repositories, register_repository
 from app.services.thresholds import apply_global_threshold, current_threshold, threshold_for
+from app.tenancy import owned_repository
 
 router = APIRouter(tags=["repositories"])
 
@@ -42,6 +47,29 @@ class CreateRepositoryRequest(BaseModel):
     url: str = Field(max_length=255)
     # 与《产品设计文档》一致：上限 10000 条（前端输入框同样限制在 100~10000）
     max_commits: int | None = Field(default=None)
+    #: 接入时选定的特征集，可多选；不传按 kamei14（老客户端与老数据都落到这一档）
+    feature_sets: list[str] | None = Field(default=None)
+
+
+def _normalize_feature_sets(values: list[str] | None) -> list[str]:
+    """校验并规范化用户勾选的特征集。
+
+    - 不传或空列表 → 默认 kamei14（老客户端不该因为这个新字段而失效）
+    - 去重并保持用户勾选的顺序，方便回显时顺序稳定
+    - 出现未知取值直接报错，而不是静默丢掉：用户勾了三档结果只生效两档，
+      比报错更难查
+    """
+    known = {item.value for item in FeatureSet}
+    if not values:
+        return [FeatureSet.KAMEI14.value]
+    deduped = list(dict.fromkeys(value for value in values if value))
+    unknown = [value for value in deduped if value not in known]
+    if unknown:
+        raise ApiError(
+            ErrorCode.TRAIN_CONFIG_INVALID,
+            "未知特征集：" + "、".join(unknown),
+        )
+    return deduped or [FeatureSet.KAMEI14.value]
 
 
 def _repository_payload(repo: Repository, *, commits: int = 0, high_risk_commits: int = 0) -> dict:
@@ -72,6 +100,7 @@ def _repository_payload(repo: Repository, *, commits: int = 0, high_risk_commits
         "url": repo.url,
         "default_branch": repo.default_branch,
         "max_commits": repo.max_commits,
+        "feature_sets": list(repo.feature_sets or []),
         "threshold": threshold,
         "status": task_status,
         "commits": commits,
@@ -103,7 +132,9 @@ def _progress_percent(done: int, total: int | None) -> float | None:
     summary="创建仓库分析任务",
     status_code=status.HTTP_201_CREATED,
 )
-def create_repository(payload: CreateRepositoryRequest, db: DbSession) -> dict:
+def create_repository(
+    payload: CreateRepositoryRequest, db: DbSession, principal: PrincipalDep
+) -> dict:
     """接入一个公开 Git 仓库并发起离线分析任务（API-01）。
 
     校验地址与提交数上限；已接入的仓库复用既有记录并重新排队。
@@ -111,17 +142,35 @@ def create_repository(payload: CreateRepositoryRequest, db: DbSession) -> dict:
     # 与《产品设计文档》一致：上限 10000 条，校验放在业务层以返回 400（而非 Pydantic 的 422）
     if payload.max_commits is not None and not 1 <= payload.max_commits <= 10000:
         raise ApiError(ErrorCode.MAX_COMMITS_OUT_OF_RANGE, "max_commits 需在 1~10000 之间")
-    result = register_repository(db, payload.url, max_commits=payload.max_commits)
+    ensure_repository_quota(db, principal.user_id)
+    feature_sets = _normalize_feature_sets(payload.feature_sets)
+    result = register_repository(
+        db, payload.url, max_commits=payload.max_commits, owner_id=principal.user_id
+    )
+    if result.repository.owner_id is None:
+        result.repository.owner_id = principal.user_id
     # 新仓库沿用当前全局阈值，避免新接入的仓库悄悄退回 0.5
     if result.repository.defect_threshold is None:
-        result.repository.defect_threshold = current_threshold(db)
-        db.commit()
+        result.repository.defect_threshold = current_threshold(db, principal.user_id)
+    # 复用既有记录重新排队时也更新特征集：用户在接入表单里改过选择，
+    # 静默忽略会让他以为改了但实际没生效
+    result.repository.feature_sets = feature_sets
+    record(
+        db,
+        owner_id=principal.user_id,
+        action="repository.create",
+        target_type="repository",
+        target_id=result.repository.id,
+        detail={"url": payload.url},
+    )
+    db.commit()
     return success(_repository_payload(result.repository))
 
 
 @router.get("/repositories", summary="查询仓库列表")
 def list_repository(
     db: DbSession,
+    principal: PrincipalDep,
     page: Annotated[int, Query(ge=1)] = 1,
     size: Annotated[int | None, Query(ge=1)] = None,
     status_filter: Annotated[TaskStatusLiteral | None, Query(alias="status")] = None,
@@ -129,7 +178,9 @@ def list_repository(
     """按创建时间倒序分页返回仓库列表，可按任务状态过滤（API-02）。"""
     settings = get_settings()
     page_size = settings.page_size_default if size is None else min(size, settings.page_size_max)
-    items, total = list_repositories(db, page=page, size=size, status=status_filter)
+    items, total = list_repositories(
+        db, page=page, size=size, status=status_filter, owner_id=principal.user_id
+    )
     predictions = PredictionRepo(db)
     return success(
         {
@@ -159,6 +210,7 @@ def list_repository(
 @router.get("/repositories/{repository_id}", summary="查询仓库详情")
 def get_repository(
     db: DbSession,
+    principal: PrincipalDep,
     repository_id: Annotated[int, Path(ge=1, description="仓库标识")],
 ) -> dict:
     """按仓库标识返回单个仓库的状态、解析进度与统计（仓库详情）。
@@ -166,9 +218,7 @@ def get_repository(
     字段与 API-02 列表项完全一致，前端详情页可直接复用同一套渲染逻辑；
     仓库不存在返回 REPOSITORY_NOT_FOUND。
     """
-    repository = db.get(Repository, repository_id)
-    if repository is None:
-        raise ApiError(ErrorCode.REPOSITORY_NOT_FOUND, f"仓库 {repository_id} 不存在")
+    repository = owned_repository(db, principal, repository_id)
 
     predictions = PredictionRepo(db)
     resolved = resolve_review_model(db, repository.id)
@@ -189,6 +239,7 @@ def get_repository(
 @router.post("/repositories/{repository_id}/cancel", summary="取消分析任务")
 def cancel_repository_analysis(
     db: DbSession,
+    principal: PrincipalDep,
     repository_id: Annotated[int, Path(ge=1, description="仓库标识")],
 ) -> dict:
     """取消排队中/运行中的分析任务，保留已入库的提交。
@@ -196,9 +247,7 @@ def cancel_repository_analysis(
     已经是终态（DONE / FAILED / CANCELED）时幂等返回当前状态，不报错；
     worker 在每个阶段开始前检查状态，遇到 CANCELED 会保留已完成的数据并退出。
     """
-    repository = db.get(Repository, repository_id)
-    if repository is None:
-        raise ApiError(ErrorCode.REPOSITORY_NOT_FOUND, f"仓库 {repository_id} 不存在")
+    repository = owned_repository(db, principal, repository_id)
 
     kept_commits = commit_count(db, repository.id)
     if repository.status in {TaskStatus.QUEUED.value, TaskStatus.RUNNING.value}:
@@ -218,10 +267,21 @@ def cancel_repository_analysis(
 @router.delete("/repositories/{repository_id}", summary="删除仓库")
 def remove_repository(
     db: DbSession,
+    principal: PrincipalDep,
     repository_id: Annotated[int, Path(ge=1, description="仓库标识")],
 ) -> dict:
     """删除仓库及其提交、特征、预测与模型产物（级联清理）。"""
+    owned_repository(db, principal, repository_id)
     model_ids = delete_repository(db, repository_id)
+    record(
+        db,
+        owner_id=principal.user_id,
+        action="repository.delete",
+        target_type="repository",
+        target_id=repository_id,
+        detail={"deleted_models": len(model_ids)},
+    )
+    db.commit()
     return success({"deleted": repository_id, "deleted_models": model_ids})
 
 
@@ -235,17 +295,27 @@ class ThresholdRequest(BaseModel):
 def update_threshold(
     payload: ThresholdRequest,
     db: DbSession,
+    principal: PrincipalDep,
     repository_id: Annotated[int, Path(ge=1, description="仓库标识")],
 ) -> dict:
-    """配置全局缺陷阈值：写入所有仓库，并重算全部存量预测的风险等级（二分类）。"""
-    repository = db.get(Repository, repository_id)
-    if repository is None:
-        raise ApiError(ErrorCode.REPOSITORY_NOT_FOUND, f"仓库 {repository_id} 不存在")
+    """配置缺陷阈值：写入该账号的所有仓库，并重算其存量预测的风险等级（二分类）。"""
+    repository = owned_repository(db, principal, repository_id)
     # 范围校验放在业务层：Pydantic 的 gt/lt 会返回 422，前端需要统一的 THRESHOLD_INVALID
     if not 0 < payload.threshold < 1:
         raise ApiError(ErrorCode.THRESHOLD_INVALID, "阈值需满足 0 < threshold < 1")
 
-    repositories, regraded = apply_global_threshold(db, payload.threshold)
+    repositories, regraded = apply_global_threshold(
+        db, payload.threshold, owner_id=principal.user_id
+    )
+    record(
+        db,
+        owner_id=principal.user_id,
+        action="threshold.update",
+        target_type="repository",
+        target_id=repository.id,
+        detail={"threshold": payload.threshold, "regraded": regraded},
+    )
+    db.commit()
     # 模型指标不落库：`GET /models` 会按仓库当前阈值读时重算（C8）
     return success(
         {

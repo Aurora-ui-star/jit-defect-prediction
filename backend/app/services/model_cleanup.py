@@ -13,7 +13,8 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import datetime
+from datetime import UTC, datetime
+from pathlib import Path
 
 from sqlalchemy import delete as sql_delete
 from sqlalchemy import select
@@ -39,10 +40,15 @@ def _group_key(model: ModelRun) -> tuple:
     )
 
 
-def _discard(session: Session, model: ModelRun) -> None:
+def _discard(session: Session, model: ModelRun) -> Path:
+    """删掉数据库记录，返回待清理的产物路径。
+
+    文件删除放到事务提交之后：否则数据库回滚了、文件却已经没了，模型变成半残。
+    """
     session.execute(sql_delete(Prediction).where(Prediction.model_run_id == model.id))
-    session.delete(model)
-    (models_dir() / f"{model.id}.pkl").unlink(missing_ok=True)
+    model.is_active = False
+    model.deleted_at = datetime.now(UTC).replace(tzinfo=None)
+    return models_dir() / f"{model.id}.pkl"
 
 
 def _latest_batch(group: list[ModelRun]) -> str | None:
@@ -61,10 +67,12 @@ def _latest_batch(group: list[ModelRun]) -> str | None:
 def prune_models(session: Session, *, keep: int = KEEP_PER_GROUP) -> int:
     """按保留策略清理模型与产物，返回删除的模型数量。"""
     groups: dict[tuple, list[ModelRun]] = defaultdict(list)
-    for model in session.scalars(select(ModelRun).order_by(ModelRun.id)):
+    alive = select(ModelRun).where(ModelRun.deleted_at.is_(None)).order_by(ModelRun.id)
+    for model in session.scalars(alive):
         groups[_group_key(model)].append(model)
 
     removed = 0
+    artifacts: list[Path] = []
     for group in groups.values():
         if len(group) <= keep:
             continue
@@ -83,11 +91,17 @@ def prune_models(session: Session, *, keep: int = KEEP_PER_GROUP) -> int:
         for model in group:
             if model.id in keepers:
                 continue
-            _discard(session, model)
+            artifacts.append(_discard(session, model))
             removed += 1
 
     if removed:
         session.commit()
+        # 先提交、再删文件：即便删文件失败，也只是留下孤儿文件，不影响数据一致性
+        for path in artifacts:
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:  # noqa: PERF203 - 单个文件删不掉不影响其它模型
+                continue
     return removed
 
 
