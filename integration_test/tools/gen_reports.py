@@ -581,6 +581,7 @@ def build_report(labels: dict[str, str]) -> None:
                 "但归因链路 explain.attribute / attribute_lime 调用 model.predict_proba(rows) 时"
                 "没有传 history（app/offline/explain.py:254），history 为 None 后矩阵求值抛"
                 "『NoneType has no attribute dim』。"
+                "已登记 Issue #101。"
                 "复现：用 LSTM 模型 id=7 对仓库 8 跑一次 POST /predictions/run，再取任一提交的"
                 "GET /commits/{hash}，返回的 top_factors 为空数组、前端显示「暂无归因数据」。"
                 "影响：所有序列类深度模型（LSTM/CNN/Transformer）的归因与修复建议永久不可用。"
@@ -594,6 +595,7 @@ def build_report(labels: dict[str, str]) -> None:
                 "从未调用 `finish_job`，那条记录永远停在 PENDING。而 `active_job_counts` 统计的正是 "
                 "PENDING + RUNNING，累计到 `training_max_per_owner`（默认 2）后，"
                 "该账号的任何训练都会被配额拒绝，且没有清理入口。"
+                "已登记 Issue #102（优先级最高）。"
                 "复现：用同一账号连续发起 2 次 POST /repositories/{id}/train（等第一批跑完），"
                 "第 3 次必得 409；查 training_job 可见 2 条 PENDING、RUNNING 为 0。"
                 "用例 IT-189 对这种情况带原因跳过，缺陷修复后会自动恢复执行。"
@@ -1085,15 +1087,14 @@ def build_personal_doc(labels: dict[str, str]) -> None:
         "1. 交叉评审：按分工文档要求，由吴琦评审本交付物，评审意见写入 docs/testing/评审记录.docx。"
     )
     document.add_paragraph(
-        "2. 缺陷跟踪：第六节列出的 3 个缺陷已定位到具体代码位置，"
-        "尚未提交给对应模块负责人，提交后按清单逐条回归并回填结果："
+        "2. 缺陷跟踪：第六节列出的 3 个缺陷均已登记到仓库 Issue，修复后按条目回归并回填结果："
     )
     for line in [
-        "   BUG-01 深度模型归因不可用 —— backend/app/offline/explain.py:254"
-        "（归模型与解释模块）",
-        "   BUG-02 训练配额被僵尸任务占满 —— backend/app/services/training_batches.py"
-        "（归后端训练队列）",
-        "   BUG-03 仓库管理页轮询不终止 —— 已修复并提交 PR #99"
+        "   BUG-01 深度模型归因不可用 —— Issue #101"
+        "（backend/app/offline/explain.py:254，归模型与解释模块）",
+        "   BUG-02 训练配额被僵尸任务占满 —— Issue #102"
+        "（backend/app/services/training_batches.py，归后端训练队列，优先级最高）",
+        "   BUG-03 仓库管理页轮询不终止 —— 已修复，PR #99"
         "（frontend/src/pages/RepositoryListPage.tsx）",
     ]:
         document.add_paragraph(line)
