@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 import requests
 
-from test_support.server import db_factory, register_and_login, running_server
+from test_support.server import current_user_id, db_factory, register_and_login, running_server
 
 
 @pytest.fixture(scope="session")
@@ -35,12 +35,14 @@ def seeded(backend, auth) -> dict:
     from app.models.repository import Repository
 
     base_url = backend["base_url"]
+    owner_id = current_user_id(base_url, auth)
     Session = db_factory(backend["db_path"])
     with Session() as session:
         repository = Repository(
             url="https://github.com/integration/seeded-repo",
             status="DONE",
             max_commits=200,
+            owner_id=owner_id,
         )
         session.add(repository)
         session.flush()

@@ -21,7 +21,13 @@ import requests
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from test_support.server import SECRET, db_factory, register_and_login, running_server  # noqa: E402
+from test_support.server import (  # noqa: E402
+    SECRET,
+    current_user_id,
+    db_factory,
+    register_and_login,
+    running_server,
+)
 
 EVIDENCE = Path(__file__).resolve().parent / "evidence"
 RESULTS = Path(__file__).resolve().parent / "results.json"
@@ -37,12 +43,12 @@ def _expired_token(user_id: int = 1) -> str:
     return f"{payload}.{signature}"
 
 
-def _seed_repository(db_path: Path, url: str) -> int:
+def _seed_repository(db_path: Path, url: str, owner_id: int) -> int:
     from app.models.repository import Repository
 
     Session = db_factory(db_path)
     with Session() as session:
-        repository = Repository(url=url, status="DONE")
+        repository = Repository(url=url, status="DONE", owner_id=owner_id)
         session.add(repository)
         session.commit()
         return repository.id
@@ -71,9 +77,12 @@ def _record(case_id: str, name: str, attack: str, status: int, body: str, interc
 def run(base_url: str, db_path: Path) -> list[dict]:
     user_a, auth_a = register_and_login(base_url)
     user_b, auth_b = register_and_login(base_url)
+    owner_a = current_user_id(base_url, auth_a)
 
-    repo_a = _seed_repository(db_path, "https://github.com/security/user-a-repo")
-    repo_delete = _seed_repository(db_path, "https://github.com/security/delete-target")
+    repo_a = _seed_repository(db_path, "https://github.com/security/user-a-repo", owner_a)
+    repo_delete = _seed_repository(
+        db_path, "https://github.com/security/delete-target", owner_a
+    )
     results: list[dict] = []
 
     # SEC-001 水平越权：B 访问 A 的仓库详情 / 预测列表 / 导出 / 删除

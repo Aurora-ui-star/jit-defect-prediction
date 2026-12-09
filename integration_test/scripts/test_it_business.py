@@ -1,4 +1,4 @@
-﻿# === AI 辅助说明 ===
+# === AI 辅助说明 ===
 # 本文件共 7 条测试用例
 # [AI生成]：1 条
 # [AI生成-人工修改]：3 条
@@ -117,10 +117,6 @@ def test_it_b04_pagination_boundary(backend, auth, seeded) -> None:
     assert len(data["items"]) <= data["size"]
 
 
-@pytest.mark.xfail(
-    reason="后端当前没有租户隔离（repository 无 owner 字段），跨账号可读；已登记为安全缺陷",
-    strict=False,
-)
 def test_it_b05_cross_tenant_access_404(backend, other_user, seeded) -> None:
     """IT-B05：账号 B 访问账号 A 的仓库应 404，且不泄露资源是否存在。"""
     response = requests.get(

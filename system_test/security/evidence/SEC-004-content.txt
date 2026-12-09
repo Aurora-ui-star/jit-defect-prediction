@@ -1,5 +1,5 @@
 用例：SEC-004-content 内容与扩展名不符（二进制冒充 CSV）
 攻击输入：binary body
 响应状态：400
-响应体：{"code":"DATASET_UPLOAD_INVALID","message":"CSV 不是 UTF-8 编码","data":null,"traceId":"ee2bb6c9bd6a422a8fd6bbc9a5df4b6f"}
+响应体：{"code":"DATASET_UPLOAD_INVALID","message":"CSV 不是 UTF-8 编码","data":null,"traceId":"d86879f89e3e4c95becd233e2188a585"}
 是否拦截：是

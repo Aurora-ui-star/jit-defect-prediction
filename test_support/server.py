@@ -72,6 +72,8 @@ def running_server(db_path: Path, models_dir: Path) -> Iterator[str]:
     env = server_env(db_path, models_dir)
     migrate(env)
     port = free_port()
+    log_path = models_dir.parent / "server.log"
+    log_file = log_path.open("wb")
     process = subprocess.Popen(
         [
             sys.executable,
@@ -85,7 +87,7 @@ def running_server(db_path: Path, models_dir: Path) -> Iterator[str]:
         ],
         cwd=BACKEND,
         env=env,
-        stdout=subprocess.DEVNULL,
+        stdout=log_file,
         stderr=subprocess.STDOUT,
     )
     base_url = f"http://127.0.0.1:{port}"
@@ -98,6 +100,7 @@ def running_server(db_path: Path, models_dir: Path) -> Iterator[str]:
             process.wait(timeout=10)
         except subprocess.TimeoutExpired:
             process.kill()
+        log_file.close()
 
 
 def db_factory(db_path: Path):
@@ -128,3 +131,10 @@ def register_and_login(base_url: str, username: str | None = None) -> tuple[str,
     response.raise_for_status()
     token = response.json()["data"]["token"]
     return name, {"Authorization": f"Bearer {token}"}
+
+
+def current_user_id(base_url: str, headers: dict[str, str]) -> int:
+    """取当前登录账号 id；种子数据写 owner_id 时需要。"""
+    response = requests.get(f"{base_url}/api/v1/auth/me", headers=headers, timeout=5)
+    response.raise_for_status()
+    return int(response.json()["data"]["id"])

@@ -1,36 +1,36 @@
 {
-  "generated_at": "2026-12-09T15:44:33",
+  "generated_at": "2026-12-09T16:32:10",
   "cases": [
     {
       "id": "SEC-001-detail",
       "name": "越权访问 A 的仓库（detail）",
-      "attack": "用户 it_user_8a404b8a 使用 A 的仓库 id=1",
-      "status": 200,
-      "intercepted": false,
+      "attack": "用户 it_user_dbb9ef48 使用 A 的仓库 id=1",
+      "status": 404,
+      "intercepted": true,
       "evidence": "evidence/SEC-001-detail.txt"
     },
     {
       "id": "SEC-001-predictions",
       "name": "越权访问 A 的仓库（predictions）",
-      "attack": "用户 it_user_8a404b8a 使用 A 的仓库 id=1",
-      "status": 409,
-      "intercepted": false,
+      "attack": "用户 it_user_dbb9ef48 使用 A 的仓库 id=1",
+      "status": 404,
+      "intercepted": true,
       "evidence": "evidence/SEC-001-predictions.txt"
     },
     {
       "id": "SEC-001-export",
       "name": "越权访问 A 的仓库（export）",
-      "attack": "用户 it_user_8a404b8a 使用 A 的仓库 id=1",
-      "status": 409,
-      "intercepted": false,
+      "attack": "用户 it_user_dbb9ef48 使用 A 的仓库 id=1",
+      "status": 404,
+      "intercepted": true,
       "evidence": "evidence/SEC-001-export.txt"
     },
     {
       "id": "SEC-001-delete",
       "name": "越权访问 A 的仓库（delete）",
-      "attack": "用户 it_user_8a404b8a 使用 A 的仓库 id=1",
-      "status": 200,
-      "intercepted": false,
+      "attack": "用户 it_user_dbb9ef48 使用 A 的仓库 id=1",
+      "status": 404,
+      "intercepted": true,
       "evidence": "evidence/SEC-001-delete.txt"
     },
     {

@@ -292,7 +292,7 @@
           "datasets"
         ],
         "summary": "查询数据集列表",
-        "description": "按登记时间倒序返回已登记的数据集，供训练页选择标签来源。\n\n不分页：数据集是人工上传的，量级在个位数到几十；空库返回空列表而不是错误，\n否则训练页无法区分「还没有数据集」和「接口坏了」。",
+        "description": "按登记时间倒序返回「本人上传 + 内置」的数据集。\n\n不分页：数据集是人工上传的，量级在个位数到几十；空库返回空列表而不是错误，\n否则训练页无法区分「还没有数据集」和「接口坏了」。",
         "operationId": "list_datasets_api_v1_datasets_get",
         "parameters": [
           {
@@ -577,7 +577,7 @@
           "datasets"
         ],
         "summary": "删除数据集登记",
-        "description": "删除数据集登记记录；不存在返回 DATASET_NOT_FOUND。",
+        "description": "删除本人上传的数据集；内置数据集不可删，别人的数据集按不存在处理。",
         "operationId": "remove_dataset_api_v1_datasets__dataset_id__delete",
         "parameters": [
           {
@@ -994,7 +994,7 @@
           "repositories"
         ],
         "summary": "配置缺陷阈值",
-        "description": "配置全局缺陷阈值：写入所有仓库，并重算全部存量预测的风险等级（二分类）。",
+        "description": "配置缺陷阈值：写入该账号的所有仓库，并重算其存量预测的风险等级（二分类）。",
         "operationId": "update_threshold_api_v1_repositories__repository_id__threshold_put",
         "parameters": [
           {
@@ -1455,7 +1455,7 @@
           "predictions"
         ],
         "summary": "跨仓库预测",
-        "description": "用某个模型预测任意仓库；特征集不匹配返回 FEATURE_SET_MISMATCH。",
+        "description": "用某个模型预测自己的仓库；特征集不匹配返回 FEATURE_SET_MISMATCH。",
         "operationId": "run_prediction_endpoint_api_v1_predictions_run_post",
         "parameters": [
           {
@@ -2239,7 +2239,7 @@
           "models"
         ],
         "summary": "训练全局模型",
-        "description": "用所有仓库的已标注样本训练全局模型，训练完成后最优者自动生效。",
+        "description": "用该账号所有仓库的已标注样本训练全局模型，训练完成后最优者自动生效。",
         "operationId": "train_global_api_v1_models_global_post",
         "parameters": [
           {
@@ -2340,6 +2340,68 @@
                   "type": "object",
                   "additionalProperties": true,
                   "title": "Response Train Dataset Api V1 Models Dataset Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/models/{model_run_id}/evaluate": {
+      "post": {
+        "tags": [
+          "models"
+        ],
+        "summary": "评估模型",
+        "description": "按仓库当前缺陷阈值评估模型，把指标写回记录（API-06 的补充）。\n\n训练只产出模型，不算指标。用户到评估页点「开始评估」才调这个接口：\n这样页面上的每个数字都是他确认过的，也知道是按哪条阈值算的。\n\n可重复调用：输入只有训练时留存的测试集打分，同一份数据反复评估结果一致；\n调过阈值后重新评估，F1 / Precision / Recall 会跟着变。",
+        "operationId": "evaluate_model_endpoint_api_v1_models__model_run_id__evaluate_post",
+        "parameters": [
+          {
+            "name": "model_run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "Model Run Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Evaluate Model Endpoint Api V1 Models  Model Run Id  Evaluate Post"
                 }
               }
             }
@@ -3059,6 +3121,98 @@
         }
       }
     },
+    "/api/v1/audit-logs": {
+      "get": {
+        "tags": [
+          "audit"
+        ],
+        "summary": "查询审计日志",
+        "description": "当前账号的审计记录，最新在前。",
+        "operationId": "list_audit_logs_api_v1_audit_logs_get",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Size"
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 48
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Action"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response List Audit Logs Api V1 Audit Logs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/debug/overview": {
       "get": {
         "tags": [
@@ -3257,6 +3411,20 @@
               }
             ],
             "title": "Max Commits"
+          },
+          "feature_sets": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feature Sets"
           }
         },
         "type": "object",

@@ -20,7 +20,13 @@ depends_on: str | Sequence[str] | None = None
 def upgrade() -> None:
     op.create_table(
         "audit_log",
-        sa.Column("id", sa.BigInteger(), primary_key=True, autoincrement=True),
+        # SQLite 只有 INTEGER PRIMARY KEY 才自动递增，BIGINT 会报 NOT NULL
+        sa.Column(
+            "id",
+            sa.BigInteger().with_variant(sa.Integer, "sqlite"),
+            primary_key=True,
+            autoincrement=True,
+        ),
         sa.Column("owner_id", sa.BigInteger(), sa.ForeignKey("user.id", ondelete="SET NULL")),
         sa.Column("action", sa.String(length=48), nullable=False),
         sa.Column("target_type", sa.String(length=24), nullable=False),

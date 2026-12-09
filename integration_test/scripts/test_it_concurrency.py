@@ -20,10 +20,10 @@ import threading
 
 import requests
 
-from test_support.server import db_factory
+from test_support.server import current_user_id, db_factory
 
 
-def _seed_small_repository(backend, *, name: str) -> int:
+def _seed_small_repository(backend, *, name: str, owner_id: int) -> int:
     """造一个小仓库（30 条已标注样本），复用已训练的模型。"""
     from datetime import datetime, timedelta
 
@@ -33,7 +33,7 @@ def _seed_small_repository(backend, *, name: str) -> int:
 
     Session = db_factory(backend["db_path"])
     with Session() as session:
-        repository = Repository(url=f"https://github.com/integration/{name}", status="DONE")
+        repository = Repository(url=f"https://github.com/integration/{name}", status="DONE", owner_id=owner_id)
         session.add(repository)
         session.flush()
         for index in range(30):
@@ -71,7 +71,7 @@ def _seed_small_repository(backend, *, name: str) -> int:
 
 def test_it_c01_ten_threads_predict_same_repository(backend, auth, seeded) -> None:
     """10 个线程同时用同一模型预测同一仓库，响应不串号。"""
-    repository_id = _seed_small_repository(backend, name="concurrency-same")
+    repository_id = _seed_small_repository(backend, name="concurrency-same", owner_id=current_user_id(backend["base_url"], auth))
     barrier = threading.Barrier(10)
 
     def run() -> tuple[int, int, str]:
@@ -104,8 +104,8 @@ def test_it_c01_ten_threads_predict_same_repository(backend, auth, seeded) -> No
 
 def test_it_c02_concurrent_predict_two_repositories(backend, auth, seeded) -> None:
     """两个仓库并发预测，结果按仓库隔离，不覆盖彼此数据。"""
-    repo_a = _seed_small_repository(backend, name="concurrency-a")
-    repo_b = _seed_small_repository(backend, name="concurrency-b")
+    repo_a = _seed_small_repository(backend, name="concurrency-a", owner_id=current_user_id(backend["base_url"], auth))
+    repo_b = _seed_small_repository(backend, name="concurrency-b", owner_id=current_user_id(backend["base_url"], auth))
     barrier = threading.Barrier(2)
 
     def run(repository_id: int) -> tuple[int, int, int]:
@@ -173,4 +173,5 @@ def test_it_c04_concurrent_export(backend, auth, seeded) -> None:
 
     assert len(set(counts)) == 1
     assert counts[0] > 0
+
 

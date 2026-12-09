@@ -1,5 +1,5 @@
 用例：SEC-001-predictions 越权访问 A 的仓库（predictions）
-攻击输入：用户 it_user_8a404b8a 使用 A 的仓库 id=1
-响应状态：409
-响应体：{"code":"PREDICTION_NOT_READY","message":"预测结果尚未生成","data":null,"traceId":"072e3be727944882b3a14fe61a39d14c"}
-是否拦截：否
+攻击输入：用户 it_user_dbb9ef48 使用 A 的仓库 id=1
+响应状态：404
+响应体：{"code":"REPOSITORY_NOT_FOUND","message":"仓库 1 不存在","data":null,"traceId":"d3e6b976f5b24d42ad1433c27c890526"}
+是否拦截：是

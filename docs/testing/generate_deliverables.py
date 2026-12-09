@@ -92,10 +92,12 @@ def add_code(doc: Document, text: str) -> None:
 
 
 def build_api_readme() -> None:
+    spec = json.loads((API / "openapi.json").read_text(encoding="utf-8"))
+    path_count = len(spec.get("paths", {}))
     doc = new_document("JIT 缺陷预测系统 · API 文档")
     doc.add_paragraph(
         "本文档由后端 OpenAPI 规范导出，配套文件 docs/api/openapi.json。"
-        "接口总数以导出结果为准：40 个路径（含 GET/POST/PUT/DELETE）。"
+        f"接口总数以导出结果为准：{path_count} 个路径（含 GET/POST/PUT/DELETE）。"
     )
     doc.add_heading("一、访问方式", level=1)
     add_kv(
@@ -215,19 +217,18 @@ def build_security_docs() -> None:
     report.add_heading("二、主要发现", level=1)
     findings = [
         (
-            "严重：缺少租户隔离",
-            "用户 B 可以读取用户 A 的仓库详情（HTTP 200），并可以删除 A 的仓库（HTTP 200）；"
-            "预测列表/导出返回 409（仓库无预测），同样没有按 404/403 拒绝。"
-            "根因：repository 表没有 owner/user 字段，鉴权只校验「是否登录」。",
+            "已修复：租户隔离（dev PR #94 合入后回归通过）",
+            "上一轮用户 B 可读取、删除用户 A 的仓库（HTTP 200）。本轮合并 dev 的租户隔离后重新执行："
+            "详情/预测列表/导出/删除均返回 404，与「不泄露资源是否存在」的预期一致。",
         ),
         (
             "已修复：上传不校验扩展名",
-            "上一轮把合法 CSV 命名为 evil.exe 仍被接收（HTTP 201）。本轮增加扩展名与名称白名单校验后，"
+            "上一轮把合法 CSV 命名为 evil.exe 仍被接收（HTTP 201）。增加扩展名与名称白名单校验后，"
             "同一请求返回 400 DATASET_UPLOAD_INVALID，已回归通过。",
         ),
         (
             "已修复：数据集名称未做字符白名单",
-            "上一轮名称 ' OR '1'='1 被原样接收（HTTP 201，无注入效果）。本轮增加字符白名单后返回 400，已回归通过。",
+            "上一轮名称 ' OR '1'='1 被原样接收（HTTP 201，无注入效果）。增加字符白名单后返回 400，已回归通过。",
         ),
         (
             "通过项",
@@ -240,11 +241,11 @@ def build_security_docs() -> None:
         report.add_paragraph(detail)
     report.add_heading("三、风险与建议", level=1)
     for text in (
-        "1. 给 repository 增加 owner_id，所有查询/删除/导出按当前用户过滤，跨用户返回 404；",
-        "2. 模型、数据集、预测等派生资源通过仓库归属间接校验；",
-        "3. 上传接口增加扩展名与 Content-Type 白名单，限制文件大小；",
-        "4. 数据集名称、查询参数统一做字符与长度校验；",
-        "5. 在 CI 中增加安全回归用例，防止隔离逻辑被回退。",
+        "1. 已实施：repository 增加 owner_id，查询/删除/导出按当前用户过滤，跨用户返回 404；",
+        "2. 已实施：模型、数据集、预测等派生资源通过仓库/数据集归属间接校验；",
+        "3. 已实施：上传接口校验扩展名，限制文件大小与名称字符集；",
+        "4. 已实施：数据集名称、查询参数统一做字符与长度校验；",
+        "5. 建议：保留本组安全用例作为 CI 回归基线，防止隔离逻辑回退。",
     ):
         report.add_paragraph(text)
     report.add_heading("四、证据", level=1)
@@ -254,8 +255,8 @@ def build_security_docs() -> None:
     )
     report.add_heading("五、结论", level=1)
     report.add_paragraph(
-        "安全功能中「未授权」与输入校验基本到位；主要风险是缺少租户隔离，属于上线前必须修复的严重问题。"
-        "本次结论由苏雪燕复核并署名。"
+        "合并 dev 的租户隔离（PR #94）后回归，14 条安全用例全部拦截，无遗留高危问题。"
+        "建议保留本组用例作为安全回归基线。本次结论由苏雪燕复核并署名。"
     )
     report.save(SEC / "report.docx")
 
@@ -391,16 +392,16 @@ python docs/api/export_openapi.py
         doc,
         ["测试类型", "用例数", "通过", "失败/XFAIL", "耗时"],
         [
-            ["业务断言（IT-B01~B07）", "7", "6", "1 xfail（跨租户，已知缺陷）", "约 10s"],
+            ["业务断言（IT-B01~B07）", "7", "7", "0", "约 10s"],
             ["并发（IT-C01~C04）", "4", "4", "0", "约 13s"],
             ["链路（IT-P01）", "1", "1", "0", "约 11s"],
-            ["集成合计", "12", "11", "1 xfail", "12.92s"],
+            ["集成合计", "12", "12", "0", "11.97s"],
             ["安全（SEC-001~004）", "14", f"拦截 {intercepted}", f"未拦截 {len(results) - intercepted}", "约 20s"],
         ],
     )
     doc.add_paragraph(
-        "集成测试命令输出：11 passed, 1 xfailed。安全测试输出："
-        f"14 条用例，拦截 {intercepted} 条，未拦截 {len(results) - intercepted} 条。"
+        "集成测试命令输出：12 passed。安全测试输出："
+        f"14 条用例，拦截 {intercepted} 条，未拦截 {len(results) - intercepted} 条（合并租户隔离后回归）。"
     )
     doc.add_paragraph(
         "链路中间值（integration_test/pipeline_chain_output.txt）："
@@ -410,11 +411,11 @@ python docs/api/export_openapi.py
 
     doc.add_heading("五、关键发现", level=1)
     for text in (
-        "1. 跨租户访问未隔离：B 账号可读/删 A 的仓库，标记为严重缺陷，已 xfail 并在安全报告中登记；",
+        "1. 租户隔离：dev PR #94 已合入 tenant owner 过滤；回归后跨账号访问仓库详情/预测/导出/删除均 404；",
         "2. 上传扩展名校验已补：evil.exe 现在返回 400，安全用例回归通过；",
         "3. 数据集名称白名单已补：注入式名称现在返回 400，安全用例回归通过；",
         "4. 并发训练/预测在单进程下通过加锁稳定：训练创建锁保证只有 1 个批次，预测写锁避免 SQLite 写冲突；",
-        "5. 未授权、SQL 注入、查询参数注入、超大文件、缺列上传均按预期拦截。",
+        "5. 未授权、SQL 注入、查询参数注入、超大文件、缺列上传均按预期拦截；14 条安全用例全部拦截。",
     ):
         doc.add_paragraph(text)
 
