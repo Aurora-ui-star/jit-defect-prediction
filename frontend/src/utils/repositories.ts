@@ -111,3 +111,16 @@ export function parseMaxCommits(text: string): number | undefined {
 
 /** 轮询间隔（毫秒）。 */
 export const POLL_INTERVAL_MS = 2000;
+
+/**
+ * 轮询最长持续时长（毫秒）。
+ *
+ * 轮询的终止条件原本只有「列表中没有 QUEUED / RUNNING 的仓库」。当某个仓库
+ * 永久停在 QUEUED（任务队列无人消费、解析中途中断），该条件永不成立，
+ * 页面会一直每 2 秒请求一次列表，用户不关页面就不停。
+ * 这里给轮询加一个时长上限：到点后停止自动刷新并提示手动刷新。
+ */
+export const POLL_MAX_DURATION_MS = 10 * 60 * 1000;
+
+/** 轮询最多触发次数，由时长与间隔推导，避免两处常量各写一个数。 */
+export const POLL_MAX_TIMES = Math.ceil(POLL_MAX_DURATION_MS / POLL_INTERVAL_MS);
