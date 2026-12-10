@@ -1,5 +1,5 @@
 用例：SEC-001-export 越权访问 A 的仓库（export）
-攻击输入：用户 it_user_dbb9ef48 使用 A 的仓库 id=1
+攻击输入：用户 it_user_d445cb32 使用 A 的仓库 id=1
 响应状态：404
-响应体：{"code":"REPOSITORY_NOT_FOUND","message":"仓库 1 不存在","data":null,"traceId":"4adabb76b4b644aea22fbacaaec7a278"}
+响应体：{"code":"REPOSITORY_NOT_FOUND","message":"仓库 1 不存在","data":null,"traceId":"18380202152d4b83af51c1336039c0aa"}
 是否拦截：是

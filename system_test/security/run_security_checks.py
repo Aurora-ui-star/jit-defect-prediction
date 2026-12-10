@@ -85,6 +85,7 @@ def run(base_url: str, db_path: Path) -> list[dict]:
     )
     results: list[dict] = []
 
+    # [AI生成-人工修改] SEC-001-detail / -predictions / -export / -delete
     # SEC-001 水平越权：B 访问 A 的仓库详情 / 预测列表 / 导出 / 删除
     urls = {
         "detail": f"{base_url}/api/v1/repositories/{repo_a}",
@@ -106,6 +107,7 @@ def run(base_url: str, db_path: Path) -> list[dict]:
             )
         )
 
+    # [AI生成] SEC-002-no-token / -expired / -forged
     # SEC-002 未授权：无 token / 过期 token / 伪造 token
     protected = f"{base_url}/api/v1/repositories/{repo_a}"
     for label, headers in (
@@ -134,6 +136,7 @@ def run(base_url: str, db_path: Path) -> list[dict]:
         timeout=10,
     )
     results.append(
+        # [AI生成-人工修改]
         _record(
             "SEC-003-url",
             "仓库地址 SQL 注入",
@@ -153,6 +156,7 @@ def run(base_url: str, db_path: Path) -> list[dict]:
         timeout=10,
     )
     results.append(
+        # [AI生成-人工修改]
         _record(
             "SEC-003-dataset-name",
             "数据集名称注入",
@@ -170,6 +174,7 @@ def run(base_url: str, db_path: Path) -> list[dict]:
         timeout=10,
     )
     results.append(
+        # [AI生成-人工修改]
         _record(
             "SEC-003-query",
             "查询参数注入",
@@ -189,6 +194,7 @@ def run(base_url: str, db_path: Path) -> list[dict]:
         timeout=10,
     )
     results.append(
+        # [AI生成-人工修改]
         _record(
             "SEC-004-extension",
             "错误扩展名上传（.exe 内容其实是合法 CSV）",
@@ -207,6 +213,7 @@ def run(base_url: str, db_path: Path) -> list[dict]:
         timeout=10,
     )
     results.append(
+        # [AI生成-人工修改]
         _record(
             "SEC-004-content",
             "内容与扩展名不符（二进制冒充 CSV）",
@@ -226,6 +233,7 @@ def run(base_url: str, db_path: Path) -> list[dict]:
         timeout=180,
     )
     results.append(
+        # [AI生成-人工修改]
         _record(
             "SEC-004-size",
             "超大文件上传（>100 MB）",
@@ -244,6 +252,7 @@ def run(base_url: str, db_path: Path) -> list[dict]:
         timeout=10,
     )
     results.append(
+        # [AI生成-人工修改]
         _record(
             "SEC-004-columns",
             "缺少必要列的上传",

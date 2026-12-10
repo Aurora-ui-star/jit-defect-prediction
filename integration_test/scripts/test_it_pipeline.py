@@ -1,8 +1,8 @@
 ﻿# === AI 辅助说明 ===
 # 本文件共 1 条测试用例
 # [AI生成]：0 条
-# [AI生成-人工修改]：0 条
-# [手写]：1 条
+# [AI生成-人工修改]：1 条
+# [手写]：0 条
 # 使用工具：DeepSeek
 # 提示词见：integration_test/prompts/integration_pipeline_01.docx
 """(苏雪燕) 集成测试：跨模块链路。
@@ -18,6 +18,7 @@ import requests
 from test_support.server import db_factory
 
 
+# [AI生成-人工修改]
 def test_it_p01_prediction_pipeline_chain(backend, auth, seeded) -> None:
     """五环链路：模型产物、特征维度、推理数量、落库结果、详情返回一致。"""
     base_url = backend["base_url"]
@@ -102,4 +103,5 @@ def test_it_p01_prediction_pipeline_chain(backend, auth, seeded) -> None:
 
     # 链路一致性：列表与详情引用同一个模型
     assert detail["model_run_id"] == model_id
+
 

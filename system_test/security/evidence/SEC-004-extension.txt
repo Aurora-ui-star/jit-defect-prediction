@@ -1,5 +1,5 @@
 用例：SEC-004-extension 错误扩展名上传（.exe 内容其实是合法 CSV）
 攻击输入：文件名 evil.exe，Content-Type application/octet-stream
 响应状态：400
-响应体：{"code":"DATASET_UPLOAD_INVALID","message":"仅支持 .csv 文件","data":null,"traceId":"659846c885f846be988a71964e998bb3"}
+响应体：{"code":"DATASET_UPLOAD_INVALID","message":"仅支持 .csv 文件","data":null,"traceId":"1bd1ae136fcc44929bebcb34490a5588"}
 是否拦截：是
