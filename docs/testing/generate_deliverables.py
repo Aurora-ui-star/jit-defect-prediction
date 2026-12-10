@@ -303,6 +303,8 @@ def build_prompts() -> None:
             "生成 7 组共 12 条候选（正常/边界/异常变体），人工筛选 7 条进入最终用例；分页上限与阈值边界最初假设有误。",
             "修改后采纳：阈值断言改为翻页取全量；分页用例改为「page=0 报 422、size 超限按 page_size_max=100 截断」；"
             "租户隔离合入后，跨租户断言从 xfail 改为断言 404，回归通过。",
+            "初版对分页上限和阈值边界假设有误，产生 5 条断言错误的变体"
+            "（如 size 上限按 1000 写、把 size 超限断言成 422），未采纳。",
         ),
         (
             PROMPTS_INT / "integration_concurrency_01.docx",
@@ -311,6 +313,7 @@ def build_prompts() -> None:
             "用线程池生成并发用例：10 线程同仓库预测、两仓库并发预测、并发训练只允许一个批次、并发导出。要求有线程数与统计。",
             "生成 6 条候选，采纳 4 条；并发训练用例最初直接起 5 个请求，未考虑检查与建批次的竞态。",
             "修改后采纳：补充 Barrier 同步；在服务端增加训练创建锁与预测写锁后稳定通过。",
+            "初版未用 Barrier 同步，2 条并发用例无法保证请求同时到达，验证不了竞态，未采纳。",
         ),
         (
             PROMPTS_INT / "integration_pipeline_01.docx",
@@ -319,6 +322,7 @@ def build_prompts() -> None:
             "生成一条链路测试：模型加载、特征预处理、推理、结果落库、接口返回五环，每环打印中间值（模型 id、特征维度、阈值、概率）。",
             "生成 2 条候选，采纳 1 条五段式用例。",
             "修改后采纳：按真实字段名调整断言，并补充「列表与详情引用同一模型」的一致性断言。",
+            "初版链路只断言状态码、没有打印五环中间值，1 条变体不满足证据要求，未采纳。",
         ),
         (
             PROMPTS_SEC / "security_01.docx",
@@ -328,9 +332,10 @@ def build_prompts() -> None:
             "生成 22 条候选，采纳 14 条，并补充证据记录函数。",
             "修改后采纳：补充过期 token 的 HMAC 构造、101MB 超大文件、扩展名伪装场景；"
             "租户隔离合入后，跨租户 4 条由 200 改为 404，已回归拦截。",
+            "初版缺少过期 token、101MB 超大文件、扩展名伪装等场景，8 条覆盖重复或断言不足，未采纳。",
         ),
     ]
-    for path, title, test_file, prompt_text, output, review in prompts:
+    for path, title, test_file, prompt_text, output, review, discard in prompts:
         doc = new_document(f"提示词：{title}")
         doc.add_heading("基本信息", level=1)
         add_kv(
@@ -351,7 +356,7 @@ def build_prompts() -> None:
             [
                 ("审核结果", "修改后采纳"),
                 ("修改内容", review),
-                ("弃用原因", "无"),
+                ("弃用原因", discard),
             ],
         )
         doc.save(path)
@@ -509,6 +514,8 @@ python docs/api/export_openapi.py
         doc,
         ["类型", "数量"],
         [
+            ["候选总数", "集成 20 / 安全 22"],
+            ["弃用", "集成 8 / 安全 8"],
             ["集成用例总数", "12"],
             ["[AI生成]", "1"],
             ["[AI生成-人工修改]", "11"],
