@@ -37,7 +37,16 @@ def new_document(title: str) -> Document:
         style.font.name = "微软雅黑"
         if style.element.rPr is None:
             style.element.get_or_add_rPr()
-        style.element.rPr.rFonts.set(qn("w:eastAsia"), "微软雅黑")
+        rfonts = style.element.rPr.rFonts
+        # 默认模板用 asciiTheme/eastAsiaTheme 绑主题字体，优先级高于显式字体名；
+        # 不去掉的话 Word 仍会显示「等线 Light」，标题看起来和正文不一致。
+        for attr in ("w:asciiTheme", "w:eastAsiaTheme", "w:hAnsiTheme", "w:cstheme"):
+            key = qn(attr)
+            if key in rfonts.attrib:
+                del rfonts.attrib[key]
+        rfonts.set(qn("w:ascii"), "微软雅黑")
+        rfonts.set(qn("w:hAnsi"), "微软雅黑")
+        rfonts.set(qn("w:eastAsia"), "微软雅黑")
     doc.styles["Normal"].font.size = Pt(10.5)
     doc.styles["Title"].font.size = Pt(22)
     heading = doc.add_heading(title, level=0)
