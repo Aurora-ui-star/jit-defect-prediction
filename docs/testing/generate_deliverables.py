@@ -32,10 +32,14 @@ TODAY = date(2026, 12, 9)
 
 def new_document(title: str) -> Document:
     doc = Document()
-    style = doc.styles["Normal"]
-    style.font.name = "Calibri"
-    style.font.size = Pt(10.5)
-    style.element.rPr.rFonts.set(qn("w:eastAsia"), "微软雅黑")
+    for name in ("Normal", "Title", "Heading 1", "Heading 2", "Heading 3"):
+        style = doc.styles[name]
+        style.font.name = "微软雅黑"
+        if style.element.rPr is None:
+            style.element.get_or_add_rPr()
+        style.element.rPr.rFonts.set(qn("w:eastAsia"), "微软雅黑")
+    doc.styles["Normal"].font.size = Pt(10.5)
+    doc.styles["Title"].font.size = Pt(22)
     heading = doc.add_heading(title, level=0)
     heading.alignment = WD_ALIGN_PARAGRAPH.CENTER
     return doc
