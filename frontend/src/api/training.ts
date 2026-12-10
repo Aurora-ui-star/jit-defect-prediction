@@ -247,10 +247,6 @@ export interface GlobalTrainRequest {
   hidden?: number;
   /**
    * 参与训练的仓库；不传表示使用全部仓库的已标注样本。
-   *
-   * 后端 `POST /models/global` 目前按「全库样本」训练、尚未读取该字段，
-   * 传了会被忽略（不会报错）。前端先把多选来源的交互做出来，
-   * 待后端支持后无需再改这里。
    */
   repository_ids?: number[];
   /** 各算法的超参覆盖，形状与仓库训练一致。 */
