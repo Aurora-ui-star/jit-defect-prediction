@@ -1,5 +1,5 @@
 用例：SEC-004-size 超大文件上传（>100 MB）
 攻击输入：101 MB CSV
 响应状态：400
-响应体：{"code":"DATASET_UPLOAD_INVALID","message":"文件超过 100 MB 上限","data":null,"traceId":"c40a2720bf4143e885ef090c91b40c13"}
+响应体：{"code":"DATASET_UPLOAD_INVALID","message":"文件超过 100 MB 上限","data":null,"traceId":"d1ded165d99c44998dcb4192b584cba5"}
 是否拦截：是

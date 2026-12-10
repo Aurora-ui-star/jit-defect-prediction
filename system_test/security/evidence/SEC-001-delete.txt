@@ -1,5 +1,5 @@
 用例：SEC-001-delete 越权访问 A 的仓库（delete）
-攻击输入：用户 it_user_cad2d3ca 使用 A 的仓库 id=1
+攻击输入：用户 it_user_d445cb32 使用 A 的仓库 id=1
 响应状态：404
-响应体：{"code":"REPOSITORY_NOT_FOUND","message":"仓库 2 不存在","data":null,"traceId":"ce6b0092269d477babee627dc1f6fb20"}
+响应体：{"code":"REPOSITORY_NOT_FOUND","message":"仓库 2 不存在","data":null,"traceId":"368fce8602ec4484a2e19ba3ae3bdd9a"}
 是否拦截：是

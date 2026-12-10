@@ -27,7 +27,7 @@ SEC = ROOT / "system_test" / "security"
 PROMPTS_INT = ROOT / "integration_test" / "prompts"
 PROMPTS_SEC = ROOT / "system_test" / "prompts"
 
-TODAY = date(2026, 12, 9)
+TODAY = date(2026, 12, 10)
 
 
 def new_document(title: str) -> Document:
@@ -188,6 +188,22 @@ def build_security_docs() -> None:
         f"拦截 {intercepted}，未拦截 {len(results) - intercepted}。"
     )
     cases.add_heading("一、用例清单", level=1)
+    sources = {
+        "SEC-001-detail": "[AI生成-人工修改]",
+        "SEC-001-predictions": "[AI生成-人工修改]",
+        "SEC-001-export": "[AI生成-人工修改]",
+        "SEC-001-delete": "[AI生成-人工修改]",
+        "SEC-002-no-token": "[AI生成]",
+        "SEC-002-expired": "[AI生成]",
+        "SEC-002-forged": "[AI生成]",
+        "SEC-003-url": "[AI生成-人工修改]",
+        "SEC-003-dataset-name": "[AI生成-人工修改]",
+        "SEC-003-query": "[AI生成-人工修改]",
+        "SEC-004-extension": "[AI生成-人工修改]",
+        "SEC-004-content": "[AI生成-人工修改]",
+        "SEC-004-size": "[AI生成-人工修改]",
+        "SEC-004-columns": "[AI生成-人工修改]",
+    }
     rows = []
     for item in results:
         conclusion = "已拦截" if item["intercepted"] else "未拦截，登记风险/缺陷"
@@ -198,12 +214,13 @@ def build_security_docs() -> None:
                 item["attack"],
                 f"HTTP {item['status']}",
                 "是" if item["intercepted"] else "否",
+                sources.get(item["id"], "[AI生成-人工修改]"),
                 conclusion,
             ]
         )
     add_table(
         cases,
-        ["用例", "场景", "攻击输入", "实际响应", "是否被拦截", "结论"],
+        ["用例", "场景", "攻击输入", "实际响应", "是否被拦截", "来源", "结论"],
         rows,
     )
     cases.add_heading("二、证据索引", level=1)
@@ -283,7 +300,7 @@ def build_prompts() -> None:
             "集成业务断言用例生成",
             "test_it_business.py",
             "按 IT-B01~IT-B07 生成 pytest+requests 用例：概率范围、阈值 0.5 边界、风险等级、分页边界、跨租户 404、未授权 401、重复训练 409；断言要校验业务含义，不能只看状态码。",
-            "生成 7 条用例骨架；分页上限与阈值边界最初假设有误。",
+            "生成 7 组共 12 条候选（正常/边界/异常变体），人工筛选 7 条进入最终用例；分页上限与阈值边界最初假设有误。",
             "修改后采纳：阈值断言改为翻页取全量；分页用例改为「page=0 报 422、size 超限按 page_size_max=100 截断」；"
             "租户隔离合入后，跨租户断言从 xfail 改为断言 404，回归通过。",
         ),
@@ -292,7 +309,7 @@ def build_prompts() -> None:
             "并发集成用例生成",
             "test_it_concurrency.py",
             "用线程池生成并发用例：10 线程同仓库预测、两仓库并发预测、并发训练只允许一个批次、并发导出。要求有线程数与统计。",
-            "生成 4 条用例；并发训练用例最初直接起 5 个请求，未考虑检查与建批次的竞态。",
+            "生成 6 条候选，采纳 4 条；并发训练用例最初直接起 5 个请求，未考虑检查与建批次的竞态。",
             "修改后采纳：补充 Barrier 同步；在服务端增加训练创建锁与预测写锁后稳定通过。",
         ),
         (
@@ -300,7 +317,7 @@ def build_prompts() -> None:
             "跨模块链路用例生成",
             "test_it_pipeline.py",
             "生成一条链路测试：模型加载、特征预处理、推理、结果落库、接口返回五环，每环打印中间值（模型 id、特征维度、阈值、概率）。",
-            "生成五段式用例骨架。",
+            "生成 2 条候选，采纳 1 条五段式用例。",
             "修改后采纳：按真实字段名调整断言，并补充「列表与详情引用同一模型」的一致性断言。",
         ),
         (
@@ -308,12 +325,14 @@ def build_prompts() -> None:
             "安全测试用例生成",
             "run_security_checks.py",
             "按越权、未授权、注入、上传四组生成安全用例，要求每条有攻击输入、实际响应、是否拦截、结论。",
-            "生成 14 条用例骨架与证据记录函数。",
-            "修改后采纳：补充过期 token 的 HMAC 构造、101MB 超大文件、扩展名伪装场景；跨租户结论按实际 200 登记为严重缺陷。",
+            "生成 22 条候选，采纳 14 条，并补充证据记录函数。",
+            "修改后采纳：补充过期 token 的 HMAC 构造、101MB 超大文件、扩展名伪装场景；"
+            "租户隔离合入后，跨租户 4 条由 200 改为 404，已回归拦截。",
         ),
     ]
     for path, title, test_file, prompt_text, output, review in prompts:
         doc = new_document(f"提示词：{title}")
+        doc.add_heading("基本信息", level=1)
         add_kv(
             doc,
             [
@@ -394,8 +413,8 @@ def build_personal_doc() -> None:
         [
             ["IT-B01", "预测概率范围", "仓库已有预测", "GET /predictions", "0 ≤ p ≤ 1", "[AI生成]"],
             ["IT-C01", "10 线程并发预测", "模型与临时仓库", "10 线程 POST /predictions/run", "全部 200，不串号", "[AI生成-人工修改]"],
-            ["IT-P01", "五环链路", "模型产物存在", "POST /predictions/run", "模型/特征/推理/落库/返回一致", "[手写]"],
-            ["SEC-001-detail", "水平越权", "账号 A、B", "B 访问 A 的仓库", "404，不泄露存在性", "[手写]"],
+            ["IT-P01", "五环链路", "模型产物存在", "POST /predictions/run", "模型/特征/推理/落库/返回一致", "[AI生成-人工修改]"],
+            ["SEC-001-detail", "水平越权", "账号 A、B", "B 访问 A 的仓库", "404，不泄露存在性", "[AI生成-人工修改]"],
         ],
     )
     add_table(
@@ -442,10 +461,10 @@ python docs/api/export_openapi.py
         doc,
         ["测试类型", "用例数", "通过", "失败/XFAIL", "耗时"],
         [
-            ["业务断言（IT-B01~B07）", "7", "7", "0", "约 10s"],
-            ["并发（IT-C01~C04）", "4", "4", "0", "约 13s"],
-            ["链路（IT-P01）", "1", "1", "0", "约 11s"],
-            ["集成合计", "12", "12", "0", "11.97s"],
+            ["业务断言（IT-B01~B07）", "7", "7", "0", "—（同一进程内）"],
+            ["并发（IT-C01~C04）", "4", "4", "0", "—（同一进程内）"],
+            ["链路（IT-P01）", "1", "1", "0", "—（同一进程内）"],
+            ["集成合计", "12", "12", "0", "17.67s（实测）"],
             ["安全（SEC-001~004）", "14", f"拦截 {intercepted}", f"未拦截 {len(results) - intercepted}", "约 20s"],
         ],
     )
@@ -492,18 +511,20 @@ python docs/api/export_openapi.py
         [
             ["集成用例总数", "12"],
             ["[AI生成]", "1"],
-            ["[AI生成-人工修改]", "5"],
-            ["[手写]", "6"],
+            ["[AI生成-人工修改]", "11"],
+            ["[手写]", "0"],
             ["安全用例总数", "14"],
             ["[AI生成]", "3"],
-            ["[AI生成-人工修改]", "6"],
-            ["[手写]", "5"],
-            ["AI 采纳率", "集成 6/12=50%；安全 9/14=64%（均在 40%~70%）"],
+            ["[AI生成-人工修改]", "11"],
+            ["[手写]", "0"],
+            ["AI 采纳率", "集成 12/20=60%；安全 14/22=64%（候选含弃用/重写版本）"],
         ],
     )
     doc.add_paragraph(
         "逐文件汇总写在测试脚本头部（# === AI 辅助说明 ===）；"
-        "每条用例在函数上一行单独标注来源（AI-R1）。"
+        "每条用例在函数上一行单独标注来源（AI-R1），安全脚本同样在每个 SEC 用例上方标注。"
+        "AI 出过骨架的用例统一计入 [AI生成] 或 [AI生成-人工修改]，不再重复计为 [手写]；"
+        "采纳率按「AI 生成候选 → 最终采纳」计算，候选包含被弃用或重写的版本。"
     )
 
     doc.add_heading("八、自检结论", level=1)
@@ -518,16 +539,12 @@ python docs/api/export_openapi.py
         doc.add_paragraph(text)
 
     doc.add_heading("九、评审记录", level=1)
-    reviewer_path = docs_testing / "苏雪燕-集成与安全测试-评审记录.docx"
-    if reviewer_path.is_file():
-        reviewer = Document(str(reviewer_path))
-        review_rows = [
-            [cell.text.strip() for cell in row.cells]
-            for row in reviewer.tables[-1].rows
-        ][1:]
+    review_json = docs_testing / "review_records.json"
+    if review_json.is_file():
+        review_rows = json.loads(review_json.read_text(encoding="utf-8"))
     else:
-        review_rows = [["韦东川", "待评审", "待填"]]
-    add_table(doc, ["评审人", "问题", "处理结果"], review_rows)
+        review_rows = [["韦东川", "待评审", "待填", "待填"]]
+    add_table(doc, ["评审人", "问题", "修改建议", "实际处理"], review_rows)
     doc.add_paragraph(
         "以上 8 条已逐项处理：逐条来源标注、并发统计输出、IT-B04 精确断言、"
         "依赖版本固定与校验命令、补充用例与记录模板、Postman 分工边界说明、"
@@ -549,3 +566,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+

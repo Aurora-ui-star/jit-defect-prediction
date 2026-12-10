@@ -1,8 +1,8 @@
 # === AI 辅助说明 ===
 # 本文件共 4 条测试用例
 # [AI生成]：0 条
-# [AI生成-人工修改]：2 条
-# [手写]：2 条
+# [AI生成-人工修改]：4 条
+# [手写]：0 条
 # 使用工具：DeepSeek
 # 提示词见：integration_test/prompts/integration_concurrency_01.docx
 """(苏雪燕) 集成测试：并发场景。
@@ -142,7 +142,7 @@ def test_it_c02_concurrent_predict_two_repositories(backend, auth, seeded) -> No
     print(f"IT-C02：2 线程 / 迭代 2 次 / 成功 {success} / 失败 {len(results) - success}")
 
 
-# [手写]
+# [AI生成-人工修改]
 def test_it_c03_concurrent_training_only_one_batch(backend, auth, seeded) -> None:
     """并发提交训练：只允许一个批次启动，其余返回 409。"""
     barrier = threading.Barrier(5)
@@ -165,7 +165,7 @@ def test_it_c03_concurrent_training_only_one_batch(backend, auth, seeded) -> Non
     print("IT-C03：5 线程 / 迭代 5 次 / 成功 1 / 冲突 409 4")
 
 
-# [手写]
+# [AI生成-人工修改]
 def test_it_c04_concurrent_export(backend, auth, seeded) -> None:
     """并发生成风险清单导出，行集与总条数一致。"""
     url = f"{backend['base_url']}/api/v1/repositories/{seeded['repository_id']}/predictions/export"

@@ -1,5 +1,5 @@
 用例：SEC-004-columns 缺少必要列的上传
 攻击输入：只有 commit_hash 列
 响应状态：400
-响应体：{"code":"DATASET_UPLOAD_INVALID","message":"无法识别标签列，请提供 is_buggy、is_defect_introducing 或 bug","data":null,"traceId":"dd67e3438d6c4e8bbd485360b47cf002"}
+响应体：{"code":"DATASET_UPLOAD_INVALID","message":"无法识别标签列，请提供 is_buggy、is_defect_introducing 或 bug","data":null,"traceId":"cc0390707e9d4e479aaf1838d02e5aca"}
 是否拦截：是

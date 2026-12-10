@@ -1,5 +1,5 @@
 用例：SEC-003-url 仓库地址 SQL 注入
 攻击输入：https://github.com/'; DROP TABLE repository;--
 响应状态：400
-响应体：{"code":"INVALID_URL","message":"仓库地址格式非法","data":null,"traceId":"c4b853c735df41cb84a9514cdb865b17"}
+响应体：{"code":"INVALID_URL","message":"仓库地址格式非法","data":null,"traceId":"ac6fa4db56a140cdb47fb312528efed6"}
 是否拦截：是

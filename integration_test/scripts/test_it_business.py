@@ -1,8 +1,8 @@
 # === AI 辅助说明 ===
 # 本文件共 7 条测试用例
 # [AI生成]：1 条
-# [AI生成-人工修改]：3 条
-# [手写]：3 条
+# [AI生成-人工修改]：6 条
+# [手写]：0 条
 # 使用工具：DeepSeek
 # 提示词见：integration_test/prompts/integration_business_01.docx
 """(苏雪燕) 集成测试：业务断言。
@@ -122,7 +122,7 @@ def test_it_b04_pagination_boundary(backend, auth, seeded) -> None:
     assert len(data["items"]) == 100
 
 
-# [手写]
+# [AI生成-人工修改]
 def test_it_b05_cross_tenant_access_404(backend, other_user, seeded) -> None:
     """IT-B05：账号 B 访问账号 A 的仓库应 404，且不泄露资源是否存在。"""
     response = requests.get(
@@ -133,7 +133,7 @@ def test_it_b05_cross_tenant_access_404(backend, other_user, seeded) -> None:
     assert response.status_code == 404
 
 
-# [手写]
+# [AI生成-人工修改]
 def test_it_b06_unauthorized_401(backend, seeded) -> None:
     """IT-B06：无 token、伪造 token 访问受保护接口均返回 401。"""
     url = f"{backend['base_url']}/api/v1/repositories/{seeded['repository_id']}/predictions"
@@ -145,7 +145,7 @@ def test_it_b06_unauthorized_401(backend, seeded) -> None:
     assert forged.status_code == 401
 
 
-# [手写]
+# [AI生成-人工修改]
 def test_it_b07_duplicate_training_409(backend, auth, seeded) -> None:
     """IT-B07：同仓库已有运行中的训练批次时，再提交返回 409。"""
     from app.models.model_run import ModelRun
