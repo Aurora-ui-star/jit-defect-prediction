@@ -1,5 +1,5 @@
 用例：SEC-003-dataset-name 数据集名称注入
 攻击输入：' OR '1'='1
 响应状态：400
-响应体：{"code":"DATASET_UPLOAD_INVALID","message":"数据集名称只能包含中英文、数字、空格与 . ( ) , - _","data":null,"traceId":"87cb90caeea14d3187b656dceb739602"}
+响应体：{"code":"DATASET_UPLOAD_INVALID","message":"数据集名称只能包含中英文、数字、空格与 . ( ) , - _","data":null,"traceId":"68e23e36ba914f07ac1e38772a8d1f8e"}
 是否拦截：是

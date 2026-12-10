@@ -45,6 +45,7 @@ def _all_predictions(backend: dict, auth: dict, repository_id: int) -> list[dict
         page += 1
 
 
+# [AI生成]
 def test_it_b01_prediction_probability_range(backend, auth, seeded) -> None:
     """IT-B01：预测概率必须在 [0, 1] 内。"""
     items = _all_predictions(backend, auth, seeded["repository_id"])
@@ -54,6 +55,7 @@ def test_it_b01_prediction_probability_range(backend, auth, seeded) -> None:
         assert isinstance(item["risk_probability"], float)
 
 
+# [AI生成-人工修改]
 def test_it_b02_threshold_boundary(backend, auth, seeded) -> None:
     """IT-B02：阈值 0.5 时 0.50 判有缺陷，0.49 判无缺陷。"""
     Session = db_factory(backend["db_path"])
@@ -85,6 +87,7 @@ def test_it_b02_threshold_boundary(backend, auth, seeded) -> None:
     assert levels[hashes[1]] == "LOW"
 
 
+# [AI生成-人工修改]
 def test_it_b03_risk_levels_are_binary(backend, auth, seeded) -> None:
     """IT-B03：提交级风险等级只有 HIGH 与 LOW。"""
     items = _all_predictions(backend, auth, seeded["repository_id"])
@@ -93,6 +96,7 @@ def test_it_b03_risk_levels_are_binary(backend, auth, seeded) -> None:
     assert levels
 
 
+# [AI生成-人工修改]
 def test_it_b04_pagination_boundary(backend, auth, seeded) -> None:
     """IT-B04：page=0、size 超上限时返回 422。"""
     repository_id = seeded["repository_id"]
@@ -113,10 +117,12 @@ def test_it_b04_pagination_boundary(backend, auth, seeded) -> None:
     )
     assert oversized.status_code == 200
     data = oversized.json()["data"]
-    assert data["size"] <= 5000
-    assert len(data["items"]) <= data["size"]
+    # 上限是 page_size_max=100；若后端不截断这条会失败，避免「恒真断言」
+    assert data["size"] == 100
+    assert len(data["items"]) == 100
 
 
+# [手写]
 def test_it_b05_cross_tenant_access_404(backend, other_user, seeded) -> None:
     """IT-B05：账号 B 访问账号 A 的仓库应 404，且不泄露资源是否存在。"""
     response = requests.get(
@@ -127,6 +133,7 @@ def test_it_b05_cross_tenant_access_404(backend, other_user, seeded) -> None:
     assert response.status_code == 404
 
 
+# [手写]
 def test_it_b06_unauthorized_401(backend, seeded) -> None:
     """IT-B06：无 token、伪造 token 访问受保护接口均返回 401。"""
     url = f"{backend['base_url']}/api/v1/repositories/{seeded['repository_id']}/predictions"
@@ -138,6 +145,7 @@ def test_it_b06_unauthorized_401(backend, seeded) -> None:
     assert forged.status_code == 401
 
 
+# [手写]
 def test_it_b07_duplicate_training_409(backend, auth, seeded) -> None:
     """IT-B07：同仓库已有运行中的训练批次时，再提交返回 409。"""
     from app.models.model_run import ModelRun
@@ -171,4 +179,5 @@ def test_it_b07_duplicate_training_409(backend, auth, seeded) -> None:
         with Session() as session:
             session.delete(session.get(ModelRun, running_id))
             session.commit()
+
 

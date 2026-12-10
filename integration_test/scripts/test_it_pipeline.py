@@ -18,6 +18,7 @@ import requests
 from test_support.server import db_factory
 
 
+# [手写]
 def test_it_p01_prediction_pipeline_chain(backend, auth, seeded) -> None:
     """五环链路：模型产物、特征维度、推理数量、落库结果、详情返回一致。"""
     base_url = backend["base_url"]
@@ -102,4 +103,5 @@ def test_it_p01_prediction_pipeline_chain(backend, auth, seeded) -> None:
 
     # 链路一致性：列表与详情引用同一个模型
     assert detail["model_run_id"] == model_id
+
 

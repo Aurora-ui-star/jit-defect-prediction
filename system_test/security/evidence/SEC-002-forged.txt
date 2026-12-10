@@ -1,5 +1,5 @@
 用例：SEC-002-forged 未授权访问（forged）
 攻击输入：forged
 响应状态：401
-响应体：{"code":"UNAUTHORIZED","message":"未登录或登录已过期","data":null,"traceId":"8ab7fcd2e20647a5831200f91201d976"}
+响应体：{"code":"UNAUTHORIZED","message":"未登录或登录已过期","data":null,"traceId":"71d8a44fc6ee43d7afacf54e8a62d0bd"}
 是否拦截：是

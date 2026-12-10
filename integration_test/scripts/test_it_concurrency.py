@@ -1,4 +1,4 @@
-﻿# === AI 辅助说明 ===
+# === AI 辅助说明 ===
 # 本文件共 4 条测试用例
 # [AI生成]：0 条
 # [AI生成-人工修改]：2 条
@@ -69,6 +69,7 @@ def _seed_small_repository(backend, *, name: str, owner_id: int) -> int:
         return repository.id
 
 
+# [AI生成-人工修改]
 def test_it_c01_ten_threads_predict_same_repository(backend, auth, seeded) -> None:
     """10 个线程同时用同一模型预测同一仓库，响应不串号。"""
     repository_id = _seed_small_repository(backend, name="concurrency-same", owner_id=current_user_id(backend["base_url"], auth))
@@ -100,8 +101,11 @@ def test_it_c01_ten_threads_predict_same_repository(backend, auth, seeded) -> No
         timeout=10,
     ).json()["data"]["total"]
     assert total == 30
+    success = statuses.count(200)
+    print(f"IT-C01：10 线程 / 迭代 10 次 / 成功 {success} / 失败 {len(statuses) - success}")
 
 
+# [AI生成-人工修改]
 def test_it_c02_concurrent_predict_two_repositories(backend, auth, seeded) -> None:
     """两个仓库并发预测，结果按仓库隔离，不覆盖彼此数据。"""
     repo_a = _seed_small_repository(backend, name="concurrency-a", owner_id=current_user_id(backend["base_url"], auth))
@@ -134,8 +138,11 @@ def test_it_c02_concurrent_predict_two_repositories(backend, auth, seeded) -> No
             timeout=10,
         ).json()["data"]["total"]
         assert total == 30
+    success = sum(1 for status, _, _ in results if status == 200)
+    print(f"IT-C02：2 线程 / 迭代 2 次 / 成功 {success} / 失败 {len(results) - success}")
 
 
+# [手写]
 def test_it_c03_concurrent_training_only_one_batch(backend, auth, seeded) -> None:
     """并发提交训练：只允许一个批次启动，其余返回 409。"""
     barrier = threading.Barrier(5)
@@ -155,8 +162,10 @@ def test_it_c03_concurrent_training_only_one_batch(backend, auth, seeded) -> Non
 
     assert statuses.count(200) == 1, statuses
     assert statuses.count(409) == 4, statuses
+    print("IT-C03：5 线程 / 迭代 5 次 / 成功 1 / 冲突 409 4")
 
 
+# [手写]
 def test_it_c04_concurrent_export(backend, auth, seeded) -> None:
     """并发生成风险清单导出，行集与总条数一致。"""
     url = f"{backend['base_url']}/api/v1/repositories/{seeded['repository_id']}/predictions/export"
@@ -173,5 +182,7 @@ def test_it_c04_concurrent_export(backend, auth, seeded) -> None:
 
     assert len(set(counts)) == 1
     assert counts[0] > 0
+    print(f"IT-C04：10 线程 / 迭代 10 次 / 成功 {len(counts)} / 失败 0")
+
 
 

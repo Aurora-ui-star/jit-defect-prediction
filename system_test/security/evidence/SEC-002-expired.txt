@@ -1,5 +1,5 @@
 用例：SEC-002-expired 未授权访问（expired）
 攻击输入：expired
 响应状态：401
-响应体：{"code":"UNAUTHORIZED","message":"未登录或登录已过期","data":null,"traceId":"d098a3ca6dfd4300a25570ea1db08c5d"}
+响应体：{"code":"UNAUTHORIZED","message":"未登录或登录已过期","data":null,"traceId":"244a1d864aaa45f2840c76ff8809f465"}
 是否拦截：是

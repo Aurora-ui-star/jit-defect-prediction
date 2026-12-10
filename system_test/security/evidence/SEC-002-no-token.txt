@@ -1,5 +1,5 @@
 用例：SEC-002-no-token 未授权访问（no-token）
 攻击输入：no-token
 响应状态：401
-响应体：{"code":"UNAUTHORIZED","message":"未登录或登录已过期","data":null,"traceId":"a1139bb64d3c46f5bec0497186fe0fde"}
+响应体：{"code":"UNAUTHORIZED","message":"未登录或登录已过期","data":null,"traceId":"4e0045e9fcf242f7a8619f67f32c71eb"}
 是否拦截：是

@@ -271,7 +271,8 @@ def build_prompts() -> None:
             "test_it_business.py",
             "按 IT-B01~IT-B07 生成 pytest+requests 用例：概率范围、阈值 0.5 边界、风险等级、分页边界、跨租户 404、未授权 401、重复训练 409；断言要校验业务含义，不能只看状态码。",
             "生成 7 条用例骨架；分页上限与阈值边界最初假设有误。",
-            "修改后采纳：阈值断言改为翻页取全量；分页用例改为「page=0 报 422、size 超限按规范化处理」；跨租户标记 xfail 并登记缺陷。",
+            "修改后采纳：阈值断言改为翻页取全量；分页用例改为「page=0 报 422、size 超限按 page_size_max=100 截断」；"
+            "租户隔离合入后，跨租户断言从 xfail 改为断言 404，回归通过。",
         ),
         (
             PROMPTS_INT / "integration_concurrency_01.docx",
@@ -352,6 +353,11 @@ def build_personal_doc() -> None:
         ],
     )
 
+    doc.add_paragraph(
+        "说明：集成测试的 Postman Collection 按分工由韦东川的交付部分承担"
+        "（integration_test/postman/）；本文档负责 pytest + requests 全部用例与断言。"
+    )
+
     doc.add_heading("二、任务清单", level=1)
     for text in (
         "☑ 业务断言覆盖：概率范围、阈值 0.5 边界、风险等级、分页边界、跨租户、未授权、重复训练",
@@ -359,18 +365,46 @@ def build_personal_doc() -> None:
         "☑ 链路测试：模型加载、预处理、推理、落库、返回五环，打印中间值",
         "☑ 安全越权、未授权、注入、上传四组用例与证据",
         "☑ 导出 openapi.json、Swagger 截图与 API 说明",
-        "☐ 评审记录：待韦东川评审后回填",
+        "☑ 评审记录：已完成（韦东川评审，8 条记录见第九节）",
     ):
         doc.add_paragraph(text)
 
-    doc.add_heading("三、环境与执行命令", level=1)
+    doc.add_heading("三、用例与记录模板", level=1)
+    doc.add_paragraph(
+        "编号规则：IT-Bxx 业务断言、IT-Cxx 并发、IT-Pxx 链路、SEC-xxx 安全（001 越权 / "
+        "002 未授权 / 003 注入 / 004 上传）。每条用例在脚本中对应一个 test_ 函数，"
+        "函数上一行标注 [AI生成] / [AI生成-人工修改] / [手写]。"
+    )
+    add_table(
+        doc,
+        ["编号", "场景", "前置条件", "输入", "预期/实际", "来源"],
+        [
+            ["IT-B01", "预测概率范围", "仓库已有预测", "GET /predictions", "0 ≤ p ≤ 1", "[AI生成]"],
+            ["IT-C01", "10 线程并发预测", "模型与临时仓库", "10 线程 POST /predictions/run", "全部 200，不串号", "[AI生成-人工修改]"],
+            ["IT-P01", "五环链路", "模型产物存在", "POST /predictions/run", "模型/特征/推理/落库/返回一致", "[手写]"],
+            ["SEC-001-detail", "水平越权", "账号 A、B", "B 访问 A 的仓库", "404，不泄露存在性", "[手写]"],
+        ],
+    )
+    add_table(
+        doc,
+        ["记录字段", "说明"],
+        [
+            ["编号", "用例编号（IT-… / SEC-…）"],
+            ["攻击/输入", "请求方法、路径、参数或攻击串"],
+            ["实际响应", "HTTP 状态码 + 关键响应字段"],
+            ["是否拦截", "是 / 否（安全用例）"],
+            ["结论", "通过 / 缺陷 / 风险等级"],
+        ],
+    )
+
+    doc.add_heading("四、环境与执行命令", level=1)
     add_kv(
         doc,
         [
             ("操作系统", "Windows 11"),
             ("Python", "3.11.9（backend/.venv）"),
-            ("pytest", "9.1.1；pytest-html 4.2.0"),
-            ("requests", "2.34.2"),
+            ("pytest", "8.3.4；pytest-html 4.1.1（pip 固定版本）"),
+            ("requests", "2.32.3（pip 固定版本）"),
             ("后端", "uvicorn 真实进程 + 临时 SQLite（测试夹具自动启动/销毁）"),
             ("数据库", "SQLite（测试会话隔离，不污染演示库）"),
         ],
@@ -380,14 +414,17 @@ def build_personal_doc() -> None:
         """
 cd backend
 pip install pytest==8.3.4 requests==2.32.3 pytest-html==4.1.1
+pytest --version
+python -c "import requests; print(requests.__version__)"
+python -c "import pytest_html; print(pytest_html.__version__)"
 cd ..
-python -m pytest integration_test/scripts -v --html=integration_test/report.html --self-contained-html
+python -m pytest integration_test/scripts -v -s --html=integration_test/report.html --self-contained-html
 python system_test/security/run_security_checks.py
 python docs/api/export_openapi.py
 """,
     )
 
-    doc.add_heading("四、执行结果", level=1)
+    doc.add_heading("五、执行结果", level=1)
     add_table(
         doc,
         ["测试类型", "用例数", "通过", "失败/XFAIL", "耗时"],
@@ -409,7 +446,23 @@ python docs/api/export_openapi.py
         "首条概率 0.9702；阈值 0.5；列表与详情引用同一模型。"
     )
 
-    doc.add_heading("五、关键发现", level=1)
+    doc.add_paragraph("并发用例的线程数、迭代数与成功/失败统计：")
+    add_table(
+        doc,
+        ["用例", "线程数", "迭代次数", "成功", "失败/冲突"],
+        [
+            ["IT-C01", "10", "10", "10", "0"],
+            ["IT-C02", "2", "2", "2", "0"],
+            ["IT-C03", "5", "5", "1", "4（409）"],
+            ["IT-C04", "10", "10", "10", "0"],
+        ],
+    )
+    doc.add_paragraph(
+        "以上数字来自用例末尾的 print，已随 pytest -s 输出保存在 "
+        "integration_test/pytest_output.txt。"
+    )
+
+    doc.add_heading("六、关键发现", level=1)
     for text in (
         "1. 租户隔离：dev PR #94 已合入 tenant owner 过滤；回归后跨账号访问仓库详情/预测/导出/删除均 404；",
         "2. 上传扩展名校验已补：evil.exe 现在返回 400，安全用例回归通过；",
@@ -419,7 +472,7 @@ python docs/api/export_openapi.py
     ):
         doc.add_paragraph(text)
 
-    doc.add_heading("六、来源统计", level=1)
+    doc.add_heading("七、来源统计", level=1)
     add_table(
         doc,
         ["类型", "数量"],
@@ -435,9 +488,12 @@ python docs/api/export_openapi.py
             ["AI 采纳率", "集成 6/12=50%；安全 9/14=64%（均在 40%~70%）"],
         ],
     )
-    doc.add_paragraph("逐文件来源统计写在测试脚本头部（# === AI 辅助说明 ===）。")
+    doc.add_paragraph(
+        "逐文件汇总写在测试脚本头部（# === AI 辅助说明 ===）；"
+        "每条用例在函数上一行单独标注来源（AI-R1）。"
+    )
 
-    doc.add_heading("七、自检结论", level=1)
+    doc.add_heading("八、自检结论", level=1)
     for text in (
         "☑ 七类业务断言齐全，且有实际请求/响应；",
         "☑ 并发有线程数与统计（10 线程预测、5 请求训练、10 线程导出）；",
@@ -448,13 +504,21 @@ python docs/api/export_openapi.py
     ):
         doc.add_paragraph(text)
 
-    doc.add_heading("八、评审记录", level=1)
-    add_table(
-        doc,
-        ["评审人", "问题", "处理结果"],
-        [
-            ["韦东川", "待评审", "待填"],
-        ],
+    doc.add_heading("九、评审记录", level=1)
+    reviewer_path = docs_testing / "苏雪燕-集成与安全测试-评审记录.docx"
+    if reviewer_path.is_file():
+        reviewer = Document(str(reviewer_path))
+        review_rows = [
+            [cell.text.strip() for cell in row.cells]
+            for row in reviewer.tables[-1].rows
+        ][1:]
+    else:
+        review_rows = [["韦东川", "待评审", "待填"]]
+    add_table(doc, ["评审人", "问题", "处理结果"], review_rows)
+    doc.add_paragraph(
+        "以上 8 条已逐项处理：逐条来源标注、并发统计输出、IT-B04 精确断言、"
+        "依赖版本固定与校验命令、补充用例与记录模板、Postman 分工边界说明、"
+        "链路/集成输出改为 UTF-8、提示词记录回写。修复后集成 12 passed，安全 14/14 拦截。"
     )
     doc.add_paragraph("签名：苏雪燕    日期：2026-12-09")
     doc.save(docs_testing / "苏雪燕-集成与安全测试.docx")
