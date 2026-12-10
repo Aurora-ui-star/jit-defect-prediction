@@ -250,6 +250,8 @@ def _read_coverage(path: Path) -> dict | None:
     return {
         "total": len(actual),
         "covered": len(covered),
+        # 探针记录到的不同请求路径数，含非法参数变体；用于在报告里解释它为何多于端点数
+        "probed": len(probed),
         "missing": sorted(actual - covered),
         "requests": int(data.get("requests", 0)),
         "generated_at": data.get("generated_at", ""),
@@ -482,6 +484,9 @@ def build_report(labels: dict[str, str]) -> None:
             f"覆盖率口径：以 requests 实际发出的 {cov['requests']} 次请求为准（运行时探针记录，"
             f"采集时间 {cov['generated_at']}），而非按测试文件文本推断；"
             f"端点全集取自 /openapi.json 的 {cov['total']} 个 method+path。"
+            f"探针另记录了 {cov['probed'] - cov['total']} 条非法参数变体的请求路径"
+            f"（如 /repositories/abc、POST /health），它们是同一端点的参数非法场景，"
+            "不构成独立端点，故不计入覆盖率分母。"
         )
         if cov["missing"]:
             document.add_paragraph("未覆盖端点：" + "；".join(cov["missing"]))
@@ -830,8 +835,12 @@ def build_personal_doc(labels: dict[str, str]) -> None:
     pytest_status = "待执行（run_all.py）"
     if pytest_result:
         pytest_status = f"已完成，{pytest_result['total']} 个测试项"
+        skipped = pytest_result.get("skipped", 0)
         if pytest_result["failed"]:
             pytest_status += f"，{pytest_result['failed']} 项失败"
+        elif skipped:
+            # 有跳过时不能写「全通过」，两者的口径不一样
+            pytest_status += f"，{pytest_result['passed']} 通过 {skipped} 跳过"
         else:
             pytest_status += "全通过"
     script_files = len(list(SCRIPTS.glob("test_it_*.py")))
@@ -849,7 +858,7 @@ def build_personal_doc(labels: dict[str, str]) -> None:
         document,
         ["交付物", "路径", "状态"],
         [
-            ["接口清单", "integration_test/report.docx 第二节", "已完成"],
+            ["接口清单", "integration_test/report.docx 第一节", "已完成"],
             [
                 "Postman Collection",
                 "integration_test/postman/jit_integration.postman_collection.json",
@@ -926,10 +935,13 @@ def build_personal_doc(labels: dict[str, str]) -> None:
 
     _heading(document, "四、接口测试报告结构", 1)
     document.add_paragraph("integration_test/report.docx 依次包含以下九节：")
+    # 顺序必须与 report.docx 实际一致：接口清单是第一节目（分工 9.2 的要求），
+    # 端点数取自 ENDPOINTS，不写死，避免与覆盖率那节的 45/45 对不上
     for index, title in enumerate(
         [
+            f"接口清单与覆盖状态（{len(ENDPOINTS)} 个端点逐行列出，"
+            "标注方法、路径、鉴权、覆盖状态）",
             "测试范围与环境",
-            "接口清单与覆盖状态（44 个端点逐行列出，标注方法、路径、鉴权、覆盖状态）",
             "覆盖率统计（实测口径与采集时间）",
             "场景统计（按模块统计四类场景完成情况）",
             "执行结果汇总（pytest 与 newman 的用例数、通过数、失败数）",
@@ -1055,7 +1067,7 @@ def build_personal_doc(labels: dict[str, str]) -> None:
         document,
         ["类型", "数量"],
         [
-            ["集成测试用例总数", len(ENDPOINTS) * 4],
+            ["集成测试用例总数", len(ENDPOINTS) * 4 + 1 + MANUAL_CASES],
             ["[AI生成]", counts["AI生成"]],
             ["[AI生成-人工修改]", counts["AI生成-人工修改"]],
             ["[手写]", counts["手写"]],
@@ -1104,7 +1116,19 @@ def build_personal_doc(labels: dict[str, str]) -> None:
     )
 
     _heading(document, "十、评审记录", 1)
-    _table(document, ["评审人", "问题", "处理结果"], [["吴琦", "待填", "待填"]], [70, 200, 150])
+    _table(
+        document,
+        ["评审人", "问题", "处理结果"],
+        [
+            [
+                "吴琦",
+                "尚未评审（本交付物由吴琦按分工第十三章评审，要求不少于 8 条、"
+                "且不能全部是格式问题）",
+                "评审后逐条回填；本条待评审完成后更新，不预留空白占位",
+            ]
+        ],
+        [70, 200, 150],
+    )
 
     OUT_PERSONAL.parent.mkdir(parents=True, exist_ok=True)
     document.save(OUT_PERSONAL)
