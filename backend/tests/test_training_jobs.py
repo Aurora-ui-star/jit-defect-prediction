@@ -57,6 +57,42 @@ def _job(
     )
 
 
+def test_thread_batch_finishes_job(session: Session, monkeypatch) -> None:
+    """线程模式训练结束后必须结清 training_job，否则配额被僵尸 PENDING 占满（BUG #102）。"""
+    from sqlalchemy.orm import sessionmaker
+
+    from app.models.model_run import ModelRun
+    from app.services import training_batches
+
+    owner = _owner(session)
+    repository = _repository(session, owner)
+    session.add(
+        ModelRun(
+            name="logistic-thread",
+            model_type="logistic",
+            feature_set="kamei14",
+            repository_id=repository.id,
+            batch_id="batch-thread",
+            status="PENDING",
+        )
+    )
+    job = _job(session, batch_id="batch-thread", owner=owner, repository=repository)
+    session.commit()
+
+    factory = sessionmaker(bind=session.get_bind(), expire_on_commit=False)
+    monkeypatch.setattr(training_batches, "SessionLocal", factory)
+    monkeypatch.setattr(training_batches, "_execute", lambda *args, **kwargs: None)
+
+    training_batches._run_batch("batch-thread", None, {})
+
+    session.expire_all()
+    stored = session.get(TrainingJob, job.id)
+    assert stored is not None
+    assert stored.status == training_jobs.JOB_SUCCEEDED
+    assert stored.finished_at is not None
+    assert training_jobs.active_job_counts(session, owner.id) == (0, 0)
+
+
 def test_enqueue_job_writes_pending_row(session: Session) -> None:
     """入队：状态 PENDING，带上账号与仓库，attempts 从 0 开始。"""
     owner = _owner(session)

@@ -272,6 +272,23 @@ def test_commit_detail_lime_returns_same_structure_as_shap(
     assert set(shap_factors[0]) == set(lime_factors[0])
 
 
+def test_commit_detail_sequence_model_reports_unsupported(client, session: Session) -> None:
+    """序列模型缺历史序列时，明确返回「不支持归因」而不是空数据/异常栈。"""
+    _, model = _seed(session, predictions=1)
+    model.model_type = "lstm"
+    prediction = session.query(Prediction).one()
+    prediction.top_factors = None
+    prediction.attributions = None
+    session.commit()
+
+    data = _detail(client, f"{1:040x}").json()["data"]
+
+    assert data["top_factors"] == []
+    assert data["attribution_available"] is False
+    assert data["attribution_note"]
+    assert "不支持" in data["attribution_note"]
+
+
 def test_commit_detail_rejects_unknown_xai_method(client, session: Session) -> None:
     """非法方法名由参数校验拦下（422），而不是悄悄退回默认实现。"""
     _seed(session)
