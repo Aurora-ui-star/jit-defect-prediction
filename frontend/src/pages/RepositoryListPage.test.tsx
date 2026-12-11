@@ -3,7 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RepositoryListPage } from "./RepositoryListPage";
-import { POLL_INTERVAL_MS } from "../utils/repositories";
+import { POLL_INTERVAL_MS, POLL_MAX_TIMES } from "../utils/repositories";
 import type { RepoStatus } from "../api/types";
 import { renderWithState } from "../test/consoleTestUtils";
 
@@ -96,7 +96,10 @@ function stubFetch(responses: Array<{ payload: unknown; ok?: boolean; status?: n
     const response = {
       ok: current.ok ?? true,
       status: current.status ?? 200,
-      json: () => Promise.resolve(current.payload),
+      // 深拷贝：真实 fetch 每次都返回新对象，若复用同一引用，
+      // setItems 会因 Object.is 相等而跳过更新，依赖 items 的 effect 不重建，
+      // 轮询用例就测不到「每次刷新重新注册定时器」的行为。
+      json: () => Promise.resolve(structuredClone(current.payload)),
     };
     return Promise.resolve(response as unknown as Response);
   });
@@ -248,6 +251,62 @@ describe("RepositoryListPage —— 进度轮询（任务 8.1 的核心验收点
 
     unmount();
     expect(window.clearInterval).toHaveBeenCalled();
+  });
+
+  it("轮询达到时长上限后停止，并提示可手动刷新", async () => {
+    // 仓库永久停在 QUEUED：终止条件「全部终态」永不成立，
+    // 没有上限时组件会一直每 2 秒请求一次（BUG-03）。
+    const callbacks = captureIntervals();
+    const calls = stubFetch([{ payload: page([repo(1, "QUEUED")]) }]);
+    renderWithState(<RepositoryListPage />);
+
+    expect(await screen.findByText("排队中")).toBeTruthy();
+    const callsAfterLoad = calls.length;
+
+    // 这里不能用 waitFor：它内部也用 setInterval 轮询断言，而 setInterval 已被
+    // 替换掉，等到上限次数时它会先超时。用 setTimeout 冲微任务链（未被替换）。
+    const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    // 每触发一次都会重新注册定时器，所以始终取最新注册的那个回调
+    for (let i = 0; i < POLL_MAX_TIMES; i += 1) {
+      callbacks[callbacks.length - 1]();
+      await flush();
+      await flush();
+    }
+
+    // 到上限后：不再注册定时器，也不再发起请求
+    expect(callbacks).toHaveLength(POLL_MAX_TIMES);
+    expect(calls.length).toBe(callsAfterLoad + POLL_MAX_TIMES - 1);
+
+    // 提示改为「自动刷新已停止」，引导用户手动刷新
+    expect(screen.getByText(/自动刷新已停止/)).toBeTruthy();
+  });
+
+  it("手动刷新后重新开始轮询", async () => {
+    const callbacks = captureIntervals();
+    stubFetch([{ payload: page([repo(1, "QUEUED")]) }]);
+    renderWithState(<RepositoryListPage />);
+
+    expect(await screen.findByText("排队中")).toBeTruthy();
+    const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    for (let i = 0; i < POLL_MAX_TIMES; i += 1) {
+      callbacks[callbacks.length - 1]();
+      await flush();
+      await flush();
+    }
+    const afterCap = callbacks.length;
+    expect(screen.getByText(/自动刷新已停止/)).toBeTruthy();
+
+    // 手动点「刷新列表」：重置计数，重新注册定时器并恢复自动刷新提示。
+    // 注册次数可能不止一次（setPollStopped 与 setItems 各触发一轮渲染），
+    // 这里只断言「确实重新注册了」，不锁死具体条数。
+    fireEvent.click(screen.getByText("刷新列表"));
+    await flush();
+    await flush();
+
+    expect(callbacks.length).toBeGreaterThan(afterCap);
+    expect(screen.getByText(/每 2 秒自动刷新/)).toBeTruthy();
   });
 });
 

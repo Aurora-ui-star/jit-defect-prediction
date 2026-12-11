@@ -94,3 +94,11 @@ scripts/local/
 
 # 第三方技能（Anthropic proprietary 许可，仅本地使用）
 .opencode/skills/pptx/
+
+# 集成测试：newman 完整报告约 12MB 且含运行期 token，不进版本库。
+# 统计摘要 newman_summary.json 保留，可用 run_newman.py 重新生成完整报告。
+integration_test/postman/newman_report.json
+
+# Postman 环境文件：仓库里的是模板（敏感值为空），需要入库。
+# 运行期真值由 run_newman.py 写到 backend/var/it_postman_environment.json，
+# 那里已被 backend/var/ 规则忽略，不会误提交。
