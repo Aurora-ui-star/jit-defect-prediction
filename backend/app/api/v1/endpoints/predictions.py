@@ -20,7 +20,7 @@ from app.core.errors import ApiError, ErrorCode, success
 from app.db.session import get_db
 from app.models.commit import Commit
 from app.models.feature_vector import FeatureSet
-from app.models.model_run import ModelRun
+from app.models.model_run import ModelRun, ModelType
 from app.models.prediction import Prediction, RiskLevel
 from app.models.repository import Repository
 from app.offline.artifact import load_model
@@ -163,7 +163,11 @@ BACKGROUND_SAMPLES = 30
 """归因背景样本上限：取该仓库最近的其它提交，用来估计「相对什么而言的贡献」。"""
 
 
-def _detail_payload(detail: CommitDetail, factors: list[dict[str, Any]]) -> dict:
+def _detail_payload(
+    detail: CommitDetail,
+    factors: list[dict[str, Any]],
+    attribution_note: str | None = None,
+) -> dict:
     """把提交详情序列化为 API-04 响应体（含修复建议，任务 7.14）。"""
     commit = detail.commit
     prediction = detail.prediction
@@ -186,10 +190,25 @@ def _detail_payload(detail: CommitDetail, factors: list[dict[str, Any]]) -> dict
         "risk_level": prediction.risk_level,
         "features": detail.features,
         "top_factors": factors,
+        # 归因不可用时给出明确原因，前端可据此显示「该模型不支持归因」而不是空数据
+        "attribution_available": bool(factors),
+        "attribution_note": attribution_note,
         "fix_suggestions": suggestions,
         "fix_suggestion_note": suggestion_note,
         "fix_suggestion_disclaimer": disclaimer,
     }
+
+
+#: 需要前 K 个提交历史序列的模型；SHAP/LIME 只喂当前特征会缺 history，无法归因
+_SEQUENCE_MODEL_TYPES = {
+    ModelType.LSTM.value,
+    ModelType.CNN.value,
+    ModelType.TRANSFORMER.value,
+}
+
+
+class AttributionUnsupported(Exception):
+    """模型类型不支持当前归因方式：明确跳过，不刷异常栈。"""
 
 
 def _cached_attributions(prediction: Prediction) -> dict[str, list[dict[str, Any]]]:
@@ -246,6 +265,11 @@ def _compute_attribution(
     run = db.get(ModelRun, prediction.model_run_id)
     if run is None:
         raise ValueError(f"预测结果引用的模型 {prediction.model_run_id} 不存在")
+    # 序列模型 predict_proba 需要 history；SHAP 的合成样本没有历史，直接跳过并说明原因
+    if run.model_type in _SEQUENCE_MODEL_TYPES:
+        raise AttributionUnsupported(
+            "该模型类型（LSTM/CNN/Transformer）需要提交历史序列，暂不支持特征归因"
+        )
     artifact = DEFAULT_MODELS_DIR / f"{run.id}.pkl"
     if not artifact.exists():
         raise FileNotFoundError(f"模型产物缺失：{artifact}")
@@ -295,8 +319,11 @@ def _ensure_attribution(
     prediction: Prediction,
     commit: Commit,
     method: str,
-) -> list[dict[str, Any]]:
+) -> tuple[list[dict[str, Any]], str | None]:
     """首次以某种方法查看详情时补算归因并按方法缓存；失败不影响详情返回。
+
+    返回 ``(factors, note)``：模型类型不支持（如序列模型）时 note 给出明确原因，
+    前端可区分「没有归因数据」与「该模型不支持归因」。
 
     不在批量预测时算：782 维上每条 1~2 秒，2000 条要一小时。改成按需计算后
     「点开哪个算哪个」，算完写回 ``prediction.attributions``，下次直接读。
@@ -310,10 +337,18 @@ def _ensure_attribution(
         if method == AttributionMethod.SHAP and prediction.top_factors != factors:
             prediction.top_factors = factors
             db.commit()
-        return factors
+        return factors, None
 
     try:
         factors = _compute_attribution(db, prediction, commit, method)
+    except AttributionUnsupported as exc:
+        logger.info(
+            "提交 %s 的 %s 归因跳过：%s",
+            commit.commit_hash[:8],
+            method,
+            exc,
+        )
+        return [], str(exc)
     except Exception:  # noqa: BLE001 - 归因是增强信息，失败不应拖垮详情页
         logger.warning(
             "提交 %s 的 %s 归因计算失败，详情响应将不含风险因素",
@@ -321,13 +356,13 @@ def _ensure_attribution(
             method,
             exc_info=True,
         )
-        return []
+        return [], "归因计算失败，暂无可用的风险因素"
 
     prediction.attributions = {**cached, method: factors}
     if method == AttributionMethod.SHAP:
         prediction.top_factors = factors
     db.commit()
-    return factors
+    return factors, None
 
 
 @router.get("/commits/{commit_hash}", summary="查询提交详情与风险解释")
@@ -347,8 +382,8 @@ def get_commit(
     detail = get_commit_detail(db, commit_hash, repository_id=repository_id)
     owned_repository(db, principal, detail.commit.repository_id)
     # 详情页首次查看时补算归因（按需计算 + 按方法落库缓存）
-    factors = _ensure_attribution(db, detail.prediction, detail.commit, method)
-    return success(_detail_payload(detail, factors))
+    factors, attribution_note = _ensure_attribution(db, detail.prediction, detail.commit, method)
+    return success(_detail_payload(detail, factors, attribution_note))
 
 
 @router.get("/commits/{commit_hash}/localization", summary="查询可疑代码行定位")

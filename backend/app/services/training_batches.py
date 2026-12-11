@@ -476,10 +476,19 @@ def _run_batch(batch_id: str, prep: _TrainingPrep, config: dict) -> None:
         }
         if not runs:
             return
+        ok, error = True, None
         try:
             _execute(session, runs, config, prep)
-        except Exception:  # noqa: BLE001 - 失败状态已由 _execute 落库
+        except Exception as exc:  # noqa: BLE001 - 失败状态已由 _execute 落库
+            ok, error = False, f"{type(exc).__name__}: {exc}"
             session.rollback()
+        # 线程模式不会经过 worker 的 finish_job；不结清任务会永久占用配额（BUG #102）
+        from app.models.training_job import TrainingJob
+        from app.services import training_jobs
+
+        job = session.scalars(select(TrainingJob).where(TrainingJob.batch_id == batch_id)).first()
+        if job is not None:
+            training_jobs.finish_job(session, job, ok=ok, error=error)
 
 
 def start_training(
