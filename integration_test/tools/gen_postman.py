@@ -86,6 +86,232 @@ NO_UNAUTH = NO_AUTH_EXEMPT | {"IT-033", "IT-050"}
 CSV_ENDPOINTS = {"IT-058", "IT-094"}  # 返回 text/csv，不能按 JSON 断言
 IT_OFFSET = 1
 
+#: 断言经过人工补强的请求（与 pytest 同编号用例的 [AI生成-人工修改] 标签一一对应）。
+#:
+#: 背景：Postman Collection 默认只断言「状态码 + 业务码 + data 为对象」的通用模板；
+#: 而 pytest 侧有 38 条用例经人工补强了业务断言（字段类型、计数自洽、降序、
+#: 概率范围等）。其中 17 条有同编号的 Postman 请求，若继续标 [AI生成]，
+#: 同一 IT 编号在两种实现里来源标签不一致（pytest 写 [AI生成-人工修改]、Postman 写 [AI生成]）。
+#: 这里给这 17 条请求补上同等强度的业务断言，使其配得上 [AI生成-人工修改] 标签；
+#: 键为 Postman 请求名称里的 IT 编号（未授权变体用它自己的编号，如 IT-178）。
+#:
+#: 数值用宽松精度（1e-4）比较，与 pytest 侧的 pytest.approx(abs=1e-4) 口径一致。
+ENHANCED_ASSERTIONS: dict[str, list[str]] = {
+    "IT-001": [
+        "pm.test('健康检查须同时报告服务与数据库健康', function () {",
+        "  const d = body.data;",
+        "  pm.expect(d.status).to.eql('ok');",
+        "  pm.expect(d.database).to.eql('ok');",
+        "  pm.expect(d.app).to.be.a('string').and.not.empty;",
+        "  pm.expect(d.version).to.be.a('string');",
+        "});",
+    ],
+    "IT-005": [
+        "pm.test('算法清单不少于 8 种且 total 与条数一致', function () {",
+        "  const d = body.data;",
+        "  pm.expect(d.algorithms).to.be.an('array');",
+        "  pm.expect(d.total).to.eql(d.algorithms.length);",
+        "  pm.expect(d.algorithms.length).to.be.at.least(8);",
+        "});",
+        "pm.test('算法项字段齐全，且至少覆盖经典机器学习与深度学习两类', function () {",
+        "  const first = body.data.algorithms[0];",
+        "  pm.expect(first).to.include.keys('key', 'name', 'category', 'description', 'params');",
+        "  const cats = {};",
+        "  body.data.algorithms.forEach(function (a) { cats[a.category] = true; });",
+        "  pm.expect(Object.keys(cats).length).to.be.at.least(2);",
+        "});",
+    ],
+    "IT-046": [
+        "pm.test('取消分析后仓库状态变为 CANCELED', function () {",
+        "  pm.expect(body.data.status).to.eql('CANCELED');",
+        "});",
+    ],
+    "IT-053": [
+        "pm.test('风险列表分页字段齐全且 total 不少于 1', function () {",
+        "  const d = body.data;",
+        "  pm.expect(d).to.include.keys('total', 'page', 'size', 'items');",
+        "  pm.expect(d.page).to.eql(1);",
+        "  pm.expect(d.size).to.eql(20);",
+        "  pm.expect(d.total).to.be.at.least(1);",
+        "  pm.expect(d.items).to.be.an('array').and.not.empty;",
+        "});",
+        "pm.test('每项概率在 [0,1]、风险等级属于 HIGH/LOW、按概率降序', function () {",
+        "  let prev = Infinity;",
+        "  body.data.items.forEach(function (it) {",
+        "    pm.expect(it).to.include.keys('commit_hash', 'risk_probability', 'risk_level');",
+        "    const p = Number(it.risk_probability);",
+        "    pm.expect(p).to.be.at.least(0);",
+        "    pm.expect(p).to.be.at.most(1);",
+        "    pm.expect(['HIGH', 'LOW']).to.include(it.risk_level);",
+        "    pm.expect(String(it.commit_hash).length).to.be.at.least(7);",
+        "    pm.expect(p).to.be.at.most(prev + 1e-9);",
+        "    prev = p;",
+        "  });",
+        "});",
+    ],
+    "IT-082": [
+        "pm.test('样本统计字段齐全，计数与比率自洽', function () {",
+        "  const d = body.data;",
+        "  pm.expect(d).to.include.keys('total', 'labeled', 'defects', 'positive_rate',",
+        "    'duplicates', 'missing', 'inconsistent');",
+        "  pm.expect(d.total).to.be.at.least(1);",
+        "  pm.expect(d.labeled).to.be.at.most(d.total);",
+        "  pm.expect(d.defects).to.be.at.most(d.labeled);",
+        "  if (d.positive_rate !== null) {",
+        "    pm.expect(Math.abs(d.positive_rate - d.defects / d.labeled)).to.be.below(1e-4);",
+        "  }",
+        "  pm.expect(d.duplicates).to.be.at.least(0);",
+        "  pm.expect(d.missing).to.be.at.least(0);",
+        "  pm.expect(d.inconsistent).to.be.at.least(0);",
+        "});",
+    ],
+    "IT-090": [
+        "pm.test('特征分布回显请求参数且分箱计数之和等于总数', function () {",
+        "  const d = body.data;",
+        "  pm.expect(d.feature).to.eql('f1_ns');",
+        "  pm.expect(d.stage).to.eql('before');",
+        "  pm.expect(d).to.include.keys('available', 'total', 'bins');",
+        "  if (d.available) {",
+        "    pm.expect(d.bins).to.be.an('array').and.not.empty;",
+        "    let sum = 0;",
+        "    d.bins.forEach(function (b) {",
+        "      pm.expect(Number(b.to)).to.be.at.least(Number(b.from));",
+        "      sum += Number(b.count);",
+        "    });",
+        "    pm.expect(sum).to.eql(Number(d.total));",
+        "  }",
+        "});",
+    ],
+    "IT-101": [
+        "pm.test('重复导入返回 DATASET_ALREADY_IMPORTED 并在提示中给出已有样本数', function () {",
+        "  pm.expect(body.code).to.eql('DATASET_ALREADY_IMPORTED');",
+        "  pm.expect(body.message).to.match(/\\d+/);",
+        "});",
+    ],
+    "IT-105": [
+        "pm.test('上传响应含 dataset 与 quality，样本数与质量报告一致', function () {",
+        "  const d = body.data;",
+        "  pm.expect(d).to.include.keys('dataset', 'quality');",
+        "  pm.expect(d.dataset.name).to.eql(pm.environment.get('new_dataset_name'));",
+        "  pm.expect(d.quality).to.include.keys('rows', 'valid', 'invalid', 'duplicates', 'positives');",
+        "  pm.expect(Number(d.dataset.sample_count)).to.eql(Number(d.quality.rows));",
+        "  pm.expect(Number(d.quality.rows)).to.eql(Number(d.quality.valid) + Number(d.quality.invalid));",
+        "});",
+    ],
+    "IT-129": [
+        "pm.test('删除模型返回被删记录的 id', function () {",
+        "  pm.expect(body.data.deleted).to.eql(Number(pm.environment.get('temp_model_id')));",
+        "});",
+    ],
+    "IT-137": [
+        "if (pm.response.code === 200) {",
+        "  pm.test('训练启动成功时返回批号、状态与切分配置', function () {",
+        "    const d = body.data;",
+        "    pm.expect(d.batch_id).to.be.a('string').and.not.empty;",
+        "    pm.expect(Number(d.repository_id)).to.eql(Number(pm.environment.get('repo_id')));",
+        "    pm.expect(['QUEUED', 'RUNNING', 'DONE', 'FAILED', 'CANCELED']).to.include(d.status);",
+        "    pm.expect(Number(d.config.train_ratio)).to.eql(0.8);",
+        "  });",
+        "}",
+    ],
+    "IT-142": [
+        "if (pm.response.code === 200) {",
+        "  pm.test('对比训练成功时返回两个特征集批次与正样本切分', function () {",
+        "    const d = body.data;",
+        "    pm.expect(d.comparison_id).to.be.a('string').and.not.empty;",
+        "    pm.expect(d.batches.length).to.eql(2);",
+        "    const sets = d.batches.map(function (b) { return b.feature_set; }).sort();",
+        "    pm.expect(sets).to.eql(['kamei14', 'kamei14+semantic']);",
+        "    pm.expect(Number(d.split.train_samples)).to.be.above(0);",
+        "  });",
+        "}",
+    ],
+    "IT-153": [
+        "pm.test('SZZ 三元组字段齐全且自洽', function () {",
+        "  const d = body.data;",
+        "  pm.expect(d).to.include.keys('commit_hash', 'labeled', 'is_defect_introducing', 'fix_commits');",
+        "  pm.expect(d.commit_hash).to.eql(pm.environment.get('commit_hash'));",
+        "  pm.expect(d.labeled).to.be.a('boolean');",
+        "  pm.expect(d.fix_commits).to.be.an('array');",
+        "  if (d.labeled) {",
+        "    pm.expect([true, false]).to.include(d.is_defect_introducing);",
+        "    if (d.is_defect_introducing) { pm.expect(d.fix_commits.length).to.be.above(0); }",
+        "  } else {",
+        "    pm.expect(d.is_defect_introducing).to.be.null;",
+        "  }",
+        "});",
+    ],
+    "IT-157": [
+        "pm.test('标签统计按年分桶，每桶缺陷率与计数自洽', function () {",
+        "  const d = body.data;",
+        "  pm.expect(d.granularity).to.eql('year');",
+        "  pm.expect(d.buckets).to.be.an('array').and.not.empty;",
+        "  d.buckets.forEach(function (b) {",
+        "    pm.expect(b).to.include.keys('period', 'total', 'labeled', 'defects', 'positive_rate');",
+        "    pm.expect(b.defects).to.be.at.most(b.labeled);",
+        "    pm.expect(b.labeled).to.be.at.most(b.total);",
+        "    if (b.labeled > 0 && b.positive_rate !== null) {",
+        "      pm.expect(Math.abs(b.positive_rate - b.defects / b.labeled)).to.be.below(1e-4);",
+        "    }",
+        "  });",
+        "});",
+    ],
+    "IT-165": [
+        "pm.test('趋势点位字段齐全且缺陷率在 [0,1]', function () {",
+        "  const d = body.data;",
+        "  pm.expect(d).to.include.keys('repository_id', 'granularity', 'points');",
+        "  pm.expect(Number(d.repository_id)).to.eql(Number(pm.environment.get('repo_id')));",
+        "  pm.expect(d.points).to.be.an('array').and.not.empty;",
+        "  d.points.forEach(function (p) {",
+        "    pm.expect(p).to.include.keys('period', 'commits');",
+        "    pm.expect(Number(p.commits)).to.be.at.least(0);",
+        "    if (Number(p.commits) > 0 && p.defect_rate !== null && p.defect_rate !== undefined) {",
+        "      pm.expect(Number(p.defect_rate)).to.be.at.least(0);",
+        "      pm.expect(Number(p.defect_rate)).to.be.at.most(1);",
+        "    }",
+        "  });",
+        "});",
+    ],
+    "IT-169": [
+        "pm.test('风险分布按模块给出提交数与高风险占比，占比与计数自洽', function () {",
+        "  const d = body.data;",
+        "  pm.expect(d).to.include.keys('repository_id', 'modules');",
+        "  pm.expect(d.modules).to.be.an('array').and.not.empty;",
+        "  d.modules.forEach(function (m) {",
+        "    pm.expect(m).to.include.keys('module', 'commits', 'high_risk_commits', 'high_risk_share');",
+        "    pm.expect(Number(m.high_risk_commits)).to.be.at.most(Number(m.commits));",
+        "    if (Number(m.commits) > 0) {",
+        "      pm.expect(Math.abs(Number(m.high_risk_share) - Number(m.high_risk_commits) / Number(m.commits)))",
+        "        .to.be.below(1e-4);",
+        "    }",
+        "  });",
+        "});",
+    ],
+    "IT-177": [
+        "pm.test('审计日志分页结构字段齐全且按时间倒序', function () {",
+        "  const d = body.data;",
+        "  pm.expect(d).to.include.keys('total', 'items');",
+        "  pm.expect(d.total).to.be.at.least(1);",
+        "  pm.expect(d.items).to.be.an('array');",
+        "  d.items.forEach(function (it) {",
+        "    pm.expect(it).to.include.keys('id', 'action', 'target_type', 'target_id', 'detail', 'created_at');",
+        "    pm.expect(it.action).to.be.a('string').and.not.empty;",
+        "  });",
+        "  for (let i = 1; i < d.items.length; i++) {",
+        "    const a = d.items[i - 1], b = d.items[i];",
+        "    if (a.created_at && b.created_at) { pm.expect(a.created_at >= b.created_at).to.eql(true); }",
+        "  }",
+        "});",
+    ],
+    "IT-178": [
+        "pm.test('未授权响应不泄露数据且提示非空', function () {",
+        "  pm.expect(body.code).to.eql('UNAUTHORIZED');",
+        "  pm.expect(body.data).to.eql(null);",
+        "  pm.expect(body.message).to.be.a('string').and.not.empty;",
+        "});",
+    ],
+}
+
 CSV_BODY = (
     "commit_hash,is_buggy,NS,ND,NF,Entropy,LA,LD,LT,FIX,NDEV,AGE,SEXP,REXP,EXP,NUC\n"
     "00253b3219299d044a08fe7d846b4e0c3908ad65,1,1,1,1,0.5,13,12,97,1,0,0,0,0,0,0\n"
@@ -151,6 +377,7 @@ def _assert_script(expected, it_id: str = "") -> list[dict]:
             "  }",
             "});",
         ]
+        exec_lines += ENHANCED_ASSERTIONS.get(it_id, [])
         return [{"listen": "test", "script": {"type": "text/javascript", "exec": exec_lines}}]
 
     lines = [
@@ -176,32 +403,46 @@ def _assert_script(expected, it_id: str = "") -> list[dict]:
             "  pm.expect(body.data).to.eql(null);",
             "});",
         ]
+    lines += ENHANCED_ASSERTIONS.get(it_id, [])
     return [{"listen": "test", "script": {"type": "text/javascript", "exec": lines}}]
+
+
+def _source_tag(it_id: str) -> str:
+    """请求的来源标签，与 pytest 同编号用例保持一致。
+
+    默认 [AI生成]（通用断言模板由脚本生成）；在 ENHANCED_ASSERTIONS 中的人工补强
+    用例标 [AI生成-人工修改]——与其 pytest 同编号用例的标签一一对应。
+    """
+    return "AI生成-人工修改" if it_id in ENHANCED_ASSERTIONS else "AI生成"
 
 
 def build() -> dict:
     folders: dict[str, list] = {}
     for module, it_id, method, path, query, body, expected, name in ENDPOINTS:
+        tag = _source_tag(it_id)
+        note = "；断言已按实际响应人工补强" if it_id in ENHANCED_ASSERTIONS else ""
         folders.setdefault(module, []).append(
             {
                 "name": f"{it_id} {name}",
                 "request": _request(method, path, query, body),
                 "event": _assert_script(expected, it_id),
                 "description": (
-                    f"[AI生成] 用例 {it_id}：{name}；对应 pytest 用例 test_it_{it_id.split('-')[1]}_*，"
-                    "两者断言口径一致。"
+                    f"[{tag}] 用例 {it_id}：{name}；对应 pytest 用例 test_it_{it_id.split('-')[1]}_*，"
+                    f"两者断言口径一致{note}。"
                 ),
             }
         )
         if it_id not in NO_UNAUTH:
             number = int(it_id.split("-")[1]) + IT_OFFSET
+            unauth_id = f"IT-{number:03d}"
+            tag = _source_tag(unauth_id)
             folders[module].append(
                 {
-                    "name": f"IT-{number:03d} {name}（未授权）",
+                    "name": f"{unauth_id} {name}（未授权）",
                     "request": _request(method, path, query, body, authorized=False),
-                    "event": _assert_script(401),
+                    "event": _assert_script(401, unauth_id),
                     "description": (
-                        f"[AI生成] 用例 IT-{number:03d}：{name}，不携带令牌应返回 401 UNAUTHORIZED；"
+                        f"[{tag}] 用例 {unauth_id}：{name}，不携带令牌应返回 401 UNAUTHORIZED；"
                         f"对应 pytest 用例 test_it_{number:03d}_*_missing_auth。"
                     ),
                 }

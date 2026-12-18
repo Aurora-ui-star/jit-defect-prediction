@@ -36,12 +36,19 @@
                   "pm.test('业务码为 0 且 data 为对象', function () {",
                   "  pm.expect(body.code).to.eql(0);",
                   "  pm.expect(body.data).to.be.an('object');",
+                  "});",
+                  "pm.test('健康检查须同时报告服务与数据库健康', function () {",
+                  "  const d = body.data;",
+                  "  pm.expect(d.status).to.eql('ok');",
+                  "  pm.expect(d.database).to.eql('ok');",
+                  "  pm.expect(d.app).to.be.a('string').and.not.empty;",
+                  "  pm.expect(d.version).to.be.a('string');",
                   "});"
                 ]
               }
             }
           ],
-          "description": "[AI生成] 用例 IT-001：健康检查；对应 pytest 用例 test_it_001_*，两者断言口径一致。"
+          "description": "[AI生成-人工修改] 用例 IT-001：健康检查；对应 pytest 用例 test_it_001_*，两者断言口径一致；断言已按实际响应人工补强。"
         }
       ]
     },
@@ -75,12 +82,25 @@
                   "pm.test('业务码为 0 且 data 为对象', function () {",
                   "  pm.expect(body.code).to.eql(0);",
                   "  pm.expect(body.data).to.be.an('object');",
+                  "});",
+                  "pm.test('算法清单不少于 8 种且 total 与条数一致', function () {",
+                  "  const d = body.data;",
+                  "  pm.expect(d.algorithms).to.be.an('array');",
+                  "  pm.expect(d.total).to.eql(d.algorithms.length);",
+                  "  pm.expect(d.algorithms.length).to.be.at.least(8);",
+                  "});",
+                  "pm.test('算法项字段齐全，且至少覆盖经典机器学习与深度学习两类', function () {",
+                  "  const first = body.data.algorithms[0];",
+                  "  pm.expect(first).to.include.keys('key', 'name', 'category', 'description', 'params');",
+                  "  const cats = {};",
+                  "  body.data.algorithms.forEach(function (a) { cats[a.category] = true; });",
+                  "  pm.expect(Object.keys(cats).length).to.be.at.least(2);",
                   "});"
                 ]
               }
             }
           ],
-          "description": "[AI生成] 用例 IT-005：算法清单；对应 pytest 用例 test_it_005_*，两者断言口径一致。"
+          "description": "[AI生成-人工修改] 用例 IT-005：算法清单；对应 pytest 用例 test_it_005_*，两者断言口径一致；断言已按实际响应人工补强。"
         },
         {
           "name": "IT-006 算法清单（未授权）",
@@ -661,12 +681,15 @@
                   "pm.test('业务码为 0 且 data 为对象', function () {",
                   "  pm.expect(body.code).to.eql(0);",
                   "  pm.expect(body.data).to.be.an('object');",
+                  "});",
+                  "pm.test('取消分析后仓库状态变为 CANCELED', function () {",
+                  "  pm.expect(body.data.status).to.eql('CANCELED');",
                   "});"
                 ]
               }
             }
           ],
-          "description": "[AI生成] 用例 IT-046：取消分析；对应 pytest 用例 test_it_046_*，两者断言口径一致。"
+          "description": "[AI生成-人工修改] 用例 IT-046：取消分析；对应 pytest 用例 test_it_046_*，两者断言口径一致；断言已按实际响应人工补强。"
         },
         {
           "name": "IT-047 取消分析（未授权）",
@@ -832,12 +855,26 @@
                   "pm.test('业务码为 0 且 data 为对象', function () {",
                   "  pm.expect(body.code).to.eql(0);",
                   "  pm.expect(body.data).to.be.an('object');",
+                  "});",
+                  "pm.test('样本统计字段齐全，计数与比率自洽', function () {",
+                  "  const d = body.data;",
+                  "  pm.expect(d).to.include.keys('total', 'labeled', 'defects', 'positive_rate',",
+                  "    'duplicates', 'missing', 'inconsistent');",
+                  "  pm.expect(d.total).to.be.at.least(1);",
+                  "  pm.expect(d.labeled).to.be.at.most(d.total);",
+                  "  pm.expect(d.defects).to.be.at.most(d.labeled);",
+                  "  if (d.positive_rate !== null) {",
+                  "    pm.expect(Math.abs(d.positive_rate - d.defects / d.labeled)).to.be.below(1e-4);",
+                  "  }",
+                  "  pm.expect(d.duplicates).to.be.at.least(0);",
+                  "  pm.expect(d.missing).to.be.at.least(0);",
+                  "  pm.expect(d.inconsistent).to.be.at.least(0);",
                   "});"
                 ]
               }
             }
           ],
-          "description": "[AI生成] 用例 IT-082：样本统计；对应 pytest 用例 test_it_082_*，两者断言口径一致。"
+          "description": "[AI生成-人工修改] 用例 IT-082：样本统计；对应 pytest 用例 test_it_082_*，两者断言口径一致；断言已按实际响应人工补强。"
         },
         {
           "name": "IT-083 样本统计（未授权）",
@@ -972,12 +1009,27 @@
                   "pm.test('业务码为 0 且 data 为对象', function () {",
                   "  pm.expect(body.code).to.eql(0);",
                   "  pm.expect(body.data).to.be.an('object');",
+                  "});",
+                  "pm.test('特征分布回显请求参数且分箱计数之和等于总数', function () {",
+                  "  const d = body.data;",
+                  "  pm.expect(d.feature).to.eql('f1_ns');",
+                  "  pm.expect(d.stage).to.eql('before');",
+                  "  pm.expect(d).to.include.keys('available', 'total', 'bins');",
+                  "  if (d.available) {",
+                  "    pm.expect(d.bins).to.be.an('array').and.not.empty;",
+                  "    let sum = 0;",
+                  "    d.bins.forEach(function (b) {",
+                  "      pm.expect(Number(b.to)).to.be.at.least(Number(b.from));",
+                  "      sum += Number(b.count);",
+                  "    });",
+                  "    pm.expect(sum).to.eql(Number(d.total));",
+                  "  }",
                   "});"
                 ]
               }
             }
           ],
-          "description": "[AI生成] 用例 IT-090：特征分布；对应 pytest 用例 test_it_090_*，两者断言口径一致。"
+          "description": "[AI生成-人工修改] 用例 IT-090：特征分布；对应 pytest 用例 test_it_090_*，两者断言口径一致；断言已按实际响应人工补强。"
         },
         {
           "name": "IT-091 特征分布（未授权）",
@@ -1103,12 +1155,33 @@
                   "pm.test('业务码为 0 且 data 为对象', function () {",
                   "  pm.expect(body.code).to.eql(0);",
                   "  pm.expect(body.data).to.be.an('object');",
+                  "});",
+                  "pm.test('风险列表分页字段齐全且 total 不少于 1', function () {",
+                  "  const d = body.data;",
+                  "  pm.expect(d).to.include.keys('total', 'page', 'size', 'items');",
+                  "  pm.expect(d.page).to.eql(1);",
+                  "  pm.expect(d.size).to.eql(20);",
+                  "  pm.expect(d.total).to.be.at.least(1);",
+                  "  pm.expect(d.items).to.be.an('array').and.not.empty;",
+                  "});",
+                  "pm.test('每项概率在 [0,1]、风险等级属于 HIGH/LOW、按概率降序', function () {",
+                  "  let prev = Infinity;",
+                  "  body.data.items.forEach(function (it) {",
+                  "    pm.expect(it).to.include.keys('commit_hash', 'risk_probability', 'risk_level');",
+                  "    const p = Number(it.risk_probability);",
+                  "    pm.expect(p).to.be.at.least(0);",
+                  "    pm.expect(p).to.be.at.most(1);",
+                  "    pm.expect(['HIGH', 'LOW']).to.include(it.risk_level);",
+                  "    pm.expect(String(it.commit_hash).length).to.be.at.least(7);",
+                  "    pm.expect(p).to.be.at.most(prev + 1e-9);",
+                  "    prev = p;",
+                  "  });",
                   "});"
                 ]
               }
             }
           ],
-          "description": "[AI生成] 用例 IT-053：风险列表；对应 pytest 用例 test_it_053_*，两者断言口径一致。"
+          "description": "[AI生成-人工修改] 用例 IT-053：风险列表；对应 pytest 用例 test_it_053_*，两者断言口径一致；断言已按实际响应人工补强。"
         },
         {
           "name": "IT-054 风险列表（未授权）",
@@ -1506,12 +1579,16 @@
                   "pm.test('返回业务错误码且不含数据', function () {",
                   "  pm.expect(body.code).to.be.a('string');",
                   "  pm.expect(body.data).to.eql(null);",
+                  "});",
+                  "pm.test('重复导入返回 DATASET_ALREADY_IMPORTED 并在提示中给出已有样本数', function () {",
+                  "  pm.expect(body.code).to.eql('DATASET_ALREADY_IMPORTED');",
+                  "  pm.expect(body.message).to.match(/\\d+/);",
                   "});"
                 ]
               }
             }
           ],
-          "description": "[AI生成] 用例 IT-101：重复导入（幂等冲突）；对应 pytest 用例 test_it_101_*，两者断言口径一致。"
+          "description": "[AI生成-人工修改] 用例 IT-101：重复导入（幂等冲突）；对应 pytest 用例 test_it_101_*，两者断言口径一致；断言已按实际响应人工补强。"
         },
         {
           "name": "IT-102 重复导入（幂等冲突）（未授权）",
@@ -1584,12 +1661,20 @@
                   "pm.test('业务码为 0 且 data 为对象', function () {",
                   "  pm.expect(body.code).to.eql(0);",
                   "  pm.expect(body.data).to.be.an('object');",
+                  "});",
+                  "pm.test('上传响应含 dataset 与 quality，样本数与质量报告一致', function () {",
+                  "  const d = body.data;",
+                  "  pm.expect(d).to.include.keys('dataset', 'quality');",
+                  "  pm.expect(d.dataset.name).to.eql(pm.environment.get('new_dataset_name'));",
+                  "  pm.expect(d.quality).to.include.keys('rows', 'valid', 'invalid', 'duplicates', 'positives');",
+                  "  pm.expect(Number(d.dataset.sample_count)).to.eql(Number(d.quality.rows));",
+                  "  pm.expect(Number(d.quality.rows)).to.eql(Number(d.quality.valid) + Number(d.quality.invalid));",
                   "});"
                 ]
               }
             }
           ],
-          "description": "[AI生成] 用例 IT-105：上传数据集；对应 pytest 用例 test_it_105_*，两者断言口径一致。"
+          "description": "[AI生成-人工修改] 用例 IT-105：上传数据集；对应 pytest 用例 test_it_105_*，两者断言口径一致；断言已按实际响应人工补强。"
         },
         {
           "name": "IT-106 上传数据集（未授权）",
@@ -2001,12 +2086,15 @@
                   "pm.test('业务码为 0 且 data 为对象', function () {",
                   "  pm.expect(body.code).to.eql(0);",
                   "  pm.expect(body.data).to.be.an('object');",
+                  "});",
+                  "pm.test('删除模型返回被删记录的 id', function () {",
+                  "  pm.expect(body.data.deleted).to.eql(Number(pm.environment.get('temp_model_id')));",
                   "});"
                 ]
               }
             }
           ],
-          "description": "[AI生成] 用例 IT-129：删除模型；对应 pytest 用例 test_it_129_*，两者断言口径一致。"
+          "description": "[AI生成-人工修改] 用例 IT-129：删除模型；对应 pytest 用例 test_it_129_*，两者断言口径一致；断言已按实际响应人工补强。"
         },
         {
           "name": "IT-130 删除模型（未授权）",
@@ -2144,12 +2232,21 @@
                   "      .to.include(body.code);",
                   "    pm.expect(body.message).to.be.a('string').and.not.empty;",
                   "  }",
-                  "});"
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('训练启动成功时返回批号、状态与切分配置', function () {",
+                  "    const d = body.data;",
+                  "    pm.expect(d.batch_id).to.be.a('string').and.not.empty;",
+                  "    pm.expect(Number(d.repository_id)).to.eql(Number(pm.environment.get('repo_id')));",
+                  "    pm.expect(['QUEUED', 'RUNNING', 'DONE', 'FAILED', 'CANCELED']).to.include(d.status);",
+                  "    pm.expect(Number(d.config.train_ratio)).to.eql(0.8);",
+                  "  });",
+                  "}"
                 ]
               }
             }
           ],
-          "description": "[AI生成] 用例 IT-137：发起训练；对应 pytest 用例 test_it_137_*，两者断言口径一致。"
+          "description": "[AI生成-人工修改] 用例 IT-137：发起训练；对应 pytest 用例 test_it_137_*，两者断言口径一致；断言已按实际响应人工补强。"
         },
         {
           "name": "IT-138 发起训练（未授权）",
@@ -2228,12 +2325,22 @@
                   "      .to.include(body.code);",
                   "    pm.expect(body.message).to.be.a('string').and.not.empty;",
                   "  }",
-                  "});"
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('对比训练成功时返回两个特征集批次与正样本切分', function () {",
+                  "    const d = body.data;",
+                  "    pm.expect(d.comparison_id).to.be.a('string').and.not.empty;",
+                  "    pm.expect(d.batches.length).to.eql(2);",
+                  "    const sets = d.batches.map(function (b) { return b.feature_set; }).sort();",
+                  "    pm.expect(sets).to.eql(['kamei14', 'kamei14+semantic']);",
+                  "    pm.expect(Number(d.split.train_samples)).to.be.above(0);",
+                  "  });",
+                  "}"
                 ]
               }
             }
           ],
-          "description": "[AI生成] 用例 IT-142：对比训练；对应 pytest 用例 test_it_142_*，两者断言口径一致。"
+          "description": "[AI生成-人工修改] 用例 IT-142：对比训练；对应 pytest 用例 test_it_142_*，两者断言口径一致；断言已按实际响应人工补强。"
         },
         {
           "name": "IT-143 对比训练（未授权）",
@@ -2427,12 +2534,25 @@
                   "pm.test('业务码为 0 且 data 为对象', function () {",
                   "  pm.expect(body.code).to.eql(0);",
                   "  pm.expect(body.data).to.be.an('object');",
+                  "});",
+                  "pm.test('SZZ 三元组字段齐全且自洽', function () {",
+                  "  const d = body.data;",
+                  "  pm.expect(d).to.include.keys('commit_hash', 'labeled', 'is_defect_introducing', 'fix_commits');",
+                  "  pm.expect(d.commit_hash).to.eql(pm.environment.get('commit_hash'));",
+                  "  pm.expect(d.labeled).to.be.a('boolean');",
+                  "  pm.expect(d.fix_commits).to.be.an('array');",
+                  "  if (d.labeled) {",
+                  "    pm.expect([true, false]).to.include(d.is_defect_introducing);",
+                  "    if (d.is_defect_introducing) { pm.expect(d.fix_commits.length).to.be.above(0); }",
+                  "  } else {",
+                  "    pm.expect(d.is_defect_introducing).to.be.null;",
+                  "  }",
                   "});"
                 ]
               }
             }
           ],
-          "description": "[AI生成] 用例 IT-153：SZZ 溯源；对应 pytest 用例 test_it_153_*，两者断言口径一致。"
+          "description": "[AI生成-人工修改] 用例 IT-153：SZZ 溯源；对应 pytest 用例 test_it_153_*，两者断言口径一致；断言已按实际响应人工补强。"
         },
         {
           "name": "IT-154 SZZ 溯源（未授权）",
@@ -2489,12 +2609,25 @@
                   "pm.test('业务码为 0 且 data 为对象', function () {",
                   "  pm.expect(body.code).to.eql(0);",
                   "  pm.expect(body.data).to.be.an('object');",
+                  "});",
+                  "pm.test('标签统计按年分桶，每桶缺陷率与计数自洽', function () {",
+                  "  const d = body.data;",
+                  "  pm.expect(d.granularity).to.eql('year');",
+                  "  pm.expect(d.buckets).to.be.an('array').and.not.empty;",
+                  "  d.buckets.forEach(function (b) {",
+                  "    pm.expect(b).to.include.keys('period', 'total', 'labeled', 'defects', 'positive_rate');",
+                  "    pm.expect(b.defects).to.be.at.most(b.labeled);",
+                  "    pm.expect(b.labeled).to.be.at.most(b.total);",
+                  "    if (b.labeled > 0 && b.positive_rate !== null) {",
+                  "      pm.expect(Math.abs(b.positive_rate - b.defects / b.labeled)).to.be.below(1e-4);",
+                  "    }",
+                  "  });",
                   "});"
                 ]
               }
             }
           ],
-          "description": "[AI生成] 用例 IT-157：标签统计；对应 pytest 用例 test_it_157_*，两者断言口径一致。"
+          "description": "[AI生成-人工修改] 用例 IT-157：标签统计；对应 pytest 用例 test_it_157_*，两者断言口径一致；断言已按实际响应人工补强。"
         },
         {
           "name": "IT-158 标签统计（未授权）",
@@ -2556,12 +2689,26 @@
                   "pm.test('业务码为 0 且 data 为对象', function () {",
                   "  pm.expect(body.code).to.eql(0);",
                   "  pm.expect(body.data).to.be.an('object');",
+                  "});",
+                  "pm.test('趋势点位字段齐全且缺陷率在 [0,1]', function () {",
+                  "  const d = body.data;",
+                  "  pm.expect(d).to.include.keys('repository_id', 'granularity', 'points');",
+                  "  pm.expect(Number(d.repository_id)).to.eql(Number(pm.environment.get('repo_id')));",
+                  "  pm.expect(d.points).to.be.an('array').and.not.empty;",
+                  "  d.points.forEach(function (p) {",
+                  "    pm.expect(p).to.include.keys('period', 'commits');",
+                  "    pm.expect(Number(p.commits)).to.be.at.least(0);",
+                  "    if (Number(p.commits) > 0 && p.defect_rate !== null && p.defect_rate !== undefined) {",
+                  "      pm.expect(Number(p.defect_rate)).to.be.at.least(0);",
+                  "      pm.expect(Number(p.defect_rate)).to.be.at.most(1);",
+                  "    }",
+                  "  });",
                   "});"
                 ]
               }
             }
           ],
-          "description": "[AI生成] 用例 IT-165：缺陷趋势；对应 pytest 用例 test_it_165_*，两者断言口径一致。"
+          "description": "[AI生成-人工修改] 用例 IT-165：缺陷趋势；对应 pytest 用例 test_it_165_*，两者断言口径一致；断言已按实际响应人工补强。"
         },
         {
           "name": "IT-166 缺陷趋势（未授权）",
@@ -2618,12 +2765,25 @@
                   "pm.test('业务码为 0 且 data 为对象', function () {",
                   "  pm.expect(body.code).to.eql(0);",
                   "  pm.expect(body.data).to.be.an('object');",
+                  "});",
+                  "pm.test('风险分布按模块给出提交数与高风险占比，占比与计数自洽', function () {",
+                  "  const d = body.data;",
+                  "  pm.expect(d).to.include.keys('repository_id', 'modules');",
+                  "  pm.expect(d.modules).to.be.an('array').and.not.empty;",
+                  "  d.modules.forEach(function (m) {",
+                  "    pm.expect(m).to.include.keys('module', 'commits', 'high_risk_commits', 'high_risk_share');",
+                  "    pm.expect(Number(m.high_risk_commits)).to.be.at.most(Number(m.commits));",
+                  "    if (Number(m.commits) > 0) {",
+                  "      pm.expect(Math.abs(Number(m.high_risk_share) - Number(m.high_risk_commits) / Number(m.commits)))",
+                  "        .to.be.below(1e-4);",
+                  "    }",
+                  "  });",
                   "});"
                 ]
               }
             }
           ],
-          "description": "[AI生成] 用例 IT-169：风险分布；对应 pytest 用例 test_it_169_*，两者断言口径一致。"
+          "description": "[AI生成-人工修改] 用例 IT-169：风险分布；对应 pytest 用例 test_it_169_*，两者断言口径一致；断言已按实际响应人工补强。"
         },
         {
           "name": "IT-170 风险分布（未授权）",
@@ -2752,12 +2912,26 @@
                   "pm.test('业务码为 0 且 data 为对象', function () {",
                   "  pm.expect(body.code).to.eql(0);",
                   "  pm.expect(body.data).to.be.an('object');",
+                  "});",
+                  "pm.test('审计日志分页结构字段齐全且按时间倒序', function () {",
+                  "  const d = body.data;",
+                  "  pm.expect(d).to.include.keys('total', 'items');",
+                  "  pm.expect(d.total).to.be.at.least(1);",
+                  "  pm.expect(d.items).to.be.an('array');",
+                  "  d.items.forEach(function (it) {",
+                  "    pm.expect(it).to.include.keys('id', 'action', 'target_type', 'target_id', 'detail', 'created_at');",
+                  "    pm.expect(it.action).to.be.a('string').and.not.empty;",
+                  "  });",
+                  "  for (let i = 1; i < d.items.length; i++) {",
+                  "    const a = d.items[i - 1], b = d.items[i];",
+                  "    if (a.created_at && b.created_at) { pm.expect(a.created_at >= b.created_at).to.eql(true); }",
+                  "  }",
                   "});"
                 ]
               }
             }
           ],
-          "description": "[AI生成] 用例 IT-177：审计日志；对应 pytest 用例 test_it_177_*，两者断言口径一致。"
+          "description": "[AI生成-人工修改] 用例 IT-177：审计日志；对应 pytest 用例 test_it_177_*，两者断言口径一致；断言已按实际响应人工补强。"
         },
         {
           "name": "IT-178 审计日志（未授权）",
@@ -2780,12 +2954,17 @@
                   "pm.test('状态码为 401', function () { pm.response.to.have.status(401); });",
                   "const body = pm.response.json();",
                   "pm.test('返回未授权错误码', function () { pm.expect(body.code).to.eql('UNAUTHORIZED'); });",
-                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });"
+                  "pm.test('错误响应不含数据', function () { pm.expect(body.data).to.eql(null); });",
+                  "pm.test('未授权响应不泄露数据且提示非空', function () {",
+                  "  pm.expect(body.code).to.eql('UNAUTHORIZED');",
+                  "  pm.expect(body.data).to.eql(null);",
+                  "  pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "});"
                 ]
               }
             }
           ],
-          "description": "[AI生成] 用例 IT-178：审计日志，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 用例 test_it_178_*_missing_auth。"
+          "description": "[AI生成-人工修改] 用例 IT-178：审计日志，不携带令牌应返回 401 UNAUTHORIZED；对应 pytest 用例 test_it_178_*_missing_auth。"
         }
       ]
     }
