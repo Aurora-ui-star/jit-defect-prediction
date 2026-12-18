@@ -2,8 +2,8 @@
 
 # === AI 辅助说明 ===
 # 本文件共 20 条测试用例
-# [AI生成]：14 条
-# [AI生成-人工修改]：6 条（清洗步骤枚举、统计自洽性等断言由负责人复核）
+# [AI生成]：16 条
+# [AI生成-人工修改]：4 条（清洗步骤枚举、统计自洽性等断言由负责人复核）
 # [手写]：0 条
 # 使用工具：DeepSeek
 # 提示词见：prompts/integration_samples_01.docx
@@ -218,10 +218,12 @@ def test_it_095_samples_export_missing_auth(anon, done_repo):
 
 
 def test_it_096_samples_export_boundary_row_count(client, done_repo):
-    """IT-096 样本导出（边界）：导出行数与样本总数一致。[AI生成-人工修改]"""
+    """IT-096 样本导出（边界+非法）：导出行数与样本总数一致；非整数仓库 id 返回 422。[AI生成-人工修改]"""
     listed = envelope(client.get(f"/repositories/{done_repo['id']}/samples", params={"size": 1}))
     exported = client.get(f"/repositories/{done_repo['id']}/samples/export")
     rows = exported.text.strip().splitlines()[1:]
     assert len(rows) == int(listed["total"]), (
         f"导出行数 {len(rows)} 与样本总数 {listed['total']} 不一致"
     )
+    # 参数非法：仓库 id 不是整数，应被入参校验拦下（422），而不是 500 或空 CSV
+    validation_error(client.get("/repositories/abc/samples/export"))

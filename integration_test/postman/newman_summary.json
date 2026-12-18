@@ -1,12 +1,12 @@
 {
-  "generated_at": 1796835669265,
+  "generated_at": 1797577926513,
   "collection": null,
   "requests": {
-    "total": 83,
+    "total": 81,
     "failed": 0
   },
   "assertions": {
-    "total": 208,
+    "total": 202,
     "failed": 0
   },
   "failures": [],

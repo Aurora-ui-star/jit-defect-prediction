@@ -2,11 +2,11 @@
 
 # === AI 辅助说明 ===
 # 本文件共 24 条测试用例
-# [AI生成]：17 条
-# [AI生成-人工修改]：7 条（SZZ 三元组一致性、趋势缺陷率自洽、分布占比自洽等断言由负责人复核）
+# [AI生成]：19 条
+# [AI生成-人工修改]：5 条（SZZ 三元组一致性、趋势缺陷率自洽、分布占比自洽等断言由负责人复核）
 # [手写]：0 条
 # 使用工具：DeepSeek
-# 提示词见：prompts/integration_insights_01.docx
+# 提示词见：prompts/integration_szz_01.docx、prompts/integration_commits_01.docx、prompts/integration_trend_01.docx、prompts/integration_debug_01.docx
 """
 
 from __future__ import annotations

@@ -1,7 +1,7 @@
 {
-  "generated_at": "2026-12-10T01:00:39",
+  "generated_at": "2026-12-18T15:11:33",
   "base_url": "http://127.0.0.1:8000",
-  "requests": 350,
+  "requests": 354,
   "endpoints": {
     "DELETE /api/v1/datasets/abc": 1,
     "DELETE /api/v1/datasets/{param}": 5,
@@ -25,6 +25,7 @@
     "GET /api/v1/repositories": 9,
     "GET /api/v1/repositories/-1": 1,
     "GET /api/v1/repositories/abc": 1,
+    "GET /api/v1/repositories/abc/samples/export": 1,
     "GET /api/v1/repositories/{param}": 13,
     "GET /api/v1/repositories/{param}/feature-distribution": 6,
     "GET /api/v1/repositories/{param}/label-stats": 4,
@@ -37,7 +38,7 @@
     "GET /api/v1/repositories/{param}/trend": 5,
     "GET /api/v1/training-batches/anything": 1,
     "GET /api/v1/training-batches/not-a-batch": 1,
-    "GET /api/v1/training-batches/{param}": 3,
+    "GET /api/v1/training-batches/{param}": 4,
     "GET /api/v1/training-comparisons/anything": 1,
     "GET /api/v1/training-comparisons/not-a-comparison": 1,
     "GET /api/v1/training-comparisons/{param}": 1,
@@ -56,7 +57,7 @@
     "POST /api/v1/repositories/abc/cancel": 1,
     "POST /api/v1/repositories/{param}/cancel": 3,
     "POST /api/v1/repositories/{param}/clean": 5,
-    "POST /api/v1/repositories/{param}/train": 6,
+    "POST /api/v1/repositories/{param}/train": 8,
     "POST /api/v1/repositories/{param}/train-comparison": 4,
     "PUT /api/v1/me/settings": 6,
     "PUT /api/v1/repositories/{param}/threshold": 17

@@ -38,12 +38,12 @@ ENDPOINTS: list[tuple] = [
     ("auth", "IT-017", "GET", "/auth/me", None, None, 200, "当前用户"),
     ("auth", "IT-021", "GET", "/me/settings", None, None, 200, "读取设置"),
     ("auth", "IT-025", "PUT", "/me/settings", None, {"theme": "dark"}, 200, "保存设置"),
-    ("repositories", "IT-028", "GET", "/repositories", {"page": 1, "size": 20}, None, 200, "仓库列表"),
-    ("repositories", "IT-032", "POST", "/repositories", None, {"url": "{{new_repo_url}}"}, 201, "创建仓库"),
-    ("repositories", "IT-037", "GET", "/repositories/{{repo_id}}", None, None, 200, "仓库详情"),
-    ("repositories", "IT-041", "DELETE", "/repositories/{{temp_repo_id}}", None, None, 200, "删除仓库"),
-    ("repositories", "IT-045", "POST", "/repositories/{{temp_repo_id2}}/cancel", None, None, 200, "取消分析"),
-    ("repositories", "IT-049", "PUT", "/repositories/{{repo_id}}/threshold", None, {"threshold": 0.5}, 200, "阈值配置"),
+    ("repositories", "IT-029", "GET", "/repositories", {"page": 1, "size": 20}, None, 200, "仓库列表"),
+    ("repositories", "IT-033", "POST", "/repositories", None, {"url": "{{new_repo_url}}"}, 201, "创建仓库"),
+    ("repositories", "IT-038", "GET", "/repositories/{{repo_id}}", None, None, 200, "仓库详情"),
+    ("repositories", "IT-042", "DELETE", "/repositories/{{temp_repo_id}}", None, None, 200, "删除仓库"),
+    ("repositories", "IT-046", "POST", "/repositories/{{temp_repo_id2}}/cancel", None, None, 200, "取消分析"),
+    ("repositories", "IT-050", "PUT", "/repositories/{{repo_id}}/threshold", None, {"threshold": 0.5}, 200, "阈值配置"),
     ("samples", "IT-077", "GET", "/repositories/{{repo_id}}/samples", {"page": 1, "size": 5}, None, 200, "样本列表"),
     ("samples", "IT-082", "GET", "/repositories/{{repo_id}}/sample-stats", None, None, 200, "样本统计"),
     ("samples", "IT-086", "POST", "/repositories/{{repo_id}}/clean", None, {"steps": ["dedupe"]}, 200, "数据清洗"),
@@ -78,7 +78,11 @@ ENDPOINTS: list[tuple] = [
 #: 未纳入 Collection 的端点：`GET /commits/{hash}/diff` 需要库内真实改动文件路径，
 #: 无法在 Postman 内构造，由 pytest 用例 IT-161~IT-164 覆盖（报告已注明）。
 
-NO_AUTH_EXEMPT = {"IT-001", "IT-009", "IT-013"}  # 健康检查与注册/登录本身就是公开接口
+#: 健康检查与注册/登录本身就是公开接口，不生成「未授权」请求。
+NO_AUTH_EXEMPT = {"IT-001", "IT-009", "IT-013"}
+#: 这两个端点在 pytest 矩阵里没有独立的「缺鉴权」用例（IT-034 是缺少 url、IT-051 是缺少字段），
+#: 若硬按 +1 生成「未授权」请求会错挂到别的用例编号上，因此不生成该变体。
+NO_UNAUTH = NO_AUTH_EXEMPT | {"IT-033", "IT-050"}
 CSV_ENDPOINTS = {"IT-058", "IT-094"}  # 返回 text/csv，不能按 JSON 断言
 IT_OFFSET = 1
 
@@ -189,7 +193,7 @@ def build() -> dict:
                 ),
             }
         )
-        if it_id not in NO_AUTH_EXEMPT:
+        if it_id not in NO_UNAUTH:
             number = int(it_id.split("-")[1]) + IT_OFFSET
             folders[module].append(
                 {
@@ -198,7 +202,7 @@ def build() -> dict:
                     "event": _assert_script(401),
                     "description": (
                         f"[AI生成] 用例 IT-{number:03d}：{name}，不携带令牌应返回 401 UNAUTHORIZED；"
-                        "对应 pytest 中同名用例的缺鉴权场景。"
+                        f"对应 pytest 用例 test_it_{number:03d}_*_missing_auth。"
                     ),
                 }
             )
@@ -208,8 +212,8 @@ def build() -> dict:
             "name": "JIT 缺陷预测系统 · 集成测试",
             "_postman_id": "0f3f6c2e-8a1b-4f5d-9f1e-jitintegration",
             "description": (
-                "接口契约集成测试：42 个端点 × 正常/未授权场景，按模块分文件夹，"
-                "请求名称带 IT-xxx，描述字段标注来源。\n"
+                f"接口契约集成测试：{len(ENDPOINTS)} 个端点 × 正常/未授权场景（覆盖 {len(ENDPOINTS)} 个端点中的"
+                f"可构造部分），按模块分文件夹，请求名称带 IT-xxx，描述字段标注来源。\n"
                 "运行：python integration_test/tools/run_newman.py "
                 "（该脚本会先采集真实 id 写入环境文件，再执行 newman）。"
             ),

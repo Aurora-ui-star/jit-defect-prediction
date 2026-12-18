@@ -17,8 +17,10 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -59,6 +61,30 @@ def step(title: str) -> None:
     print(f"\n{'=' * 62}\n{title}\n{'=' * 62}")
 
 
+def write_run_meta() -> None:
+    """在开跑前记录被测提交，报告里的「被测版本」从这里读，绑定到数据真正跑出来的那一刻。
+
+    只写当前 HEAD 的短 sha 与分支；拿不到 git 就写空，gen_reports 退回当前 HEAD。
+    """
+    meta = {"commit": "", "branch": "", "started_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
+    try:
+        commit = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=ROOT, capture_output=True, text=True, timeout=15,
+        ).stdout.strip()
+        branch = subprocess.run(
+            ["git", "rev-parse", "--abbrev-ref", "HEAD"],
+            cwd=ROOT, capture_output=True, text=True, timeout=15,
+        ).stdout.strip()
+        meta["commit"] = commit
+        meta["branch"] = branch if branch and branch != "HEAD" else "dev"
+    except Exception:  # noqa: BLE001 - 无 git 环境照常跑，版本栏会写「未取到」
+        pass
+    (INTEGRATION / "tools" / "run_meta.json").write_text(
+        json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
+
 def run_pytest() -> int:
     """跑 pytest，留下 junit.xml 与覆盖率探针产物。"""
     step("[1/3] pytest + requests（含端点覆盖率探针）")
@@ -67,6 +93,11 @@ def run_pytest() -> int:
         "-m",
         "pytest",
         "integration_test/scripts",
+        # 苏雪燕负责的业务断言/并发/链路 12 项不在本人的 193 项统计口径内，
+        # 单独执行（test_it_business / concurrency / pipeline），避免报告数字混淆
+        "--ignore=integration_test/scripts/test_it_business.py",
+        "--ignore=integration_test/scripts/test_it_concurrency.py",
+        "--ignore=integration_test/scripts/test_it_pipeline.py",
         "-q",
         "--no-header",
         f"--junitxml={INTEGRATION / 'junit.xml'}",
@@ -93,6 +124,7 @@ def run_reports() -> int:
 
 
 def main() -> int:
+    write_run_meta()
     pytest_code = run_pytest()
     newman_code = run_newman()
     # 即使有用例失败也继续生成报告：报告里会如实写出失败数，
