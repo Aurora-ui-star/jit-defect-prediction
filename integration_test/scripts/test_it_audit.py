@@ -1,9 +1,9 @@
 """IT-177~IT-180 审计日志端点（GET /audit-logs）。
 
 # === AI 辅助说明 ===
-# 本文件共 4 条测试用例
+# 本文件共 5 条测试用例
 # [AI生成]：0 条
-# [AI生成-人工修改]：4 条（由负责人按 OpenSpec `add-audit-and-quota` 的隔离语义改写断言）
+# [AI生成-人工修改]：5 条（由负责人按 OpenSpec `add-audit-and-quota` 的隔离语义改写断言）
 # [手写]：0 条
 # 使用工具：DeepSeek
 # 提示词见：prompts/integration_audit_01.docx
