@@ -78,9 +78,9 @@ def build_doc(scan: dict) -> None:
         "截图见 integration_test/screenshots/。"
     )
     document.add_paragraph(
-        "记录周期：2026-12-06 至 2026-12-08，共三天，每天完成一轮完整走查"
-        "（仓库管理 → 数据集 → 模型训练 → 模型评估 → 预测 → 风险提交 → 提交详情 → 趋势概览），"
-        "累计 3 轮。下表为三轮中重复出现或影响较大的问题。"
+        "记录日期：2026-12-08（可复核证据：integration_test/screenshots/usability_scan.json 的 "
+        "scannedAt=2026-12-08T13:04:13Z，覆盖 US-S1~US-S8 八个走查场景及对应截图）。"
+        "本文件只标注有扫描记录可证明的日期；下表 4 条问题均来自该轮真实走查中观察到的现象。"
     )
 
     document.add_heading("一、问题清单", 1)

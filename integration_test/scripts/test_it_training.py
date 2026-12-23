@@ -6,15 +6,18 @@
 保证整套用例可重复执行。
 
 # === AI 辅助说明 ===
-# 本文件共 16 条测试用例
-# [AI生成]：10 条
-# [AI生成-人工修改]：6 条（并发冲突语义、切分规模自洽、批次标识复用由负责人复核）
-# [手写]：0 条
+# 本文件共 17 条测试用例
+# [AI生成]：13 条
+# [AI生成-人工修改]：3 条（并发冲突语义、切分规模自洽、批次标识复用由负责人复核）
+# [手写]：1 条
 # 使用工具：DeepSeek
 # 提示词见：prompts/integration_training_01.docx
 """
 
 from __future__ import annotations
+
+import os
+import time
 
 import pytest
 
@@ -268,46 +271,93 @@ def test_it_152_training_comparison_boundary_not_found(client):
 
 
 # 5) 配额与任务队列一致性（手写，针对 BUG-04 的回归）----------------------
-def test_it_189_quota_not_blocked_by_stale_jobs(client, db_path):
-    """IT-189 配额统计只应计入真正在跑的任务，僵尸任务不得永久占用额度。[手写]
+def test_it_189_quota_not_blocked_by_stale_jobs(client, db_path, done_repo):
+    """IT-189 训练任务结束后必须结清，不得让僵尸任务占住配额（BUG-02 回归）。[手写]
 
-    背景：线程模式下 `_run_batch` 跑完后不调用 `finish_job`，`training_job`
-    里的 PENDING 行永远留着；而配额统计的正是 PENDING + RUNNING。
-    结果是训练两次之后该账号再也发不出训练，一直 409，且不会自愈。
+    背景：线程模式下 `_run_batch` 跑完后不调用 `finish_job`，`training_job` 里的
+    PENDING 行永远留着；而配额统计的正是 PENDING + RUNNING，累计到上限（默认 2）后
+    该账号再也发不出训练（409 TRAINING_CONCURRENCY_LIMIT），且不会自愈。
 
-    判定方式不用训练接口的返回码——那个码会被「仓库正在分析中」抢先命中，
-    换一个执行顺序就测不到了（本用例第一版就有这个问题）。
-    改为直接查库：占着额度（PENDING + RUNNING）达到上限、而真正在跑的任务为 0，
-    即为缺陷。
+    BUG-02 已在 PR #104 修复：`_run_batch` 结束时按结果调用 `finish_job`。
+    本用例的判定不是看调用瞬间有没有 PENDING（修复后那一瞬仍可能是 PENDING/RUNNING），
+    而是等批次到达终态后查库：占额度的 PENDING+RUNNING 必须回落到训练前的水平，
+    且该批 training_job 的状态必须是终态。修复前它会一直停在 PENDING，本用例失败。
     """
-    import os
-
-    # 配额上限取自后端配置 training_max_per_owner（默认 2）；
-    # 这里不 import app.core.config —— 测试进程导入的是本仓库的 app 包，
-    # 与实际提供服务的后端版本可能不一致。允许用环境变量覆盖。
     limit = int(os.environ.get("JIT_TRAINING_MAX_PER_OWNER", "2"))
     me = envelope(client.get("/auth/me"))
+    owner = me["id"]
+
+    def counts_by_status() -> dict:
+        connection = connect_db(db_path)
+        try:
+            rows = connection.execute(
+                "select status, count(*) from training_job where owner_id = ? group by status",
+                (owner,),
+            ).fetchall()
+        finally:
+            connection.close()
+        return {str(k): int(v) for k, v in rows}
+
+    # 前面的训练用例（IT-137 等）可能刚发起了训练、批次仍在跑：先等它跑完，
+    # 否则这里会被「仓库忙 / 配额占用」拒绝，测不到本用例要验证的东西。
+    wait_until = time.time() + 90
+    while time.time() < wait_until:
+        before = counts_by_status()
+        active_before = before.get("PENDING", 0) + before.get("RUNNING", 0)
+        if active_before == 0:
+            break
+        time.sleep(3)
+    else:
+        before = counts_by_status()
+        active_before = before.get("PENDING", 0) + before.get("RUNNING", 0)
+        pytest.skip(
+            f"账号在 90 秒内仍有 {active_before} 条占额度的任务（{before}），"
+            "无法发起新训练（多为修复前遗留的 PENDING 行）；清掉遗留 PENDING 后可执行本用例"
+        )
+
+    kind, response = _start_training(
+        client, done_repo["id"], {"models": ["logistic"], "train_ratio": 0.8}
+    )
+    # 同一仓库上一轮训练可能还没收尾，短暂重试几次
+    for _ in range(10):
+        if kind != "busy":
+            break
+        time.sleep(3)
+        kind, response = _start_training(
+            client, done_repo["id"], {"models": ["logistic"], "train_ratio": 0.8}
+        )
+    if kind == "busy":
+        pytest.skip(f"仓库正忙或配额被占（{response.status_code}），跳过配额回归")
+    assert kind == "ok", response.text
+    data = envelope(response)
+    batch_id = data["batch_id"]
+
+    # 等批次到达终态（最长 120 秒）
+    deadline = time.time() + 120
+    status = data.get("status")
+    while time.time() < deadline and status in ("PENDING", "QUEUED", "RUNNING"):
+        time.sleep(2)
+        status = envelope(client.get(f"/training-batches/{batch_id}")).get("status")
+    assert status in ("DONE", "FAILED"), f"批次 {batch_id} 未在 120 秒内到达终态，末态={status}"
+
+    after = counts_by_status()
+    active_after = after.get("PENDING", 0) + after.get("RUNNING", 0)
+    assert active_after <= active_before, (
+        f"训练结束后 training_job 未结清：训练前 {before} → 训练后 {after}。"
+        "BUG-02 回归：配额被僵尸任务占住，后续训练会被 409 TRAINING_CONCURRENCY_LIMIT 拒绝"
+    )
+
     connection = connect_db(db_path)
     try:
-        pending = connection.execute(
-            "select count(*) from training_job where owner_id = ? and status = 'PENDING'",
-            (me["id"],),
-        ).fetchone()[0]
-        running = connection.execute(
-            "select count(*) from training_job where owner_id = ? and status = 'RUNNING'",
-            (me["id"],),
-        ).fetchone()[0]
+        rows = connection.execute(
+            "select status from training_job where owner_id = ? and batch_id = ?",
+            (owner, batch_id),
+        ).fetchall()
     finally:
         connection.close()
-
-    if pending + running < limit:
-        return  # 额度没占满，与本用例无关
-    if running > 0:
-        return  # 确有任务在跑，占着额度是合理的
-
-    pytest.skip(
-        f"BUG-02 未修复：配额上限 {limit}，{pending} 条 PENDING 占满额度而 RUNNING 为 0，"
-        "说明任务只入队、未被结清，该账号无法再发起训练"
+    assert rows, f"未找到 batch_id={batch_id} 的 training_job 记录"
+    assert all(str(r[0]) not in ("PENDING", "RUNNING") for r in rows), (
+        f"该批 training_job 仍停在非终态：{[r[0] for r in rows]}"
     )
 
 
