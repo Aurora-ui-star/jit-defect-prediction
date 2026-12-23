@@ -87,6 +87,7 @@ def _parse(content: str) -> list[list[str]]:
 
 def test_parse_feature_set_accepts_both_values() -> None:
     assert parse_feature_set("kamei14") is FeatureSet.KAMEI14
+    assert parse_feature_set("semantic") is FeatureSet.SEMANTIC
     assert parse_feature_set("kamei14+semantic") is FeatureSet.KAMEI14_SEMANTIC
 
 
@@ -106,7 +107,15 @@ def test_build_header_column_order_is_a_contract() -> None:
 def test_build_header_appends_semantic_columns() -> None:
     header = build_header(FeatureSet.KAMEI14_SEMANTIC, semantic_dim=3)
 
-    assert header[-3:] == ["semantic_0", "semantic_1", "semantic_2"]
+    assert header[-4:] == ["s0", "s1", "s2", FEATURE_SET_COLUMN]
+
+
+def test_build_header_semantic_only_has_no_expert_columns() -> None:
+    header = build_header(FeatureSet.SEMANTIC, semantic_dim=2)
+
+    assert header[: len(META_COLUMNS)] == list(META_COLUMNS)
+    assert header[len(META_COLUMNS) : -1] == ["s0", "s1"]
+    assert header[-1] == FEATURE_SET_COLUMN
 
 
 def test_export_kamei14_content_matches_feature_set(session: Session) -> None:
@@ -152,14 +161,36 @@ def test_export_semantic_appends_vector_columns(session: Session) -> None:
     _feature(
         session,
         commit,
-        feature_set=FeatureSet.KAMEI14_SEMANTIC,
+        feature_set=FeatureSet.SEMANTIC,
         semantic_vector=[0.125, -0.5],
+    )
+
+    rows = _parse(export_samples(session, repository, FeatureSet.SEMANTIC).content)
+
+    assert rows[0][-3:] == ["s0", "s1", FEATURE_SET_COLUMN]
+    assert rows[1][-3:] == ["0.125000", "-0.500000", "semantic"]
+    assert len(rows[0]) == len(META_COLUMNS) + 2 + 1
+
+
+def test_export_combined_keeps_expert_and_semantic_columns(session: Session) -> None:
+    repository = _repository(session)
+    commit = _commit(session, repository, "d1" * 20)
+    _feature(
+        session,
+        commit,
+        feature_set=FeatureSet.KAMEI14_SEMANTIC,
+        semantic_vector=[0.25, 0.75],
     )
 
     rows = _parse(export_samples(session, repository, FeatureSet.KAMEI14_SEMANTIC).content)
 
-    assert rows[0][-2:] == ["semantic_0", "semantic_1"]
-    assert rows[1][-2:] == ["0.125000", "-0.500000"]
+    header = rows[0]
+    record = dict(zip(header, rows[1], strict=True))
+    assert "f1_ns" in header and "s0" in header and "s1" in header
+    assert header[-3:] == ["s0", "s1", FEATURE_SET_COLUMN]
+    assert record["f1_ns"] == "2"
+    assert record["s0"] == "0.250000"
+    assert record["feature_set"] == "kamei14+semantic"
 
 
 def test_export_semantic_pads_missing_dimension(session: Session) -> None:
@@ -168,16 +199,16 @@ def test_export_semantic_pads_missing_dimension(session: Session) -> None:
     _feature(
         session,
         full,
-        feature_set=FeatureSet.KAMEI14_SEMANTIC,
+        feature_set=FeatureSet.SEMANTIC,
         semantic_vector=[0.1, 0.2, 0.3],
     )
     shorter = _commit(session, repository, "f" * 40)
-    _feature(session, shorter, feature_set=FeatureSet.KAMEI14_SEMANTIC, semantic_vector=[0.9])
+    _feature(session, shorter, feature_set=FeatureSet.SEMANTIC, semantic_vector=[0.9])
 
-    rows = _parse(export_samples(session, repository, FeatureSet.KAMEI14_SEMANTIC).content)
+    rows = _parse(export_samples(session, repository, FeatureSet.SEMANTIC).content)
 
     assert len(rows[0]) == len(rows[1]) == len(rows[2])
-    assert rows[2][-2:] == ["", ""]
+    assert rows[2][-4:] == ["0.900000", "", "", "semantic"]
 
 
 def test_export_orders_rows_by_commit_time(session: Session) -> None:

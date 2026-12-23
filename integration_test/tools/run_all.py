@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from datetime import datetime
@@ -123,7 +124,24 @@ def run_reports() -> int:
     return subprocess.run(cmd, cwd=ROOT).returncode
 
 
+def _load_backend_env() -> None:
+    """读取 backend/.env，让 newman 复用后端数据库与测试账号配置。"""
+    env_file = ROOT / "backend" / ".env"
+    if not env_file.is_file():
+        return
+    for raw in env_file.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        if key and key not in os.environ:
+            os.environ[key] = value
+
+
 def main() -> int:
+    _load_backend_env()
     write_run_meta()
     pytest_code = run_pytest()
     newman_code = run_newman()

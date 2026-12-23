@@ -67,6 +67,10 @@ export interface Repository {
   commits: number;
   /** 该仓库被评为高风险的提交数（由 API-02 附带返回，非 repository 表字段） */
   high_risk_commits: number;
+  /** 是否跳过 SZZ 缺陷标注（只解析与提特征，不打标签） */
+  skip_labeling?: boolean;
+  /** 该仓库已有缺陷标签（非空）的提交数（由 API-02 附带返回） */
+  labeled_commits?: number;
   created_at: string;
   last_analyzed_at: string | null;
   /** 当前阶段；只在 status 为 RUNNING 时有值，终态为 null */
@@ -110,6 +114,8 @@ export interface CreateRepositoryRequest {
    * 省略或空数组时后端按 kamei14 处理，保持对老调用方的兼容。
    */
   feature_sets?: string[];
+  /** 跳过 SZZ 缺陷标注；不传时新建默认 false、已有仓库保留原设置 */
+  skip_labeling?: boolean;
 }
 
 /** API-04 中的单条风险因素（由后端把 top_factors 的 JSON 转为带说明的列表）。 */
@@ -141,6 +147,10 @@ export interface CommitDetail {
   risk_probability: number;
   risk_level: RiskLevel;
   features: Record<string, number | string | boolean | null>;
+  /** 该提交本次审查所用模型的特征集口径 */
+  feature_set?: string;
+  /** 语义特征集下的 768 维代码语义向量（仅使用语义特征时返回） */
+  semantic_vector?: number[] | null;
   top_factors: RiskFactor[];
   /** 高风险提交的修复建议（任务 7.14）；低风险提交为空数组 */
   fix_suggestions?: FixSuggestion[];

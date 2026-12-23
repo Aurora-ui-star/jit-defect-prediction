@@ -34,6 +34,13 @@ def test_create_repository_envelope_shape(client) -> None:
     assert body["message"] == "ok"
 
 
+def test_create_repository_rejects_non_github(client) -> None:
+    """非 GitHub 地址直接拒绝，不入库（BUG-012）。"""
+    response = _create(client, url="https://gitlab.com/group/project")
+    assert response.status_code == 400
+    assert response.json()["code"] == "INVALID_URL"
+
+
 def test_create_repository_invalid_url(client) -> None:
     response = _create(client, url="not-a-url")
 
@@ -233,3 +240,85 @@ def test_resubmit_updates_feature_sets(client) -> None:
     # 复用同一条记录（地址唯一），但特征集要跟着改
     assert second["data"]["id"] == first["data"]["id"]
     assert second["data"]["feature_sets"] == ["kamei14+semantic"]
+
+
+def test_resubmit_without_feature_sets_keeps_setting(client) -> None:
+    """同步/重连没带 feature_sets 时保留仓库已有选择，不能被默认值覆盖。"""
+    first = _create(client, feature_sets=["kamei14+semantic"]).json()
+    assert first["data"]["feature_sets"] == ["kamei14+semantic"]
+
+    second = _create(client).json()
+    assert second["data"]["id"] == first["data"]["id"]
+    assert second["data"]["feature_sets"] == ["kamei14+semantic"]
+
+
+def test_resubmit_with_semantic_only_keeps_setting(client) -> None:
+    first = _create(client, feature_sets=["semantic"]).json()
+    assert first["data"]["feature_sets"] == ["semantic"]
+
+    second = _create(client).json()
+    assert second["data"]["id"] == first["data"]["id"]
+    assert second["data"]["feature_sets"] == ["semantic"]
+
+
+# ---- 跳过 SZZ 缺陷标注 ----
+
+
+def test_create_repository_defaults_skip_labeling_false(client) -> None:
+    body = _create(client).json()
+    assert body["data"]["skip_labeling"] is False
+
+
+def test_create_repository_stores_skip_labeling(client) -> None:
+    body = _create(client, skip_labeling=True).json()
+    assert body["data"]["skip_labeling"] is True
+
+
+def test_resubmit_without_skip_labeling_keeps_setting(client) -> None:
+    first = _create(client, skip_labeling=True).json()
+    assert first["data"]["skip_labeling"] is True
+
+    second = _create(client).json()
+    assert second["data"]["id"] == first["data"]["id"]
+    assert second["data"]["skip_labeling"] is True
+
+    third = _create(client, skip_labeling=False)
+    assert third.json()["data"]["skip_labeling"] is False
+
+
+def test_list_and_detail_return_labeled_commits(client, session) -> None:
+    from datetime import datetime
+
+    from app.models.commit import Commit
+    from app.models.repository import Repository
+
+    created = _create(client, skip_labeling=True).json()["data"]
+    repository = session.get(Repository, created["id"])
+    session.add_all(
+        [
+            Commit(
+                repository_id=repository.id, commit_hash="a" * 40, committed_at=datetime(2026, 1, 1)
+            ),
+            Commit(
+                repository_id=repository.id,
+                commit_hash="b" * 40,
+                committed_at=datetime(2026, 1, 2),
+                is_defect_introducing=False,
+            ),
+            Commit(
+                repository_id=repository.id,
+                commit_hash="c" * 40,
+                committed_at=datetime(2026, 1, 3),
+                is_defect_introducing=True,
+            ),
+        ]
+    )
+    session.commit()
+
+    listed = client.get("/api/v1/repositories").json()["data"]["items"][0]
+    assert listed["skip_labeling"] is True
+    assert listed["commits"] == 3
+    assert listed["labeled_commits"] == 2
+
+    detail = client.get(f"/api/v1/repositories/{created['id']}").json()["data"]
+    assert detail["labeled_commits"] == 2

@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 import pytest
 from sqlalchemy.orm import Session
 
@@ -33,15 +35,21 @@ def _run(
     test_scores: dict | None = None,
     f1: float | None = None,
     precision: float | None = None,
+    mcc: float | None = None,
+    evaluated_at: datetime | None = datetime(2026, 1, 1),
+    owner_id: int | None = None,
 ) -> ModelRun:
     run = ModelRun(
         name="logistic-test",
         model_type="logistic",
         feature_set="kamei14",
         repository_id=repository.id if repository else None,
+        owner_id=owner_id,
         test_scores=test_scores,
         f1=f1,
         precision=precision,
+        mcc=mcc,
+        evaluated_at=evaluated_at,
     )
     session.add(run)
     session.commit()
@@ -93,20 +101,65 @@ def test_threshold_change_is_visible_without_retraining(session: Session) -> Non
 
 
 def test_global_model_uses_default_threshold(session: Session) -> None:
-    """全局模型（repository_id 为空）使用全局默认阈值 0.5。"""
+    """全局模型（repository_id 为空）在账号没有任何仓库阈值时使用默认 0.5。"""
     run = _run(session, None, test_scores={"labels": LABELS, "scores": SCORES})
 
     assert threshold_for_run(session, run) == pytest.approx(0.5)
     assert metrics_for_run(session, run)["threshold"] == pytest.approx(0.5)
 
 
+def test_global_model_uses_account_threshold(session: Session) -> None:
+    """全局模型没有所属仓库，阈值取所属账号保存的阈值，而不是永远 0.5。"""
+    owner_id = 7
+    repository = Repository(
+        url="https://example.test/account-threshold",
+        owner_id=owner_id,
+        defect_threshold=0.65,
+    )
+    session.add(repository)
+    session.commit()
+    run = _run(
+        session,
+        None,
+        test_scores={"labels": LABELS, "scores": SCORES},
+        owner_id=owner_id,
+    )
+
+    assert threshold_for_run(session, run) == pytest.approx(0.65)
+    assert metrics_for_run(session, run)["threshold"] == pytest.approx(0.65)
+
+
+def test_unevaluated_run_reports_null_metrics(session: Session) -> None:
+    """未评估的模型不算指标：即使留存了测试集打分也返回全空。"""
+    run = _run(
+        session,
+        _repository(session, high=0.5),
+        test_scores={"labels": LABELS, "scores": SCORES},
+        evaluated_at=None,
+    )
+
+    assert metrics_for_run(session, run) == {
+        "f1": None,
+        "precision": None,
+        "recall": None,
+        "mcc": None,
+        "threshold": None,
+    }
+
+
 def test_legacy_run_without_scores_falls_back_to_stored_values(session: Session) -> None:
-    """历史记录没有测试集打分：返回存值，`recall` / `threshold` 为 None。"""
-    run = _run(session, _repository(session, high=0.5), f1=0.61, precision=0.55)
+    """已评估的历史记录没有测试集打分：返回存值，`recall` / `threshold` 为 None。"""
+    run = _run(session, _repository(session, high=0.5), f1=0.61, precision=0.55, mcc=0.44)
 
     metrics = metrics_for_run(session, run)
 
-    assert metrics == {"f1": 0.61, "precision": 0.55, "recall": None, "threshold": None}
+    assert metrics == {
+        "f1": 0.61,
+        "precision": 0.55,
+        "recall": None,
+        "mcc": 0.44,
+        "threshold": None,
+    }
 
 
 def test_malformed_scores_fall_back_instead_of_crashing(session: Session) -> None:

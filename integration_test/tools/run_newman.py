@@ -28,10 +28,58 @@ sys.path.insert(0, str(ROOT / "integration_test" / "tools"))
 
 import gen_postman  # noqa: E402 - 需要在 sys.path 调整后导入
 
-BASE_URL = "http://127.0.0.1:8000"
+BASE_URL = os.environ.get("IT_BASE_URL", "http://127.0.0.1:8000")
 API = "/api/v1"
 TIMEOUT = 120
 DB_PATH = ROOT / "backend" / "var" / "jit_it.db"
+
+
+def _database_url() -> str:
+    """取后端当前连接的数据库：优先环境变量，其次 backend/.env。"""
+    url = os.environ.get("JIT_DATABASE_URL")
+    if url:
+        return url
+    env_file = ROOT / "backend" / ".env"
+    if env_file.is_file():
+        for raw in env_file.read_text(encoding="utf-8").splitlines():
+            line = raw.strip()
+            if line.startswith("JIT_DATABASE_URL="):
+                value = line.split("=", 1)[1].strip().strip('"').strip("'")
+                if value:
+                    return value
+    return f"sqlite:///{DB_PATH.as_posix()}"
+
+
+def _insert_temp_model(name: str) -> str:
+    """插入临时模型行；数据层兼容 SQLite 与 MySQL。"""
+    url = _database_url()
+    if url.startswith("sqlite"):
+        connection = sqlite3.connect(DB_PATH)
+        try:
+            cursor = connection.execute(
+                "insert into model_run (name, model_type, is_active, status) "
+                "values (?, ?, 0, 'DONE')",
+                (name, "logistic"),
+            )
+            connection.commit()
+            return str(cursor.lastrowid)
+        finally:
+            connection.close()
+    from sqlalchemy import create_engine, text
+
+    engine = create_engine(url)
+    try:
+        with engine.begin() as connection:
+            result = connection.execute(
+                text(
+                    "insert into model_run (name, model_type, is_active, status) "
+                    "values (:name, :model_type, 0, 'DONE')"
+                ),
+                {"name": name, "model_type": "logistic"},
+            )
+            return str(result.lastrowid)
+    finally:
+        engine.dispose()
 
 
 def newman_executable() -> str:
@@ -73,7 +121,7 @@ def collect_context() -> dict:
         # 注册用例需要独立账号，避免与运行器登录账号冲突（409 USERNAME_TAKEN）
         "register_username": f"it_newman_reg_{stamp}",
         "register_password": f"ItNewmanReg!{stamp}",
-        "new_repo_url": f"https://example.com/it-fixture/newman-{stamp}.git",
+        "new_repo_url": f"https://github.com/it-fixture/newman-{stamp}.git",
         "new_dataset_name": f"it_newman_ds_{stamp}",
     }
 
@@ -94,14 +142,53 @@ def collect_context() -> dict:
             "请用 IT_USERNAME/IT_PASSWORD 指定一个已有样本仓库的账号。"
         )
         raise SystemExit(2)
-    done = next((r for r in repos if r["status"] == "DONE" and r["commits"] > 0), repos[0])
-    values["repo_id"] = str(done["id"])
-    values["repo_threshold"] = str(done["threshold"])
-
-    predictions = api("GET", f"/repositories/{done['id']}/predictions", token, params={"size": 1}).json()
-    item = predictions["data"]["items"][0]
-    values["commit_hash"] = item["commit_hash"]
-    values["model_run_id"] = str(predictions["data"]["model_run_id"])
+    candidates: list[tuple[int, int, dict, dict, dict]] = []
+    for candidate in repos:
+        if candidate["status"] != "DONE" or not candidate["commits"]:
+            continue
+        payload = api(
+            "GET",
+            f"/repositories/{candidate['id']}/predictions",
+            token,
+            params={"size": 1},
+        ).json()
+        items = (payload.get("data") or {}).get("items") or []
+        if not items:
+            continue
+        stats = api(
+            "GET",
+            f"/repositories/{candidate['id']}/sample-stats",
+            token,
+            params={"feature_set": "kamei14"},
+        ).json()
+        labeled = int(((stats.get("data") or {}).get("labeled")) or 0)
+        models_response = api(
+            "GET",
+            "/models",
+            token,
+            params={"repository_id": candidate["id"], "scope": "repo", "size": 1},
+        )
+        repo_models = 0
+        if models_response.status_code == 200:
+            repo_models = int(
+                ((models_response.json().get("data") or {}).get("total")) or 0
+            )
+        candidates.append((int(repo_models > 0), labeled, candidate, payload, items[0]))
+    if candidates:
+        # 优先选择有仓库模型且样本可训练的仓库，避免选到尾部正例不足的仓库
+        trained = [row for row in candidates if row[0] == 1]
+        pool = trained or candidates
+        _, labeled, done, predictions, item = max(pool, key=lambda row: row[1])
+        values["repo_id"] = str(done["id"])
+        values["repo_threshold"] = str(done.get("threshold", 0.5))
+        values["commit_hash"] = item["commit_hash"]
+        values["model_run_id"] = str(predictions["data"]["model_run_id"])
+    else:
+        print(
+            "该账号名下没有「已完成且有预测结果」的仓库，无法采集 newman 所需参数。"
+            "请用 IT_USERNAME/IT_PASSWORD 指定一个已有样本仓库的账号。"
+        )
+        raise SystemExit(2)
 
     models = api("GET", "/models", token).json()["data"]["items"]
     evaluated = next((m for m in models if m.get("evaluated_at")), models[0])
@@ -124,7 +211,7 @@ def collect_context() -> dict:
             "POST",
             "/repositories",
             token,
-            json={"url": f"https://example.com/it-fixture/newman-{key}-{stamp}.git"},
+            json={"url": f"https://github.com/it-fixture/newman-{key}-{stamp}.git"},
         )
         assert created.status_code in (200, 201), f"创建临时仓库失败：{created.text[:200]}"
         values[key] = str(created.json()["data"]["id"])
@@ -146,16 +233,7 @@ def collect_context() -> dict:
     values["temp_dataset_id"] = str(uploaded.json()["data"]["dataset"]["id"])
 
     # 临时模型：直接插入一行，供删除用例使用（不绕过接口断言，只准备数据）
-    connection = sqlite3.connect(DB_PATH)
-    try:
-        cursor = connection.execute(
-            "insert into model_run (name, model_type, is_active, status) values (?, ?, 0, 'DONE')",
-            (f"it-newman-dummy-{stamp}", "logistic"),
-        )
-        connection.commit()
-        values["temp_model_id"] = str(cursor.lastrowid)
-    finally:
-        connection.close()
+    values["temp_model_id"] = _insert_temp_model(f"it-newman-dummy-{stamp}")
 
     values["_model_snapshot"] = json.dumps([m["id"] for m in models])
     return values

@@ -1,0 +1,123 @@
+{
+  "create_semantic_repo": {
+    "id": 1,
+    "feature_sets": [
+      "semantic"
+    ]
+  },
+  "reuse_preserves_feature_sets": [
+    "semantic"
+  ],
+  "semantic_stats": {
+    "total": 2,
+    "labeled": 2,
+    "defects": 1,
+    "positive_rate": 0.5,
+    "duplicates": 1,
+    "missing": 0,
+    "inconsistent": 2,
+    "feature_set": "semantic",
+    "last_cleaning_at": null
+  },
+  "semantic_samples": [
+    {
+      "commit": "00000000",
+      "feature_set": "semantic",
+      "semantic_dim": 4,
+      "features_keys": [
+        "s0",
+        "s1",
+        "s2",
+        "s3"
+      ]
+    },
+    {
+      "commit": "00000000",
+      "feature_set": "semantic",
+      "semantic_dim": 4,
+      "features_keys": [
+        "s0",
+        "s1",
+        "s2",
+        "s3"
+      ]
+    }
+  ],
+  "semantic_distribution": {
+    "available": true,
+    "feature_set": "semantic",
+    "bins": [
+      {
+        "from": 0.1,
+        "to": 0.100000001,
+        "count": 2
+      }
+    ]
+  },
+  "semantic_export": {
+    "columns": [
+      "commit_hash",
+      "author",
+      "committed_at",
+      "is_defect_introducing",
+      "defect_type",
+      "s0",
+      "s1",
+      "s2",
+      "s3",
+      "feature_set"
+    ],
+    "rows": "2"
+  },
+  "semantic_clean": {
+    "steps": [
+      "dedupe"
+    ],
+    "feature_set": "semantic",
+    "before": {
+      "total": 2,
+      "labeled": 2,
+      "defects": 1,
+      "inconsistent": 2,
+      "feature_set": "semantic"
+    },
+    "after": {
+      "total": 1,
+      "labeled": 1,
+      "defects": 1,
+      "inconsistent": 1,
+      "feature_set": "semantic"
+    },
+    "executed_at": "2026-12-17T18:59:14"
+  },
+  "semantic_prediction": {
+    "model_feature_set": "semantic",
+    "predicted": 1,
+    "skipped": 0
+  },
+  "create_combo_repo": [
+    "kamei14",
+    "semantic"
+  ],
+  "combo_export": {
+    "columns_head": [
+      "commit_hash",
+      "author",
+      "committed_at",
+      "is_defect_introducing",
+      "defect_type",
+      "f1_ns",
+      "f2_nd",
+      "f3_nf"
+    ],
+    "columns_tail": [
+      "f12_rexp",
+      "f13_exp",
+      "f14_nuc",
+      "s0",
+      "s1",
+      "feature_set"
+    ]
+  },
+  "backend_python": "3.13.3"
+}

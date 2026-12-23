@@ -33,6 +33,10 @@ def build_engine(settings: Settings | None = None) -> Engine:
         # 按提交时间排序几百行就会报 1038「Out of sort memory」。这里把会话级缓冲抬到
         # 16 MB（默认值不动，只影响本应用连接），避免分析大仓库时整条管线失败。
         kwargs["connect_args"] = {"init_command": "SET SESSION sort_buffer_size = 16777216"}
+        # 多 worker 部署时每个进程各持一份连接池：放大池子上限，
+        # 避免 4 个 uvicorn worker × 默认 5 连接把并发压在连接等待上。
+        kwargs["pool_size"] = 10
+        kwargs["max_overflow"] = 20
     return create_engine(url, **kwargs)
 
 

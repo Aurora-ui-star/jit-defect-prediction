@@ -19,7 +19,14 @@ URL = "https://github.com/apache/activemq"
 
 def test_validate_url_accepts_https_and_normalizes() -> None:
     assert validate_url("  https://github.com/apache/activemq  ") == URL
-    assert validate_url("http://git.example.com/repo.git") == "http://git.example.com/repo.git"
+    assert validate_url("http://github.com/repo.git") == "http://github.com/repo.git"
+
+
+def test_validate_url_rejects_non_github_host() -> None:
+    """只接受 GitHub，GitLab 等主机名按 INVALID_URL 拒绝（BUG-012）。"""
+    with pytest.raises(ApiError) as excinfo:
+        validate_url("https://gitlab.com/group/project")
+    assert excinfo.value.code == ErrorCode.INVALID_URL
 
 
 @pytest.mark.parametrize(

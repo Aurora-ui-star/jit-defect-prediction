@@ -56,11 +56,6 @@ class Settings(BaseSettings):
     training_max_per_owner: int = 2
     #: 全库允许同时跑的批次数；超过返回 409，避免把机器压死。
     training_max_concurrent: int = 4
-    #: 每账号配额（数量口径）：仓库 / 数据集 / 模型。
-    quota_max_repositories: int = 20
-    quota_max_datasets: int = 20
-    quota_max_models: int = 200
-
     #: 启动时清理没有对应模型记录的孤儿 `.pkl` 产物（B8）。
     #:
     #: 默认关闭：删除是破坏性操作，「库为空 / 连错库 / 目录配错」时无法区分

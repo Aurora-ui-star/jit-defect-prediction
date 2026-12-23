@@ -1056,6 +1056,16 @@
   font-size: 12px;
 }
 
+/* 模型列表上方的批量操作条：批量评估当前勾选的模型 */
+.model-batch-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  font-size: 12px;
+}
+
 /* ---- 分析状态列的全流程进度 ----
    和上面那根解析进度条分工不同：解析进度只覆盖离线任务，
    全流程进度回答「这个仓库离能审查风险还差什么」。

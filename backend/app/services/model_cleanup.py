@@ -1,13 +1,14 @@
 """模型保留策略：模型列表不能随训练次数无限增长。
 
-每个「作用域（仓库 / 全局 / 数据集）+ 算法 + 特征集」只保留三份：
+每个「账号 + 作用域（仓库 / 全局 / 数据集）+ 算法 + 特征集」只保留三份：
+模型按所有者隔离，不能因为一个账号训练得多就把别的账号的模型清掉。
 
 1. 当前默认模型（``is_active``），用户手动指定的优先；
 2. 最近一批里 AUC 最高的（通常是新的候选）；
 3. 历史 AUC 最高的（老基线，便于回归对比）。
 
-其余记录连同 ``.pkl`` 产物一起删除；预测记录先显式删除，因为 SQLite 默认不启用
-外键级联，留着会变成孤儿行。
+其余记录标记软删除（``deleted_at``）并连同 ``.pkl`` 产物一起清理；预测记录先显式
+删除，因为 SQLite 默认不启用外键级联，留着会变成孤儿行。
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ KEEP_PER_GROUP = 3
 def _group_key(model: ModelRun) -> tuple:
     """同一分组内的模型互为替代品，组外互不影响。"""
     return (
+        model.owner_id,
         scope_of(model),
         model.repository_id,
         dataset_key_of(model),
@@ -41,7 +43,7 @@ def _group_key(model: ModelRun) -> tuple:
 
 
 def _discard(session: Session, model: ModelRun) -> Path:
-    """删掉数据库记录，返回待清理的产物路径。
+    """标记删除模型记录，返回待清理的产物路径。
 
     文件删除放到事务提交之后：否则数据库回滚了、文件却已经没了，模型变成半残。
     """

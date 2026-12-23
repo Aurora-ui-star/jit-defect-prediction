@@ -28,6 +28,7 @@ from app.models.feature_vector import FeatureVector
 from app.models.model_run import ModelRun
 from app.models.prediction import Prediction
 from app.models.repository import Repository
+from app.services.model_scope import SCOPE_DATASET, dataset_key_of, scope_of
 
 ARTIFACT_SUFFIX = ".pkl"
 
@@ -52,7 +53,11 @@ def _pick_successor(session: Session, removed: ModelRun) -> ModelRun | None:
     预测口径（比如删掉逻辑回归后跳去用 Transformer），用户难以察觉。
     同组里没有别的模型时返回 None，表示这个作用域暂时没有生效模型。
     """
-    stmt = select(ModelRun).where(ModelRun.id != removed.id)
+    # 已删除的模型不参与接替；作用域必须一致（数据集模型与全局模型同为
+    # repository_id=NULL，但用途不同，不能互相接替）
+    stmt = select(ModelRun).where(ModelRun.id != removed.id, ModelRun.deleted_at.is_(None))
+    scope = scope_of(removed)
+    dataset_key = dataset_key_of(removed)
     if removed.repository_id is None:
         stmt = stmt.where(ModelRun.repository_id.is_(None))
     else:
@@ -61,7 +66,11 @@ def _pick_successor(session: Session, removed: ModelRun) -> ModelRun | None:
     group = [
         model
         for model in session.scalars(stmt)
-        if model.model_type == removed.model_type and model.feature_set == removed.feature_set
+        if scope_of(model) == scope
+        and (scope != SCOPE_DATASET or dataset_key_of(model) == dataset_key)
+        and (removed.repository_id is not None or model.owner_id == removed.owner_id)
+        and model.model_type == removed.model_type
+        and model.feature_set == removed.feature_set
     ]
     if not group:
         return None

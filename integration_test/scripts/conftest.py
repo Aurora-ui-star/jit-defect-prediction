@@ -295,14 +295,54 @@ def db_path() -> str:
 
 @pytest.fixture(scope="session")
 def done_repo(client: ApiClient) -> dict:
-    """挑一个已完成分析且有提交的仓库，作为只读样本。"""
+    """挑一个已完成分析、有提交且有预测结果的仓库，作为只读样本。
+
+    预测/解释/风险类用例都依赖预测结果；仅按 status=DONE + commits>0
+    选仓库会选到未生成预测的仓库（租户隔离后尤其明显），导致大量 409。
+    """
     response = client.get("/repositories", params={"page": 1, "size": 50})
     assert response.status_code == 200, response.text
     items = envelope(response)["items"]
-    for item in items:
-        if item.get("status") == "DONE" and int(item.get("commits") or 0) > 0:
-            return item
-    pytest.skip("当前库中没有已完成且有提交的仓库，依赖真实数据的用例跳过")
+    candidates = [
+        item
+        for item in items
+        if item.get("status") == "DONE" and int(item.get("commits") or 0) > 0
+    ]
+    with_prediction: list[tuple[int, int, dict]] = []
+    fallback: list[dict] = []
+    for item in candidates:
+        predict = client.get(
+            f"/repositories/{item['id']}/predictions", params={"page": 1, "size": 1}
+        )
+        if predict.status_code != 200:
+            continue
+        data = predict.json().get("data") or {}
+        if not data.get("items"):
+            continue
+        fallback.append(item)
+        stats = client.get(
+            f"/repositories/{item['id']}/sample-stats", params={"feature_set": "kamei14"}
+        )
+        labeled = 0
+        if stats.status_code == 200:
+            labeled = int((stats.json().get("data") or {}).get("labeled") or 0)
+        models_response = client.get(
+            "/models",
+            params={"repository_id": item["id"], "scope": "repo", "size": 1},
+        )
+        repo_models = 0
+        if models_response.status_code == 200:
+            repo_models = int(
+                ((models_response.json().get("data") or {}).get("total")) or 0
+            )
+        with_prediction.append((int(repo_models > 0), labeled, item))
+    if with_prediction:
+        # 优先选已训练过仓库模型的仓库：说明它的样本可训练且分层正例足够，
+        # 避免选到「有大量标注但时间切分尾部正例不足」的仓库导致训练用例 422。
+        trained = [pair for pair in with_prediction if pair[0] == 1]
+        pool = trained or with_prediction
+        return max(pool, key=lambda pair: pair[1])[2]
+    pytest.skip("当前库中没有已完成且有预测结果的仓库，依赖真实数据的用例跳过")
 
 
 @pytest.fixture(scope="session")
@@ -312,10 +352,32 @@ def sample_commit(client: ApiClient, done_repo: dict) -> dict:
         f"/repositories/{done_repo['id']}/predictions", params={"page": 1, "size": 1}
     )
     assert response.status_code == 200, response.text
-    items = envelope(response)["items"]
+    data = envelope(response)
+    items = data["items"]
     if not items:
         pytest.skip("该仓库尚无预测结果，跳过依赖预测数据的用例")
-    return items[0]
+    item = dict(items[0])
+    item.setdefault("model_run_id", data.get("model_run_id"))
+    return item
+
+
+@pytest.fixture(scope="session")
+def kamei_model_id(client: ApiClient, done_repo: dict) -> int:
+    """取一个 Kamei 14 维仓库模型，供只支持 14 维特征的 CSV 预测用例使用。"""
+    response = client.get(
+        "/models",
+        params={
+            "repository_id": done_repo["id"],
+            "scope": "repo",
+            "feature_set": "kamei14",
+            "size": 50,
+        },
+    )
+    assert response.status_code == 200, response.text
+    items = envelope(response)["items"]
+    if not items:
+        pytest.skip("当前仓库没有 Kamei 14 维模型，跳过 CSV 预测用例")
+    return int(items[0]["id"])
 
 
 @pytest.fixture()
@@ -323,7 +385,7 @@ def temp_repo(client: ApiClient):
     """按需创建临时仓库并在用例结束后删除，保证不残留数据。"""
     created_ids: list[int] = []
 
-    def factory(url: str = "https://example.com/it-fixture/not-a-repo.git", **overrides):
+    def factory(url: str = "https://github.com/it-fixture/not-a-repo.git", **overrides):
         payload = {"url": url}
         payload.update(overrides)
         response = client.post("/repositories", json=payload)

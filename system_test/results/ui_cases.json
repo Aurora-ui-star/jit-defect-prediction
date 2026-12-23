@@ -1,0 +1,34 @@
+[
+  {
+    "id": "ST-049",
+    "actual": "专家走查（T1）：演示仓库 #4 pallets/click 已预置分析与预测，依次完成仓库管理→数据集→模型训练→模型评估与管理→预测→风险提交 6 个页面，完成率 100%，主流程总耗时 9.35 s（界面切换与数据就绪，不含克隆/分析/训练/预测等待）。",
+    "result": "通过",
+    "evidence": "system_test/usability/walkthrough_result.json；system_test/usability/screenshots/00~08"
+  },
+  {
+    "id": "ST-050",
+    "actual": "专家问卷（T1）：12 题量表总体均分 4.08，四维度均分 可理解性 3.67 / 操作效率 4.33 / 错误提示 4.00 / 视觉一致性 4.33，无维度低于 3.0；开放题 3 条主要意见为评估页列多需横滚、建议固定关键列、保留风险详情解释闭环。",
+    "result": "通过",
+    "evidence": "system_test/usability/questionnaire_result.xlsx；system_test/usability/usability_summary.json"
+  },
+  {
+    "id": "ST-051",
+    "actual": "界面实测：仓库训练显示「仓库 + 特征集 + 训练集比例」；切「全局模型训练」后仓库下拉消失、改为「样本来源（可多选仓库）」；切「公开数据集训练」后改为「数据集」下拉与未导入提示，无残留旧字段。证据：system_test/screenshots/ui/ST-051-global.png、ST-051-dataset.png",
+    "result": "通过"
+  },
+  {
+    "id": "ST-052",
+    "actual": "界面实测：风险列表整頁刷新前后徽标一致（本仓库模型 · 逻辑回归 #18 · kamei14），未回退旧模型或空值。证据：ST-052-before-reload.png、ST-052-after-reload.png",
+    "result": "通过"
+  },
+  {
+    "id": "ST-053",
+    "actual": "界面实测：提交 1960dab 定位表首行为 NOTICE 第 27 行（高可疑），源码证据区第 27 行以删除/新增两种高亮标出，行号一致。证据：ST-053-source-highlight.png",
+    "result": "通过"
+  },
+  {
+    "id": "ST-054",
+    "actual": "界面实测：特征切到「LA · 新增代码行数」后，同一图同时渲染「清洗前（2671 条）」与「清洗后（2671 条）」两组柱状，图例与坐标轴正常。证据：ST-054-distribution-LT.png、ST-054-distribution-LA.png",
+    "result": "通过"
+  }
+]

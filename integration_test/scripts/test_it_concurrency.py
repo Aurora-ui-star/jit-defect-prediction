@@ -151,7 +151,7 @@ def test_it_c03_concurrent_training_only_one_batch(backend, auth, seeded) -> Non
         barrier.wait(timeout=10)
         response = requests.post(
             f"{backend['base_url']}/api/v1/repositories/{seeded['repository_id']}/train",
-            json={"models": ["logistic"], "train_ratio": 0.8},
+            json={"models": ["dnn"], "train_ratio": 0.8, "epochs": 200},
             headers=auth,
             timeout=30,
         )

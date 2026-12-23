@@ -92,7 +92,7 @@ def test_it_036_repositories_create_boundary_max_commits(client, max_commits):
     """IT-036 创建仓库：max_commits 出界（99 / 10001）返回 400，边界内（100）允许。[AI生成-人工修改]"""
     out_of_range = client.post(
         "/repositories",
-        json={"url": "https://example.com/it-fixture/boundary.git", "max_commits": max_commits},
+        json={"url": "https://github.com/it-fixture/boundary.git", "max_commits": max_commits},
     )
     api_error(out_of_range, 400, "MAX_COMMITS_OUT_OF_RANGE")
 

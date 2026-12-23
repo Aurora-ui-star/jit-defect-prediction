@@ -181,12 +181,12 @@ describe("RepositoryListPage —— 进度轮询（任务 8.1 的核心验收点
     // 首次加载：QUEUED，并注册了轮询
     expect(await screen.findByText("排队中")).toBeTruthy();
     expect(screen.getByText(/1 个解析中/)).toBeTruthy();
-    expect(callbacks).toHaveLength(1);
+    await waitFor(() => expect(callbacks).toHaveLength(1));
 
     // 触发一轮：RUNNING，仍继续轮询
     callbacks[0]();
     expect(await screen.findByText("解析中")).toBeTruthy();
-    expect(callbacks).toHaveLength(2);
+    await waitFor(() => expect(callbacks).toHaveLength(2));
 
     // 再触发一轮：DONE
     callbacks[1]();
@@ -347,6 +347,8 @@ describe("RepositoryListPage —— 接入表单", () => {
       max_commits: 500,
       // 特征集跟着接入表单一起提交，后端据此固定这个仓库的训练口径
       feature_sets: ["kamei14"],
+      // 未打开「跳过缺陷标注」时显式提交 false
+      skip_labeling: false,
     });
   });
 
@@ -368,6 +370,7 @@ describe("RepositoryListPage —— 接入表单", () => {
       url: "https://a.com/b",
       max_commits: undefined,
       feature_sets: ["kamei14"],
+      skip_labeling: false,
     });
   });
 
@@ -513,5 +516,60 @@ describe("RepositoryListPage —— 接入表单", () => {
     renderWithState(<RepositoryListPage />);
 
     expect(await screen.findByLabelText("2024 正例率 25.0%")).toBeTruthy();
+  });
+});
+
+describe("RepositoryListPage —— 特征集口径", () => {
+  it("仓库表格展示接入时选择的特征集", async () => {
+    stubFetch([
+      {
+        payload: page([
+          repo(1, "DONE", { feature_sets: ["kamei14", "semantic"] }),
+          repo(2, "DONE", { feature_sets: ["semantic"] }),
+          repo(3, "DONE"),
+        ]),
+      },
+    ]);
+    renderWithState(<RepositoryListPage />);
+
+    await screen.findByText("https://github.com/owner/repo1");
+    const first = screen.getByText("https://github.com/owner/repo1").closest("tr");
+    const second = screen.getByText("https://github.com/owner/repo2").closest("tr");
+    const third = screen.getByText("https://github.com/owner/repo3").closest("tr");
+    expect(within(first as HTMLElement).getByText("Kamei 14 维 / 代码语义")).toBeTruthy();
+    expect(within(second as HTMLElement).getByText("代码语义")).toBeTruthy();
+    // 缺失 feature_sets 的老仓库按默认的 kamei14 展示
+    expect(within(third as HTMLElement).getByText("Kamei 14 维")).toBeTruthy();
+  });
+
+  it("同步请求带上仓库当前特征集，不覆盖接入口径", async () => {
+    const calls = stubFetch([
+      {
+        payload: page([repo(1, "DONE", { feature_sets: ["kamei14", "semantic"] })]),
+      },
+      {
+        payload: envelope(
+          repo(1, "DONE", { feature_sets: ["kamei14", "semantic"] }),
+        ),
+      },
+      {
+        payload: page([repo(1, "DONE", { feature_sets: ["kamei14", "semantic"] })]),
+      },
+    ]);
+    renderWithState(<RepositoryListPage />);
+
+    await screen.findByText("https://github.com/owner/repo1");
+    fireEvent.click(screen.getByRole("button", { name: "同步" }));
+
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (call) =>
+            call.method === "POST" &&
+            (call.body as { feature_sets?: string[] } | undefined)?.feature_sets?.join(",") ===
+              "kamei14,semantic",
+        ),
+      ).toBe(true),
+    );
   });
 });

@@ -23,6 +23,7 @@ def _model(
     batch_id: str | None = None,
     active: bool = False,
     repository_id: int | None = None,
+    owner_id: int | None = None,
 ) -> ModelRun:
     model = ModelRun(
         name=name,
@@ -33,6 +34,7 @@ def _model(
         batch_id=batch_id,
         trained_at=trained_at,
         repository_id=repository_id,
+        owner_id=owner_id,
     )
     session.add(model)
     session.flush()
@@ -80,6 +82,27 @@ def test_prune_keeps_active_latest_and_best(session: Session, models_dir: Path) 
     assert artifacts[low.id].exists() is False
     assert artifacts[lower.id].exists() is False
     assert artifacts[history_best.id].exists() is True
+
+
+def test_prune_does_not_mix_owners_in_same_group(session: Session, models_dir: Path) -> None:
+    """同组模型按账号分开保留：账号 A 的模型再多也不能清掉账号 B 的模型。"""
+    base = datetime(2026, 11, 1, 8, 0, 0)
+    for index in range(4):
+        _model(
+            session,
+            name=f"owner1-{index}",
+            auc=0.6 + index * 0.05,
+            trained_at=base + timedelta(hours=index),
+            batch_id=f"b{index}",
+            owner_id=1,
+        )
+    other = _model(session, name="owner2", auc=0.7, trained_at=base, batch_id="b0", owner_id=2)
+
+    removed = prune_models(session)
+
+    assert removed == 3
+    kept = session.get(ModelRun, other.id)
+    assert kept is not None and kept.deleted_at is None
 
 
 def test_prune_leaves_small_groups_alone(session: Session, models_dir: Path) -> None:

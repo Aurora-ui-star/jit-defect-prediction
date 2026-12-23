@@ -17,11 +17,12 @@
 from __future__ import annotations
 
 import os
-import sqlite3
+import time
 
 import pytest
 
 from conftest import api_error, envelope, validation_error
+from test_support.db_compat import connect_db
 
 BUSY_CODE = "REPO_ALREADY_ANALYZING"
 #: 同一账号同时跑的批次数有上限（默认 2），超出返回 409。
@@ -31,7 +32,7 @@ QUOTA_CODE = "TRAINING_CONCURRENCY_LIMIT"
 
 def _existing_batch_id(db_path: str) -> str:
     """从测试库取一个真实批次标识（model_run.batch_id），避免依赖新发起的训练。"""
-    connection = sqlite3.connect(db_path)
+    connection = connect_db(db_path)
     try:
         row = connection.execute(
             "select batch_id from model_run where batch_id is not null and batch_id != '' "
@@ -45,7 +46,7 @@ def _existing_batch_id(db_path: str) -> str:
 
 def _existing_comparison_id(db_path: str) -> str:
     """从 `cmp-<id>-expert` 形式的批次里还原对比编号。"""
-    connection = sqlite3.connect(db_path)
+    connection = connect_db(db_path)
     try:
         row = connection.execute(
             "select batch_id from model_run where batch_id like 'cmp-%-expert' limit 1"
@@ -282,14 +283,12 @@ def test_it_189_quota_not_blocked_by_stale_jobs(client, db_path, done_repo):
     而是等批次到达终态后查库：占额度的 PENDING+RUNNING 必须回落到训练前的水平，
     且该批 training_job 的状态必须是终态。修复前它会一直停在 PENDING，本用例失败。
     """
-    import time
-
     limit = int(os.environ.get("JIT_TRAINING_MAX_PER_OWNER", "2"))
     me = envelope(client.get("/auth/me"))
     owner = me["id"]
 
     def counts_by_status() -> dict:
-        connection = sqlite3.connect(db_path)
+        connection = connect_db(db_path)
         try:
             rows = connection.execute(
                 "select status, count(*) from training_job where owner_id = ? group by status",
@@ -348,7 +347,7 @@ def test_it_189_quota_not_blocked_by_stale_jobs(client, db_path, done_repo):
         "BUG-02 回归：配额被僵尸任务占住，后续训练会被 409 TRAINING_CONCURRENCY_LIMIT 拒绝"
     )
 
-    connection = sqlite3.connect(db_path)
+    connection = connect_db(db_path)
     try:
         rows = connection.execute(
             "select status from training_job where owner_id = ? and batch_id = ?",

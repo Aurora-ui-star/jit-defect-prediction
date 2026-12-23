@@ -1,4 +1,4 @@
-import { Button, Form, Input, Select } from "antd";
+import { Button, Form, Input, Select, Switch } from "antd";
 
 import {
   FEATURE_SET_CHOICES,
@@ -16,6 +16,7 @@ interface RepositoryFormProps {
     url: string;
     maxCommits: string;
     featureSets: FeatureSetChoice[];
+    skipLabeling: boolean;
   }) => void;
   /** 后端返回的字段级错误，优先于本地校验展示 */
   serverErrors?: RepositoryFormErrors;
@@ -39,6 +40,7 @@ export function RepositoryForm({
     url: string;
     maxCommits: string;
     featureSets: FeatureSetChoice[];
+    skipLabeling: boolean;
   }>();
 
   return (
@@ -47,12 +49,18 @@ export function RepositoryForm({
       layout="vertical"
       colon={false}
       requiredMark={false}
-      initialValues={{ url: "", maxCommits: "", featureSets: ["kamei14"] }}
+      initialValues={{
+        url: "",
+        maxCommits: "",
+        featureSets: ["kamei14"],
+        skipLabeling: false,
+      }}
       onFinish={(values) =>
         onSubmit({
           url: values.url ?? "",
           maxCommits: values.maxCommits ?? "",
           featureSets: (values.featureSets ?? []) as FeatureSetChoice[],
+          skipLabeling: Boolean(values.skipLabeling),
         })
       }
       className="repo-form"
@@ -128,6 +136,27 @@ export function RepositoryForm({
           placeholder="至少选一档"
           options={FEATURE_SET_CHOICES}
         />
+      </Form.Item>
+
+      <Form.Item
+        name="skipLabeling"
+        valuePropName="checked"
+        className="repo-form-skip-labeling-item"
+        label={
+          <LabelWithTip label="跳过缺陷标注（SZZ）" title="什么情况下跳过标注">
+            <p>
+              打开后，这个仓库只做克隆、提交解析与 14 维特征计算，
+              <strong>不运行 SZZ 缺陷标注</strong>，提交的缺陷标签保持为空。
+            </p>
+            <p>
+              适合还没有历史缺陷数据、只想先对提交打分排优先级的情况：
+              特征算好后可以在「预测」页用已有模型预测，不需要标签。
+            </p>
+            <p>该设置只影响这个仓库，之后可在仓库管理页重新接入时调整。</p>
+          </LabelWithTip>
+        }
+      >
+        <Switch aria-label="跳过缺陷标注" />
       </Form.Item>
 
       <Form.Item

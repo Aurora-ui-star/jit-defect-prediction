@@ -13,10 +13,7 @@
 
 from __future__ import annotations
 
-import csv
-import io
 from dataclasses import dataclass
-from datetime import datetime
 
 from sqlalchemy.orm import Session
 
@@ -25,6 +22,7 @@ from app.models.commit import Commit
 from app.models.prediction import Prediction
 from app.models.repository import Repository
 from app.repositories import PredictionRepo
+from app.services.export_helpers import export_filename, format_datetime, render_csv
 
 #: 固定列序（见模块 docstring），一经发布不得随意调整。
 COLUMNS: tuple[str, ...] = (
@@ -76,8 +74,8 @@ def export_risk_list(
 
     records = [_record(prediction, commit) for prediction, commit in rows]
     return RiskExport(
-        content=_render(list(COLUMNS), records),
-        filename=_filename(repository),
+        content=render_csv(list(COLUMNS), records),
+        filename=export_filename(repository, "risk_commits"),
         row_count=len(records),
         model_run_id=model.id,
         model_scope=resolved.scope,
@@ -88,39 +86,7 @@ def _record(prediction: Prediction, commit: Commit) -> list[str]:
     return [
         commit.commit_hash,
         commit.author or "",
-        _format_datetime(commit.committed_at),
+        format_datetime(commit.committed_at),
         f"{prediction.risk_probability:.6f}",
         prediction.risk_level,
     ]
-
-
-def _format_datetime(value: datetime | None) -> str:
-    if value is None:
-        return ""
-    return value.replace(microsecond=0).isoformat()
-
-
-def _render(header: list[str], records: list[list[str]]) -> str:
-    """渲染 CSV 文本：`\\n` 换行、末尾不留多余空行。"""
-    buffer = io.StringIO(newline="")
-    writer = csv.writer(buffer, lineterminator="\n")
-    writer.writerow(header)
-    writer.writerows(records)
-    return buffer.getvalue()
-
-
-def _repository_slug(repository: Repository) -> str:
-    """从仓库 URL 末段取可读标识（`.../apache/activemq.git` -> `activemq`）。"""
-    tail = repository.url.rstrip("/").rsplit("/", 1)[-1]
-    if tail.endswith(".git"):
-        tail = tail[: -len(".git")]
-    return tail
-
-
-def _filename(repository: Repository) -> str:
-    """生成下载文件名；URL 末段的非字母数字字符替换为下划线。"""
-    stem = "".join(
-        char if char.isalnum() or char in "-_" else "_" for char in _repository_slug(repository)
-    ).strip("_")
-    safe_stem = stem or f"repository_{repository.id}"
-    return f"risk_commits_{safe_stem}.csv"

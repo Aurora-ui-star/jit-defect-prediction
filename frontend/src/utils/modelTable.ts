@@ -33,15 +33,6 @@ export const MODEL_METRIC_COLUMNS: ModelMetricColumn[] = [
   },
 ];
 
-export const FEATURE_SET_LABELS: Record<string, string> = {
-  kamei14: "仅专家特征",
-  "kamei14+semantic": "专家 + 语义",
-};
-
-export function featureSetLabel(value: string): string {
-  return FEATURE_SET_LABELS[value] ?? value;
-}
-
 export function metricText(value: number | null | undefined): string {
   return value === null || value === undefined ? "—" : value.toFixed(3);
 }

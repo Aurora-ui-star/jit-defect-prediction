@@ -8,7 +8,10 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from sqlalchemy import select
 
+from app.models.dataset import Dataset
+from app.models.user import User
 from app.offline import DatasetSpec, clear_registry, register_csv_dataset
 
 KEY = "kamei2013_api"
@@ -123,3 +126,33 @@ def test_list_datasets_orders_newest_first(client) -> None:
     items = client.get("/api/v1/datasets").json()["data"]["items"]
 
     assert [item["name"] for item in items] == ["second", "first"]
+
+
+def _seed_many_datasets(session, count: int = 20) -> None:
+    user = session.scalar(select(User).where(User.username == "tester"))
+    assert user is not None
+    for index in range(count):
+        session.add(Dataset(dataset_key=f"quota-{index}", name=f"配额 {index}", owner_id=user.id))
+    session.commit()
+
+
+def test_upload_dataset_not_limited_by_existing_count(client, session) -> None:
+    """已有 20 个数据集时仍可上传第 21 个。"""
+    _seed_many_datasets(session)
+
+    response = client.post(
+        "/api/v1/datasets/upload?name=extra",
+        content="commit_hash,is_defect_introducing\n" + "a" * 40 + ",1\n",
+        headers={"Content-Type": "text/csv"},
+    )
+
+    assert response.status_code == 201, response.text
+
+
+def test_import_dataset_not_limited_by_existing_count(client, session, csv_dataset) -> None:
+    """已有 20 个数据集时仍可导入第 21 个。"""
+    _seed_many_datasets(session)
+
+    response = client.post("/api/v1/datasets/import", json={"dataset_key": KEY})
+
+    assert response.status_code == 200, response.text

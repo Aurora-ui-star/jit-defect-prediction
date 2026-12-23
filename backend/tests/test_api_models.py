@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.models.dataset import Dataset
 from app.models.model_run import ModelRun
 from app.models.repository import Repository
+from app.models.user import User
 
 TRAINED_AT = datetime(2026, 10, 1, 9, 0, 0)
 
@@ -33,6 +34,7 @@ def _model(
     feature_set: str = "kamei14",
     repository_id: int | None = None,
     test_scores: dict | None = None,
+    evaluated_at: datetime | None = TRAINED_AT,
 ) -> ModelRun:
     """造一条模型记录；指标全部可空，用于覆盖 NULL 分支。"""
     model = ModelRun(
@@ -49,6 +51,7 @@ def _model(
         is_active=active,
         repository_id=repository_id,
         test_scores=test_scores,
+        evaluated_at=evaluated_at,
     )
     session.add(model)
     session.commit()
@@ -60,7 +63,8 @@ def test_models_empty_returns_zero_total(client) -> None:
     body = client.get("/api/v1/models").json()
 
     assert body["code"] == 0
-    assert body["data"] == {"total": 0, "items": []}
+    assert body["data"]["total"] == 0
+    assert body["data"]["items"] == []
 
 
 def test_models_return_all_metrics(client, session: Session) -> None:
@@ -232,13 +236,36 @@ def test_models_recompute_metrics_with_repository_threshold(client, session: Ses
 
 
 def test_models_without_test_scores_report_stored_metrics(client, session: Session) -> None:
-    """历史记录没有测试集打分：返回存值，recall / threshold 为 null。"""
-    _model(session, name="legacy", auc=0.7, f1=0.42, precision=0.38)
+    """已评估的历史记录没有测试集打分：返回存值，recall / threshold 为 null。"""
+    _model(session, name="legacy", auc=0.7, f1=0.42, precision=0.38, mcc=0.31)
 
     item = client.get("/api/v1/models").json()["data"]["items"][0]
 
     assert item["f1"] == 0.42
     assert item["precision"] == 0.38
+    assert item["mcc"] == 0.31
+    assert item["recall"] is None
+    assert item["threshold"] is None
+
+
+def test_models_unevaluated_returns_null_classification_metrics(client, session: Session) -> None:
+    """训练完未评估的模型即使存了旧值也不输出，分类指标全为 null。"""
+    _model(
+        session,
+        name="fresh",
+        auc=None,
+        f1=0.99,
+        precision=0.99,
+        mcc=0.99,
+        test_scores={"labels": [1, 0], "scores": [0.9, 0.1]},
+        evaluated_at=None,
+    )
+
+    item = client.get("/api/v1/models").json()["data"]["items"][0]
+
+    assert item["f1"] is None
+    assert item["precision"] is None
+    assert item["mcc"] is None
     assert item["recall"] is None
     assert item["threshold"] is None
 
@@ -260,3 +287,55 @@ def test_dataset_training_without_features_is_rejected(client, session: Session)
 
     assert response.status_code == 422
     assert response.json()["code"] == "DATASET_FEATURES_MISSING"
+
+
+def test_dataset_training_forwards_principal_owner(
+    client, session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """接口要把当前账号交给训练服务，内置数据集的模型才会归属发起者。"""
+    dataset = Dataset(dataset_key="upload-owner", name="归属校验")
+    session.add(dataset)
+    session.commit()
+    captured: dict[str, object] = {}
+
+    def fake_start(db, payload, *, owner_id=None):
+        captured["owner_id"] = owner_id
+        return {"batch_id": "batch-owner"}
+
+    monkeypatch.setattr("app.api.v1.endpoints.models.start_dataset_training", fake_start)
+
+    response = client.post("/api/v1/models/dataset", json={"dataset_id": dataset.id})
+
+    assert response.status_code == 200
+    assert response.json()["data"]["batch_id"] == "batch-owner"
+    owner = session.query(User).filter(User.username == "tester").one()
+    assert captured["owner_id"] == owner.id
+
+
+def test_list_models_filters_by_feature_set(client, session) -> None:
+    """feature_set 过滤生效：只返回该特征集的模型（BUG-013）。"""
+    plain = _model(session, name="plain-1", feature_set="kamei14")
+    rich = _model(session, name="rich-1", feature_set="kamei14+semantic")
+    response = client.get("/api/v1/models?feature_set=kamei14")
+    assert response.status_code == 200
+    names = [item["name"] for item in response.json()["data"]["items"]]
+    assert plain.name in names
+    assert rich.name not in names
+
+
+def test_list_models_rejects_unknown_feature_set(client) -> None:
+    response = client.get("/api/v1/models?feature_set=unknown")
+    assert response.status_code == 400
+    assert response.json()["code"] == "INVALID_FEATURE_SET"
+
+
+def test_list_models_paginates_when_size_given(client, session) -> None:
+    """size 分页生效：返回条数等于 size，total 为全量（BUG-014）。"""
+    for index in range(5):
+        _model(session, name=f"page-{index}")
+    response = client.get("/api/v1/models?size=2&page=1")
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert len(data["items"]) == 2
+    assert data["total"] == 5
+    assert data["size"] == 2

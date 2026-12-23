@@ -206,7 +206,7 @@ describe("RiskListPage —— 列表展示", () => {
     await screen.findByText("aaa111");
     // model_run_id=3 对应 random_forest，应翻成中文名并带特征集
     expect((await screen.findAllByText(/随机森林/)).length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText(/kamei14/)).toBeTruthy();
+    expect(screen.getByText(/Kamei 14 维/)).toBeTruthy();
     expect(screen.getAllByText(/本仓库模型/).length).toBeGreaterThanOrEqual(2);
     expect(screen.getByRole("columnheader", { name: "模型" })).toBeTruthy();
   });

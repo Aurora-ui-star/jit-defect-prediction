@@ -16,10 +16,12 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import ApiError, ErrorCode
+from app.core.feature_sets import KAMEI14, SEMANTIC, atomic_feature_sets
 from app.models.commit import Commit
 from app.models.feature_vector import FEATURE_NAMES
 from app.models.model_run import ModelRun
 from app.models.prediction import Prediction
+from app.models.repository import Repository
 from app.repositories import CommitRepo, PredictionRepo
 from app.repositories.feature_vector import FeatureVectorRepo
 from app.services.model_scope import scope_of
@@ -128,7 +130,10 @@ def resolve_review_model(session: Session, repository_id: int) -> ResolvedModel 
     # A2：本仓库没有可用模型时回退到全局模型（构建时用全部仓库样本训练）
     from app.services.global_model import global_model
 
-    fallback = global_model(session)
+    repository = session.get(Repository, repository_id)
+    fallback = global_model(
+        session, owner_id=repository.owner_id if repository is not None else None
+    )
     if fallback is None:
         return None
     return ResolvedModel(fallback, "global")
@@ -206,6 +211,8 @@ class CommitDetail:
     commit: Commit
     prediction: Prediction
     features: dict[str, float]
+    feature_set: str = "kamei14"
+    semantic_vector: list[float] | None = None
 
 
 def _feature_mapping(session: Session, commit: Commit) -> dict[str, float]:
@@ -214,6 +221,21 @@ def _feature_mapping(session: Session, commit: Commit) -> dict[str, float]:
     if vector is None:
         return {}
     return {name: getattr(vector, name) for name in FEATURE_NAMES}
+
+
+def _feature_payload(
+    session: Session, commit: Commit, feature_set: str
+) -> tuple[dict[str, float], list[float] | None]:
+    """按模型的特征集返回特征证据：14 维映射与/或 768 维语义向量。"""
+    atoms = atomic_feature_sets([feature_set])
+    vector = FeatureVectorRepo(session).get_by_commit(commit.id)
+    if vector is None:
+        return ({}, None) if KAMEI14 not in atoms else (_feature_mapping(session, commit), None)
+    features = {name: getattr(vector, name) for name in FEATURE_NAMES} if KAMEI14 in atoms else {}
+    semantic = None
+    if SEMANTIC in atoms and vector.semantic_vector:
+        semantic = [float(value) for value in vector.semantic_vector]
+    return features, semantic
 
 
 def get_commit_detail(
@@ -246,10 +268,13 @@ def get_commit_detail(
     if prediction is None:
         raise ApiError(ErrorCode.PREDICTION_NOT_READY)
 
+    features, semantic_vector = _feature_payload(session, commit, model.feature_set)
     return CommitDetail(
         commit=commit,
         prediction=prediction,
-        features=_feature_mapping(session, commit),
+        features=features,
+        feature_set=model.feature_set,
+        semantic_vector=semantic_vector,
     )
 
 

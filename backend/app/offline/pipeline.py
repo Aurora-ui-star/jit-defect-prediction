@@ -11,13 +11,20 @@ from __future__ import annotations
 
 import gc
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from app.core.feature_sets import (
+    KAMEI14,
+    SEMANTIC,
+    atomic_feature_sets,
+    derivation_feature_set,
+    feature_set_allows,
+)
 from app.models.commit import Commit
 from app.models.feature_vector import FeatureSet
 from app.models.model_run import ModelRun
@@ -27,12 +34,6 @@ from app.offline.artifact import load_model, save_model
 from app.offline.features import ALL_FEATURES, FEATURE_TO_COLUMN, commit_features_many
 from app.offline.inference import predict_and_persist
 from app.offline.ingest import parse_and_persist
-from app.offline.metrics import (
-    DEFAULT_THRESHOLD,
-    effort_unaware_metrics,
-    popt,
-    recall_at_effort,
-)
 from app.offline.normalization import bounds_to_config, fit_bounds, scale_for_model, scale_rows
 from app.offline.persist import save_features
 from app.offline.repo import GitRepo
@@ -48,7 +49,7 @@ from app.offline.szz import classify_defect_type, defect_introducing_map
 from app.offline.training import TrainingData, train_all, training_data_from_samples
 from app.repositories.feature_vector import FeatureVectorRepo
 from app.services.locks import repository_lock
-from app.services.model_runs import register_best_model
+from app.services.model_runs import register_default_model
 from app.services.thresholds import threshold_for
 
 STAGE_PARSING = "PARSING"
@@ -122,6 +123,8 @@ class PipelineConfig:
     """管线开关：可选阶段默认关闭，避免依赖未就绪时整条链路失败。"""
 
     semantic: bool = False
+    """是否允许执行语义特征阶段（具体是否执行由仓库 feature_sets 决定）。"""
+
     training: bool = False
     prediction: bool = False
     min_samples: int = 10
@@ -129,6 +132,12 @@ class PipelineConfig:
     models_dir: Path | None = None
     train_only: bool = False
     """只训练/预测，跳过解析、标注与特征计算（复用已入库的特征）。"""
+
+    labeling: bool = True
+    """是否执行 SZZ 缺陷标注；仓库选择跳过标注时由 run_pipeline 关闭。"""
+
+    allow_semantic: bool = True
+    """本次运行是否允许使用语义编码器；--no-semantic 时为 False。"""
 
     min_test_positives: int = MIN_TEST_POSITIVES
     """测试集正例数下限；低于该值跳过训练，避免 AUC 失真。"""
@@ -256,7 +265,12 @@ def _features(context: PipelineContext) -> None:
     commits = context.commits()
     total = len(commits)
     _report_progress(context, 0, total)
-    missing = [commit for commit in commits if vectors.get_by_commit(commit.id) is None]
+    missing = [
+        commit
+        for commit in commits
+        if (vector := vectors.get_by_commit(commit.id)) is None
+        or any(getattr(vector, column) is None for column in FEATURE_TO_COLUMN.values())
+    ]
     completed = total - len(missing)
     batch_size = 100
     for start in range(0, len(missing), batch_size):
@@ -307,31 +321,43 @@ def _semantic(context: PipelineContext) -> None:
 
 def _samples(context: PipelineContext) -> None:
     vectors = FeatureVectorRepo(context.session)
-    wants_semantic = context.config.feature_set in {
-        FeatureSet.SEMANTIC.value,
-        FeatureSet.KAMEI14_SEMANTIC.value,
-    }
+    feature_set = context.config.feature_set
+    want_kamei = KAMEI14 in atomic_feature_sets(feature_set)
+    wants_semantic = SEMANTIC in atomic_feature_sets(feature_set)
     records: list[CommitRecord] = []
     for commit in context.commits():
         vector = vectors.get_by_commit(commit.id)
-        features = (
-            {name: float(getattr(vector, column)) for name, column in FEATURE_TO_COLUMN.items()}
-            if vector is not None
-            else None
-        )
-        if features is not None and wants_semantic and vector.semantic_vector:
-            if context.semantic_dim is None:
-                context.semantic_dim = len(vector.semantic_vector)
-            features.update(
-                {
-                    name: float(value)
-                    for name, value in zip(
-                        semantic_feature_names(len(vector.semantic_vector)),
-                        vector.semantic_vector,
-                        strict=True,
+        features: dict[str, float] | None = None
+        if vector is not None:
+            if want_kamei and any(
+                getattr(vector, column) is None for column in FEATURE_TO_COLUMN.values()
+            ):
+                features = None
+            else:
+                features = {}
+                if want_kamei:
+                    features.update(
+                        {
+                            name: float(getattr(vector, column))
+                            for name, column in FEATURE_TO_COLUMN.items()
+                        }
                     )
-                }
-            )
+                if wants_semantic:
+                    if not vector.semantic_vector:
+                        features = None
+                    else:
+                        if context.semantic_dim is None:
+                            context.semantic_dim = len(vector.semantic_vector)
+                        features.update(
+                            {
+                                name: float(value)
+                                for name, value in zip(
+                                    semantic_feature_names(len(vector.semantic_vector)),
+                                    vector.semantic_vector,
+                                    strict=True,
+                                )
+                            }
+                        )
         records.append(
             CommitRecord(
                 commit_hash=commit.commit_hash,
@@ -356,13 +382,18 @@ def _effort_of(sample: Sample) -> float:
 
 
 def _training(context: PipelineContext) -> None:
-    """训练全部注册模型、评估后写入 `model_run`，并登记生效模型（11.7）。
+    """训练全部注册模型、留存测试集打分并登记默认模型（11.7）。
 
+    训练阶段不计算、不写入评估指标（指标由用户在评估页显式评估后落库），
+    只在仓库尚无生效模型时登记一个默认模型供预测使用。
     样本不足时按规格「可用样本不足」场景跳过，不把整条任务判为失败。
     """
     if not context.samples:
         context.notes.append("样本不足，跳过模型训练")
         return
+
+    if not feature_set_allows(context.repository.feature_sets, context.config.feature_set):
+        raise RuntimeError(f"训练特征集 {context.config.feature_set} 不在仓库选择的特征集内")
 
     if len({sample.label for sample in context.samples}) < 2:
         context.notes.append("样本只有单一类别，跳过模型训练")
@@ -406,23 +437,19 @@ def _training(context: PipelineContext) -> None:
     unsaved: list[str] = []
     for index, (model_type, model) in enumerate(report.models.items(), start=1):
         scores = model.predict_proba(data_test.features, history=history_test)
-        unaware = effort_unaware_metrics(data_test.labels, scores, threshold=DEFAULT_THRESHOLD)
         run = ModelRun(
             name=f"{model_type}-{context.repository.id}-{index}",
             model_type=model_type,
             feature_set=context.config.feature_set,
             # 每个仓库独立建模：风险列表与生效模型都按仓库解析
             repository_id=context.repository.id,
-            auc=unaware.auc,
-            f1=unaware.f1,
-            precision=unaware.precision,
-            mcc=unaware.mcc,
-            popt=popt(data_test.labels, scores, effort),
-            recall_at_20pct_loc=recall_at_effort(data_test.labels, scores, effort),
-            # C8：留存测试集打分，评估页按仓库当前阈值重算 F1/Precision/Recall
+            # 模型归属与仓库一致，避免训练出的模型因 owner_id 为空被所有账号看到
+            owner_id=context.repository.owner_id,
+            # 训练阶段只留存测试集打分（含审查成本），指标由用户显式评估后落库
             test_scores={
                 "labels": [int(label) for label in data_test.labels],
                 "scores": [float(score) for score in scores],
+                "effort": [float(value) for value in effort],
             },
             # 归一化区间供预测阶段复用同一量纲
             config={"normalization": normalization},
@@ -441,52 +468,88 @@ def _training(context: PipelineContext) -> None:
             f"{len(unsaved)} 个模型的产物无法序列化（不参与生效选择）：{'、'.join(unsaved)}"
         )
 
-    # 本仓库自己的最佳模型：预测阶段只用它，绝不串用别的仓库的模型
-    if candidates:
-        context.active_local = max(candidates, key=lambda run: run.auc or 0.0)
-    outcome = register_best_model(context.session, candidates)
+    # 训练阶段只登记默认模型，不比较 AUC（评估后由 register_best_model 按 AUC 维护）。
+    # 本仓库已有生效模型时 register_default_model 保持它不变。
+    outcome = register_default_model(context.session, candidates)
     active = outcome.activated
+    if active is not None and active.repository_id == context.repository.id:
+        context.active_local = active
     context.notes.append(
-        f"训练 {len(candidates)} 个模型，生效模型：{active.name if active else '无'}"
+        f"训练 {len(candidates)} 个模型，默认生效模型：{active.name if active else '无'}"
     )
 
 
 def _predicting(context: PipelineContext) -> None:
     """用生效模型的产物给全部已算特征的提交打分并落库（11.8）。"""
-    # 优先用本仓库自己的模型：全局生效模型可能属于别的仓库
-    active = context.active_local
-    if active is None:
-        candidate = context.session.scalars(
-            select(ModelRun)
-            .where(ModelRun.repository_id == context.repository.id)
-            .where(ModelRun.auc.is_not(None))
-            .order_by(ModelRun.auc.desc(), ModelRun.id.desc())
-        ).first()
-        active = candidate
-    if active is None:
-        # A2：本仓库没有模型时回退到全局模型（全部仓库样本训练）
-        from app.services.global_model import global_model
+    models_dir = Path(context.config.models_dir or DEFAULT_MODELS_DIR)
+    # 候选按优先级排列：本仓库生效模型 → 本仓库其它生效模型 → 本仓库最新 DONE → 全局模型。
+    # 只选用产物文件真实存在的模型：训练时序列化失败仍会留下 DONE 记录，直接加载会中断整条分析。
+    ordered: list[ModelRun] = []
+    seen: set[int] = set()
+    if context.active_local is not None:
+        ordered.append(context.active_local)
+        seen.add(context.active_local.id)
+    local_models = context.session.scalars(
+        select(ModelRun)
+        .where(ModelRun.repository_id == context.repository.id)
+        .where(ModelRun.status == "DONE")
+        .where(ModelRun.deleted_at.is_(None))
+        .order_by(
+            ModelRun.is_active.desc(),
+            ModelRun.trained_at.desc(),
+            ModelRun.id.desc(),
+        )
+    )
+    for item in local_models:
+        if item.id not in seen:
+            ordered.append(item)
+            seen.add(item.id)
+    # A2：本仓库没有可用模型时回退到全局模型（全部仓库样本训练）
+    from app.services.global_model import global_model
 
-        active = global_model(context.session)
-    if active is None or active.repository_id not in (None, context.repository.id):
-        context.notes.append("本仓库还没有可用模型，跳过预测")
+    fallback = global_model(context.session, owner_id=context.repository.owner_id)
+    if fallback is not None and fallback.id not in seen:
+        ordered.append(fallback)
+        seen.add(fallback.id)
+
+    active = None
+    missing_artifacts = 0
+    for candidate in ordered:
+        artifact = models_dir / f"{candidate.id}.pkl"
+        if artifact.exists():
+            active = candidate
+            break
+        missing_artifacts += 1
+    if active is None:
+        if missing_artifacts:
+            context.notes.append(f"{missing_artifacts} 个可用模型的产物文件缺失，跳过预测")
+        else:
+            context.notes.append("本仓库还没有可用模型，跳过预测")
         return
-
-    artifact = Path(context.config.models_dir or DEFAULT_MODELS_DIR) / f"{active.id}.pkl"
+    if missing_artifacts:
+        context.notes.append(f"跳过 {missing_artifacts} 个产物文件缺失的模型，改用 {active.name}")
+    artifact = models_dir / f"{active.id}.pkl"
     model = load_model(artifact)
 
     wants_semantic = active.feature_set in {
         FeatureSet.SEMANTIC.value,
         FeatureSet.KAMEI14_SEMANTIC.value,
     }
-    if wants_semantic and context.semantic_dim is None:
+    vectors = FeatureVectorRepo(context.session)
+    semantic_dim = context.semantic_dim
+    if wants_semantic and semantic_dim is None:
+        for candidate in context.commits():
+            vector = vectors.get_by_commit(candidate.id)
+            if vector is not None and vector.semantic_vector:
+                semantic_dim = len(vector.semantic_vector)
+                break
+    if wants_semantic and semantic_dim is None:
         context.notes.append("生效模型使用语义特征集，但本仓库没有语义向量，跳过预测")
         return
 
-    names = input_feature_names(active.feature_set, context.semantic_dim)
+    names = input_feature_names(active.feature_set, semantic_dim)
     windows = history_windows(context.samples)
     pad = [0.0] * (HISTORY_STEPS * len(ALL_FEATURES))
-    vectors = FeatureVectorRepo(context.session)
     commit_ids: list[int] = []
     features: list[list[float]] = []
     history: list[list[float]] = []
@@ -546,10 +609,12 @@ def _predicting(context: PipelineContext) -> None:
 
 def default_steps(config: PipelineConfig) -> list[PipelineStep]:
     """返回固定顺序的步骤列表；未启用的步骤保留在列表中但会被跳过。"""
+    atoms = atomic_feature_sets(config.feature_set)
+    want_kamei = KAMEI14 in atoms
     return [
         PipelineStep(STAGE_PARSING, not config.train_only, _parse),
-        PipelineStep(STAGE_LABELING, not config.train_only, _label),
-        PipelineStep(STAGE_FEATURES, not config.train_only, _features),
+        PipelineStep(STAGE_LABELING, not config.train_only and config.labeling, _label),
+        PipelineStep(STAGE_FEATURES, not config.train_only and want_kamei, _features),
         PipelineStep(STAGE_SEMANTIC, config.semantic and not config.train_only, _semantic),
         PipelineStep(STAGE_SAMPLES, True, _samples),
         PipelineStep(STAGE_TRAINING, config.training, _training),
@@ -570,6 +635,26 @@ def run_pipeline(
     失败时把任务置为 FAILED 并保留失败阶段；已完成阶段的数据不回滚。
     """
     effective = config or PipelineConfig()
+    selected = repository.feature_sets or [KAMEI14]
+    needs_semantic = SEMANTIC in atomic_feature_sets(selected)
+    effective = replace(
+        effective,
+        feature_set=derivation_feature_set(selected),
+        semantic=needs_semantic,
+    )
+    if repository.skip_labeling and effective.labeling:
+        effective = replace(effective, labeling=False)
+    if needs_semantic and not effective.train_only:
+        if not effective.allow_semantic:
+            repository.status = TaskStatus.FAILED.value
+            repository.stage = STAGE_TO_ANALYSIS[STAGE_SEMANTIC]
+            session.commit()
+            raise RuntimeError("仓库选择了语义特征集，但本次运行禁用了语义编码器（--no-semantic）")
+        if encoder is None:
+            repository.status = TaskStatus.FAILED.value
+            repository.stage = STAGE_TO_ANALYSIS[STAGE_SEMANTIC]
+            session.commit()
+            raise RuntimeError("仓库选择了语义特征集，但语义编码器未初始化")
     context = PipelineContext(
         session=session,
         repository=repository,

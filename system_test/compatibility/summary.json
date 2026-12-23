@@ -1,0 +1,119 @@
+[
+  {
+    "browser": "chrome",
+    "version": "159.0.8154.59",
+    "errors": [
+      "Failed to load resource: the server responded with a status of 409 (Conflict)",
+      "Failed to load resource: the server responded with a status of 409 (Conflict)"
+    ],
+    "pages": [
+      {
+        "name": "repositories",
+        "url": "http://127.0.0.1:4180/?view=repositories",
+        "title": "仓库管理 · 即时软件缺陷预测",
+        "screenshot": "E:\\软件开发实训\\system_test\\compatibility\\screenshots\\chrome\\repositories.png"
+      },
+      {
+        "name": "datasets",
+        "url": "http://127.0.0.1:4180/?view=datasets&repo=2",
+        "title": "数据集 · 即时软件缺陷预测",
+        "screenshot": "E:\\软件开发实训\\system_test\\compatibility\\screenshots\\chrome\\datasets.png"
+      },
+      {
+        "name": "training",
+        "url": "http://127.0.0.1:4180/?view=training&repo=2",
+        "title": "模型训练 · 即时软件缺陷预测",
+        "screenshot": "E:\\软件开发实训\\system_test\\compatibility\\screenshots\\chrome\\training.png"
+      },
+      {
+        "name": "risk",
+        "url": "http://127.0.0.1:4180/?view=risk&repo=2",
+        "title": "风险提交 · 即时软件缺陷预测",
+        "screenshot": "E:\\软件开发实训\\system_test\\compatibility\\screenshots\\chrome\\risk.png"
+      },
+      {
+        "name": "dashboard",
+        "url": "http://127.0.0.1:4180/?view=dashboard&repo=2",
+        "title": "趋势概览 · 即时软件缺陷预测",
+        "screenshot": "E:\\软件开发实训\\system_test\\compatibility\\screenshots\\chrome\\dashboard.png"
+      }
+    ]
+  },
+  {
+    "browser": "edge",
+    "version": "158.0.4370.61",
+    "errors": [
+      "Failed to load resource: the server responded with a status of 409 (Conflict)",
+      "Failed to load resource: the server responded with a status of 409 (Conflict)"
+    ],
+    "pages": [
+      {
+        "name": "repositories",
+        "url": "http://127.0.0.1:4180/?repo=2",
+        "title": "仓库管理 · 即时软件缺陷预测",
+        "screenshot": "E:\\软件开发实训\\system_test\\compatibility\\screenshots\\edge\\repositories.png"
+      },
+      {
+        "name": "datasets",
+        "url": "http://127.0.0.1:4180/?view=datasets&repo=2",
+        "title": "数据集 · 即时软件缺陷预测",
+        "screenshot": "E:\\软件开发实训\\system_test\\compatibility\\screenshots\\edge\\datasets.png"
+      },
+      {
+        "name": "training",
+        "url": "http://127.0.0.1:4180/?view=training&repo=2",
+        "title": "模型训练 · 即时软件缺陷预测",
+        "screenshot": "E:\\软件开发实训\\system_test\\compatibility\\screenshots\\edge\\training.png"
+      },
+      {
+        "name": "risk",
+        "url": "http://127.0.0.1:4180/?view=risk&repo=2",
+        "title": "风险提交 · 即时软件缺陷预测",
+        "screenshot": "E:\\软件开发实训\\system_test\\compatibility\\screenshots\\edge\\risk.png"
+      },
+      {
+        "name": "dashboard",
+        "url": "http://127.0.0.1:4180/?view=dashboard&repo=2",
+        "title": "趋势概览 · 即时软件缺陷预测",
+        "screenshot": "E:\\软件开发实训\\system_test\\compatibility\\screenshots\\edge\\dashboard.png"
+      }
+    ]
+  },
+  {
+    "browser": "firefox",
+    "version": "159.0",
+    "errors": [],
+    "pages": [
+      {
+        "name": "repositories",
+        "url": "http://127.0.0.1:4180/?repo=2",
+        "title": "仓库管理 · 即时软件缺陷预测",
+        "screenshot": "E:\\软件开发实训\\system_test\\compatibility\\screenshots\\firefox\\repositories.png"
+      },
+      {
+        "name": "datasets",
+        "url": "http://127.0.0.1:4180/?view=datasets&repo=2",
+        "title": "数据集 · 即时软件缺陷预测",
+        "screenshot": "E:\\软件开发实训\\system_test\\compatibility\\screenshots\\firefox\\datasets.png"
+      },
+      {
+        "name": "training",
+        "url": "http://127.0.0.1:4180/?view=training&repo=2",
+        "title": "模型训练 · 即时软件缺陷预测",
+        "screenshot": "E:\\软件开发实训\\system_test\\compatibility\\screenshots\\firefox\\training.png"
+      },
+      {
+        "name": "risk",
+        "url": "http://127.0.0.1:4180/?view=risk&repo=2",
+        "title": "风险提交 · 即时软件缺陷预测",
+        "screenshot": "E:\\软件开发实训\\system_test\\compatibility\\screenshots\\firefox\\risk.png"
+      },
+      {
+        "name": "dashboard",
+        "url": "http://127.0.0.1:4180/?view=dashboard&repo=2",
+        "title": "趋势概览 · 即时软件缺陷预测",
+        "screenshot": "E:\\软件开发实训\\system_test\\compatibility\\screenshots\\firefox\\dashboard.png"
+      }
+    ]
+  }
+]

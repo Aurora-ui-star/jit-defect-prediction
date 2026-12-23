@@ -130,6 +130,7 @@ function EvaluationPageInner() {
    * 只记一个会让其余行看起来没反应。
    */
   const [evaluating, setEvaluating] = useState<number[]>([]);
+  const [batchEvaluating, setBatchEvaluating] = useState(false);
 
   /**
    * 评估一个模型。
@@ -251,6 +252,42 @@ function EvaluationPageInner() {
   }, [filteredModels, latestModels, showHistory]);
 
   const hiddenHistoryCount = showHistory ? 0 : historyModels.length;
+
+  /**
+   * 批量评估当前勾选的模型（仅限当前筛选下可见的行）。
+   *
+   * 每个模型仍走同一个评估接口，只是并发提交并一次性刷新列表；
+   * 部分失败时保留勾选，方便直接重试失败项，全部成功则清空勾选。
+   */
+  const handleBatchEvaluate = async () => {
+    const targets = displayModels.filter((model) => selected.includes(model.id));
+    if (targets.length === 0 || batchEvaluating) return;
+    const ids = targets.map((model) => model.id);
+    setBatchEvaluating(true);
+    setEvaluating((current) => [...new Set([...current, ...ids])]);
+    try {
+      const results = await Promise.allSettled(
+        targets.map((model) => evaluateModel(model.id)),
+      );
+      const succeeded = results.filter((item) => item.status === "fulfilled").length;
+      const failed = results.filter(
+        (item): item is PromiseRejectedResult => item.status === "rejected",
+      );
+      if (succeeded > 0) {
+        message.success(`批量评估完成：${succeeded} 个模型`);
+      }
+      if (failed.length > 0) {
+        message.error(
+          `${failed.length} 个模型评估失败：${asApiError(failed[0].reason).message}`,
+        );
+      }
+      await loadModels();
+      if (failed.length === 0) setSelected([]);
+    } finally {
+      setEvaluating((current) => current.filter((id) => !ids.includes(id)));
+      setBatchEvaluating(false);
+    }
+  };
 
   const repositoryOptions = useMemo(
     () =>
@@ -612,6 +649,20 @@ function EvaluationPageInner() {
                 setShowHistory(false);
               }}
             />
+            <div className="model-batch-bar">
+              <Button
+                type="primary"
+                size="small"
+                disabled={selected.length === 0}
+                loading={batchEvaluating}
+                onClick={() => void handleBatchEvaluate()}
+              >
+                批量评估{selected.length > 0 ? `（${selected.length}）` : ""}
+              </Button>
+              <span className="muted">
+                勾选模型后点击，按各模型所属仓库的当前阈值评估并刷新列表。
+              </span>
+            </div>
             <Table<ModelRun>
               rowKey="id"
               size="small"

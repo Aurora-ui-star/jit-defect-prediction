@@ -4,6 +4,7 @@ import {
   Button,
   Checkbox,
   Empty,
+  Modal,
   Select,
   Table,
   Tag,
@@ -57,12 +58,12 @@ const PAGE_SIZE = 20;
 
 /** 页面上可选的清洗步骤；顺序即展示顺序。 */
 const CLEANING_STEPS: { value: CleaningStep; label: string; hint: string }[] = [
-  { value: "dedupe", label: "去除重复样本", hint: "Kamei 14 维特征完全相同的提交视为重复" },
+  { value: "dedupe", label: "去除重复样本", hint: "当前特征集下特征取值完全相同的提交视为重复" },
   { value: "drop_missing", label: "处理缺失特征", hint: "特征取不到的样本不再以 0 顶替，单独处理" },
   {
     value: "resolve_inconsistent",
     label: "处理不一致标注",
-    hint: "14 维特征完全相同、标注却相反的样本（标签噪声），整组排除",
+    hint: "当前特征集下特征取值完全相同、标注却相反的样本（标签噪声），整组排除",
   },
 ];
 
@@ -155,6 +156,7 @@ export function DatasetPage() {
 
   const [before, setBefore] = useState<FeatureDistribution | null>(null);
   const [after, setAfter] = useState<FeatureDistribution | null>(null);
+  const [semanticRow, setSemanticRow] = useState<SampleItem | null>(null);
 
   const [exporting, setExporting] = useState(false);
 
@@ -171,7 +173,13 @@ export function DatasetPage() {
     [repositories, repositoryId],
   );
   const featureSetChoices = featureSetChoicesFor(currentRepository?.feature_sets);
-  const featureSet = (featureSetChoices[0]?.value ?? "kamei14") as FeatureSet;
+  const featureSet = (
+    featureSetChoices.some((choice) => choice.value === consoleState.featureSet)
+      ? consoleState.featureSet
+      : (featureSetChoices[0]?.value ?? "kamei14")
+  ) as FeatureSet;
+  const usesExpert = featureSet !== "semantic";
+  const usesSemantic = featureSet !== "kamei14";
 
   /** 统计与样本一起刷新，保证「四个数字」与「表格总数」不矛盾。 */
   const loadSamples = useCallback(
@@ -249,11 +257,13 @@ export function DatasetPage() {
 
   /** 分布对比：两个 stage 都查一次，只有 before 也可用。 */
   const loadDistribution = useCallback(
-    async (repositoryIdValue: number, featureKey: string) => {
+    async (repositoryIdValue: number, featureKey: string, targetFeatureSet: FeatureSet) => {
       try {
         const [beforeData, afterData] = await Promise.all([
-          fetchFeatureDistribution(repositoryIdValue, featureKey, "before"),
-          fetchFeatureDistribution(repositoryIdValue, featureKey, "after").catch(() => null),
+          fetchFeatureDistribution(repositoryIdValue, featureKey, "before", 10, targetFeatureSet),
+          fetchFeatureDistribution(repositoryIdValue, featureKey, "after", 10, targetFeatureSet).catch(
+            () => null,
+          ),
         ]);
         setBefore(beforeData);
         setAfter(afterData);
@@ -265,19 +275,57 @@ export function DatasetPage() {
     [],
   );
 
+  const distributionBins = useMemo(() => {
+    const options: { value: string; label: string }[] = [];
+    if (usesExpert) {
+      options.push(
+        ...FEATURE_META.map((meta) => ({
+          value: meta.key,
+          label: `${meta.short} · ${meta.name}`,
+        })),
+      );
+    }
+    if (usesSemantic) {
+      for (let index = 0; index < 768; index += 1) {
+        options.push({ value: `s${index}`, label: `s${index}` });
+      }
+    }
+    return options;
+  }, [usesExpert, usesSemantic]);
+
+  const activeFeature = distributionBins.some((item) => item.value === feature)
+    ? feature
+    : (distributionBins[0]?.value ?? feature);
+
+  useEffect(() => {
+    if (activeFeature !== feature) {
+      setCleaningDraft((current) => ({ ...current, feature: activeFeature }));
+    }
+  }, [activeFeature, feature, setCleaningDraft]);
+
   useEffect(() => {
     if (repositoryId === null) {
       setBefore(null);
       setAfter(null);
       return;
     }
-    void loadDistribution(repositoryId, feature);
-  }, [repositoryId, feature, loadDistribution]);
+    void loadDistribution(repositoryId, activeFeature, featureSet);
+  }, [repositoryId, activeFeature, featureSet, loadDistribution]);
 
   /** 切换仓库 / 特征集时把分页与清洗结果复位，避免带着上一个仓库的痕迹。 */
   const handleRepositoryChange = (value: number) => {
     setConsoleState({ repo: value });
     setCleaning(null);
+  };
+
+  const handleFeatureSetChange = (value: FeatureSet) => {
+    setConsoleState({ featureSet: value });
+    setCleaning(null);
+    setSamples(null);
+    setStats(null);
+    setBefore(null);
+    setAfter(null);
+    setPage(1);
   };
 
   const toggleStep = (step: CleaningStep, checked: boolean) => {
@@ -294,10 +342,10 @@ export function DatasetPage() {
     setCleaningPending(true);
     setCleaningError(null);
     try {
-      const result = await runCleaning(repositoryId, steps);
+      const result = await runCleaning(repositoryId, steps, featureSet);
       setCleaning(result);
       await loadSamples(page);
-      await loadDistribution(repositoryId, feature);
+      await loadDistribution(repositoryId, activeFeature, featureSet);
     } catch (cause) {
       setCleaningError(asApiError(cause).message);
     } finally {
@@ -358,15 +406,35 @@ export function DatasetPage() {
         align: "center" as const,
         render: (label: boolean | null) => <LabelTag label={label} />,
       },
-      ...featureColumns<SampleItem>(),
+      ...(usesExpert ? featureColumns<SampleItem>() : []),
+      ...(usesSemantic
+        ? [
+            {
+              title: "代码语义",
+              key: "semantic_vector",
+              width: 140,
+              align: "center" as const,
+              render: (_: unknown, row: SampleItem) => {
+                if (!row.semantic_vector || row.semantic_vector.length === 0) {
+                  return <span className="muted">无语义向量</span>;
+                }
+                return (
+                  <Button
+                    type="link"
+                    size="small"
+                    onClick={() => setSemanticRow(row)}
+                  >
+                    查看语义向量（{row.semantic_vector.length} 维）
+                  </Button>
+                );
+              },
+            } as ColumnsType<SampleItem>[number],
+          ]
+        : []),
     ],
-    [],
+    [usesExpert, usesSemantic],
   );
 
-  const distributionBins = FEATURE_META.map((meta) => ({
-    value: meta.key,
-    label: `${meta.short} · ${meta.name}`,
-  }));
 
   return (
     <PageFrame
@@ -454,7 +522,7 @@ export function DatasetPage() {
               // 只有一档时禁用；多档时可选，但选项已限定在勾选范围内
               disabled={featureSetChoices.length <= 1}
               value={featureSet}
-              onChange={(value) => setConsoleState({ featureSet: value as FeatureSet })}
+              onChange={(value) => handleFeatureSetChange(value as FeatureSet)}
               options={featureSetChoices}
             />
           </div>
@@ -624,15 +692,18 @@ export function DatasetPage() {
           <Select
             aria-label="分布特征"
             style={{ minWidth: 240 }}
-            value={feature}
+            showSearch
+            value={activeFeature}
             onChange={(value) =>
               setCleaningDraft((current) => ({ ...current, feature: value }))
             }
             options={distributionBins}
+            optionFilterProp="label"
+            disabled={distributionBins.length === 0}
           />
         </div>
         <DistributionCompare
-          feature={feature}
+          feature={activeFeature}
           before={before}
           after={after}
           afterReason={after?.reason}
@@ -672,6 +743,26 @@ export function DatasetPage() {
           </>
         }
       />
+      <Modal
+        open={semanticRow !== null}
+        title={`代码语义向量 · ${semanticRow?.commit_hash.slice(0, 10) ?? ""}`}
+        footer={null}
+        width={720}
+        onCancel={() => setSemanticRow(null)}
+      >
+        {semanticRow?.semantic_vector && semanticRow.semantic_vector.length > 0 ? (
+          <div className="semantic-vector-grid" aria-label="代码语义向量">
+            {semanticRow.semantic_vector.map((value, index) => (
+              <span key={`s${index}`} className="semantic-vector-item">
+                <code>s{index}</code>
+                <strong>{value.toFixed(4)}</strong>
+              </span>
+            ))}
+          </div>
+        ) : (
+          <p className="muted">该样本没有语义向量。</p>
+        )}
+      </Modal>
         </>
       )}
     </PageFrame>

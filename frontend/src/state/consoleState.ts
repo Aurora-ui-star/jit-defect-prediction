@@ -130,7 +130,10 @@ export function parseConsoleState(search: string): ConsoleState {
     page: toInt(params.get("page"), 1, 1, MAX_PAGE),
     size: toInt(params.get("size"), DEFAULT_PAGE_SIZE, 1, MAX_SIZE),
     granularity: granularity === "week" ? "week" : "month",
-    featureSet: featureSet === "kamei14+semantic" ? "kamei14+semantic" : "kamei14",
+    featureSet:
+      featureSet === "kamei14+semantic" || featureSet === "semantic"
+        ? featureSet
+        : "kamei14",
     demo,
   };
 }

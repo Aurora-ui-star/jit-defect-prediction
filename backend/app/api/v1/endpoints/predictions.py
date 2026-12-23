@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import io
 import logging
+import threading
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Path, Query, UploadFile
@@ -17,12 +18,11 @@ from sqlalchemy.orm import Session
 from app.api.deps import PrincipalDep
 from app.api.v1.serializers import iso_utc
 from app.core.errors import ApiError, ErrorCode, success
-from app.db.session import get_db
+from app.db.session import SessionLocal, get_db
 from app.models.commit import Commit
 from app.models.feature_vector import FeatureSet
 from app.models.model_run import ModelRun, ModelType
 from app.models.prediction import Prediction, RiskLevel
-from app.models.repository import Repository
 from app.offline.artifact import load_model
 from app.offline.explain import (
     AttributionMethod,
@@ -58,17 +58,6 @@ RiskLevelLiteral = Literal["HIGH", "MEDIUM", "LOW"]
 SortLiteral = Literal["risk_desc", "time_desc"]
 
 
-def _load_repository(
-    db: Session, repository_id: int, principal: PrincipalDep | None = None
-) -> Repository:
-    """校验仓库存在且属于当前账号；否则抛 REPOSITORY_NOT_FOUND。
-
-    必须先于「未就绪」判断：仓库 ID 打错时应提示「仓库不存在」，
-    而不是含糊的「预测结果尚未生成」——后者会让调用方误以为仓库存在只是没算完。
-    """
-    return owned_repository(db, principal, repository_id)
-
-
 def _list_item_payload(item: RiskListItem) -> dict:
     """把一条风险预测序列化为 API-03 列表项。"""
     commit = item.commit
@@ -98,7 +87,7 @@ def list_predictions(
     仓库不存在返回 REPOSITORY_NOT_FOUND；
     该仓库在当前生效模型下无预测结果时返回 PREDICTION_NOT_READY。
     """
-    _load_repository(db, repository_id, principal)
+    owned_repository(db, principal, repository_id)
     result = list_risk_predictions(
         db,
         repository_id,
@@ -137,7 +126,7 @@ def export_predictions(
     响应是 `text/csv` 文件流，不套 JSON 信封；失败时仍返回 JSON 错误信封。
     筛选结果为空时返回表头完整的空 CSV。
     """
-    repository = _load_repository(db, repository_id, principal)
+    repository = owned_repository(db, principal, repository_id)
     result = export_risk_list(db, repository, sort=sort, risk_level=risk_level)
 
     payload = io.BytesIO(result.content.encode("utf-8"))
@@ -189,6 +178,8 @@ def _detail_payload(
         "risk_probability": prediction.risk_probability,
         "risk_level": prediction.risk_level,
         "features": detail.features,
+        "feature_set": detail.feature_set,
+        "semantic_vector": detail.semantic_vector,
         "top_factors": factors,
         # 归因不可用时给出明确原因，前端可据此显示「该模型不支持归因」而不是空数据
         "attribution_available": bool(factors),
@@ -314,6 +305,33 @@ def _compute_attribution(
     )
 
 
+_WARM_LOCK = threading.Lock()
+_WARMING: set[int] = set()
+
+
+def _warm_attribution(prediction_id: int, commit_hash: str, method: str) -> None:
+    """后台补算归因并写回缓存；失败只记日志，不影响任何响应。"""
+    try:
+        with SessionLocal() as session:
+            prediction = session.get(Prediction, prediction_id)
+            if prediction is None:
+                return
+            commit = session.get(Commit, prediction.commit_id)
+            if commit is None:
+                return
+            factors = _compute_attribution(session, prediction, commit, method)
+            cached = _cached_attributions(prediction)
+            prediction.attributions = {**cached, method: factors}
+            if method == AttributionMethod.SHAP.value:
+                prediction.top_factors = factors
+            session.commit()
+    except Exception:  # noqa: BLE001 - 后台补算失败不影响主流程
+        logger.warning("后台补算 %s 归因失败：%s", commit_hash[:8], method, exc_info=True)
+    finally:
+        with _WARM_LOCK:
+            _WARMING.discard(prediction_id)
+
+
 def _ensure_attribution(
     db: Session,
     prediction: Prediction,
@@ -338,6 +356,25 @@ def _ensure_attribution(
             prediction.top_factors = factors
             db.commit()
         return factors, None
+
+    # SHAP 已随预测结果落库（prediction.top_factors）。命中缓存前先用它保证详情页
+    # 300ms 级返回，同时后台补算完整归因写回缓存，下次直接读缓存。
+    if (
+        method == AttributionMethod.SHAP
+        and prediction.top_factors
+        # 旧口径（逐维语义 s583）不能走快速路径，否则会把过期结果当缓存返回
+        and not has_raw_semantic_dimensions(prediction.top_factors)
+    ):
+        with _WARM_LOCK:
+            if prediction.id not in _WARMING:
+                _WARMING.add(prediction.id)
+                threading.Thread(
+                    target=_warm_attribution,
+                    args=(prediction.id, commit.commit_hash, method),
+                    daemon=True,
+                    name=f"warm-attribution-{prediction.id}",
+                ).start()
+        return list(prediction.top_factors), None
 
     try:
         factors = _compute_attribution(db, prediction, commit, method)
