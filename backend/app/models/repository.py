@@ -9,12 +9,14 @@ from typing import TYPE_CHECKING
 from sqlalchemy import (
     JSON,
     BigInteger,
+    Boolean,
     DateTime,
     Float,
     ForeignKey,
     Integer,
     String,
     UniqueConstraint,
+    false,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -117,6 +119,16 @@ class Repository(Base):
         JSON,
         nullable=False,
         default=_default_feature_sets,
+    )
+
+    # ---- 跳过 SZZ 缺陷标注 ----
+    # 为真时离线分析只做克隆、解析与特征提取，不写缺陷标签；
+    # 提交的缺陷引入标记保持为空，样本为空因而不会训练模型。
+    skip_labeling: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=false(),
     )
 
     commits: Mapped[list[Commit]] = relationship(

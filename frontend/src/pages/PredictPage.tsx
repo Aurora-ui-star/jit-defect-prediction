@@ -9,6 +9,7 @@ import { fetchModels } from "../api/models";
 import { runPrediction, runPredictionFromCsv } from "../api/predictions";
 import type {
   PredictionRunResult,
+  PredictionUploadResult,
   PredictionUploadRow,
 } from "../api/predictions";
 import { fetchRepositories } from "../api/repositories";
@@ -28,6 +29,7 @@ import { modelDisplayName } from "../utils/modelTable";
 import { previewLocalCsv } from "../utils/csvPreview";
 import type { CsvPreview } from "../utils/csvPreview";
 import { notifyDataChanged } from "../hooks/useAutoRefresh";
+import { RISK_LABELS } from "../utils/risk";
 import { DemoPredictPage } from "./DemoPredictPage";
 
 type ModelRow = Awaited<ReturnType<typeof fetchModels>>["items"][number];
@@ -90,6 +92,20 @@ function scopeLabel(scope: ModelScope | undefined): string {
   return "本仓库模型";
 }
 
+/**
+ * 仓库是否归入当前数据来源。
+ *
+ * - `unlabeled`：已解析但还没有任何缺陷标签（`labeled_commits === 0`）；
+ *   字段缺失的老响应无法确认，视为不符合。
+ * - `repo`：已有缺陷标签（`labeled_commits > 0`）；字段缺失时按已标注处理，
+ *   保持对老响应与旧测试数据的兼容。
+ */
+function matchesDataSource(repo: Repository, source: DataSource): boolean {
+  if (source === "unlabeled") return repo.labeled_commits === 0;
+  if (source === "repo") return (repo.labeled_commits ?? 1) > 0;
+  return true;
+}
+
 export function PredictPage() {
   const { demo } = useConsoleState();
   if (demo) return <DemoPredictPage />;
@@ -119,6 +135,8 @@ function PredictPageInner() {
   const [csvPreview, setCsvPreview] = useState<CsvPreview | null>(null);
   const [csvError, setCsvError] = useState<string | null>(null);
   const [csvRows, setCsvRows] = useState<PredictionUploadRow[] | null>(null);
+  /** CSV 预测的汇总结果（含 predicted / skipped / high_risk），用于展示识别情况 */
+  const [csvResult, setCsvResult] = useState<PredictionUploadResult | null>(null);
 
   const loadRepositories = useCallback(async () => {
     try {
@@ -342,6 +360,7 @@ function PredictPageInner() {
   const chooseCsv = async (file: File | null) => {
     setCsvError(null);
     setCsvRows(null);
+    setCsvResult(null);
     setCsvFile(file);
     setCsvPreview(null);
     if (!file) return;
@@ -364,6 +383,7 @@ function PredictPageInner() {
         }
         const upload = await runPredictionFromCsv(csvFile, selectedModel);
         setCsvRows(upload.rows);
+        setCsvResult(upload);
         setResult(null);
         return;
       }
@@ -404,7 +424,7 @@ function PredictPageInner() {
       align: "center",
       render: (value: string) => (
         <Tag color={value === "HIGH" ? "red" : "green"}>
-          {value === "HIGH" ? "有缺陷风险" : "风险较低"}
+          {value === "HIGH" ? RISK_LABELS.HIGH : RISK_LABELS.LOW}
         </Tag>
       ),
     },
@@ -425,10 +445,37 @@ function PredictPageInner() {
     selectedModelMeta !== null &&
     selectedModelMeta.feature_set !== "kamei14";
 
+  const selectableRepositories = useMemo(
+    () => repositories.filter((item) => matchesDataSource(item, dataSource)),
+    [repositories, dataSource],
+  );
+  const repoSelectable =
+    repo !== null && selectableRepositories.some((item) => item.id === repo);
+
+  const switchDataSource = (next: DataSource) => {
+    setDataSource(next);
+    setError(null);
+    if (next === "csv") {
+      setResult(null);
+    } else {
+      setCsvRows(null);
+      setCsvResult(null);
+    }
+    if (
+      next !== "csv" &&
+      repo !== null &&
+      !repositories.some(
+        (item) => item.id === repo && matchesDataSource(item, next),
+      )
+    ) {
+      setConsoleState({ repo: null, model: null });
+    }
+  };
+
   const canRun =
     selectedModel !== null &&
     !csvModelMismatch &&
-    (dataSource === "csv" ? csvFile !== null : repo !== null);
+    (dataSource === "csv" ? csvFile !== null : repoSelectable);
 
   return (
     <PageFrame
@@ -546,8 +593,8 @@ function PredictPageInner() {
               <strong>已有仓库</strong>：仓库已解析、特征已算好，直接打分，适合重新预测或换模型对比。
             </p>
             <p>
-              <strong>没打标签的仓库</strong>：同样可以预测。模型只需要 14 维特征，
-              不需要人工标注过的缺陷结论。打完分正好用来决定先审哪几条。
+              <strong>没打标签的仓库</strong>：同样可以预测。模型只需要该仓库已按所选特征集
+              （14 维或代码语义）算好的特征，不需要人工标注过的缺陷结论。打完分正好用来决定先审哪几条。
             </p>
             <p>
               <strong>上传 CSV</strong>：手头只有一份提交清单、还没入库时使用。
@@ -560,7 +607,7 @@ function PredictPageInner() {
             type="button"
             aria-pressed={dataSource === "repo"}
             className={`training-source-option${dataSource === "repo" ? " is-active" : ""}`}
-            onClick={() => setDataSource("repo")}
+            onClick={() => switchDataSource("repo")}
           >
             已有仓库
           </button>
@@ -568,7 +615,7 @@ function PredictPageInner() {
             type="button"
             aria-pressed={dataSource === "unlabeled"}
             className={`training-source-option${dataSource === "unlabeled" ? " is-active" : ""}`}
-            onClick={() => setDataSource("unlabeled")}
+            onClick={() => switchDataSource("unlabeled")}
           >
             没打标签的仓库
           </button>
@@ -576,7 +623,7 @@ function PredictPageInner() {
             type="button"
             aria-pressed={dataSource === "csv"}
             className={`training-source-option${dataSource === "csv" ? " is-active" : ""}`}
-            onClick={() => setDataSource("csv")}
+            onClick={() => switchDataSource("csv")}
           >
             上传 CSV
           </button>
@@ -588,7 +635,7 @@ function PredictPageInner() {
               <label className="file-picker" htmlFor="predict-csv">
                 <span className="file-picker-title">选择 CSV 文件</span>
                 <span className="file-picker-hint">
-                  需含 commit_hash 与 Kamei 14 维特征；最大 20 MB
+                  需含 commit_hash 与 Kamei 14 维特征
                 </span>
                 <input
                   id="predict-csv"
@@ -662,7 +709,7 @@ function PredictPageInner() {
                     title="没打标签也能预测"
                   >
                     <p>
-                      预测只依赖<strong>已经算好的 14 维特征</strong>，不需要人工标注的缺陷结论。
+                      预测只依赖<strong>已经算好的特征</strong>（14 维或代码语义，取决于模型口径），不需要人工标注的缺陷结论。
                     </p>
                     <p>
                       一个刚解析完、还没跑过 SZZ 标注的仓库也能预测。
@@ -672,21 +719,46 @@ function PredictPageInner() {
                   </LabelWithTip>
                 </span>
                 <Select
-                  placeholder="选择仓库"
+                  placeholder={
+                    selectableRepositories.length === 0
+                      ? "没有可选的仓库"
+                      : "选择仓库"
+                  }
                   aria-label="预测目标仓库"
-                  value={repo ?? undefined}
+                  disabled={selectableRepositories.length === 0}
+                  value={repoSelectable ? (repo ?? undefined) : undefined}
                   onChange={(value) => {
                     setConsoleState({ repo: value, model: null });
                     setResult(null);
                   }}
-                  options={repositories.map((item) => ({
+                  options={selectableRepositories.map((item) => ({
                     value: item.id,
-                    label: formatRepositoryLabel(item),
+                    label:
+                      dataSource === "unlabeled"
+                        ? `${formatRepositoryLabel(item)} · ${item.commits} 条提交未标注`
+                        : formatRepositoryLabel(item),
                   }))}
                 />
-                {currentRepository && dataSource === "unlabeled" && (
+                {selectableRepositories.length === 0 && (
+                  <Alert
+                    type="info"
+                    showIcon
+                    style={{ marginTop: 8 }}
+                    message={
+                      dataSource === "unlabeled"
+                        ? "还没有已解析、未标注的仓库"
+                        : "还没有已标注的仓库"
+                    }
+                    description={
+                      dataSource === "unlabeled"
+                        ? "接入仓库时在「跳过缺陷标注（SZZ）」开关打开，分析完成后即可在这里为它的提交打分。"
+                        : "仓库分析完成且已写入 SZZ 缺陷标签后，会出现在这里。"
+                    }
+                  />
+                )}
+                {currentRepository && dataSource === "unlabeled" && repoSelectable && (
                   <span className="ui-field-hint">
-                    该仓库已解析 {currentRepository.commits} 条提交；预测会为其中特征完整的提交打分。
+                    该仓库已解析 {currentRepository.commits} 条提交，尚未打标签；预测会为其中特征完整的提交打分。
                   </span>
                 )}
               </div>
@@ -701,7 +773,13 @@ function PredictPageInner() {
                   开始预测
                 </Button>
                 <span className="muted">
-                  {selectedModel === null ? "请先选择一个模型" : repo === null ? "请先选择仓库" : ""}
+                  {selectedModel === null
+                    ? "请先选择一个模型"
+                    : repoSelectable
+                      ? ""
+                      : dataSource === "unlabeled"
+                        ? "请先选择未标注的仓库"
+                        : "请先选择仓库"}
                 </span>
               </div>
             </div>
@@ -715,21 +793,37 @@ function PredictPageInner() {
 
       {/* 结果 */}
       <SectionCard title="预测结果">
-        {repositories.length === 0 && dataSource !== "csv" ? (
+        {selectableRepositories.length === 0 && dataSource !== "csv" ? (
           <DataState
             kind="empty"
-            title="还没有仓库"
-            message="先接入一个仓库并完成分析，再回来预测。"
+            title="没有可预测的仓库"
+            message={
+              dataSource === "unlabeled"
+                ? "接入仓库时打开「跳过缺陷标注」，分析完成后即可在这里预测。"
+                : "先接入一个仓库并完成分析，待有缺陷标签后再回来预测。"
+            }
           />
         ) : csvRows ? (
-          <Table
-            rowKey="commit_hash"
-            size="small"
-            dataSource={csvRows}
-            columns={csvColumns}
-            pagination={csvRows.length > 20 ? { pageSize: 20 } : false}
-            locale={{ emptyText: "没有可预测的提交" }}
-          />
+          <>
+            {csvResult && (
+              <div
+                className="predict-result-foot"
+                role="status"
+                data-testid="csv-result-summary"
+              >
+                已预测 {csvResult.predicted} 条，跳过 {csvResult.skipped} 条，
+                其中 {csvResult.high_risk} 条判定为{RISK_LABELS.HIGH}。
+              </div>
+            )}
+            <Table
+              rowKey="commit_hash"
+              size="small"
+              dataSource={csvRows}
+              columns={csvColumns}
+              pagination={csvRows.length > 20 ? { pageSize: 20 } : false}
+              locale={{ emptyText: "没有可预测的提交" }}
+            />
+          </>
         ) : result === null ? (
           <div className="predict-result-empty">
             <span className="predict-result-mark" aria-hidden="true">

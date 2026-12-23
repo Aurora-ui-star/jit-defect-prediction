@@ -119,6 +119,53 @@ def test_delete_model_removes_artifact(session: Session, artifacts: Path) -> Non
     assert artifact.exists() is False
 
 
+def test_delete_active_model_skips_deleted_successor(session: Session, artifacts: Path) -> None:
+    """接替者不能是已经软删除的模型。"""
+    repository = _repository(session)
+    active = _model(session, repository.id, name="logistic-active", auc=0.7, active=True)
+    alive = _model(session, repository.id, name="logistic-alive", auc=0.8)
+    deleted = _model(session, repository.id, name="logistic-deleted", auc=0.95)
+    deleted.deleted_at = NOW
+    session.commit()
+
+    delete_model(session, active.id)
+
+    session.refresh(alive)
+    session.refresh(deleted)
+    assert alive.is_active is True
+    assert deleted.is_active is False
+
+
+def test_delete_active_global_model_skips_dataset_model(session: Session, artifacts: Path) -> None:
+    """删除全局生效模型时，数据集模型不能接替全局默认位。"""
+    global_active = ModelRun(
+        name="global-active",
+        model_type="logistic",
+        feature_set=FeatureSet.KAMEI14.value,
+        auc=0.7,
+        is_active=True,
+        repository_id=None,
+        trained_at=NOW,
+    )
+    dataset_model = ModelRun(
+        name="dataset-model",
+        model_type="logistic",
+        feature_set=FeatureSet.KAMEI14.value,
+        auc=0.95,
+        is_active=False,
+        repository_id=None,
+        config={"scope": "dataset", "dataset_key": "kamei2013_jit"},
+        trained_at=NOW,
+    )
+    session.add_all([global_active, dataset_model])
+    session.commit()
+
+    delete_model(session, global_active.id)
+
+    session.refresh(dataset_model)
+    assert dataset_model.is_active is False
+
+
 def test_retention_keeps_only_latest_model_predictions(session: Session) -> None:
     """同一仓库只保留最近一次预测所用模型的行。"""
     repository = _repository(session)

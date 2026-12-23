@@ -43,17 +43,28 @@ def repository_lock(session: Session, repository_id: int) -> Iterator[None]:
     dialect = session.get_bind().dialect.name
     if dialect == "mysql":
         name = lock_name(repository_id)
-        acquired = session.execute(
-            text("SELECT GET_LOCK(:name, :timeout)"),
-            {"name": name, "timeout": _LOCK_TIMEOUT_SECONDS},
-        ).scalar()
-        if acquired != 1:
-            raise TimeoutError(f"仓库 {repository_id} 正忙，请稍后重试")
+        # 命名锁绑定在具体连接上，必须用独立连接持有并在同一连接上释放。
+        # 不能借用 session 的连接：业务代码提交/回滚后 Session 会把连接还回池，
+        # 之后的 RELEASE_LOCK 可能执行在另一条连接上，锁就永久留在池里的旧连接上。
+        engine = session.get_bind()
+        lock_connection = engine.connect()
         try:
-            yield
-        finally:
-            session.execute(text("SELECT RELEASE_LOCK(:name)"), {"name": name})
-            session.commit()
+            acquired = lock_connection.execute(
+                text("SELECT GET_LOCK(:name, :timeout)"),
+                {"name": name, "timeout": _LOCK_TIMEOUT_SECONDS},
+            ).scalar()
+            if acquired != 1:
+                raise TimeoutError(f"仓库 {repository_id} 正忙，请稍后重试")
+            try:
+                yield
+            finally:
+                try:
+                    lock_connection.execute(text("SELECT RELEASE_LOCK(:name)"), {"name": name})
+                finally:
+                    lock_connection.close()
+        except Exception:
+            lock_connection.close()
+            raise
         return
 
     lock = _local_lock(repository_id)

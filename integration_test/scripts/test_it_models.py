@@ -11,11 +11,10 @@
 
 from __future__ import annotations
 
-import sqlite3
-
 import pytest
 
 from conftest import api_error, envelope, validation_error
+from test_support.db_compat import connect_db
 
 
 # 1) 模型清单 -------------------------------------------------------------
@@ -74,7 +73,11 @@ def test_it_121_models_global_normal(client):
     assert isinstance(data.get("id"), int) and data["id"] > 0, f"应返回新模型 id：{data}"
     assert data["model_type"] == "logistic"
     assert data["feature_set"] in {"kamei14", "kamei14+semantic"}
-    assert 0.0 <= float(data["auc"]) <= 1.0, f"AUC 越界：{data['auc']}"
+
+    evaluated = client.post(f"/models/{data['id']}/evaluate")
+    assert evaluated.status_code == 200, evaluated.text
+    metrics = envelope(evaluated)
+    assert 0.0 <= float(metrics["metrics"]["auc"]) <= 1.0, f"AUC 越界：{metrics['metrics']['auc']}"
 
     listed = envelope(client.get("/models", params={"scope": "global"}))
     assert any(item["id"] == data["id"] for item in listed["items"]), "新训练的模型应出现在清单中"
@@ -150,7 +153,7 @@ def test_it_129_models_delete_normal(client, db_path):
     原实现没写 owner_id，在本机可过、在隔离后的版本必失败。
     """
     me = envelope(client.get("/auth/me"))
-    connection = sqlite3.connect(db_path)
+    connection = connect_db(db_path)
     try:
         cursor = connection.execute(
             "insert into model_run (name, model_type, is_active, status, owner_id)"
@@ -172,7 +175,7 @@ def test_it_129_models_delete_normal(client, db_path):
         api_error(client.delete(f"/models/{model_id}"), 404, "MODEL_RUN_NOT_FOUND")
     finally:
         # 断言失败也要把造出来的记录收掉，避免脏数据影响下一轮
-        connection = sqlite3.connect(db_path)
+        connection = connect_db(db_path)
         try:
             connection.execute("delete from model_run where id = ?", (model_id,))
             connection.commit()

@@ -26,7 +26,6 @@ from app.models.model_run import ModelRun
 from app.offline.artifact import save_model
 from app.offline.datasets import get_loader
 from app.offline.features import ALL_FEATURES
-from app.offline.metrics import DEFAULT_THRESHOLD, effort_unaware_metrics, popt, recall_at_effort
 from app.offline.models import ModelRegistry
 from app.offline.normalization import bounds_to_config, fit_bounds, scale_rows
 from app.offline.pipeline import MIN_TEST_POSITIVES
@@ -110,7 +109,7 @@ def _dataset_samples(session: Session, dataset: Dataset) -> list[Sample]:
     return samples
 
 
-def start_dataset_training(session: Session, payload: dict) -> dict:
+def start_dataset_training(session: Session, payload: dict, *, owner_id: int | None = None) -> dict:
     """校验请求并启动后台训练，返回批次标识。"""
     dataset_id = payload.get("dataset_id")
     if dataset_id is None:
@@ -119,6 +118,11 @@ def start_dataset_training(session: Session, payload: dict) -> dict:
     if dataset is None:
         raise ApiError(ErrorCode.DATASET_NOT_FOUND, f"数据集 {dataset_id} 不存在")
 
+    if payload.get("feature_set") not in (None, FeatureSet.KAMEI14.value):
+        raise ApiError(
+            ErrorCode.TRAIN_CONFIG_INVALID,
+            f"公开数据集只有 Kamei 14 维专家特征，不支持特征集 {payload.get('feature_set')}",
+        )
     config = validate_config(
         feature_set=FeatureSet.KAMEI14.value,
         models=payload.get("models") or list(SUPPORTED_MODELS),
@@ -165,7 +169,9 @@ def start_dataset_training(session: Session, payload: dict) -> dict:
             status="PENDING",
         )
         session.add(run)
-        run.owner_id = dataset.owner_id
+        # 数据集模型归属发起训练的账号：内置/公开数据集本身没有 owner，
+        # 沿用 dataset.owner_id 会让模型对所有账号可见，还会让阈值按全局口径取值。
+        run.owner_id = owner_id if owner_id is not None else dataset.owner_id
         runs[model_type] = run
     session.flush()
     session.commit()
@@ -217,7 +223,7 @@ def _execute(
     train: list[Sample],
     test: list[Sample],
 ) -> None:
-    """训练、评估、留存测试集打分并保存模型产物。"""
+    """训练、留存测试集打分并保存模型产物（不计算评估指标）。"""
     feature_names = list(ALL_FEATURES)
     data_train = training_data_from_samples(train, feature_names=feature_names)
     data_test = training_data_from_samples(test, feature_names=feature_names)
@@ -261,16 +267,11 @@ def _execute(
             run.error = report.error_of(model_type) or "训练失败"
             continue
         scores = model.predict_proba(data_test.features)
-        metrics = effort_unaware_metrics(data_test.labels, scores, threshold=DEFAULT_THRESHOLD)
-        run.auc = metrics.auc
-        run.f1 = metrics.f1
-        run.precision = metrics.precision
-        run.mcc = metrics.mcc
-        run.recall_at_20pct_loc = recall_at_effort(data_test.labels, scores, effort)
-        run.popt = popt(data_test.labels, scores, effort)
+        # 训练阶段只留存测试集打分：指标由用户显式评估后计算并落库
         run.test_scores = {
             "labels": [int(label) for label in data_test.labels],
             "scores": [float(score) for score in scores],
+            "effort": [float(value) for value in effort],
         }
         # 每个模型独立 config：同一批 run 共享对象，归一化区间按模型各存一份
         run.config = {**config, "normalization": normalization}

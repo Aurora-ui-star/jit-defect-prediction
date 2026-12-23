@@ -66,12 +66,35 @@ function model(overrides: Record<string, unknown> = {}) {
  * 预测页挂载时会并发拉仓库、模型、数据集三条，用「按顺序消费」的队列
  * 容易因为实际请求顺序变化而错位，所以这里按路径分别给固定应答。
  */
-function stubFetch(models: unknown[]): void {
+function stubFetch(
+  models: unknown[],
+  options?: { repos?: unknown[]; upload?: unknown },
+): void {
   vi.stubGlobal("fetch", (url: string) => {
     const path = String(url);
     let payload: unknown;
-    if (path.includes("/repositories")) {
-      payload = envelope({ total: 1, page: 1, size: 100, items: [REPOSITORY] });
+    if (path.includes("/predictions/upload")) {
+      payload = envelope(
+        options?.upload ?? {
+          model_run_id: 11,
+          model_name: "logistic-7-11",
+          feature_set: "kamei14",
+          predicted: 2,
+          skipped: 1,
+          high_risk: 1,
+          rows: [
+            { commit_hash: "a".repeat(40), risk_probability: 0.9, risk_level: "HIGH" },
+            { commit_hash: "b".repeat(40), risk_probability: 0.2, risk_level: "LOW" },
+          ],
+        },
+      );
+    } else if (path.includes("/repositories")) {
+      payload = envelope({
+        total: (options?.repos ?? [REPOSITORY]).length,
+        page: 1,
+        size: 100,
+        items: options?.repos ?? [REPOSITORY],
+      });
     } else if (path.includes("/models")) {
       payload = envelope({ total: models.length, items: models });
     } else if (path.includes("/datasets")) {
@@ -153,5 +176,65 @@ describe("PredictPage —— 模型下拉默认只显示最近一批", () => {
     expect(await screen.findByText(/逻辑回归 · 11 · 本仓库/)).toBeTruthy();
     // 两个仓库各自只有一批，所以没有可收起的
     expect(screen.queryByText(/已收起/)).toBeNull();
+  });
+});
+
+describe("PredictPage —— 未标注仓库与 CSV 结果", () => {
+  it("切换到「没打标签的仓库」后只列出未标注仓库", async () => {
+    const user = userEvent.setup();
+    stubFetch([model()], {
+      repos: [
+        { ...REPOSITORY, id: 7, labeled_commits: 500 },
+        {
+          ...REPOSITORY,
+          id: 8,
+          url: "https://github.com/a/unlabeled",
+          labeled_commits: 0,
+          skip_labeling: true,
+        },
+      ],
+    });
+    renderWithState(<PredictPage />, { repo: 7 });
+
+    await user.click(screen.getByRole("button", { name: "没打标签的仓库" }));
+    await user.click(await screen.findByRole("combobox", { name: "预测目标仓库" }));
+
+    expect(await screen.findByText(/a\/unlabeled/)).toBeTruthy();
+    // 已标注的仓库不出现在未标注列表里（模型下拉仍会显示本仓库名，故按仓库选项文案判断）
+    expect(screen.queryByText(/eclipse-jgit\/jgit · 600 条提交未标注/)).toBeNull();
+  });
+
+  it("没有未标注仓库时显示空态并禁用预测按钮", async () => {
+    const user = userEvent.setup();
+    stubFetch([model()], { repos: [{ ...REPOSITORY, labeled_commits: 500 }] });
+    renderWithState(<PredictPage />, { repo: 7 });
+
+    await user.click(screen.getByRole("button", { name: "没打标签的仓库" }));
+
+    expect(await screen.findByText("还没有已解析、未标注的仓库")).toBeTruthy();
+    expect(screen.getByText("没有可预测的仓库")).toBeTruthy();
+    const button = screen.getByText("开始预测").closest("button");
+    expect(button?.hasAttribute("disabled")).toBe(true);
+  });
+
+  it("上传 CSV 预测后展示汇总与「有缺陷 / 无缺陷」结论", async () => {
+    const user = userEvent.setup();
+    stubFetch([model()]);
+    renderWithState(<PredictPage />, { repo: 7 });
+    // 等模型默认选择就绪，避免「开始预测」按钮仍是禁用态
+    await screen.findByText(/逻辑回归 · 11 · 本仓库/);
+
+    await user.click(screen.getByRole("button", { name: "上传 CSV" }));
+    const file = new File(["commit_hash,f1_ns\n" + "a".repeat(40) + ",1\n"], "predict.csv", {
+      type: "text/csv",
+    });
+    await user.upload(screen.getByLabelText("选择待预测 CSV"), file);
+    await user.click(screen.getByRole("button", { name: "开始预测" }));
+
+    const summary = await screen.findByTestId("csv-result-summary");
+    expect(summary.textContent).toContain("已预测 2 条，跳过 1 条");
+    expect(summary.textContent).toContain("其中 1 条判定为有缺陷");
+    expect(await screen.findAllByText("有缺陷")).toBeTruthy();
+    expect(screen.getAllByText("无缺陷").length).toBeGreaterThan(0);
   });
 });

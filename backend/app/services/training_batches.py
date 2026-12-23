@@ -22,6 +22,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError, ErrorCode
+from app.core.feature_sets import KAMEI14, feature_set_allows
 from app.db.session import SessionLocal
 from app.models.feature_vector import FeatureSet, FeatureVector
 from app.models.model_run import ModelRun
@@ -135,8 +136,17 @@ def validate_config(
     }
 
 
-def _sample_from_row(vector: FeatureVector, commit, *, with_semantic: bool = True) -> Sample | None:
-    """把一条特征向量转成训练样本；标签缺失或特征缺失时返回 None。"""
+def _sample_from_row(
+    vector: FeatureVector,
+    commit,
+    *,
+    with_semantic: bool = True,
+    with_expert: bool = True,
+) -> Sample | None:
+    """把一条特征向量转成训练样本；标签缺失或所需特征缺失时返回 None。
+
+    仅语义特征集不要求 14 维专家特征存在（它们可以是 NULL）。
+    """
     label_value = commit.is_defect_introducing
     if label_value is None:
         return None
@@ -145,11 +155,12 @@ def _sample_from_row(vector: FeatureVector, commit, *, with_semantic: bool = Tru
         return None
 
     features: dict[str, float] = {}
-    for name, column in FEATURE_TO_COLUMN.items():
-        feature_value = getattr(vector, column)
-        if feature_value is None:
-            return None
-        features[name] = float(feature_value)
+    if with_expert:
+        for name, column in FEATURE_TO_COLUMN.items():
+            feature_value = getattr(vector, column)
+            if feature_value is None:
+                return None
+            features[name] = float(feature_value)
 
     if with_semantic and vector.semantic_vector:
         for index, semantic_value in enumerate(vector.semantic_vector):
@@ -176,10 +187,15 @@ def _samples_for_feature_set(
         FeatureSet.SEMANTIC.value,
         FeatureSet.KAMEI14_SEMANTIC.value,
     }
+    with_expert = feature_set != FeatureSet.SEMANTIC.value
     return [
         sample
         for vector, commit in rows
-        if (sample := _sample_from_row(vector, commit, with_semantic=with_semantic))
+        if (
+            sample := _sample_from_row(
+                vector, commit, with_semantic=with_semantic, with_expert=with_expert
+            )
+        )
     ]
 
 
@@ -241,7 +257,7 @@ def _batch_payload(session: Session, runs: list[ModelRun]) -> dict:
                         "f1": recomputed["f1"] if recomputed else None,
                         "precision": recomputed["precision"] if recomputed else None,
                         "recall": recomputed["recall"] if recomputed else None,
-                        "mcc": run.mcc,
+                        "mcc": recomputed["mcc"] if recomputed else None,
                         "recall_at_20pct_loc": run.recall_at_20pct_loc,
                         "popt": run.popt,
                         "threshold": recomputed["threshold"] if recomputed else None,
@@ -296,11 +312,16 @@ def _prepare(
         FeatureSet.SEMANTIC.value,
         FeatureSet.KAMEI14_SEMANTIC.value,
     }
+    with_expert = config["feature_set"] != FeatureSet.SEMANTIC.value
 
     samples = [
         sample
         for vector, commit in rows
-        if (sample := _sample_from_row(vector, commit, with_semantic=with_semantic))
+        if (
+            sample := _sample_from_row(
+                vector, commit, with_semantic=with_semantic, with_expert=with_expert
+            )
+        )
     ]
 
     if not samples:
@@ -508,6 +529,11 @@ def start_training(
         hidden=payload.get("hidden"),
         hyperparams=payload.get("hyperparams"),
     )
+    if not feature_set_allows(repository.feature_sets or [KAMEI14], config["feature_set"]):
+        raise ApiError(
+            ErrorCode.TRAIN_CONFIG_INVALID,
+            f"特征集 {config['feature_set']} 不在该仓库接入时选择的特征集内",
+        )
 
     # 同一仓库同时只允许一个训练批次：检查 + 建批次必须原子，否则并发请求会看到
     # 同一个空窗期，各自创建一批。单进程内用锁串行化；多进程由运维保证单 worker。

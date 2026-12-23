@@ -1,4 +1,4 @@
-import { Alert, Button, Card, Progress, Segmented, Space, Table, Tag } from "antd";
+import { Alert, Button, Card, Modal, Progress, Segmented, Space, Table, Tag } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useEffect, useRef, useState } from "react";
 
@@ -59,6 +59,7 @@ export function CommitDetailPage() {
   const [localization, setLocalization] = useState<LocalizationResponse | null>(null);
   const [localizationLoading, setLocalizationLoading] = useState(false);
   const [localizationError, setLocalizationError] = useState<string | null>(null);
+  const [semanticOpen, setSemanticOpen] = useState(false);
 
   // 换提交时清空上一条提交的定位结果；只换解释方法时应保留
   useEffect(() => {
@@ -142,6 +143,9 @@ export function CommitDetailPage() {
   const notFound = error?.code === ERROR_CODES.COMMIT_NOT_FOUND;
   const riskColor = detail ? RISK_COLOR[detail.risk_level] : RISK_COLOR.LOW;
   const probability = detail ? Math.round(detail.risk_probability * 100) : 0;
+  const detailFeatureSet = detail?.feature_set ?? "kamei14";
+  const usesExpert = detailFeatureSet !== "semantic";
+  const usesSemantic = detailFeatureSet !== "kamei14";
 
   /** Kamei 14 维表：特征 / 含义 / 本次取值 */
   const featureColumns: ColumnsType<(typeof FEATURE_META)[number]> = [
@@ -355,18 +359,40 @@ export function CommitDetailPage() {
                 )}
               </Card>
 
-              <Card
-                title="Kamei 14 维特征明细"
-                className="panel-card feature-panel"
-              >
-                <Table
-                  rowKey="key"
-                  columns={featureColumns}
-                  dataSource={[...FEATURE_META]}
-                  pagination={false}
-                  size="small"
-                />
-              </Card>
+              {usesExpert && (
+                <Card
+                  title="Kamei 14 维特征明细"
+                  className="panel-card feature-panel"
+                >
+                  <Table
+                    rowKey="key"
+                    columns={featureColumns}
+                    dataSource={[...FEATURE_META]}
+                    pagination={false}
+                    size="small"
+                  />
+                </Card>
+              )}
+
+              {usesSemantic && (
+                <Card
+                  title="代码语义向量"
+                  className="panel-card feature-panel"
+                >
+                  <Space wrap>
+                    <span className="muted">
+                      模型口径：{detailFeatureSet}
+                      {usesExpert ? "（组合）" : ""}
+                    </span>
+                    <Button
+                      className="soft-button"
+                      onClick={() => setSemanticOpen(true)}
+                    >
+                      查看语义向量（{detail.semantic_vector?.length ?? 0} 维）
+                    </Button>
+                  </Space>
+                </Card>
+              )}
             </div>
 
             <aside className="detail-column detail-column-side">
@@ -571,6 +597,26 @@ export function CommitDetailPage() {
               </>
             }
           />
+          <Modal
+            open={semanticOpen}
+            title={`代码语义向量 · ${detail.commit_hash.slice(0, 10)}`}
+            footer={null}
+            width={720}
+            onCancel={() => setSemanticOpen(false)}
+          >
+            {detail.semantic_vector && detail.semantic_vector.length > 0 ? (
+              <div className="semantic-vector-grid" aria-label="代码语义向量">
+                {detail.semantic_vector.map((value, index) => (
+                  <span key={`s${index}`} className="semantic-vector-item">
+                    <code>s{index}</code>
+                    <strong>{value.toFixed(4)}</strong>
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <p className="muted">该提交没有语义向量。</p>
+            )}
+          </Modal>
         </div>
       )}
     </PageFrame>

@@ -18,7 +18,6 @@ from app.api.deps import PrincipalDep
 from app.core.config import get_settings
 from app.core.errors import ApiError, ErrorCode, success
 from app.db.session import get_db
-from app.models.repository import Repository
 from app.services.cleaning import (
     DEFAULT_FEATURE_SET,
     compute_stats,
@@ -39,12 +38,6 @@ router = APIRouter(tags=["samples"])
 DbSession = Annotated[Session, Depends(get_db)]
 
 
-def _load_repository(
-    db: Session, repository_id: int, principal: PrincipalDep | None = None
-) -> Repository:
-    return owned_repository(db, principal, repository_id)
-
-
 @router.get("/repositories/{repository_id}/samples", summary="分页查询样本")
 def list_sample_rows(
     db: DbSession,
@@ -56,7 +49,7 @@ def list_sample_rows(
     labeled_only: Annotated[bool, Query()] = False,
 ) -> dict:
     """分页查看某仓库已算出特征的样本（数据集页）。"""
-    repository = _load_repository(db, repository_id, principal)
+    repository = owned_repository(db, principal, repository_id)
     settings = get_settings()
     page_size = settings.page_size_default if size is None else min(size, settings.page_size_max)
 
@@ -87,9 +80,12 @@ def list_sample_rows(
                     "label": row.commit.is_defect_introducing,
                     "defect_type": row.commit.defect_type,
                     "features": row.features(),
+                    "feature_set": row.feature_set,
+                    "semantic_vector": row.semantic_vector(),
                 }
                 for row in result.items
             ],
+            "feature_set": feature_set,
         }
     )
 
@@ -102,7 +98,7 @@ def get_sample_stats(
     feature_set: Annotated[str | None, Query()] = None,
 ) -> dict:
     """返回四个统计数字 + 重复 / 缺失 / 冲突计数与最近清洗时间。"""
-    repository = _load_repository(db, repository_id, principal)
+    repository = owned_repository(db, principal, repository_id)
 
     if feature_set is not None:
         try:
@@ -122,15 +118,17 @@ def get_sample_stats(
             "duplicates": stats["duplicates"],
             "missing": stats["missing"],
             "inconsistent": stats["inconsistent"],
+            "feature_set": feature_set or DEFAULT_FEATURE_SET,
             "last_cleaning_at": stats["last_cleaning_at"],
         }
     )
 
 
 class CleanRequest(BaseModel):
-    """清洗请求：只执行 steps 中列出的步骤。"""
+    """清洗请求：只执行 steps 中列出的步骤，可按特征集口径清洗。"""
 
     steps: list[str] = Field(min_length=1)
+    feature_set: str | None = None
 
 
 @router.post("/repositories/{repository_id}/clean", summary="执行数据清洗")
@@ -141,11 +139,18 @@ def clean_samples(
     repository_id: Annotated[int, Path(ge=1, description="仓库标识")],
 ) -> dict:
     """按所选步骤执行清洗并记录前后计数；步骤非法返回 CLEANING_OPTION_INVALID。"""
-    repository = _load_repository(db, repository_id, principal)
-    run = run_cleaning(db, repository, payload.steps)
+    repository = owned_repository(db, principal, repository_id)
+    if payload.feature_set is not None:
+        try:
+            parse_feature_set(payload.feature_set)
+        except InvalidFeatureSetError as exc:
+            raise ApiError(ErrorCode.INVALID_FEATURE_SET, str(exc)) from exc
+    feature_set = payload.feature_set or DEFAULT_FEATURE_SET
+    run = run_cleaning(db, repository, payload.steps, feature_set=feature_set)
     return success(
         {
             "steps": run.steps,
+            "feature_set": feature_set,
             "before": run.before,
             "after": run.after,
             "executed_at": run.executed_at.isoformat(),
@@ -158,13 +163,26 @@ def get_feature_distribution(
     db: DbSession,
     principal: PrincipalDep,
     repository_id: Annotated[int, Path(ge=1, description="仓库标识")],
-    feature: Annotated[str, Query(min_length=1, description="14 维特征键")],
+    feature: Annotated[str, Query(min_length=1, description="特征键（14 维或 s0…s767）")],
     stage: Annotated[Literal["before", "after"], Query()],
     bins: Annotated[int, Query(ge=2, le=50)] = 10,
+    feature_set: Annotated[str | None, Query()] = None,
 ) -> dict:
     """返回某特征清洗前 / 后的分桶分布；未清洗时 after 返回 available=false。"""
-    repository = _load_repository(db, repository_id, principal)
-    result = feature_distribution(db, repository, feature=feature, stage=stage, bins=bins)
+    repository = owned_repository(db, principal, repository_id)
+    if feature_set is not None:
+        try:
+            parse_feature_set(feature_set)
+        except InvalidFeatureSetError as exc:
+            raise ApiError(ErrorCode.INVALID_FEATURE_SET, str(exc)) from exc
+    result = feature_distribution(
+        db,
+        repository,
+        feature=feature,
+        stage=stage,
+        bins=bins,
+        feature_set=feature_set or DEFAULT_FEATURE_SET,
+    )
     return success(result)
 
 
@@ -177,9 +195,7 @@ def export_sample_set(
     db: DbSession,
     principal: PrincipalDep,
     repository_id: Annotated[int, Path(ge=1, description="仓库标识")],
-    feature_set: Annotated[
-        str, Query(description="特征集类型：kamei14 或 kamei14+semantic")
-    ] = "kamei14",
+    feature_set: Annotated[str, Query(description="特征集类型")] = "kamei14",
 ) -> StreamingResponse:
     """按特征集类型导出样本集，返回可下载的 CSV 文件流。"""
     try:

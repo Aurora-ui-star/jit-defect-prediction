@@ -84,7 +84,7 @@ export function runPrediction(payload: {
  * - 请求：`POST /predictions/upload`，`multipart/form-data`，
  *   字段 `file`（CSV）、`model_run_id`；
  * - CSV 必须含 `commit_hash` 与 Kamei 14 维特征（短名 `NS`…`NUC`
- *   或列名 `f1_ns`…`f14_nuc` 都认），上限 20 MB / 5 万行；
+ *   或列名 `f1_ns`…`f14_nuc` 都认）；
  * - **只支持 Kamei 14 维特征集训练的模型**。语义特征没法从 CSV 提供，
  *   选到语义模型会返回 `FEATURE_SET_MISMATCH`；
  * - 返回：`PredictionUploadResult`，含逐行概率与整体分布，不写入数据库。

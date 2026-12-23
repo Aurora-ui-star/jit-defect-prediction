@@ -14,18 +14,20 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  FEATURE_SET_LABELS,
   MODEL_METRIC_COLUMNS,
-  featureSetLabel,
   metricText,
   modelDisplayName,
 } from "../../../frontend/src/utils/modelTable";
+import {
+  FEATURE_SET_LABELS,
+  featureSetLabel,
+} from "../../../frontend/src/utils/featureSet";
 
 describe("featureSetLabel —— 特征集中文名", () => {
   // 来源：[AI生成-人工修改]
   it.each([
-    ["kamei14", "仅专家特征"],
-    ["kamei14+semantic", "专家 + 语义"],
+    ["kamei14", "Kamei 14 维"],
+    ["kamei14+semantic", "Kamei 14 维 + 代码语义"],
     ["unknown-set", "unknown-set"],
   ])("%s 显示为 %s", (value, expected) => {
     // Arrange / Act
@@ -35,8 +37,12 @@ describe("featureSetLabel —— 特征集中文名", () => {
   });
 
   // 来源：[AI生成-人工修改]
-  it("标签表覆盖两类受支持的特征集", () => {
-    expect(Object.keys(FEATURE_SET_LABELS)).toEqual(["kamei14", "kamei14+semantic"]);
+  it("标签表覆盖三类受支持的特征集", () => {
+    expect(Object.keys(FEATURE_SET_LABELS)).toEqual([
+      "kamei14",
+      "semantic",
+      "kamei14+semantic",
+    ]);
   });
 });
 

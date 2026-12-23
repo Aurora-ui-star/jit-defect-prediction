@@ -54,7 +54,7 @@ def _seed_repository(
     count: int = 200,
     url: str = "https://github.com/demo/semantic-only",
 ) -> Repository:
-    repository = Repository(url=url)
+    repository = Repository(url=url, feature_sets=[FeatureSet.SEMANTIC.value])
     session.add(repository)
     session.flush()
     base = datetime(2025, 1, 1)
@@ -71,22 +71,8 @@ def _seed_repository(
         session.add(
             FeatureVector(
                 commit_id=commit.id,
-                feature_set=FeatureSet.KAMEI14_SEMANTIC.value,
+                feature_set=FeatureSet.SEMANTIC.value,
                 semantic_vector=[0.1 + (index % 5) / 10, 0.2, 0.3, 0.4],
-                f1_ns=index % 5,
-                f2_nd=index % 3,
-                f3_nf=index % 4,
-                f4_entropy=0.1 + (index % 9) / 10,
-                f5_la=index % 8,
-                f6_ld=index % 6,
-                f7_lt=index * 2,
-                f8_fix=index % 2 == 0,
-                f9_ndev=index % 5,
-                f10_age=float(index % 20),
-                f11_sexp=0.1 + (index % 7) / 20,
-                f12_rexp=0.05 + (index % 4) / 20,
-                f13_exp=0.3 + (index % 6) / 10,
-                f14_nuc=index % 4,
             )
         )
     session.commit()

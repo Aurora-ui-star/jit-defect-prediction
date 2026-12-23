@@ -13,6 +13,7 @@ from app.models.feature_vector import FeatureVector
 from app.models.model_run import ModelRun
 from app.models.prediction import Prediction
 from app.models.repository import Repository
+from app.models.user import User
 from app.repositories import RepositoryRepo
 
 
@@ -77,11 +78,26 @@ def test_train_global_model(client, session, tmp_path, monkeypatch) -> None:
     assert response.status_code == 200, response.text
     data = response.json()["data"]
     assert data["repository_id"] is None
+    # 训练不计算指标，只有评估后才写 AUC / evaluated_at
+    assert data["auc"] is None
+    assert data["evaluated_at"] is None
+    # 尚无全局生效模型时，训练结束登记一个默认模型
     assert data["is_active"] is True
-    assert data["auc"] is not None
 
     session.expire_all()
     assert session.get(ModelRun, repo_model.id).is_active is True
+    stored = session.get(ModelRun, data["id"])
+    assert stored is not None
+    assert stored.evaluated_at is None
+    assert stored.auc is None
+    assert len(stored.test_scores["effort"]) == len(stored.test_scores["labels"]) > 0
+    assert stored.test_scores["labels"] and stored.test_scores["scores"]
+
+    evaluated = client.post(f"/api/v1/models/{data['id']}/evaluate")
+    assert evaluated.status_code == 200, evaluated.text
+    assert evaluated.json()["data"]["metrics"]["auc"] is not None
+    session.expire_all()
+    assert session.get(ModelRun, data["id"]).evaluated_at is not None
 
 
 def test_train_global_model_uses_requested_repositories_and_hyperparams(
@@ -111,6 +127,73 @@ def test_train_global_model_uses_requested_repositories_and_hyperparams(
     assert run.config["hyperparams"]["logistic"]["C"] == 0.5
     # 两个仓库 160 条样本，8:2 切分
     assert run.config["split"] == {"train_samples": 128, "test_samples": 32}
+
+
+def test_train_global_keeps_existing_global_and_dataset_active(
+    client, session, tmp_path, monkeypatch
+) -> None:
+    """全局训练既不覆盖已有全局生效模型，也不清掉数据集模型的生效标记。"""
+    pytest.importorskip("sklearn", reason='需要机器学习依赖：pip install -e ".[ml]"')
+    monkeypatch.setenv("JIT_MODELS_DIR", str(tmp_path))
+    _seed_repos(session, repos=2, per_repo=100)
+    owner_id = session.scalar(select(User.id).where(User.username == "tester"))
+    existing_global = ModelRun(
+        name="global-existing",
+        model_type="xgboost",
+        repository_id=None,
+        owner_id=owner_id,
+        auc=0.01,
+        evaluated_at=datetime(2026, 1, 1),
+        status="DONE",
+        is_active=True,
+    )
+    dataset_model = ModelRun(
+        name="dataset-existing",
+        model_type="logistic",
+        repository_id=None,
+        owner_id=owner_id,
+        config={"scope": "dataset", "dataset_key": "demo"},
+        auc=0.8,
+        evaluated_at=datetime(2026, 1, 1),
+        status="DONE",
+        is_active=True,
+    )
+    session.add_all([existing_global, dataset_model])
+    session.commit()
+
+    response = client.post("/api/v1/models/global", json={"models": ["logistic"]})
+
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert data["is_active"] is False
+    session.expire_all()
+    assert session.get(ModelRun, existing_global.id).is_active is True
+    assert session.get(ModelRun, dataset_model.id).is_active is True
+
+    # 评估后才按 AUC 比较：新模型优于旧全局模型 → 替换生效
+    evaluated = client.post(f"/api/v1/models/{data['id']}/evaluate")
+    assert evaluated.status_code == 200, evaluated.text
+    session.expire_all()
+    assert session.get(ModelRun, data["id"]).is_active is True
+    assert session.get(ModelRun, existing_global.id).is_active is False
+    assert session.get(ModelRun, dataset_model.id).is_active is True
+
+
+def test_train_global_model_ignores_other_account_samples(
+    client, session, tmp_path, monkeypatch
+) -> None:
+    """全局训练不能把别的账号仓库样本训进当前账号的模型。"""
+    pytest.importorskip("sklearn", reason='需要机器学习依赖：pip install -e ".[ml]"')
+    monkeypatch.setenv("JIT_MODELS_DIR", str(tmp_path))
+    repositories = _seed_repos(session)
+    for repository in repositories:
+        repository.owner_id = 999
+    session.commit()
+
+    response = client.post("/api/v1/models/global", json={"models": ["logistic"]})
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "INSUFFICIENT_LABELED_SAMPLES"
 
 
 def test_train_global_model_rejects_unknown_model(client, session) -> None:

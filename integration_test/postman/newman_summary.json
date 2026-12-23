@@ -1,14 +1,23 @@
 {
-  "generated_at": 1796835669265,
+  "generated_at": 1797581084234,
   "collection": null,
   "requests": {
     "total": 83,
-    "failed": 0
+    "failed": 1
   },
   "assertions": {
     "total": 208,
-    "failed": 0
+    "failed": 2
   },
-  "failures": [],
+  "failures": [
+    {
+      "item": "IT-137 发起训练",
+      "error": "expected [ 200, 400, 409 ] to include 403"
+    },
+    {
+      "item": "IT-137 发起训练",
+      "error": "expected [ 'REPO_ALREADY_ANALYZING', …(1) ] to include 'QUOTA_EXCEEDED'"
+    }
+  ],
   "note": "完整报告 newman_report.json 约 12MB（含全部请求与响应体，且带运行期 token），已被 .gitignore 忽略；执行 python integration_test/tools/run_newman.py 可重新生成。本文件为同一次执行的统计摘要。"
 }

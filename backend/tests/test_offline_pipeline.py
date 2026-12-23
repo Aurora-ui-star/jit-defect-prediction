@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy.orm import Session
 
+from app.models.feature_vector import FeatureSet
 from app.models.repository import TaskStatus
 from app.offline import (
     EncodedText,
@@ -142,14 +143,10 @@ def test_pipeline_writes_labels_features_and_samples(session: Session, source_re
 
 def test_semantic_stage_switches_feature_set(session: Session, source_repo: Path) -> None:
     repository = _seed(session, source_repo)
+    repository.feature_sets = ["kamei14", FeatureSet.SEMANTIC.value]
+    session.commit()
 
-    result = run_pipeline(
-        session,
-        repository,
-        source_repo,
-        config=PipelineConfig(semantic=True),
-        encoder=FakeEncoder(),
-    )
+    result = run_pipeline(session, repository, source_repo, encoder=FakeEncoder())
 
     assert STAGE_SEMANTIC in result.stages
     for commit in CommitRepo(session).list_by_repository(repository.id):
@@ -161,13 +158,30 @@ def test_semantic_stage_switches_feature_set(session: Session, source_repo: Path
 
 def test_semantic_stage_requires_encoder(session: Session, source_repo: Path) -> None:
     repository = _seed(session, source_repo)
+    repository.feature_sets = ["kamei14", FeatureSet.SEMANTIC.value]
+    session.commit()
 
     with pytest.raises(RuntimeError):
-        run_pipeline(session, repository, source_repo, config=PipelineConfig(semantic=True))
+        run_pipeline(session, repository, source_repo)
 
     session.refresh(repository)
     assert repository.status == TaskStatus.FAILED.value
     assert repository.stage == STAGE_SEMANTIC
+
+
+def test_kamei_only_repository_skips_semantic_stage(session: Session, source_repo: Path) -> None:
+    repository = _seed(session, source_repo)
+    repository.feature_sets = ["kamei14"]
+    session.commit()
+
+    result = run_pipeline(session, repository, source_repo, encoder=FakeEncoder())
+
+    assert STAGE_SEMANTIC not in result.stages
+    for commit in CommitRepo(session).list_by_repository(repository.id):
+        vector = FeatureVectorRepo(session).get_by_commit(commit.id)
+        assert vector is not None
+        assert vector.feature_set == "kamei14"
+        assert vector.semantic_vector is None
 
 
 def test_failure_keeps_stage_and_completed_data(
@@ -267,3 +281,29 @@ def test_pipeline_stages_map_to_analysis_stages() -> None:
         AnalysisStage.TRAIN.value,
         AnalysisStage.PREDICT.value,
     }
+
+
+def test_pipeline_skips_labeling_when_repository_requests_it(
+    session: Session, source_repo: Path
+) -> None:
+    """仓库开启跳过标注时，解析与特征照常写入，但标签为空、样本为空、不建模型。"""
+    from app.models.model_run import ModelRun
+
+    repository = RepositoryRepo(session).upsert(
+        str(source_repo), max_commits=100, skip_labeling=True
+    )
+    session.commit()
+
+    result = run_pipeline(session, repository, source_repo)
+
+    assert STAGE_LABELING not in result.stages
+    commits = CommitRepo(session).list_by_repository(repository.id)
+    assert len(commits) == COMMITS
+    assert all(commit.is_defect_introducing is None for commit in commits)
+    assert all(
+        FeatureVectorRepo(session).get_by_commit(commit.id) is not None for commit in commits
+    )
+    assert result.samples == 0
+    session.refresh(repository)
+    assert repository.status == TaskStatus.DONE.value
+    assert session.query(ModelRun).count() == 0

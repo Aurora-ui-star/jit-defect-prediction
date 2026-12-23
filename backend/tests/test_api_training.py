@@ -254,6 +254,8 @@ def test_threshold_change_recomputes_trained_model_metrics(
     )
     batch = _wait_batch(client, response.json()["data"]["batch_id"])
     model_id = batch["models"][0]["model_run_id"]
+    # 训练阶段不算指标；先显式评估一次，让读时重算有当前阈值口径
+    _evaluate(client, model_id)
     before = _model_metrics(client, model_id)
     assert before["threshold"] == pytest.approx(0.5)
 
@@ -384,6 +386,34 @@ def test_train_unknown_repository(client) -> None:
 
     assert response.status_code == 404
     assert response.json()["code"] == "REPOSITORY_NOT_FOUND"
+
+
+def test_train_not_blocked_by_many_model_records(
+    client, session, tmp_path, monkeypatch, background_session
+) -> None:
+    pytest.importorskip("sklearn", reason='需要机器学习依赖：pip install -e ".[ml]"')
+    monkeypatch.setenv("JIT_MODELS_DIR", str(tmp_path))
+    repository = _seed_repository(session)
+    for index in range(205):
+        session.add(
+            ModelRun(
+                name=f"old-{index}",
+                model_type="logistic",
+                feature_set="kamei14",
+                repository_id=repository.id,
+                status="DONE",
+            )
+        )
+    session.commit()
+
+    response = client.post(
+        f"/api/v1/repositories/{repository.id}/train",
+        json={"models": ["logistic"]},
+    )
+
+    assert response.status_code == 200, response.text
+    batch = _wait_batch(client, response.json()["data"]["batch_id"])
+    assert batch["status"] == "DONE"
 
 
 def test_batch_not_found(client) -> None:

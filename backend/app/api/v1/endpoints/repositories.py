@@ -24,8 +24,12 @@ from app.repositories import PredictionRepo
 from app.services.audit import record
 from app.services.model_management import delete_repository
 from app.services.prediction import resolve_review_model
-from app.services.quotas import ensure_repository_quota
-from app.services.repository import commit_count, list_repositories, register_repository
+from app.services.repository import (
+    commit_count,
+    labeled_commit_count,
+    list_repositories,
+    register_repository,
+)
 from app.services.thresholds import apply_global_threshold, current_threshold, threshold_for
 from app.tenancy import owned_repository
 
@@ -49,16 +53,21 @@ class CreateRepositoryRequest(BaseModel):
     max_commits: int | None = Field(default=None)
     #: 接入时选定的特征集，可多选；不传按 kamei14（老客户端与老数据都落到这一档）
     feature_sets: list[str] | None = Field(default=None)
+    #: 跳过 SZZ 缺陷标注；不传时新建仓库默认 False、已有仓库保留原设置
+    skip_labeling: bool | None = Field(default=None)
 
 
-def _normalize_feature_sets(values: list[str] | None) -> list[str]:
+def _normalize_feature_sets(values: list[str] | None) -> list[str] | None:
     """校验并规范化用户勾选的特征集。
 
-    - 不传或空列表 → 默认 kamei14（老客户端不该因为这个新字段而失效）
+    - 不传（None）→ 返回 None：新建仓库用默认 kamei14，复用已有仓库保留原设置
+    - 空列表 → [kamei14]（老客户端显式提交空选择时的兜底）
     - 去重并保持用户勾选的顺序，方便回显时顺序稳定
     - 出现未知取值直接报错，而不是静默丢掉：用户勾了三档结果只生效两档，
       比报错更难查
     """
+    if values is None:
+        return None
     known = {item.value for item in FeatureSet}
     if not values:
         return [FeatureSet.KAMEI14.value]
@@ -72,7 +81,13 @@ def _normalize_feature_sets(values: list[str] | None) -> list[str]:
     return deduped or [FeatureSet.KAMEI14.value]
 
 
-def _repository_payload(repo: Repository, *, commits: int = 0, high_risk_commits: int = 0) -> dict:
+def _repository_payload(
+    repo: Repository,
+    *,
+    commits: int = 0,
+    high_risk_commits: int = 0,
+    labeled_commits: int = 0,
+) -> dict:
     """把仓库实体序列化为 API 响应体。
 
     `commits` 与 `high_risk_commits` 不是 repository 表的列，由调用方统计后传入，
@@ -102,8 +117,10 @@ def _repository_payload(repo: Repository, *, commits: int = 0, high_risk_commits
         "max_commits": repo.max_commits,
         "feature_sets": list(repo.feature_sets or []),
         "threshold": threshold,
+        "skip_labeling": bool(repo.skip_labeling),
         "status": task_status,
         "commits": commits,
+        "labeled_commits": labeled_commits,
         "high_risk_commits": high_risk_commits,
         "created_at": iso_utc(repo.created_at),
         "last_analyzed_at": iso_utc(repo.last_analyzed_at),
@@ -142,19 +159,20 @@ def create_repository(
     # 与《产品设计文档》一致：上限 10000 条，校验放在业务层以返回 400（而非 Pydantic 的 422）
     if payload.max_commits is not None and not 1 <= payload.max_commits <= 10000:
         raise ApiError(ErrorCode.MAX_COMMITS_OUT_OF_RANGE, "max_commits 需在 1~10000 之间")
-    ensure_repository_quota(db, principal.user_id)
     feature_sets = _normalize_feature_sets(payload.feature_sets)
     result = register_repository(
-        db, payload.url, max_commits=payload.max_commits, owner_id=principal.user_id
+        db,
+        payload.url,
+        max_commits=payload.max_commits,
+        owner_id=principal.user_id,
+        skip_labeling=payload.skip_labeling,
+        feature_sets=feature_sets,
     )
     if result.repository.owner_id is None:
         result.repository.owner_id = principal.user_id
     # 新仓库沿用当前全局阈值，避免新接入的仓库悄悄退回 0.5
     if result.repository.defect_threshold is None:
         result.repository.defect_threshold = current_threshold(db, principal.user_id)
-    # 复用既有记录重新排队时也更新特征集：用户在接入表单里改过选择，
-    # 静默忽略会让他以为改了但实际没生效
-    result.repository.feature_sets = feature_sets
     record(
         db,
         owner_id=principal.user_id,
@@ -191,6 +209,7 @@ def list_repository(
                 _repository_payload(
                     repo,
                     commits=commit_count(db, repo.id),
+                    labeled_commits=labeled_commit_count(db, repo.id),
                     high_risk_commits=predictions.count_by_risk_level(
                         repo.id,
                         RiskLevel.HIGH.value,
@@ -226,6 +245,7 @@ def get_repository(
         _repository_payload(
             repository,
             commits=commit_count(db, repository.id),
+            labeled_commits=labeled_commit_count(db, repository.id),
             # 与风险列表同一模型：否则仓库卡片上的「有缺陷数」与列表总数对不上
             high_risk_commits=predictions.count_by_risk_level(
                 repository.id,

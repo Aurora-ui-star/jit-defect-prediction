@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -20,6 +21,8 @@ from docx import Document
 from docx.shared import Pt
 
 ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 SCRIPTS = ROOT / "integration_test" / "scripts"
 OUT_REPORT = ROOT / "integration_test" / "report.docx"
 OUT_PROMPTS = ROOT / "integration_test" / "prompts"
@@ -287,14 +290,15 @@ def _test_data_stats() -> str:
     未设置时退回最早注册的账号。
     """
     import os
-    import sqlite3
 
     db = Path(os.environ.get("IT_DB_PATH", str(ROOT / "backend" / "var" / "jit_it.db")))
-    if not db.is_file():
+    from test_support.db_compat import connect_db, database_url
+
+    if not db.is_file() and not database_url().startswith("mysql"):
         return "未实测（找不到测试库，请先执行 run_all.py）"
 
     username = os.environ.get("IT_USERNAME")
-    connection = sqlite3.connect(db)
+    connection = connect_db(str(db))
     try:
         if username:
             row = connection.execute(
@@ -309,7 +313,7 @@ def _test_data_stats() -> str:
         def count(sql: str) -> int:
             try:
                 return int(connection.execute(sql, (owner,)).fetchone()[0])
-            except sqlite3.Error:
+            except Exception:  # noqa: BLE001 - 个别表不存在时按 0 计
                 return 0
 
         repositories = count("select count(*) from repository where owner_id = ?")
@@ -1053,8 +1057,9 @@ def build_personal_doc(labels: dict[str, str]) -> None:
         )
     else:
         document.add_paragraph("端点覆盖率：未实测（执行 run_all.py 后回填）。")
+    direct_rate = REVIEW['采纳'] / REVIEW['total'] if REVIEW['total'] else 0.0
     document.add_paragraph(
-        f"AI 采纳率：直接采纳 {REVIEW['采纳']} 条（{REVIEW['采纳'] / REVIEW['total']:.1%}）、"
+        f"AI 采纳率：直接采纳 {REVIEW['采纳']} 条（{direct_rate:.1%}）、"
         f"修改后采纳 {REVIEW['修改']} 条，{REVIEW['total']} 条全部保留、弃用 0 条。"
         "逐条审核记录与处置依据见 integration_test/review/AI用例审核工作单.xlsx。"
     )

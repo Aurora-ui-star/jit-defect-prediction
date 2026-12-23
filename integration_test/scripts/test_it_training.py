@@ -16,11 +16,10 @@
 
 from __future__ import annotations
 
-import sqlite3
-
 import pytest
 
 from conftest import api_error, envelope, validation_error
+from test_support.db_compat import connect_db
 
 BUSY_CODE = "REPO_ALREADY_ANALYZING"
 #: 同一账号同时跑的批次数有上限（默认 2），超出返回 409。
@@ -30,7 +29,7 @@ QUOTA_CODE = "TRAINING_CONCURRENCY_LIMIT"
 
 def _existing_batch_id(db_path: str) -> str:
     """从测试库取一个真实批次标识（model_run.batch_id），避免依赖新发起的训练。"""
-    connection = sqlite3.connect(db_path)
+    connection = connect_db(db_path)
     try:
         row = connection.execute(
             "select batch_id from model_run where batch_id is not null and batch_id != '' "
@@ -44,7 +43,7 @@ def _existing_batch_id(db_path: str) -> str:
 
 def _existing_comparison_id(db_path: str) -> str:
     """从 `cmp-<id>-expert` 形式的批次里还原对比编号。"""
-    connection = sqlite3.connect(db_path)
+    connection = connect_db(db_path)
     try:
         row = connection.execute(
             "select batch_id from model_run where batch_id like 'cmp-%-expert' limit 1"
@@ -282,14 +281,13 @@ def test_it_189_quota_not_blocked_by_stale_jobs(client, db_path):
     即为缺陷。
     """
     import os
-    import sqlite3
 
     # 配额上限取自后端配置 training_max_per_owner（默认 2）；
     # 这里不 import app.core.config —— 测试进程导入的是本仓库的 app 包，
     # 与实际提供服务的后端版本可能不一致。允许用环境变量覆盖。
     limit = int(os.environ.get("JIT_TRAINING_MAX_PER_OWNER", "2"))
     me = envelope(client.get("/auth/me"))
-    connection = sqlite3.connect(db_path)
+    connection = connect_db(db_path)
     try:
         pending = connection.execute(
             "select count(*) from training_job where owner_id = ? and status = 'PENDING'",

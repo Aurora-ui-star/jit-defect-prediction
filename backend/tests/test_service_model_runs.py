@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 from sqlalchemy.orm import Session
 
 from app.models.feature_vector import FeatureSet
@@ -182,3 +184,144 @@ def test_register_best_replaces_default_after_evaluation(session: Session) -> No
     assert outcome.activated is better
     assert better.is_active is True
     assert default_one.is_active is False
+
+
+# ---- 数据集模型与全局模型的作用域隔离 ----
+
+
+def _dataset_model(session: Session, *, name: str, auc: float = 0.9) -> ModelRun:
+    model = ModelRun(
+        name=name,
+        model_type="logistic",
+        feature_set=FeatureSet.KAMEI14.value,
+        auc=auc,
+        config={"scope": "dataset", "dataset_key": "kamei2013_jit"},
+    )
+    session.add(model)
+    session.flush()
+    return model
+
+
+def test_dataset_models_never_activate_global_scope(session: Session) -> None:
+    """数据集模型与全局模型同为 repository_id=NULL，不能顶替全局兜底模型。"""
+    global_active = _model(session, name="global-active", auc=0.70, active=True)
+    dataset = _dataset_model(session, name="dataset-model")
+
+    outcome = register_best_model(session, [dataset])
+
+    assert outcome.changed is False
+    assert outcome.activated is None
+    assert dataset.is_active is False
+    assert global_active.is_active is True
+    assert ModelRunRepo(session).get_active() is global_active
+
+
+def test_dataset_models_are_not_registered_as_default(session: Session) -> None:
+    dataset = _dataset_model(session, name="dataset-default")
+
+    outcome = register_default_model(session, [dataset])
+
+    assert outcome.changed is False
+    assert outcome.activated is None
+    assert dataset.is_active is False
+
+
+def test_active_dataset_model_is_not_global_fallback(session: Session) -> None:
+    """即使历史数据里数据集模型被打上 is_active，也不能当作全局兜底。"""
+    from app.services.global_model import global_model
+
+    dataset = _dataset_model(session, name="dataset-stale")
+    dataset.is_active = True
+    session.flush()
+
+    assert ModelRunRepo(session).get_active() is None
+    assert global_model(session) is None
+
+
+def test_deleted_global_model_is_not_global_fallback(session: Session) -> None:
+    from app.services.global_model import global_model
+
+    deleted = _model(session, name="global-deleted", auc=0.8, active=True)
+    deleted.deleted_at = datetime.now(UTC).replace(tzinfo=None)
+    session.flush()
+
+    assert ModelRunRepo(session).get_active() is None
+    assert global_model(session) is None
+
+
+def test_global_fallback_respects_owner(session: Session) -> None:
+    """全局兜底模型只能被其所有者账号使用，不能跨账号泄漏。"""
+    from app.services.global_model import global_model
+
+    other = _model(session, name="global-other", auc=0.8, active=True)
+    other.owner_id = 2
+    session.flush()
+
+    assert global_model(session, owner_id=1) is None
+    assert global_model(session, owner_id=2) is other
+
+    legacy = _model(session, name="global-legacy", auc=0.7, active=True)
+    legacy.owner_id = None
+    session.flush()
+
+    assert global_model(session, owner_id=1) is legacy
+
+
+def test_activation_is_isolated_by_owner(session: Session) -> None:
+    """全局模型的生效位按账号隔离：激活自己账号的模型不能清掉别人账号的。"""
+    repo = ModelRunRepo(session)
+    first = _model(session, name="owner1-old", auc=0.70, active=True)
+    first.owner_id = 1
+    second = _model(session, name="owner1-new", auc=0.80)
+    second.owner_id = 1
+    other = _model(session, name="owner2", auc=0.90, active=True)
+    other.owner_id = 2
+    session.flush()
+
+    repo.activate(second)
+    session.flush()
+
+    assert first.is_active is False
+    assert second.is_active is True
+    assert other.is_active is True
+    assert repo.get_active_for_repository(None, owner_id=1) is second
+    assert repo.get_active_for_repository(None, owner_id=2) is other
+
+
+def test_default_model_registered_per_owner(session: Session) -> None:
+    """账号 A 已有全局默认模型时，账号 B 第一次训练全局模型也要有自己的默认。"""
+    owner1 = _model(session, name="owner1-active", auc=None, active=True)
+    owner1.owner_id = 1
+    candidate = _model(session, name="owner2-new", auc=None)
+    candidate.owner_id = 2
+    candidate.status = "DONE"
+    session.flush()
+
+    outcome = register_default_model(session, [candidate])
+
+    assert outcome.changed is True
+    assert candidate.is_active is True
+    assert owner1.is_active is True
+
+
+def test_activate_does_not_clear_other_scope_active_flags(session: Session) -> None:
+    """激活全局模型不能清掉数据集模型的生效标记，反之亦然。"""
+    repo = ModelRunRepo(session)
+    global_current = _model(session, name="global-current", auc=0.70, active=True)
+    dataset = _dataset_model(session, name="dataset-active")
+    dataset.is_active = True
+    session.flush()
+
+    global_new = _model(session, name="global-new", auc=0.80)
+    repo.activate(global_new)
+    session.flush()
+
+    assert global_current.is_active is False
+    assert global_new.is_active is True
+    assert dataset.is_active is True
+
+    global_next = _model(session, name="global-next", auc=0.90)
+    repo.activate(global_next)
+    session.flush()
+    assert global_next.is_active is True
+    assert dataset.is_active is True

@@ -20,7 +20,9 @@ from pathlib import Path
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
+from app.core.clock import utc_now
 from app.core.config import get_settings
+from app.core.feature_sets import KAMEI14, needs_semantic
 from app.db.session import SessionLocal
 from app.models.feature_vector import FeatureSet
 from app.models.repository import AnalysisStage, Repository, TaskStatus
@@ -48,9 +50,7 @@ MAX_ATTEMPTS = 3
 WORKER_ID = f"{socket.gethostname()}-{os.getpid()}"
 
 
-def _now() -> datetime:
-    """与库内其它时间字段同口径：UTC 且不带时区。"""
-    return datetime.now(UTC).replace(tzinfo=None)
+_now = utc_now
 
 
 @dataclass(frozen=True)
@@ -218,6 +218,16 @@ def _execute_claimed(
         repository.progress_updated_at = datetime.now(UTC).replace(tzinfo=None)
         session.commit()
 
+        if needs_semantic(repository.feature_sets or [KAMEI14]):
+            allow_semantic = config.allow_semantic if config is not None else True
+            train_only = config.train_only if config is not None else False
+            if not train_only:
+                if not allow_semantic:
+                    raise RuntimeError(
+                        "仓库选择了语义特征集，但本次运行禁用了语义编码器（--no-semantic）"
+                    )
+                if encoder is None:
+                    encoder = _build_encoder()
         clone_repository(repository.url, target)
         run_pipeline(session, repository, target, config=config, encoder=encoder)
     except CloneError:
@@ -230,8 +240,8 @@ def _execute_claimed(
         commits = CommitRepo(session).count_by_repository(repository.id)
         logger.info("仓库 %s 分析已取消，保留 %d 条提交", repository.id, commits)
         return WorkerResult(repository.id, TaskStatus.CANCELED.value, commits)
-    except Exception:  # noqa: BLE001 - worker 不能因单个任务失败而退出
-        logger.exception("仓库 %s 分析失败", repository.id)
+    except Exception as exc:  # noqa: BLE001 - worker 不能因单个任务失败而退出
+        logger.exception("仓库 %s 分析失败：%s", repository.id, exc)
         _mark_failed(session, repository)
         return WorkerResult(repository.id, TaskStatus.FAILED.value, 0)
 
@@ -299,8 +309,8 @@ def _build_encoder() -> CodeEncoder:
 def main(argv: Sequence[str] | None = None) -> int:
     """命令行入口：`python -m app.offline.worker [--once] [--no-semantic]`。
 
-    语义特征**默认尝试启用**：模型已下载时走 `kamei14+semantic`，未下载（或未装
-    transformers/torch）时自动回退为 `kamei14` 并给出提示，不中断分析。
+    语义编码器不再在进程启动时加载，而是按仓库选择的特征集在任务执行时懒加载；
+    仓库选择了语义特征集但编码器不可用时，该仓库任务直接失败并记录原因。
     """
     parser = argparse.ArgumentParser(description="离线分析 worker（轮询 QUEUED 任务）")
     parser.add_argument("--once", action="store_true", help="只执行一个任务后退出")
@@ -342,19 +352,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
     encoder: CodeEncoder | None = None
-    if not args.no_semantic:
-        try:
-            encoder = _build_encoder()
-        except Exception as exc:  # noqa: BLE001 - 模型未下载属于正常降级，不中断分析
-            logger.warning("语义模型不可用（%s），本次只用 Kamei 14 维特征", exc)
 
     config = PipelineConfig(
-        semantic=encoder is not None,
+        semantic=not args.no_semantic,
+        allow_semantic=not args.no_semantic,
         training=args.train,
         prediction=args.predict,
-        feature_set=(
-            FeatureSet.KAMEI14_SEMANTIC.value if encoder is not None else FeatureSet.KAMEI14.value
-        ),
+        feature_set=FeatureSet.KAMEI14.value,
     )
     if args.min_samples is not None:
         config.min_samples = args.min_samples

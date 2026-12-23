@@ -14,7 +14,6 @@ from app.core.errors import ApiError, ErrorCode, success
 from app.db.session import get_db
 from app.services import training_batches
 from app.services.audit import record
-from app.services.quotas import ensure_model_quota
 from app.tenancy import owned_repository
 
 router = APIRouter(tags=["training"])
@@ -56,7 +55,6 @@ def train(
     repository = owned_repository(db, principal, repository_id)
     if repository is None:
         raise ApiError(ErrorCode.REPOSITORY_NOT_FOUND, f"仓库 {repository_id} 不存在")
-    ensure_model_quota(db, principal.user_id)
     batch = training_batches.start_training(db, repository, payload.model_dump(), background=True)
     record(
         db,

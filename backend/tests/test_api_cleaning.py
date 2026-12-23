@@ -191,3 +191,94 @@ def test_clean_resolve_inconsistent_excludes_conflicting_sample(client, session:
 
     rows = client.get(f"/api/v1/repositories/{repository.id}/samples").json()["data"]
     assert [row["commit_hash"][-1] for row in rows["items"]] == ["3"]
+
+
+def _seed_semantic(session: Session) -> Repository:
+    """只存 768 维语义向量的仓库：语义口径下才有样本。"""
+    repository = RepositoryRepo(session).upsert("https://github.com/demo/semantic-only")
+    repository.feature_sets = ["semantic"]
+    session.commit()
+    for index in range(2):
+        commit = Commit(
+            repository_id=repository.id,
+            commit_hash=f"{index + 1:040x}",
+            author="alice",
+            committed_at=datetime(2026, 5, index + 1),
+            is_defect_introducing=index % 2 == 0,
+        )
+        session.add(commit)
+        session.flush()
+        session.add(
+            FeatureVector(
+                commit_id=commit.id,
+                feature_set="semantic",
+                semantic_vector=[0.1, 0.2],
+            )
+        )
+    session.commit()
+    return repository
+
+
+def test_semantic_view_lists_semantic_vector_without_expert_columns(
+    client, session: Session
+) -> None:
+    repository = _seed_semantic(session)
+
+    stats = client.get(
+        f"/api/v1/repositories/{repository.id}/sample-stats",
+        params={"feature_set": "semantic"},
+    ).json()["data"]
+    assert stats["total"] == 2
+    assert stats["feature_set"] == "semantic"
+    assert stats["missing"] == 0
+
+    rows = client.get(
+        f"/api/v1/repositories/{repository.id}/samples",
+        params={"feature_set": "semantic"},
+    ).json()["data"]
+    assert rows["feature_set"] == "semantic"
+    assert [row["features"] for row in rows["items"]] == [
+        {"s0": 0.1, "s1": 0.2},
+        {"s0": 0.1, "s1": 0.2},
+    ]
+    assert [row["semantic_vector"] for row in rows["items"]] == [[0.1, 0.2], [0.1, 0.2]]
+    assert all(row["feature_set"] == "semantic" for row in rows["items"])
+
+
+def test_semantic_cleaning_and_distribution_use_semantic_tuple(client, session: Session) -> None:
+    repository = _seed_semantic(session)
+
+    cleaned = client.post(
+        f"/api/v1/repositories/{repository.id}/clean",
+        json={"steps": ["dedupe"], "feature_set": "semantic"},
+    ).json()["data"]
+    assert cleaned["feature_set"] == "semantic"
+    assert cleaned["before"]["total"] == 2
+    assert cleaned["after"]["total"] == 1
+
+    before = client.get(
+        f"/api/v1/repositories/{repository.id}/feature-distribution",
+        params={"feature": "s0", "stage": "before", "feature_set": "semantic"},
+    ).json()["data"]
+    assert before["available"] is True
+    assert before["feature_set"] == "semantic"
+    assert sum(bucket["count"] for bucket in before["bins"]) == 2
+
+    after = client.get(
+        f"/api/v1/repositories/{repository.id}/feature-distribution",
+        params={"feature": "s0", "stage": "after", "feature_set": "semantic"},
+    ).json()["data"]
+    assert after["available"] is True
+    assert sum(bucket["count"] for bucket in after["bins"]) == 1
+
+
+def test_semantic_view_rejects_expert_feature(client, session: Session) -> None:
+    repository = _seed_semantic(session)
+
+    response = client.get(
+        f"/api/v1/repositories/{repository.id}/feature-distribution",
+        params={"feature": "f1_ns", "stage": "before", "feature_set": "semantic"},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "FEATURE_UNKNOWN"

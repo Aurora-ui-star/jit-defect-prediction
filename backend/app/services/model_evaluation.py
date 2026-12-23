@@ -22,10 +22,6 @@ from app.offline.metrics import effort_unaware_metrics, popt, recall_at_effort
 from app.services.model_metrics import threshold_for_run
 from app.services.model_runs import register_best_model
 
-#: 训练时落指标用的固定阈值。评估时 F1/Precision/Recall 改按仓库当前阈值重算，
-#: 但 MCC 与 AUC 与阈值无关 —— MCC 按 0.5 存是为了与历史记录口径一致。
-DEFAULT_THRESHOLD = 0.5
-
 
 def _extract_scores(run: ModelRun) -> tuple[list[int], list[float], list[float]]:
     """取出训练时留存的测试集打分；缺失或不一致时给出可读的失败原因。"""
@@ -60,15 +56,13 @@ def evaluate_model(session: Session, run: ModelRun) -> dict[str, Any]:
     labels, scores, effort = _extract_scores(run)
     threshold = threshold_for_run(session, run)
 
-    # F1 / Precision / Recall 用仓库当前阈值：用户调过阈值后重新评估，
+    # F1 / Precision / Recall / MCC 统一按当前阈值计算：用户调过阈值后重新评估，
     # 得到的就是「按我现在这条判定线，这个模型表现如何」
     unaware = effort_unaware_metrics(labels, scores, threshold=threshold)
     run.auc = unaware.auc
     run.f1 = unaware.f1
     run.precision = unaware.precision
-    # MCC 与阈值有关，但历史列一直按 0.5 存；这里保持同一口径，
-    # 否则新旧模型之间 MCC 不可比
-    run.mcc = effort_unaware_metrics(labels, scores, threshold=DEFAULT_THRESHOLD).mcc
+    run.mcc = unaware.mcc
 
     if effort:
         run.recall_at_20pct_loc = recall_at_effort(labels, scores, effort)
@@ -106,4 +100,4 @@ def evaluate_model(session: Session, run: ModelRun) -> dict[str, Any]:
     }
 
 
-__all__ = ["evaluate_model", "DEFAULT_THRESHOLD"]
+__all__ = ["evaluate_model"]
