@@ -173,6 +173,12 @@ def _detail_payload(
 
     return {
         "commit_hash": commit.commit_hash,
+        # 提交元信息：详情页展示作者 / 提交时间 / 改动规模（与风险列表同源，取自同一 commit 行）
+        "author": commit.author,
+        "committed_at": iso_utc(commit.committed_at),
+        "lines_added": commit.lines_added,
+        "lines_deleted": commit.lines_deleted,
+        "files_changed": commit.files_changed,
         # 详情与列表必须指向同一个审查模型，否则同一提交在两处显示的概率会不一致
         "model_run_id": prediction.model_run_id,
         "risk_probability": prediction.risk_probability,
