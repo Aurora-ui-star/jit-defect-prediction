@@ -12,9 +12,9 @@ import { apiDownload, apiGet, apiPost } from "./client";
 import type { DownloadResult } from "./client";
 
 /** 特征集类型，与后端 `FeatureSet` 取值一致。 */
-export type FeatureSet = "kamei14" | "kamei14+semantic";
+export type FeatureSet = "kamei14" | "semantic" | "kamei14+semantic";
 
-/** 14 维特征的取值：取不到时为 null（**不填 0**）。 */
+/** 特征取值：取不到时为 null（**不填 0**）。 */
 export type FeatureValues = Record<string, number | string | boolean | null>;
 
 /** 一条样本。`label` 为 null 表示**未标注**，与「未引入缺陷」是两件事。 */
@@ -24,6 +24,10 @@ export interface SampleItem {
   committed_at: string;
   label: boolean | null;
   features: FeatureValues;
+  /** 该特征记录实际保存的特征集标识 */
+  feature_set?: string;
+  /** 仅当所选特征集需要语义且存在向量时返回的 768 维向量 */
+  semantic_vector?: number[] | null;
 }
 
 export interface SamplePage {
@@ -31,6 +35,7 @@ export interface SamplePage {
   page: number;
   size: number;
   items: SampleItem[];
+  feature_set?: string | null;
 }
 
 /** 样本统计。`positive_rate` 在 `labeled = 0` 时为 null，不是 0。 */
@@ -42,6 +47,7 @@ export interface SampleStats {
   duplicates: number;
   missing: number;
   inconsistent: number;
+  feature_set?: string;
   last_cleaning_at: string | null;
 }
 
@@ -55,6 +61,7 @@ export interface DistributionBin {
 export interface FeatureDistribution {
   feature: string;
   stage: "before" | "after";
+  feature_set?: string;
   /** 未清洗时 `after` 返回 false 与 reason，而不是空 bins */
   available: boolean;
   reason: string | null;
@@ -98,6 +105,7 @@ export type CleaningStep = "dedupe" | "drop_missing" | "resolve_inconsistent";
 export interface CleaningResult {
   /** 本次实际执行的步骤 */
   steps: CleaningStep[];
+  feature_set?: string;
   before: { total: number; labeled: number; defects: number; inconsistent?: number };
   after: { total: number; labeled: number; defects: number; inconsistent?: number };
   executed_at: string;
@@ -141,11 +149,13 @@ export function fetchFeatureDistribution(
   feature: string,
   stage: "before" | "after",
   bins = 10,
+  featureSet: FeatureSet = "kamei14",
 ): Promise<FeatureDistribution> {
   const params = new URLSearchParams({
     feature,
     stage,
     bins: String(bins),
+    feature_set: featureSet,
   });
   return apiGet<FeatureDistribution>(
     `/repositories/${repositoryId}/feature-distribution?${params.toString()}`,
@@ -156,8 +166,12 @@ export function fetchFeatureDistribution(
 export function runCleaning(
   repositoryId: number,
   steps: CleaningStep[],
+  featureSet: FeatureSet = "kamei14",
 ): Promise<CleaningResult> {
-  return apiPost<CleaningResult>(`/repositories/${repositoryId}/clean`, { steps });
+  return apiPost<CleaningResult>(`/repositories/${repositoryId}/clean`, {
+    steps,
+    feature_set: featureSet,
+  });
 }
 
 /** 查询某条提交的 SZZ 标注溯源。 */

@@ -42,7 +42,7 @@ describe("演示模式页面", () => {
     renderWithState(<EvaluationPage />, { view: "evaluation", demo: true });
 
     await userEvent.click(screen.getByRole("combobox", { name: "评估模型" }));
-    await userEvent.click(await screen.findByTitle("随机森林 · kamei14"));
+    await userEvent.click(await screen.findByTitle("随机森林 · Kamei 14 维"));
 
     expect(currentConsoleState().model).toBe(2);
     expect(screen.getByText("演示模型：随机森林")).toBeTruthy();

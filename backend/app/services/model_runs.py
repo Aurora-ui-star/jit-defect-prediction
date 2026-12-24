@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.models.model_run import ModelRun
 from app.repositories import ModelRunRepo
+from app.services.model_scope import SCOPE_DATASET, dataset_key_of, scope_of
 
 
 @dataclass(frozen=True)
@@ -62,11 +63,17 @@ def register_default_model(
     done = [model for model in candidates if model.status == "DONE"]
     if not done:
         return ActivationOutcome(activated=None, previous=None, changed=False)
+    # 数据集模型没有「生效默认」概念：它们按数据集供用户显式挑选，
+    # 不能登记到全局作用域（repository_id 同为 NULL）。
+    if scope_of(done[0]) == SCOPE_DATASET:
+        return ActivationOutcome(activated=None, previous=None, changed=False)
 
     repo = ModelRunRepo(session)
     # 同作用域判断：仓库模型不能把全局模型的默认位顶掉，反之亦然
     scope_id = done[0].repository_id
-    active = repo.get_active_for_repository(scope_id)
+    active = repo.get_active_for_repository(
+        scope_id, owner_id=done[0].owner_id if scope_id is None else None
+    )
     if active is not None:
         return ActivationOutcome(activated=active, previous=None, changed=False)
 
@@ -88,11 +95,31 @@ def register_best_model(
     评估完成后调用：此时候选都有 AUC，才谈得上「谁最优」。
     """
     repo = ModelRunRepo(session)
+    if not candidates:
+        return ActivationOutcome(activated=None, previous=None, changed=False)
+    if scope_of(candidates[0]) == SCOPE_DATASET:
+        # 数据集模型的 repository_id 也为 NULL，若按字段比较会误入全局作用域并
+        # 顶替全局兜底模型；数据集间也不应互相激活，返回不变即可。
+        return ActivationOutcome(activated=None, previous=None, changed=False)
     # 只在同一作用域内比较：仓库模型与全局模型互不覆盖，否则一个仓库训练出
     # 低 AUC 模型也会被别处的生效模型挡住（或反过来把别人顶掉）
-    scope_id = candidates[0].repository_id if candidates else None
-    active = repo.get_active_for_repository(scope_id)
-    best = _best_by_auc(candidates)
+    scope_id = candidates[0].repository_id
+    first_scope = scope_of(candidates[0])
+    first_owner = candidates[0].owner_id
+    active = repo.get_active_for_repository(
+        scope_id, owner_id=first_owner if scope_id is None else None
+    )
+    # 数据集模型与全局模型共用 repository_id=NULL，候选里混入时必须排除；
+    # 全局模型还按所有者隔离，不能拿别的账号的模型来比 AUC。
+    first_key = dataset_key_of(candidates[0])
+    scoped = [
+        model
+        for model in candidates
+        if scope_of(model) == first_scope
+        and (first_scope != SCOPE_DATASET or dataset_key_of(model) == first_key)
+        and (scope_id is not None or model.owner_id == first_owner)
+    ]
+    best = _best_by_auc(scoped)
 
     if best is None:
         # 本批没有任何可比较的 AUC：不改变现状

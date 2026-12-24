@@ -1,9 +1,9 @@
-"""审计日志与每账号配额（P3）。
+"""审计日志测试（P3）。
 
 覆盖：
 1. 创建仓库 / 改阈值 / 删除仓库都会写审计记录；
 2. `GET /audit-logs` 只返回自己的记录，可按动作过滤；
-3. 仓库数量超出配额时返回 403 `QUOTA_EXCEEDED`。
+3. 仓库数量很多时仍可继续接入（不再有数量配额）。
 """
 
 from __future__ import annotations
@@ -12,15 +12,15 @@ from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.deps import get_db
-from app.core.config import get_settings
-from app.core.errors import ErrorCode
 from app.core.security import create_token, hash_password
 from app.main import create_app
 from app.models.user import User
+from app.repositories import RepositoryRepo
 
 
 def _make_user(session: Session, username: str) -> User:
@@ -114,13 +114,17 @@ def test_audit_logs_filter_by_action(api: TestClient) -> None:
     assert data["items"][0]["action"] == "threshold.update"
 
 
-def test_repository_quota_is_enforced(api: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    """仓库数达到配额后，再接入返回 403 QUOTA_EXCEEDED。"""
-    monkeypatch.setattr(get_settings(), "quota_max_repositories", 1, raising=False)
+def test_repository_creation_is_not_limited_by_existing_count(
+    api: TestClient, session: Session
+) -> None:
+    """已有 20 个仓库时仍可接入第 21 个：资源数量不再设配额。"""
+    user = session.scalar(select(User).where(User.username == "audit_user"))
+    assert user is not None
+    repo = RepositoryRepo(session)
+    for index in range(20):
+        repo.upsert(f"https://github.com/quota/repo-{index}", owner_id=user.id, status="DONE")
+    session.commit()
 
-    first = api.post("/api/v1/repositories", json={"url": "https://github.com/quota/one"})
-    assert first.status_code == 201, first.text
+    response = api.post("/api/v1/repositories", json={"url": "https://github.com/quota/extra"})
 
-    second = api.post("/api/v1/repositories", json={"url": "https://github.com/quota/two"})
-    assert second.status_code == 403
-    assert second.json()["code"] == ErrorCode.QUOTA_EXCEEDED.value
+    assert response.status_code == 201, response.text

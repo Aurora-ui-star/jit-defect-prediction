@@ -242,3 +242,19 @@ def test_dataset_crud_and_upsert(session: Session) -> None:
     datasets.delete(first)
     session.commit()
     assert datasets.get_by_key("kamei2013_activemq") is None
+
+
+def test_repository_upsert_keeps_skip_labeling_unless_given(session: Session) -> None:
+    """skip_labeling 为空时保留已有仓库的原设置，显式传入才更新。"""
+    repos = RepositoryRepo(session)
+    created = repos.upsert(URL, skip_labeling=True)
+    session.commit()
+    assert created.skip_labeling is True
+
+    resynced = repos.upsert(URL, max_commits=999)
+    session.commit()
+    assert resynced.skip_labeling is True
+
+    updated = repos.upsert(URL, skip_labeling=False)
+    session.commit()
+    assert updated.skip_labeling is False

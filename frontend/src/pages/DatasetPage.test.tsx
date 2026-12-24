@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DatasetPage } from "./DatasetPage";
+import { renderWithState } from "../test/consoleTestUtils";
 
 afterEach(() => {
   cleanup();
@@ -416,4 +417,139 @@ describe("数据集页", () => {
     );
   });
 
+});
+
+describe("数据集页 —— 特征集与语义向量", () => {
+  const semanticVector = Array.from({ length: 768 }, (_, index) =>
+    Number((index / 768).toFixed(4)),
+  );
+
+  function repositoriesWith(featureSets: string[]) {
+    return {
+      ...REPOSITORIES,
+      data: {
+        ...REPOSITORIES.data,
+        total: 1,
+        items: [
+          {
+            ...REPOSITORIES.data.items[0],
+            feature_sets: featureSets,
+          },
+        ],
+      },
+    };
+  }
+
+  function samplesWith(
+    featureSet: string,
+    options: { semantic?: boolean; features?: Record<string, unknown> } = {},
+  ) {
+    return {
+      ...SAMPLES,
+      data: {
+        ...SAMPLES.data,
+        feature_set: featureSet,
+        items: [
+          {
+            ...SAMPLES.data.items[0],
+            feature_set: featureSet,
+            features: options.features ?? FEATURES,
+            ...(options.semantic ? { semantic_vector: semanticVector } : {}),
+          },
+        ],
+      },
+    };
+  }
+
+  it("仅语义仓库隐藏 14 维列，并可按需查看完整 768 维向量", async () => {
+    const paths = stubApi({
+      "/repositories?": repositoriesWith(["semantic"]),
+      "/samples": samplesWith("semantic", { semantic: true, features: {} }),
+      "/sample-stats": {
+        ...STATS,
+        data: { ...STATS.data, feature_set: "semantic" },
+      },
+      "/feature-distribution": {
+        ...DIST_BEFORE,
+        data: { ...DIST_BEFORE.data, feature: "s0", feature_set: "semantic" },
+      },
+    });
+    renderWithState(<DatasetPage />, { repo: 7, featureSet: "semantic" });
+
+    await screen.findByText("e02e001090");
+
+    const headers = screen.getAllByRole("columnheader").map((th) => th.textContent ?? "");
+    expect(headers.some((text) => text.startsWith("NS"))).toBe(false);
+    expect(paths.some((p) => p.includes("/samples?") && p.includes("feature_set=semantic"))).toBe(
+      true,
+    );
+    expect(
+      paths.some((p) => p.includes("/sample-stats") && p.includes("feature_set=semantic")),
+    ).toBe(true);
+    expect(
+      paths.some(
+        (p) => p.includes("/feature-distribution") && p.includes("feature_set=semantic"),
+      ),
+    ).toBe(true);
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "查看语义向量（768 维）" }),
+    );
+
+    const grid = await screen.findByLabelText("代码语义向量");
+    expect(grid.querySelectorAll(".semantic-vector-item").length).toBe(768);
+    expect(within(grid).getByText("s0")).toBeTruthy();
+    expect(within(grid).getByText("s767")).toBeTruthy();
+  });
+
+  it("组合特征集同时显示 14 维列与语义向量入口", async () => {
+    stubApi({
+      "/repositories?": repositoriesWith(["kamei14+semantic"]),
+      "/samples": samplesWith("kamei14+semantic", { semantic: true }),
+    });
+    renderWithState(<DatasetPage />, { repo: 7, featureSet: "kamei14+semantic" });
+
+    await screen.findByText("e02e001090");
+
+    const headers = screen.getAllByRole("columnheader").map((th) => th.textContent ?? "");
+    expect(headers.some((text) => text.startsWith("NS"))).toBe(true);
+    expect(
+      await screen.findByRole("button", { name: "查看语义向量（768 维）" }),
+    ).toBeTruthy();
+  });
+
+  it("切换特征集重置分页并按新特征集重查", async () => {
+    const paths = stubApi({
+      "/repositories?": repositoriesWith(["kamei14", "semantic"]),
+      "/samples": {
+        ...SAMPLES,
+        data: { ...SAMPLES.data, total: 300 },
+      },
+      "/feature-distribution": DIST_BEFORE,
+    });
+    renderWithState(<DatasetPage />, { repo: 7, featureSet: "kamei14" });
+
+    await screen.findByText("e02e001090");
+    await userEvent.click(document.querySelector(".ant-pagination-item-2") as HTMLElement);
+    await waitFor(() =>
+      expect(paths.some((p) => p.includes("/samples?") && p.includes("page=2"))).toBe(true),
+    );
+
+    await userEvent.click(screen.getByRole("combobox", { name: "特征集" }));
+    await userEvent.click(await screen.findByTitle("代码语义"));
+
+    await waitFor(() =>
+      expect(
+        paths.some(
+          (p) =>
+            p.includes("/samples?") &&
+            p.includes("feature_set=semantic") &&
+            p.includes("page=1"),
+        ),
+      ).toBe(true),
+    );
+    expect(paths.some((p) => p.includes("/feature-distribution") && p.includes("feature_set=semantic"))).toBe(
+      true,
+    );
+  });
 });

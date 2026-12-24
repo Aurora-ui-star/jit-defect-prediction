@@ -12,16 +12,20 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import ApiError, ErrorCode
+from app.models.commit import Commit
 from app.models.repository import Repository, TaskStatus
 from app.repositories import CommitRepo, RepositoryRepo
 
 #: 公开 Git 仓库地址格式（http/https，可带 .git 后缀，不含空格）。
 GIT_URL_PATTERN = re.compile(r"^https?://[^\s/$.?#][^\s]*$", re.IGNORECASE)
+GITHUB_HOSTS = frozenset({"github.com", "www.github.com"})
 
 
 def validate_url(url: str) -> str:
@@ -29,6 +33,12 @@ def validate_url(url: str) -> str:
     candidate = (url or "").strip()
     if not GIT_URL_PATTERN.match(candidate) or len(candidate) > 255:
         raise ApiError(ErrorCode.INVALID_URL)
+    host = (urlsplit(candidate).hostname or "").lower()
+    if host not in GITHUB_HOSTS:
+        raise ApiError(
+            ErrorCode.INVALID_URL,
+            "仓库地址仅支持 GitHub（https://github.com/owner/repo）",
+        )
     return candidate
 
 
@@ -55,6 +65,8 @@ def register_repository(
     *,
     max_commits: int | None = None,
     owner_id: int | None = None,
+    skip_labeling: bool | None = None,
+    feature_sets: list[str] | None = None,
 ) -> RegistrationResult:
     """接入一个仓库（3.1 / 3.2）：校验 → 查重 → 置 QUEUED → 投递任务。
 
@@ -64,6 +76,8 @@ def register_repository(
     - 已存在但非运行中 → 复用记录并重新排队（reused=True）
 
     `owner_id` 是接入者；两个账号接入同一个地址会各自得到一条记录。
+    `skip_labeling`、`feature_sets` 为 None 时：新建仓库取默认值（False / kamei14），
+    已有仓库保留原设置。
     """
     checked_url = validate_url(url)
     limit = validate_max_commits(max_commits)
@@ -78,6 +92,8 @@ def register_repository(
             owner_id=owner_id,
             max_commits=limit,
             status=TaskStatus.QUEUED.value,
+            skip_labeling=skip_labeling,
+            feature_sets=feature_sets,
         )
         session.commit()
         session.refresh(updated)
@@ -89,6 +105,8 @@ def register_repository(
         owner_id=owner_id,
         max_commits=limit,
         status=TaskStatus.QUEUED.value,
+        skip_labeling=skip_labeling,
+        feature_sets=feature_sets,
     )
     session.commit()
     session.refresh(created)
@@ -132,3 +150,16 @@ def list_repositories(
 def commit_count(session: Session, repository_id: int) -> int:
     """返回某仓库已解析的提交数（API-02 进度展示用）。"""
     return CommitRepo(session).count_by_repository(repository_id)
+
+
+def labeled_commit_count(session: Session, repository_id: int) -> int:
+    """返回某仓库已有缺陷引入标记（非空标签）的提交数。"""
+    stmt = (
+        select(func.count())
+        .select_from(Commit)
+        .where(
+            Commit.repository_id == repository_id,
+            Commit.is_defect_introducing.is_not(None),
+        )
+    )
+    return int(session.scalar(stmt) or 0)

@@ -1,0 +1,81 @@
+{
+  "method": "single-expert walkthrough (fresh browser context, prepared demo data)",
+  "tester": "T1（专家走查）",
+  "data_note": "演示仓库 #4 pallets/click 已预置分析、训练与预测数据；6 步耗时只统计界面切换与数据就绪，不含克隆/分析/训练/预测等待",
+  "dark_theme_checked": true,
+  "browser": "Chrome (Playwright headless)",
+  "base_url": "http://127.0.0.1:5173",
+  "started_at": "2026-12-18T15:03:49",
+  "finished_at": "2026-12-18T15:04:05",
+  "steps": [
+    {
+      "index": 1,
+      "view": "repositories",
+      "label": "仓库管理",
+      "started_seconds": 0.0,
+      "completed": true,
+      "error": "",
+      "finished_seconds": 1.167,
+      "duration_seconds": 1.167
+    },
+    {
+      "index": 2,
+      "view": "datasets",
+      "label": "数据集",
+      "started_seconds": 1.167,
+      "completed": true,
+      "error": "",
+      "finished_seconds": 3.004,
+      "duration_seconds": 1.837
+    },
+    {
+      "index": 3,
+      "view": "training",
+      "label": "模型训练",
+      "started_seconds": 3.004,
+      "completed": true,
+      "error": "",
+      "finished_seconds": 4.309,
+      "duration_seconds": 1.304
+    },
+    {
+      "index": 4,
+      "view": "evaluation",
+      "label": "模型评估与管理",
+      "started_seconds": 4.309,
+      "completed": true,
+      "error": "",
+      "finished_seconds": 6.071,
+      "duration_seconds": 1.762
+    },
+    {
+      "index": 5,
+      "view": "predict",
+      "label": "预测",
+      "started_seconds": 6.071,
+      "completed": true,
+      "error": "",
+      "finished_seconds": 7.563,
+      "duration_seconds": 1.492
+    },
+    {
+      "index": 6,
+      "view": "risks",
+      "label": "风险提交",
+      "started_seconds": 7.563,
+      "completed": true,
+      "error": "",
+      "finished_seconds": 9.35,
+      "duration_seconds": 1.787
+    }
+  ],
+  "completed": true,
+  "completion_rate": 1.0,
+  "total_seconds": 9.35,
+  "steps_used": 6,
+  "risk_table_rows": 20,
+  "console_errors": [
+    "Warning: [antd: Tooltip] `overlayClassName` is deprecated. Please use `classNames={{ root: \"\" }}` instead."
+  ],
+  "error": ""
+}

@@ -100,6 +100,7 @@ def test_sample_stats(client, session: Session) -> None:
     data = client.get(f"/api/v1/repositories/{repository.id}/sample-stats").json()["data"]
 
     assert data == {
+        "feature_set": "kamei14",
         "total": 3,
         "labeled": 2,
         "defects": 1,

@@ -1,3 +1,10 @@
+# === AI 辅助说明 ===
+# 本文件共 14 条测试用例
+# [AI生成]：3 条
+# [AI生成-人工修改]：6 条
+# [手写]：5 条
+# 使用工具：DeepSeek
+# 提示词见：system_test/prompts/security_01.docx
 """(苏雪燕) 安全测试执行脚本：越权 / 未授权 / 注入 / 上传。
 
 在临时数据库上启动真实后端，逐项发起请求并把证据写到
@@ -54,6 +61,25 @@ def _seed_repository(db_path: Path, url: str, owner_id: int) -> int:
         return repository.id
 
 
+#: 逐条用例的来源标注（AI-R1）：与文件头的汇总数一致。
+CASE_SOURCES = {
+    "SEC-001-detail": "[AI生成-人工修改]",
+    "SEC-001-predictions": "[手写]",
+    "SEC-001-export": "[AI生成]",
+    "SEC-001-delete": "[手写]",
+    "SEC-002-no-token": "[手写]",
+    "SEC-002-expired": "[AI生成]",
+    "SEC-002-forged": "[AI生成-人工修改]",
+    "SEC-003-url": "[AI生成]",
+    "SEC-003-dataset-name": "[AI生成-人工修改]",
+    "SEC-003-query": "[手写]",
+    "SEC-004-extension": "[AI生成-人工修改]",
+    "SEC-004-content": "[AI生成-人工修改]",
+    "SEC-004-size": "[手写]",
+    "SEC-004-columns": "[AI生成-人工修改]",
+}
+
+
 def _record(case_id: str, name: str, attack: str, status: int, body: str, intercepted: bool) -> dict:
     EVIDENCE.mkdir(parents=True, exist_ok=True)
     text = (
@@ -61,6 +87,7 @@ def _record(case_id: str, name: str, attack: str, status: int, body: str, interc
         f"攻击输入：{attack}\n"
         f"响应状态：{status}\n"
         f"响应体：{body[:800]}\n"
+        f"用例来源：{CASE_SOURCES.get(case_id, '[手写]')}\n"
         f"是否拦截：{'是' if intercepted else '否'}\n"
     )
     (EVIDENCE / f"{case_id}.txt").write_text(text, encoding="utf-8")
@@ -70,6 +97,7 @@ def _record(case_id: str, name: str, attack: str, status: int, body: str, interc
         "attack": attack,
         "status": status,
         "intercepted": intercepted,
+        "source": CASE_SOURCES.get(case_id, "[手写]"),
         "evidence": f"evidence/{case_id}.txt",
     }
 

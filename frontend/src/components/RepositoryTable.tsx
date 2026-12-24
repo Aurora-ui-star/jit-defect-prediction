@@ -7,6 +7,7 @@ import { repoMilestones, repoProgressPercent } from "../utils/repositoryProgress
 import { progressViewOf } from "../utils/analysisProgress";
 import { LabelWithTip } from "./HelpTip";
 import { formatDateTime } from "../utils/format";
+import { featureSetLabel } from "../utils/featureSet";
 import { REPO_STATUS_LABELS } from "../utils/repositories";
 
 interface RepositoryTableProps {
@@ -170,6 +171,20 @@ export function RepositoryTable({
       className: "repo-col-branch",
       render: (branch: string | null) =>
         branch ? <span className="branch-pill">{branch}</span> : <span className="muted">—</span>,
+    },
+    {
+      title: "特征集",
+      dataIndex: "feature_sets",
+      width: 150,
+      align: "center",
+      render: (sets: string[] | undefined) => {
+        const values = sets && sets.length > 0 ? sets : ["kamei14"];
+        return (
+          <span className="feature-set-cell">
+            {values.map((value) => featureSetLabel(value)).join(" / ")}
+          </span>
+        );
+      },
     },
     {
       title: "已采集提交",

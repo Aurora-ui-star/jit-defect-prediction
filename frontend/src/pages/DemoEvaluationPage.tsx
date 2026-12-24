@@ -2,6 +2,7 @@ import { Alert, Button, Checkbox, Select, Slider, Tag } from "antd";
 import { useMemo, useState } from "react";
 
 import { modelLabel } from "../api/models";
+import { featureSetLabel } from "../utils/featureSet";
 import { PageFrame } from "../components/console/PageFrame";
 import { SectionCard } from "../components/console/SectionCard";
 import { WorkflowNext } from "../components/console/WorkflowNext";
@@ -179,7 +180,7 @@ export function DemoEvaluationPage() {
               onChange={selectModel}
               options={DEMO_MODELS.map((model) => ({
                 value: model.id,
-                label: `${modelLabel(model.model_type)} · ${model.feature_set}`,
+                label: `${modelLabel(model.model_type)} · ${featureSetLabel(model.feature_set)}`,
               }))}
             />
             <span className="ui-field-hint">

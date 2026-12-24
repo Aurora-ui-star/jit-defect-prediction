@@ -1,8 +1,9 @@
 """用上传的 CSV 提交清单做预测。
 
 与「选择仓库预测」的区别：样本不在库里，特征必须随文件提供。
-为保持口径一致，CSV 需要包含 Kamei 14 维特征（短名 `NS`…`NUC` 或列名 `f1_ns`…`f14_nuc`），
-后端用模型自带的归一化区间变换后推理，不写入 `prediction` 表。
+CSV 需要包含 Kamei 14 维特征（短名 `NS`…`NUC`、列名 `f1_ns`…`f14_nuc`，
+或 Kamei 原始列名如 `nm`/`pd`/`npt`），后端用模型自带的归一化区间变换后推理，
+不写入 `prediction` 表。
 """
 
 from __future__ import annotations
@@ -18,17 +19,14 @@ from app.models.feature_vector import FeatureSet
 from app.models.model_run import ModelRun
 from app.models.prediction import classify_risk
 from app.offline.artifact import load_model
+from app.offline.datasets import FEATURE_ALIASES
 from app.offline.features import ALL_FEATURES, FEATURE_TO_COLUMN
 from app.offline.normalization import scale_for_model
 from app.offline.pipeline import HISTORY_STEPS
 from app.services.model_management import models_dir
 from app.services.thresholds import current_threshold
 
-#: 与数据集上传保持一致的上限
-MAX_UPLOAD_BYTES = 20 * 1024 * 1024
-MAX_ROWS = 50_000
-
-_COMMIT_HEADERS = ("commit_hash", "commit", "hash")
+_COMMIT_HEADERS = ("commit_hash", "commit", "hash", "transactionid")
 
 
 def _normalize_header(name: str | None) -> str:
@@ -36,14 +34,22 @@ def _normalize_header(name: str | None) -> str:
 
 
 def _resolve_columns(fieldnames: list[str] | None) -> tuple[str, dict[str, str]]:
-    """解析表头：提交列 + 14 维特征列（短名或 fN_xxx 列名均可）。"""
+    """解析表头：提交列 + 14 维特征列（短名、fN_xxx 或 Kamei 原始别名均可）。"""
     headers = {_normalize_header(name): name for name in (fieldnames or [])}
     commit_header = next((headers[key] for key in _COMMIT_HEADERS if key in headers), None)
+
+    alias_lookup: dict[str, set[str]] = {}
+    for alias, target in FEATURE_ALIASES.items():
+        alias_lookup.setdefault(target, set()).add(_normalize_header(alias))
 
     columns: dict[str, str] = {}
     missing: list[str] = []
     for name in ALL_FEATURES:
-        candidates = {_normalize_header(name), _normalize_header(FEATURE_TO_COLUMN[name])}
+        candidates = {
+            _normalize_header(name),
+            _normalize_header(FEATURE_TO_COLUMN[name]),
+            *alias_lookup.get(name, set()),
+        }
         found = next((headers[item] for item in candidates if item in headers), None)
         if found is None:
             missing.append(name)
@@ -75,11 +81,6 @@ def predict_from_csv(session: Session, *, model_run_id: int, content: bytes) -> 
     if not artifact.is_file():
         raise ApiError(ErrorCode.PREDICTION_NOT_READY, "模型产物不存在，请重新训练该模型")
 
-    if len(content) > MAX_UPLOAD_BYTES:
-        raise ApiError(
-            ErrorCode.PREDICTION_UPLOAD_INVALID,
-            f"预测文件超过 {MAX_UPLOAD_BYTES // 1024 // 1024} MB 上限",
-        )
     try:
         text = content.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
@@ -93,12 +94,7 @@ def predict_from_csv(session: Session, *, model_run_id: int, content: bytes) -> 
 
     valid: list[tuple[str, list[float]]] = []
     skipped = 0
-    for index, row in enumerate(reader):
-        if index >= MAX_ROWS:
-            raise ApiError(
-                ErrorCode.PREDICTION_UPLOAD_INVALID,
-                f"预测文件行数超过上限 {MAX_ROWS}",
-            )
+    for row in reader:
         commit_hash = str(row.get(commit_header) or "").strip()
         if not commit_hash:
             skipped += 1
@@ -144,4 +140,4 @@ def predict_from_csv(session: Session, *, model_run_id: int, content: bytes) -> 
     }
 
 
-__all__ = ["MAX_ROWS", "MAX_UPLOAD_BYTES", "predict_from_csv"]
+__all__ = ["predict_from_csv"]

@@ -306,6 +306,33 @@ describe("评估页 —— 指标勾选与模型来源", () => {
     });
   });
 
+  it("勾选多个模型后可用批量评估按钮一次性评估", async () => {
+    const { calls } = stubApi([REPO_MODEL, DEEP_MODEL]);
+    renderWithState(<EvaluationPage />, { repo: 7 });
+
+    await screen.findByText("逻辑回归 · 11");
+    const batchButton = screen.getByRole("button", { name: /批量评估/ });
+    expect((batchButton as HTMLButtonElement).disabled).toBe(true);
+
+    const rows = document.querySelectorAll("tr[data-row-key]");
+    expect(rows.length).toBe(2);
+    for (const row of Array.from(rows)) {
+      await userEvent.click(
+        row.querySelector(".ant-checkbox-input") as HTMLElement,
+      );
+    }
+
+    const enabledButton = await screen.findByRole("button", {
+      name: /批量评估（2）/,
+    });
+    await userEvent.click(enabledButton);
+
+    await waitFor(() => {
+      expect(calls.some((call) => call.includes("/models/11/evaluate"))).toBe(true);
+      expect(calls.some((call) => call.includes("/models/12/evaluate"))).toBe(true);
+    });
+  });
+
   it("保存阈值后提示重算预测与模型指标，并重新拉取指标", async () => {
     const { calls } = stubApi();
     renderWithState(<EvaluationPage />, { repo: 7 });

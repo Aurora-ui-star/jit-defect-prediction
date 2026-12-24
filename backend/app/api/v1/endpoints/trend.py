@@ -13,7 +13,6 @@ from sqlalchemy.orm import Session
 from app.api.deps import PrincipalDep
 from app.core.errors import success
 from app.db.session import get_db
-from app.models.repository import Repository
 from app.services.trend import (
     DEFAULT_MONTHS,
     DEFAULT_WEEKS,
@@ -29,12 +28,6 @@ router = APIRouter(tags=["trend"])
 
 DbSession = Annotated[Session, Depends(get_db)]
 GranularityLiteral = Literal["month", "week"]
-
-
-def _load_repository(
-    db: Session, repository_id: int, principal: PrincipalDep | None = None
-) -> Repository:
-    return owned_repository(db, principal, repository_id)
 
 
 @router.get("/repositories/{repository_id}/trend", summary="查询缺陷引入趋势")
@@ -57,7 +50,7 @@ def get_trend(
     `months` 与 `weeks` 分别控制对应粒度的窗口；响应保留 `months` 作为
     旧客户端兼容字段，新增 `granularity` 与 `window`。
     """
-    repository = _load_repository(db, repository_id, principal)
+    repository = owned_repository(db, principal, repository_id)
     window = weeks if granularity == GRANULARITY_WEEK else months
     summary = build_trend(
         db,

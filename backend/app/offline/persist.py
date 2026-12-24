@@ -10,9 +10,14 @@ from collections.abc import Mapping, Sequence
 from sqlalchemy import Boolean, Integer
 from sqlalchemy.orm import Session
 
+from app.core.feature_sets import (
+    KAMEI14,
+    SEMANTIC,
+    atomic_feature_sets,
+    feature_set_from_atoms,
+)
 from app.models.feature_vector import FeatureVector
 from app.offline.features import FEATURE_TO_COLUMN
-from app.offline.semantic import feature_set_for
 from app.repositories import FeatureVectorRepo
 
 
@@ -42,15 +47,31 @@ def save_features(
     semantic_vector: Sequence[float] | None = None,
     feature_set: str | None = None,
 ) -> FeatureVector:
-    """幂等写入某提交的特征向量，并显式写入特征集标识（4.9 / D22）。
+    """幂等写入某提交的特征向量，并按「已有原子 ∪ 本次写入原子」合并特征集标识。
 
-    有语义向量时落 `kamei14+semantic`，否则落 `kamei14`——不依赖列默认值。
+    只写 14 维时保留已有语义向量，只写语义时保留已有 14 维列，不因单次写入
+    把另一侧原子抹掉；组合特征集标识按合并后的原子重新推导。
     """
+    repo = FeatureVectorRepo(session)
+    existing = repo.get_by_commit(commit_id)
+
     kwargs = feature_vector_kwargs(features)
-    kwargs["feature_set"] = feature_set or feature_set_for(semantic_vector).value
+    atoms: list[str] = atomic_feature_sets(existing.feature_set) if existing else []
+    if kwargs and KAMEI14 not in atoms:
+        atoms.append(KAMEI14)
     if semantic_vector is not None:
+        if SEMANTIC not in atoms:
+            atoms.append(SEMANTIC)
         kwargs["semantic_vector"] = list(semantic_vector)
+    if feature_set is not None:
+        for atom in atomic_feature_sets(feature_set):
+            if atom not in atoms:
+                atoms.append(atom)
+    if not atoms:
+        atoms.append(KAMEI14)
+    kwargs["feature_set"] = feature_set_from_atoms(atoms)
+
     entity = FeatureVector(commit_id=commit_id, **kwargs)
-    persisted = FeatureVectorRepo(session).upsert(entity)
+    persisted = repo.upsert(entity)
     session.commit()
     return persisted

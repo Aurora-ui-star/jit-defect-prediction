@@ -12,19 +12,19 @@
 from __future__ import annotations
 
 import json
-import sqlite3
 
 import pytest
 
 from conftest import api_error, envelope, validation_error
+from test_support.db_compat import connect_db
 
 
 def _diff_file_for(db_path: str, repository_id: int) -> str:
     """从测试库取一条真实改动文件路径，供 diff 接口使用。"""
-    connection = sqlite3.connect(db_path)
+    connection = connect_db(db_path)
     try:
         row = connection.execute(
-            'select file_diffs from "commit" where repository_id = ? and file_diffs is not null '
+            "select file_diffs from `commit` where repository_id = ? and file_diffs is not null "
             "and length(file_diffs) > 10 limit 1",
             (repository_id,),
         ).fetchone()

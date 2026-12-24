@@ -11,21 +11,55 @@ from datetime import datetime
 
 from sqlalchemy.orm import Session
 
+from app.core.feature_sets import KAMEI14, SEMANTIC, atomic_feature_sets
 from app.models.commit import Commit
 from app.models.feature_vector import FEATURE_NAMES, FeatureSet, FeatureVector
 from app.models.repository import Repository
 from app.repositories import FeatureVectorRepo
 
 
+def _semantic_values(vector: FeatureVector, feature_set: str) -> list[float] | None:
+    if SEMANTIC not in atomic_feature_sets(feature_set):
+        return None
+    values = vector.semantic_vector
+    if values is None:
+        return None
+    return [float(value) for value in values]
+
+
+def _feature_values(vector: FeatureVector, feature_set: str) -> dict[str, float]:
+    atoms = atomic_feature_sets(feature_set)
+    features: dict[str, float] = {}
+    if KAMEI14 in atoms:
+        for name in FEATURE_NAMES:
+            value = getattr(vector, name)
+            if value is not None:
+                features[name] = float(value)
+    if SEMANTIC in atoms:
+        values = vector.semantic_vector
+        if values is not None:
+            for index, value in enumerate(values):
+                features[f"s{index}"] = float(value)
+    return features
+
+
 @dataclass(frozen=True)
 class SampleRow:
-    """数据集页的一行：提交元数据 + 14 维特征。"""
+    """数据集页的一行：提交元数据 + 按所选特征集给出的特征。"""
 
     commit: Commit
     vector: FeatureVector
+    requested_feature_set: str = FeatureSet.KAMEI14.value
+
+    @property
+    def feature_set(self) -> str:
+        return self.vector.feature_set
 
     def features(self) -> dict[str, float]:
-        return {name: float(getattr(self.vector, name)) for name in FEATURE_NAMES}
+        return _feature_values(self.vector, self.requested_feature_set)
+
+    def semantic_vector(self) -> list[float] | None:
+        return _semantic_values(self.vector, self.requested_feature_set)
 
 
 @dataclass(frozen=True)
@@ -80,7 +114,14 @@ def list_samples(
         total=total,
         page=page,
         size=size,
-        items=[SampleRow(commit=commit, vector=vector) for vector, commit in rows],
+        items=[
+            SampleRow(
+                commit=commit,
+                vector=vector,
+                requested_feature_set=feature_set or vector.feature_set,
+            )
+            for vector, commit in rows
+        ],
     )
 
 

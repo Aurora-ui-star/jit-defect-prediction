@@ -1,0 +1,31 @@
+{
+  "method": "single-expert walkthrough (fresh browser context, prepared demo data)",
+  "tester": "T1（专家走查）",
+  "sample_size": 1,
+  "data_note": "演示仓库 #4 pallets/click 已预置分析、训练与预测数据；6 步耗时只统计界面切换与数据就绪，不含克隆/分析/训练/预测等待",
+  "completion_rate": 1.0,
+  "total_seconds": 9.35,
+  "steps_used": 6,
+  "risk_table_rows": 20,
+  "questionnaire": {
+    "dimension_averages": {
+      "可理解性": 3.67,
+      "操作效率": 4.33,
+      "错误提示": 4.0,
+      "视觉一致性": 4.33
+    },
+    "overall_average": 4.08,
+    "answers": {
+      "O1": "模型评估与管理页的指标列较多，默认宽度下需要横向滚动，右侧操作列容易被忽略；首次进入时也会先看到占位再等数据回填。",
+      "O2": "优先固定模型评估页的指标列/操作列，或增加列显示设置，让核心指标与操作在同一屏可见。",
+      "O3": "保留「风险列表 → 提交详情（SHAP/LIME + 可疑代码行）」的闭环，它直接说明为什么有缺陷、该看哪里，比只看概率更有价值。"
+    }
+  },
+  "criteria": {
+    "completion_rate_ge_80": true,
+    "average_time_lt_10_min": true,
+    "overall_average_ge_4": true,
+    "all_dimensions_ge_3": true
+  },
+  "conclusion": "专家走查完成主流程（完成率 100%，9.35 s，总体均分 4.08）。"
+}

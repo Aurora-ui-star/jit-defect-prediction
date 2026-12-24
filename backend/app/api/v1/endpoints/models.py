@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import PrincipalDep
 from app.core.errors import ApiError, ErrorCode, success
 from app.db.session import get_db
+from app.models.feature_vector import FeatureSet
 from app.models.model_run import ModelRun
 from app.services.audit import record
 from app.services.dataset_model import start_dataset_training
@@ -81,9 +82,9 @@ def _model_payload(
     ``selected`` 指定时只返回勾选的指标字段，其余指标字段省略（而非置 null）；
     固定字段（id / name / model_type / feature_set / trained_at / is_active）始终返回。
 
-    ``computed`` 是按仓库当前阈值读时重算的 F1 / Precision / Recall（C8）；
+    ``computed`` 是按当前阈值读时重算的 F1 / Precision / Recall / MCC（C8）；
     ``recall`` / ``threshold`` 不是可勾选的指标列，只要传了 ``computed`` 就返回，
-    历史记录（无测试集打分）为 ``null``。
+    未评估或历史无测试集打分的记录为 ``null``。
     """
     values = {key: getattr(model, key) for key in METRIC_KEYS}
     payload = {
@@ -96,6 +97,7 @@ def _model_payload(
     if computed is not None:
         values["f1"] = computed["f1"]
         values["precision"] = computed["precision"]
+        values["mcc"] = computed["mcc"]
         payload["recall"] = computed["recall"]
         payload["threshold"] = computed["threshold"]
     for key in METRIC_KEYS:
@@ -128,6 +130,14 @@ def list_models(
         Literal["repo", "global", "dataset"] | None,
         Query(description="按作用域过滤：repo / global / dataset；不传返回全部"),
     ] = None,
+    feature_set: Annotated[
+        str | None,
+        Query(description="按特征集过滤：kamei14 / semantic / kamei14+semantic；不传返回全部"),
+    ] = None,
+    page: Annotated[int, Query(ge=1, description="页码，从 1 开始；仅在传 size 时生效")] = 1,
+    size: Annotated[
+        int | None, Query(ge=1, le=200, description="每页条数；不传返回全部（兼容旧调用）")
+    ] = None,
 ) -> dict:
     """返回模型记录，按 AUC 降序排列，并标识当前生效模型（API-06）。
 
@@ -145,9 +155,22 @@ def list_models(
         models = [model for model in models if model.repository_id == repository_id]
     if scope is not None:
         models = [model for model in models if scope_of(model) == scope]
+    if feature_set is not None:
+        if feature_set not in {item.value for item in FeatureSet}:
+            raise ApiError(
+                ErrorCode.INVALID_FEATURE_SET,
+                f"未知特征集：{feature_set}；可选 {'、'.join(item.value for item in FeatureSet)}",
+            )
+        models = [model for model in models if model.feature_set == feature_set]
+    total = len(models)
+    if size is not None:
+        start = (page - 1) * size
+        models = models[start : start + size]
     return success(
         {
-            "total": len(models),
+            "total": total,
+            "page": page,
+            "size": size,
             "items": [
                 _model_payload(model, selected, metrics_for_run(db, model)) for model in models
             ],
@@ -172,7 +195,11 @@ class GlobalTrainRequest(BaseModel):
 
 @router.post("/models/global", summary="训练全局模型")
 def train_global(payload: GlobalTrainRequest, db: DbSession, principal: PrincipalDep) -> dict:
-    """用该账号所有仓库的已标注样本训练全局模型，训练完成后最优者自动生效。"""
+    """用该账号所有仓库的已标注样本训练全局模型。
+
+    训练阶段只留存测试集打分，不比较指标；仅在尚无生效全局模型时登记默认模型，
+    评估完成后由评估动作按 AUC 登记生效模型。
+    """
     return success(train_global_model(db, payload.model_dump(), owner_id=principal.user_id))
 
 
@@ -194,7 +221,7 @@ def train_dataset(payload: DatasetTrainRequest, db: DbSession, principal: Princi
     from app.tenancy import visible_dataset
 
     visible_dataset(db, principal, payload.dataset_id)
-    return success(start_dataset_training(db, payload.model_dump()))
+    return success(start_dataset_training(db, payload.model_dump(), owner_id=principal.user_id))
 
 
 @router.post("/models/{model_run_id}/evaluate", summary="评估模型")

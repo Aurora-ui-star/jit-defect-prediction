@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import logging
 import time
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
+from app.core.clock import utc_now
 from app.core.config import get_settings
 from app.core.errors import ApiError, ErrorCode
 from app.models.training_job import TrainingJob
@@ -31,8 +32,7 @@ LEASE_SECONDS = 300.0
 MAX_ATTEMPTS = 3
 
 
-def _now() -> datetime:
-    return datetime.now(UTC).replace(tzinfo=None)
+_now = utc_now
 
 
 def active_job_counts(session: Session, owner_id: int | None) -> tuple[int, int]:

@@ -34,6 +34,7 @@ import { usePersistedSetting } from "../hooks/usePersistedSetting";
 import { useAutoRefresh } from "../hooks/useAutoRefresh";
 import { formatAuthor, formatDateTime } from "../utils/format";
 import { DEFECT_THRESHOLD, parseRiskLevel } from "../utils/risk";
+import { featureSetLabel } from "../utils/featureSet";
 import type { RiskLevel } from "../utils/risk";
 import {
   DEFAULT_RISK_SORT,
@@ -447,7 +448,7 @@ export function RiskListPage() {
                   {modelScope} ·{" "}
                   {modelLabel(activeModel.model_type)}
                   <span className="model-badge-meta">
-                    #{activeModel.id} · {activeModel.feature_set}
+                    #{activeModel.id} · {featureSetLabel(activeModel.feature_set)}
                   </span>
                 </>
               ) : (

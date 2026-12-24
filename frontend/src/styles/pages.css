@@ -3582,7 +3582,7 @@
 .stat-tile {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(180deg, #ffffff, var(--md-surface-container-low));
+  background: linear-gradient(180deg, var(--md-surface-container-lowest), var(--md-surface-container-low));
 }
 
 .stat-tile::before {
@@ -3674,7 +3674,7 @@
 .metric-card {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(180deg, #ffffff, var(--md-surface-container-low));
+  background: linear-gradient(180deg, var(--md-surface-container-lowest), var(--md-surface-container-low));
 }
 
 .metric-card::after {
@@ -3809,7 +3809,7 @@
   overflow: hidden;
   min-height: 120px;
   padding: 20px;
-  background: linear-gradient(180deg, #ffffff, var(--md-surface-container-low));
+  background: linear-gradient(180deg, var(--md-surface-container-lowest), var(--md-surface-container-low));
   border: 1px solid var(--md-card-outline);
   border-radius: var(--md-shape-xl);
 }
@@ -3870,19 +3870,19 @@
 .risk-overview-card {
   min-height: 120px;
   padding: 20px;
-  background: linear-gradient(180deg, #ffffff, var(--md-surface-container-low));
+  background: linear-gradient(180deg, var(--md-surface-container-lowest), var(--md-surface-container-low));
   border: 1px solid var(--md-card-outline);
   border-radius: var(--md-shape-xl);
 }
 
 .risk-overview-card.is-high {
-  background: linear-gradient(180deg, #ffffff, var(--md-surface-container-low));
+  background: linear-gradient(180deg, var(--md-surface-container-lowest), var(--md-surface-container-low));
   border-color: var(--md-card-outline);
   box-shadow: inset 3px 0 0 var(--md-error);
 }
 
 .risk-overview-card.is-model {
-  background: linear-gradient(180deg, #ffffff, var(--md-surface-container-low));
+  background: linear-gradient(180deg, var(--md-surface-container-lowest), var(--md-surface-container-low));
   border-color: var(--md-card-outline);
   box-shadow: inset 3px 0 0 var(--md-primary);
 }
@@ -4171,7 +4171,7 @@
 }
 
 .predict-result-panel {
-  background: linear-gradient(180deg, #ffffff, var(--md-surface-container-low));
+  background: linear-gradient(180deg, var(--md-surface-container-lowest), var(--md-surface-container-low));
 }
 
 /* 阈值输入：融入卡片，不形成独立白块 */
@@ -4517,4 +4517,26 @@
   gap: 8px;
   min-height: 0;
   margin-top: 2px;
+}
+
+.semantic-vector-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px 12px;
+  max-height: 60vh;
+  overflow: auto;
+  padding: 4px 2px;
+}
+
+.semantic-vector-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  border-bottom: 1px dashed var(--md-outline-variant);
+  padding: 2px 0;
+}
+
+.semantic-vector-item code {
+  color: var(--md-on-surface-variant);
 }

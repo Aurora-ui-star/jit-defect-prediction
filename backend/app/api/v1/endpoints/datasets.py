@@ -21,7 +21,6 @@ from app.services.dataset_upload import (
     validate_dataset_name,
 )
 from app.services.model_management import delete_dataset
-from app.services.quotas import ensure_dataset_quota
 from app.tenancy import is_builtin_dataset, scope_owner, visible_dataset
 
 router = APIRouter(tags=["datasets"])
@@ -72,7 +71,6 @@ def import_public_dataset(
     payload: ImportDatasetRequest, db: DbSession, principal: PrincipalDep
 ) -> dict:
     """导入受支持的公开数据集并登记其来源、标签体系与质量结论。"""
-    ensure_dataset_quota(db, principal.user_id)
     dataset = import_dataset(
         db,
         payload.dataset_key,
@@ -122,7 +120,6 @@ async def upload_dataset(
     """
     name = validate_dataset_name(name, require_csv=True)
     content = await request.body()
-    ensure_dataset_quota(db, principal.user_id)
     dataset, report = import_csv_samples(
         db, name=name, source=source, content=content, owner_id=principal.user_id
     )

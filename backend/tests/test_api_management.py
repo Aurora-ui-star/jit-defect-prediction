@@ -24,12 +24,14 @@ def _model(
     name: str,
     active: bool = False,
     repository_id: int | None = None,
+    owner_id: int | None = None,
 ) -> ModelRun:
     model = ModelRun(
         name=name,
         model_type="logistic",
         is_active=active,
         repository_id=repository_id,
+        owner_id=owner_id,
     )
     session.add(model)
     session.commit()
@@ -92,6 +94,24 @@ def test_delete_active_model_promotes_successor(
     session.expire_all()
     # 接替的是 AUC 更高的那条，而不是 id 顺序上的下一条
     assert session.get(ModelRun, stronger_id).is_active is True
+
+
+def test_delete_active_global_model_does_not_promote_other_owner(
+    client, session: Session, tmp_path, monkeypatch
+) -> None:
+    """全局模型接替不能跨账号：删掉账号 A 的生效模型不能把账号 B 的模型顶上去。"""
+    monkeypatch.setenv("JIT_MODELS_DIR", str(tmp_path))
+    active = _model(session, name="owner1-active", active=True, owner_id=1)
+    other = _model(session, name="owner2-global", active=False, owner_id=2)
+    other.auc = 0.99
+    session.commit()
+    other_id = other.id
+
+    response = client.delete(f"/api/v1/models/{active.id}")
+
+    assert response.status_code == 200
+    session.expire_all()
+    assert session.get(ModelRun, other_id).is_active is False
 
 
 def test_delete_active_model_does_not_cross_algorithm(

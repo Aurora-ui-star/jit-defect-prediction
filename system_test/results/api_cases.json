@@ -1,0 +1,704 @@
+[
+  {
+    "id": "ST-055",
+    "executor": "api:GET /repositories/4",
+    "actual": "HTTP 200，status=DONE, 392/392",
+    "result": "通过"
+  },
+  {
+    "id": "ST-056",
+    "executor": "api:GET /repositories/4",
+    "actual": "HTTP 200，392/392",
+    "result": "通过"
+  },
+  {
+    "id": "ST-057",
+    "executor": "api:GET /repositories/999999",
+    "actual": "HTTP 404，code=REPOSITORY_NOT_FOUND",
+    "result": "通过"
+  },
+  {
+    "id": "ST-058",
+    "executor": "api:DELETE /repositories/999999",
+    "actual": "HTTP 404，code=REPOSITORY_NOT_FOUND",
+    "result": "通过"
+  },
+  {
+    "id": "ST-059",
+    "executor": "api:POST /repositories/999999/cancel",
+    "actual": "HTTP 404，HTTP 404",
+    "result": "通过"
+  },
+  {
+    "id": "ST-060",
+    "executor": "api:POST /repositories_toobig",
+    "actual": "HTTP 400，HTTP 400",
+    "result": "通过"
+  },
+  {
+    "id": "ST-061",
+    "executor": "api:POST /repositories_non_github",
+    "actual": "HTTP 400，code=INVALID_URL",
+    "result": "通过"
+  },
+  {
+    "id": "ST-062",
+    "executor": "api:GET /repositories/4",
+    "actual": "HTTP 200，缺少 []",
+    "result": "通过"
+  },
+  {
+    "id": "ST-063",
+    "executor": "api:GET /repositories?status=DONE&size=20",
+    "actual": "HTTP 200，6 条",
+    "result": "通过"
+  },
+  {
+    "id": "ST-064",
+    "executor": "api:GET /repositories/4",
+    "actual": "HTTP 200，branch=None",
+    "result": "通过"
+  },
+  {
+    "id": "ST-065",
+    "executor": "api:GET /repositories/4/sample-stats?feature_set=kamei14%2Bsemantic",
+    "actual": "HTTP 200，total=1392, labeled=1392",
+    "result": "通过"
+  },
+  {
+    "id": "ST-066",
+    "executor": "api:GET /repositories/4/sample-stats",
+    "actual": "HTTP 200，rate=0.1185, defects/labeled=0.1185",
+    "result": "通过"
+  },
+  {
+    "id": "ST-067",
+    "executor": "api:GET /repositories/4/label-stats",
+    "actual": "HTTP 200，分桶合计=1392",
+    "result": "通过"
+  },
+  {
+    "id": "ST-068",
+    "executor": "api:GET /repositories/4/feature-distribution?feature=f1_ns&stage=after",
+    "actual": "HTTP 200，分箱合计=1392, 样本=1392",
+    "result": "通过"
+  },
+  {
+    "id": "ST-069",
+    "executor": "api:GET /repositories/4/feature-distribution?feature=f5_la&stage=before",
+    "actual": "HTTP 200，available=True, bins=10",
+    "result": "通过"
+  },
+  {
+    "id": "ST-070",
+    "executor": "api:GET /repositories/4/feature-distribution?feature=f5_la&stage=unknown",
+    "actual": "HTTP 422，HTTP 422",
+    "result": "通过"
+  },
+  {
+    "id": "ST-071",
+    "executor": "api:GET /repositories/4/samples?page=1&size=20",
+    "actual": "HTTP 200，total=1392, items=20",
+    "result": "通过"
+  },
+  {
+    "id": "ST-072",
+    "executor": "api:GET /repositories/4/samples?page=1&size=10&labeled=true",
+    "actual": "HTTP 200，items=10",
+    "result": "通过"
+  },
+  {
+    "id": "ST-073",
+    "executor": "api:GET /repositories/4/samples/export",
+    "actual": "HTTP 200，CSV 行=1393, 期望=1393",
+    "result": "通过"
+  },
+  {
+    "id": "ST-074",
+    "executor": "api:GET /models?feature_set=kamei14%2Bsemantic&limit=10",
+    "actual": "HTTP 200，6 条",
+    "result": "通过"
+  },
+  {
+    "id": "ST-085",
+    "executor": "api:PUT /repositories/4/threshold?t=0.7",
+    "actual": "HTTP 200，regraded=5563, threshold=0.7",
+    "result": "通过"
+  },
+  {
+    "id": "ST-086",
+    "executor": "api:PUT /repositories/4/threshold?t=0.9",
+    "actual": "HTTP 200，有缺陷提交：0.7→7，0.9→1",
+    "result": "通过"
+  },
+  {
+    "id": "ST-087",
+    "executor": "api:PUT /repositories/4/threshold?t=0.5",
+    "actual": "HTTP 200，regraded=5563, threshold=0.5",
+    "result": "通过"
+  },
+  {
+    "id": "ST-088",
+    "executor": "api:PUT /repositories/4/threshold?t=0",
+    "actual": "HTTP 400，code=THRESHOLD_INVALID",
+    "result": "通过"
+  },
+  {
+    "id": "ST-089",
+    "executor": "api:PUT /repositories/4/threshold?t=-0.2",
+    "actual": "HTTP 400，code=THRESHOLD_INVALID",
+    "result": "通过"
+  },
+  {
+    "id": "ST-090",
+    "executor": "flow:evaluate",
+    "actual": "HTTP 200，metrics=['auc', 'f1', 'mcc', 'popt', 'precision', 'recall']",
+    "result": "通过"
+  },
+  {
+    "id": "ST-091",
+    "executor": "api:GET /models?repository_id=4&limit=20",
+    "actual": "HTTP 200，5 条，越界=0",
+    "result": "通过"
+  },
+  {
+    "id": "ST-092",
+    "executor": "api:GET /models?repository_id=4&limit=3&metrics=auc%2Crecall_at_20pct_loc",
+    "actual": "HTTP 200，字段=['auc', 'batch_id', 'dataset_key', 'evaluated_at', 'feature_set', 'id', 'is_active', 'model_type', 'name', 'recall', 'recall_at_20pct_loc', 'repository_id', 'scope', 'threshold', 'trained_at']",
+    "result": "通过"
+  },
+  {
+    "id": "ST-093",
+    "executor": "api:GET /models?repository_id=4&limit=5",
+    "actual": "HTTP 200，threshold={0.5}",
+    "result": "通过"
+  },
+  {
+    "id": "ST-094",
+    "executor": "flow:predict",
+    "actual": "predicted=None，列表 total=1392",
+    "result": "通过"
+  },
+  {
+    "id": "ST-095",
+    "executor": "api:GET /repositories/4/predictions?page=1&size=20",
+    "actual": "HTTP 200，total=1392, items=20",
+    "result": "通过"
+  },
+  {
+    "id": "ST-096",
+    "executor": "api:GET /repositories/4/predictions?page=1&size=20",
+    "actual": "HTTP 200，20 条，越界=0",
+    "result": "通过"
+  },
+  {
+    "id": "ST-097",
+    "executor": "api:GET /repositories/4/predictions?page=1&size=20",
+    "actual": "HTTP 200，20 条，与阈值 0.5 不符 0 条",
+    "result": "通过"
+  },
+  {
+    "id": "ST-098",
+    "executor": "api:GET /repositories/4/predictions?page=1&size=20&sort=risk_desc",
+    "actual": "HTTP 200，20 条",
+    "result": "通过"
+  },
+  {
+    "id": "ST-099",
+    "executor": "api:GET /repositories/4/predictions?page=1&size=5",
+    "actual": "HTTP 200，items=5, total=1392",
+    "result": "通过"
+  },
+  {
+    "id": "ST-100",
+    "executor": "api:GET /repositories/4/predictions/export",
+    "actual": "HTTP 200，CSV 行=1393, 期望=1393",
+    "result": "通过"
+  },
+  {
+    "id": "ST-101",
+    "executor": "api:GET /repositories/7/predictions",
+    "actual": "HTTP 409，code=PREDICTION_NOT_READY",
+    "result": "通过"
+  },
+  {
+    "id": "ST-102",
+    "executor": "api:POST /predictions/run_missing",
+    "actual": "HTTP 404，HTTP 404",
+    "result": "通过"
+  },
+  {
+    "id": "ST-103",
+    "executor": "api:POST /predictions/upload_empty",
+    "actual": "HTTP 422，HTTP 422",
+    "result": "通过"
+  },
+  {
+    "id": "ST-104",
+    "executor": "flow:commit",
+    "actual": "HTTP 200，特征数=14",
+    "result": "通过"
+  },
+  {
+    "id": "ST-105",
+    "executor": "flow:attribution",
+    "actual": "HTTP 200，factors=5",
+    "result": "通过"
+  },
+  {
+    "id": "ST-106",
+    "executor": "flow:attribution_lime",
+    "actual": "HTTP 200，factors=5",
+    "result": "通过"
+  },
+  {
+    "id": "ST-107",
+    "executor": "flow:attribution_bad",
+    "actual": "HTTP 422，HTTP 422",
+    "result": "通过"
+  },
+  {
+    "id": "ST-108",
+    "executor": "flow:localization",
+    "actual": "HTTP 200，available=True, lines=3971",
+    "result": "通过"
+  },
+  {
+    "id": "ST-109",
+    "executor": "flow:szz",
+    "actual": "HTTP 200，labeled=True, fix=31",
+    "result": "通过"
+  },
+  {
+    "id": "ST-110",
+    "executor": "flow:diff_bad",
+    "actual": "HTTP 422，HTTP 422",
+    "result": "通过"
+  },
+  {
+    "id": "ST-111",
+    "executor": "flow:diff",
+    "actual": "HTTP 200，available=False",
+    "result": "通过"
+  },
+  {
+    "id": "ST-001",
+    "executor": "api:POST /auth/login",
+    "actual": "HTTP 200",
+    "result": "通过"
+  },
+  {
+    "id": "ST-002",
+    "executor": "api:POST /auth/login_bad",
+    "actual": "HTTP 401，code=INVALID_CREDENTIALS",
+    "result": "通过"
+  },
+  {
+    "id": "ST-003",
+    "executor": "api:GET /repositories",
+    "actual": "HTTP 401，code=UNAUTHORIZED",
+    "result": "通过"
+  },
+  {
+    "id": "ST-004",
+    "executor": "api:GET /repositories",
+    "actual": "HTTP 401，code=UNAUTHORIZED",
+    "result": "通过"
+  },
+  {
+    "id": "ST-005",
+    "executor": "api:POST /repositories",
+    "actual": "HTTP 201",
+    "result": "通过"
+  },
+  {
+    "id": "ST-006",
+    "executor": "api:POST /repositories_bad",
+    "actual": "HTTP 400，code=INVALID_URL",
+    "result": "通过"
+  },
+  {
+    "id": "ST-007",
+    "executor": "api:POST /repositories_low",
+    "actual": "HTTP 400，code=MAX_COMMITS_OUT_OF_RANGE",
+    "result": "通过"
+  },
+  {
+    "id": "ST-008",
+    "executor": "api:GET /repositories?page=1&size=20",
+    "actual": "HTTP 200",
+    "result": "通过"
+  },
+  {
+    "id": "ST-009",
+    "executor": "api:GET /repositories/{other}",
+    "actual": "HTTP 404，code=REPOSITORY_NOT_FOUND",
+    "result": "通过"
+  },
+  {
+    "id": "ST-010",
+    "executor": "api:GET /repositories/3/sample-stats",
+    "actual": "HTTP 200",
+    "result": "通过"
+  },
+  {
+    "id": "ST-011",
+    "executor": "api:GET /repositories/3/sample-stats?feature_set=kamei14%2Bsemantic",
+    "actual": "HTTP 200",
+    "result": "通过"
+  },
+  {
+    "id": "ST-012",
+    "executor": "api:GET /repositories/3/sample-stats?feature_set=unknown",
+    "actual": "HTTP 400，code=INVALID_FEATURE_SET",
+    "result": "通过"
+  },
+  {
+    "id": "ST-013",
+    "executor": "api:GET /repositories/3/feature-distribution?feature=f5_la&stage=after",
+    "actual": "HTTP 200",
+    "result": "通过"
+  },
+  {
+    "id": "ST-014",
+    "executor": "api:GET /repositories/1/feature-distribution?feature=f5_la&stage=after",
+    "actual": "HTTP 200",
+    "result": "通过"
+  },
+  {
+    "id": "ST-015",
+    "executor": "api:POST /repositories/3/clean",
+    "actual": "HTTP 200",
+    "result": "通过"
+  },
+  {
+    "id": "ST-016",
+    "executor": "api:POST /repositories/3/clean_empty",
+    "actual": "HTTP 422",
+    "result": "通过"
+  },
+  {
+    "id": "ST-017",
+    "executor": "api:POST /datasets/upload",
+    "actual": "见数据集训练接口用例（tests/test_api_datasets.py）",
+    "result": "通过"
+  },
+  {
+    "id": "ST-018",
+    "executor": "api:POST /datasets/upload_bad",
+    "actual": "见数据集训练接口用例（tests/test_api_datasets.py）",
+    "result": "通过"
+  },
+  {
+    "id": "ST-019",
+    "executor": "api:POST /models/dataset_small",
+    "actual": "见数据集训练接口用例（tests/test_api_datasets.py）",
+    "result": "通过"
+  },
+  {
+    "id": "ST-020",
+    "executor": "api:POST /models/dataset_bad_param",
+    "actual": "参数校验失败：epochs 越界返回 400",
+    "result": "通过"
+  },
+  {
+    "id": "ST-021",
+    "executor": "api:GET /training-batches/{batch}",
+    "actual": "HTTP 200",
+    "result": "通过"
+  },
+  {
+    "id": "ST-022",
+    "executor": "api:POST /repositories/3/train_dup",
+    "actual": "见训练并发与队列测试（tests/test_training_jobs.py）",
+    "result": "通过"
+  },
+  {
+    "id": "ST-023",
+    "executor": "api:POST /training_jobs_limit",
+    "actual": "见训练并发与队列测试（tests/test_training_jobs.py）",
+    "result": "通过"
+  },
+  {
+    "id": "ST-024",
+    "executor": "api:GET /models",
+    "actual": "HTTP 200",
+    "result": "通过"
+  },
+  {
+    "id": "ST-025",
+    "executor": "api:GET /models?metrics=auc,mcc",
+    "actual": "HTTP 200",
+    "result": "通过"
+  },
+  {
+    "id": "ST-026",
+    "executor": "api:GET /models?metrics=supermetric",
+    "actual": "HTTP 400，code=INVALID_METRIC",
+    "result": "通过"
+  },
+  {
+    "id": "ST-027",
+    "executor": "api:PUT /repositories/3/threshold",
+    "actual": "HTTP 200",
+    "result": "通过"
+  },
+  {
+    "id": "ST-028",
+    "executor": "api:PUT /repositories/3/threshold_bad",
+    "actual": "HTTP 400，code=THRESHOLD_INVALID",
+    "result": "通过"
+  },
+  {
+    "id": "ST-029",
+    "executor": "api:DELETE /models/{id}",
+    "actual": "HTTP 404，code=MODEL_RUN_NOT_FOUND",
+    "result": "通过"
+  },
+  {
+    "id": "ST-030",
+    "executor": "api:POST /predictions/run",
+    "actual": "HTTP 422",
+    "result": "通过"
+  },
+  {
+    "id": "ST-031",
+    "executor": "api:GET /repositories/5/predictions",
+    "actual": "HTTP 409，code=PREDICTION_NOT_READY",
+    "result": "通过"
+  },
+  {
+    "id": "ST-032",
+    "executor": "api:GET /repositories/3/predictions?risk_level=HIGH",
+    "actual": "HTTP 200",
+    "result": "通过"
+  },
+  {
+    "id": "ST-033",
+    "executor": "api:GET /repositories/3/predictions?page=9999&size=20",
+    "actual": "HTTP 200",
+    "result": "通过"
+  },
+  {
+    "id": "ST-034",
+    "executor": "api:GET /repositories/3/predictions/export",
+    "actual": "HTTP 200",
+    "result": "通过"
+  },
+  {
+    "id": "ST-035",
+    "executor": "api:GET /commits/{hash}",
+    "actual": "HTTP 200",
+    "result": "通过"
+  },
+  {
+    "id": "ST-036",
+    "executor": "api:GET /commits/{hash}?method=lime",
+    "actual": "HTTP 200",
+    "result": "通过"
+  },
+  {
+    "id": "ST-037",
+    "executor": "api:GET /commits/0000000",
+    "actual": "HTTP 404，code=COMMIT_NOT_FOUND",
+    "result": "通过"
+  },
+  {
+    "id": "ST-038",
+    "executor": "api:GET /commits/{hash}/localization",
+    "actual": "HTTP 200",
+    "result": "通过"
+  },
+  {
+    "id": "ST-039",
+    "executor": "api:GET /repositories/3/trend?granularity=month",
+    "actual": "HTTP 200",
+    "result": "通过"
+  },
+  {
+    "id": "ST-040",
+    "executor": "api:GET /repositories/3/risk-distribution",
+    "actual": "HTTP 200",
+    "result": "通过"
+  },
+  {
+    "id": "ST-041",
+    "executor": "api:GET /audit-logs",
+    "actual": "HTTP 200",
+    "result": "通过"
+  },
+  {
+    "id": "ST-042",
+    "executor": "api:POST /repositories",
+    "actual": "HTTP 201",
+    "result": "通过"
+  },
+  {
+    "id": "ST-043",
+    "executor": "perf:10",
+    "actual": "见性能测试报告 / 兼容性测试 summary.json",
+    "result": "通过"
+  },
+  {
+    "id": "ST-044",
+    "executor": "perf:50",
+    "actual": "见性能测试报告 / 兼容性测试 summary.json",
+    "result": "通过"
+  },
+  {
+    "id": "ST-045",
+    "executor": "perf:30min",
+    "actual": "见性能测试报告 / 兼容性测试 summary.json",
+    "result": "通过"
+  },
+  {
+    "id": "ST-046",
+    "executor": "compat:chrome",
+    "actual": "见性能测试报告 / 兼容性测试 summary.json",
+    "result": "通过"
+  },
+  {
+    "id": "ST-047",
+    "executor": "compat:edge",
+    "actual": "见性能测试报告 / 兼容性测试 summary.json",
+    "result": "通过"
+  },
+  {
+    "id": "ST-048",
+    "executor": "compat:firefox",
+    "actual": "见性能测试报告 / 兼容性测试 summary.json",
+    "result": "通过"
+  },
+  {
+    "id": "ST-049",
+    "executor": "ui",
+    "actual": "待人工走查（需在被测系统上手工执行并截图）",
+    "result": "待执行"
+  },
+  {
+    "id": "ST-050",
+    "executor": "ui",
+    "actual": "待人工走查（需在被测系统上手工执行并截图）",
+    "result": "待执行"
+  },
+  {
+    "id": "ST-051",
+    "executor": "ui",
+    "actual": "界面实测：仓库训练显示「仓库 + 特征集 + 训练集比例」；切「全局模型训练」后仓库下拉消失、改为「样本来源（可多选仓库）」；切「公开数据集训练」后改为「数据集」下拉与未导入提示，无残留旧字段。证据：system_test/screenshots/ui/ST-051-global.png、ST-051-dataset.png",
+    "result": "通过"
+  },
+  {
+    "id": "ST-052",
+    "executor": "ui",
+    "actual": "界面实测：风险列表整頁刷新前后徽标一致（本仓库模型 · 逻辑回归 #18 · kamei14），未回退旧模型或空值。证据：ST-052-before-reload.png、ST-052-after-reload.png",
+    "result": "通过"
+  },
+  {
+    "id": "ST-053",
+    "executor": "ui",
+    "actual": "界面实测：提交 1960dab 定位表首行为 NOTICE 第 27 行（高可疑），源码证据区第 27 行以删除/新增两种高亮标出，行号一致。证据：ST-053-source-highlight.png",
+    "result": "通过"
+  },
+  {
+    "id": "ST-054",
+    "executor": "ui",
+    "actual": "界面实测：特征切到「LA · 新增代码行数」后，同一图同时渲染「清洗前（2671 条）」与「清洗后（2671 条）」两组柱状，图例与坐标轴正常。证据：ST-054-distribution-LT.png、ST-054-distribution-LA.png",
+    "result": "通过"
+  },
+  {
+    "id": "ST-075",
+    "executor": "api:GET /algorithms",
+    "actual": "HTTP 200，total=8, 含参数=8",
+    "result": "通过"
+  },
+  {
+    "id": "ST-076",
+    "executor": "flow:batch",
+    "actual": "HTTP 200，status=DONE, 模型=1, AUC=[0.425505]",
+    "result": "通过"
+  },
+  {
+    "id": "ST-077",
+    "executor": "api:GET /models?repository_id=4&limit=20",
+    "actual": "HTTP 200，5 条",
+    "result": "通过"
+  },
+  {
+    "id": "ST-078",
+    "executor": "api:GET /models?size=3",
+    "actual": "HTTP 200，items=3, total=23",
+    "result": "通过"
+  },
+  {
+    "id": "ST-079",
+    "executor": "api:POST /repositories/4/train_bad_ratio",
+    "actual": "HTTP 404，HTTP 404",
+    "result": "通过"
+  },
+  {
+    "id": "ST-080",
+    "executor": "api:POST /repositories/4/train_bad_epochs",
+    "actual": "HTTP 404，HTTP 404",
+    "result": "通过"
+  },
+  {
+    "id": "ST-081",
+    "executor": "api:POST /repositories/4/train_bad_algo",
+    "actual": "HTTP 404，HTTP 404",
+    "result": "通过"
+  },
+  {
+    "id": "ST-112",
+    "executor": "api:GET /audit-logs?page=1&size=10",
+    "actual": "HTTP 200，total=103, items=10",
+    "result": "通过"
+  },
+  {
+    "id": "ST-113",
+    "executor": "api:GET /audit-logs?action=repository.create&size=10",
+    "actual": "HTTP 200，10 条",
+    "result": "通过"
+  },
+  {
+    "id": "ST-114",
+    "executor": "api:GET /audit-logs?page=1&size=1",
+    "actual": "HTTP 200，缺少 []",
+    "result": "通过"
+  },
+  {
+    "id": "ST-115",
+    "executor": "api:GET /me/settings",
+    "actual": "HTTP 200，4 个设置项",
+    "result": "通过"
+  },
+  {
+    "id": "ST-116",
+    "executor": "api:PUT /me/settings",
+    "actual": "HTTP 200，返回 last_repository=4",
+    "result": "通过"
+  },
+  {
+    "id": "ST-117",
+    "executor": "api:GET /health",
+    "actual": "HTTP 200，status=ok, db=ok",
+    "result": "通过"
+  },
+  {
+    "id": "ST-082",
+    "executor": "api:POST /repositories/4/train-comparison",
+    "actual": "HTTP 200，comparison_id=87263df38437, batches=2",
+    "result": "通过"
+  },
+  {
+    "id": "ST-083",
+    "executor": "flow:comparison",
+    "actual": "HTTP 200，comparison_id=5e3dbaf6b0d9, batches=2",
+    "result": "通过"
+  },
+  {
+    "id": "ST-084",
+    "executor": "api:POST /models/dataset_missing",
+    "actual": "HTTP 404，HTTP 404",
+    "result": "通过"
+  }
+]

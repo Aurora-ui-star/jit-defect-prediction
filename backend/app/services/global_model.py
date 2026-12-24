@@ -11,14 +11,14 @@ import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import select, update
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError, ErrorCode
 from app.models.feature_vector import FeatureSet
 from app.models.model_run import ModelRun
+from app.models.repository import Repository
 from app.offline.artifact import save_model
-from app.offline.metrics import DEFAULT_THRESHOLD, effort_unaware_metrics, popt, recall_at_effort
 from app.offline.models import ModelRegistry
 from app.offline.normalization import bounds_to_config, fit_bounds, scale_rows
 from app.offline.pipeline import MIN_TEST_POSITIVES, history_windows
@@ -27,12 +27,14 @@ from app.offline.training import TrainingData, train_all, training_data_from_sam
 from app.repositories import FeatureVectorRepo
 from app.services.model_cleanup import prune_models
 from app.services.model_management import models_dir
+from app.services.model_runs import register_default_model
 from app.services.training_batches import (
     _feature_names,
     _models_map,
     _sample_from_row,
     validate_config,
 )
+from app.tenancy import tenancy_enabled
 
 #: 全局模型默认训练全部 8 个算法；样本量大时深度模型较慢，用下面的样本上限兜住
 DEFAULT_GLOBAL_MODELS = (
@@ -56,7 +58,11 @@ GLOBAL_DEFAULT_HIDDEN = 32
 
 
 def train_global_model(session: Session, payload: dict, *, owner_id: int | None = None) -> dict:
-    """用所有仓库样本训练全局模型，返回最优模型的 payload。"""
+    """用所有仓库样本训练全局模型，返回本次模型结果的 payload。
+
+    训练阶段只留存测试集打分，不计算指标、不按 AUC 切换生效模型；仅在全局
+    作用域尚无生效模型时登记一个默认模型，评估完成后由评估动作按 AUC 维护。
+    """
     config = validate_config(
         feature_set=payload.get("feature_set", FeatureSet.KAMEI14.value),
         models=payload.get("models") or list(DEFAULT_GLOBAL_MODELS),
@@ -79,6 +85,17 @@ def train_global_model(session: Session, payload: dict, *, owner_id: int | None 
         feature_set=feature_set,
         include_superset=feature_set == FeatureSet.KAMEI14.value,
     )
+    if owner_id is not None and tenancy_enabled():
+        # 全局模型只能用发起者自己账号（含历史无主仓库）的样本训练，
+        # 否则任一账号都能把别人的仓库数据训进自己的兜底模型。
+        owned_repository_ids = set(
+            session.scalars(
+                select(Repository.id).where(
+                    or_(Repository.owner_id == owner_id, Repository.owner_id.is_(None))
+                )
+            )
+        )
+        rows = [row for row in rows if row[1].repository_id in owned_repository_ids]
     if repository_ids:
         rows = [row for row in rows if row[1].repository_id in repository_ids]
     with_semantic = feature_set in {
@@ -171,7 +188,6 @@ def train_global_model(session: Session, payload: dict, *, owner_id: int | None 
     )
 
     artifacts_dir = Path(models_dir())
-    best: ModelRun | None = None
     for model_type, run in runs.items():
         model = report.models.get(model_type)
         if model is None:
@@ -179,17 +195,11 @@ def train_global_model(session: Session, payload: dict, *, owner_id: int | None 
             run.error = report.error_of(model_type) or "训练失败"
             continue
         scores = model.predict_proba(data_test.features, history=history_test)
-        metrics = effort_unaware_metrics(data_test.labels, scores, threshold=DEFAULT_THRESHOLD)
-        run.auc = metrics.auc
-        run.f1 = metrics.f1
-        run.precision = metrics.precision
-        run.mcc = metrics.mcc
-        run.recall_at_20pct_loc = recall_at_effort(data_test.labels, scores, effort)
-        run.popt = popt(data_test.labels, scores, effort)
-        # C8：留存测试集打分，评估页按全局默认阈值重算 F1/Precision/Recall
+        # 训练阶段只留存测试集打分：指标由用户显式评估后计算并落库
         run.test_scores = {
             "labels": [int(label) for label in data_test.labels],
             "scores": [float(score) for score in scores],
+            "effort": [float(value) for value in effort],
         }
         # 每个模型独立 config：同一批 run 共享对象，归一化区间按模型各存一份
         run.config = {**config, "normalization": normalization}
@@ -197,27 +207,22 @@ def train_global_model(session: Session, payload: dict, *, owner_id: int | None 
         run.status = "DONE"
         session.flush()
         save_model(model, artifacts_dir / f"{run.id}.pkl")
-        if best is None or (run.auc or 0.0) > (best.auc or 0.0):
-            best = run
 
-    # 全局训练完成后把最优全局模型设为生效。
-    # 只重置**全局**模型的生效状态：仓库级 is_active 由「切换生效模型」接口维护，
-    # 之前全表重置会把仓库模型一并标记为未生效，导致看板与风险列表各挑一个模型。
-    session.execute(
-        update(ModelRun).where(ModelRun.repository_id.is_(None)).values(is_active=False)
-    )
-    if best is not None:
-        best.is_active = True
+    # 训练不比较 AUC、不切换已有生效模型，也不动仓库/数据集作用域的生效标记；
+    # 仅在全局作用域尚无生效模型时登记默认模型（数据集模型不参与全局登记）。
+    done = [run for run in runs.values() if run.status == "DONE"]
+    register_default_model(session, done)
     session.commit()
     prune_models(session)
 
-    result = best or next(iter(runs.values()))
+    result = done[0] if done else next(iter(runs.values()))
     return {
         "id": result.id,
         "name": result.name,
         "model_type": result.model_type,
         "feature_set": result.feature_set,
         "trained_at": result.trained_at.isoformat() if result.trained_at else None,
+        "evaluated_at": result.evaluated_at.isoformat() if result.evaluated_at else None,
         "auc": result.auc,
         "f1": result.f1,
         "precision": result.precision,
@@ -230,11 +235,32 @@ def train_global_model(session: Session, payload: dict, *, owner_id: int | None 
     }
 
 
-def global_model(session: Session) -> ModelRun | None:
+def global_model(session: Session, *, owner_id: int | None = None) -> ModelRun | None:
     """返回当前生效的全局模型；没有生效全局模型时返回 None。
 
-    只认 `is_active`：仓库里可能残留历史全局模型（未生效），它们不应被兜底使用。
+    只认 `is_active`：仓库里可能残留历史全局模型（未生效），它们不应被兜底使用；
+    已删除的模型与数据集模型（同为 repository_id 为空）也不能作为全局兜底。
+    启用租户隔离时只使用 `owner_id` 自己账号（或无主的遗留模型）训练的全局模型。
     """
-    return session.scalar(
-        select(ModelRun).where(ModelRun.is_active.is_(True)).where(ModelRun.repository_id.is_(None))
+    from app.services.model_scope import SCOPE_GLOBAL, scope_of
+
+    rows = session.scalars(
+        select(ModelRun)
+        .where(ModelRun.is_active.is_(True))
+        .where(ModelRun.repository_id.is_(None))
+        .where(ModelRun.deleted_at.is_(None))
+        .order_by(ModelRun.id.asc())
     )
+    by_owner = None
+    legacy = None
+    for model in rows:
+        if scope_of(model) != SCOPE_GLOBAL:
+            continue
+        if tenancy_enabled() and model.owner_id not in (None, owner_id):
+            continue
+        if model.owner_id == owner_id:
+            by_owner = model
+            break
+        if model.owner_id is None:
+            legacy = model
+    return by_owner or legacy

@@ -169,6 +169,7 @@ export function RepositoryListPage() {
     url: string;
     maxCommits: string;
     featureSets: FeatureSetChoice[];
+    skipLabeling: boolean;
   }) => {
     setSubmitError(null);
 
@@ -182,6 +183,7 @@ export function RepositoryListPage() {
         url: input.url.trim(),
         max_commits: parseMaxCommits(input.maxCommits),
         feature_sets: input.featureSets,
+        skip_labeling: input.skipLabeling,
       });
       if (!aliveRef.current) return;
       // 不把新仓库插入本地列表，直接重新拉取以拿到后端的初始状态
@@ -214,7 +216,12 @@ export function RepositoryListPage() {
     const target = items.find((repo) => repo.id === repositoryId);
     if (!target) return;
     try {
-      await createRepository({ url: target.url, max_commits: target.max_commits });
+      await createRepository({
+        url: target.url,
+        max_commits: target.max_commits,
+        // feature_sets 缺失（旧接口/旧数据）时不传，由后端复用既有口径
+        ...(target.feature_sets ? { feature_sets: target.feature_sets } : {}),
+      });
       await load(true);
     } catch (cause) {
       const apiError = asApiError(cause);

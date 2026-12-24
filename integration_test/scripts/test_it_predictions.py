@@ -278,9 +278,9 @@ def test_it_073_predictions_run_boundary_validation(client, done_repo):
 
 
 # 6) CSV 预测 -------------------------------------------------------------
-def test_it_074_predictions_upload_normal(client, sample_commit):
+def test_it_074_predictions_upload_normal(client, sample_commit, kamei_model_id):
     """IT-074 CSV 预测：合法清单返回逐行概率与等级，计数与行数一致。[AI生成]"""
-    model_run_id = sample_commit.get("model_run_id") or 7
+    model_run_id = kamei_model_id
     content = _prediction_csv(sample_commit["commit_hash"], value=1.0, rows=2)
 
     response = client.post(
@@ -300,16 +300,16 @@ def test_it_074_predictions_upload_normal(client, sample_commit):
         assert row["risk_level"] in RISK_LEVELS
 
 
-def test_it_075_predictions_upload_missing_file(client, sample_commit):
+def test_it_075_predictions_upload_missing_file(client, sample_commit, kamei_model_id):
     """IT-075 CSV 预测：未上传文件返回 422。[AI生成]"""
     validation_error(
-        client.post("/predictions/upload", data={"model_run_id": str(sample_commit.get("model_run_id") or 7)})
+        client.post("/predictions/upload", data={"model_run_id": str(kamei_model_id)})
     )
 
 
-def test_it_076_predictions_upload_invalid_and_boundary(client, sample_commit):
+def test_it_076_predictions_upload_invalid_and_boundary(client, sample_commit, kamei_model_id):
     """IT-076 CSV 预测：缺列返回 400、模型不存在返回 404、多余列被忽略。[AI生成-人工修改]"""
-    model_run_id = sample_commit.get("model_run_id") or 7
+    model_run_id = kamei_model_id
 
     missing_columns = client.post(
         "/predictions/upload",

@@ -184,3 +184,25 @@ def test_unknown_model_or_repository(client, session: Session, tmp_path, monkeyp
     )
     assert missing_repo.status_code == 404
     assert missing_repo.json()["code"] == "REPOSITORY_NOT_FOUND"
+
+
+def test_prediction_runs_on_unlabeled_repository(
+    client, session: Session, tmp_path, monkeypatch
+) -> None:
+    """跳过 SZZ 标注的仓库没有任何标签，也能用已有模型预测。"""
+    monkeypatch.setenv("JIT_MODELS_DIR", str(tmp_path))
+    target = _seed_repo(session, "https://github.com/apache/unlabeled")
+    target.skip_labeling = True
+    session.commit()
+    model = _model(session, None)
+    (tmp_path / f"{model.id}.pkl").write_bytes(b"model")
+    monkeypatch.setattr("app.services.prediction_run.load_model", lambda path: _FakeModel())
+
+    response = client.post(
+        "/api/v1/predictions/run",
+        json={"model_run_id": model.id, "repository_id": target.id},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["predicted"] == 3
+    assert session.query(Prediction).filter_by(model_run_id=model.id).count() == 3

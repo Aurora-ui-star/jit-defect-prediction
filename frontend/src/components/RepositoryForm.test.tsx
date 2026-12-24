@@ -30,6 +30,28 @@ describe("RepositoryForm", () => {
         maxCommits: "500",
         // 没动特征集时默认 Kamei 14 维，与后端回填的默认值一致
         featureSets: ["kamei14"],
+        // 默认不跳过 SZZ 缺陷标注
+        skipLabeling: false,
+      }),
+    );
+  });
+
+  it("打开跳过标注开关后提交 skipLabeling=true", async () => {
+    const onSubmit = vi.fn();
+    render(<RepositoryForm submitting={false} onSubmit={onSubmit} />);
+
+    fireEvent.change(screen.getByLabelText("仓库地址"), {
+      target: { value: "https://github.com/a/b" },
+    });
+    fireEvent.click(screen.getByRole("switch", { name: "跳过缺陷标注" }));
+    fireEvent.click(screen.getByText("开始分析"));
+
+    await waitFor(() =>
+      expect(onSubmit).toHaveBeenCalledWith({
+        url: "https://github.com/a/b",
+        maxCommits: "",
+        featureSets: ["kamei14"],
+        skipLabeling: true,
       }),
     );
   });

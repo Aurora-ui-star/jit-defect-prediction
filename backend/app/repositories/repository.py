@@ -85,8 +85,14 @@ class RepositoryRepo(BaseRepo[Repository]):
         owner_id: int | None = None,
         max_commits: int = 2000,
         status: str = TaskStatus.QUEUED.value,
+        skip_labeling: bool | None = None,
+        feature_sets: list[str] | None = None,
     ) -> Repository:
-        """按 (owner_id, url) 幂等写入：已存在则复用既有记录并刷新参数，不新建行。"""
+        """按 (owner_id, url) 幂等写入：已存在则复用既有记录并刷新参数，不新建行。
+
+        `skip_labeling` 与 `feature_sets` 为 None 时：
+        新建仓库取默认值（False / kamei14），已存在仓库保留原设置。
+        """
         existing = self.get_by_url(url, owner_id)
         if existing is None:
             return self.add(
@@ -96,11 +102,17 @@ class RepositoryRepo(BaseRepo[Repository]):
                     sequence_no=self._next_sequence_no(),
                     max_commits=max_commits,
                     status=status,
+                    skip_labeling=bool(skip_labeling),
+                    feature_sets=(list(feature_sets) if feature_sets is not None else ["kamei14"]),
                 )
             )
         if existing.sequence_no is None:
             existing.sequence_no = self._next_sequence_no()
         existing.max_commits = max_commits
         existing.status = status
+        if skip_labeling is not None:
+            existing.skip_labeling = skip_labeling
+        if feature_sets is not None:
+            existing.feature_sets = list(feature_sets)
         self.session.flush()
         return existing

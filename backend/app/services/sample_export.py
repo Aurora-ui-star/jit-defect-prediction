@@ -4,7 +4,8 @@
 「Impact」），一经发布不得随意调整：
 
     提交哈希 → 作者 → 提交时间 → 是否引入缺陷 → 缺陷类型
-    → Kamei 14 项专家特征 → 特征集标识 → （语义特征集）语义向量各维
+    → （专家特征集）Kamei 14 项专家特征 → （语义特征集）语义向量各维
+    → 特征集标识
 
 **为什么在应用层拼装 CSV**：单仓库提交数受 `max_commits` 上限约束（默认 2000、
 最大 10000），量级很小；`csv` 标准库能正确处理含逗号、引号、换行的字段，比手拼
@@ -13,17 +14,16 @@
 
 from __future__ import annotations
 
-import csv
-import io
 from dataclasses import dataclass
-from datetime import datetime
 
 from sqlalchemy.orm import Session
 
+from app.core.feature_sets import KAMEI14, SEMANTIC, atomic_feature_sets
 from app.models.feature_vector import FEATURE_NAMES, FeatureSet
 from app.models.repository import Repository
 from app.repositories.commit import CommitRepo
 from app.repositories.feature_vector import FeatureVectorRepo
+from app.services.export_helpers import export_filename, format_datetime, render_csv
 
 #: 固定列前缀：提交标识、缺陷标签
 META_COLUMNS: tuple[str, ...] = (
@@ -65,18 +65,18 @@ def parse_feature_set(value: str) -> FeatureSet:
 
 
 def build_header(feature_set: FeatureSet, *, semantic_dim: int = 0) -> list[str]:
-    """构造 CSV 表头；语义特征集在末尾追加语义向量列。"""
-    header = [*META_COLUMNS, *FEATURE_NAMES, FEATURE_SET_COLUMN]
-    if feature_set is FeatureSet.KAMEI14_SEMANTIC:
-        header.extend(f"semantic_{index}" for index in range(semantic_dim))
+    """构造 CSV 表头：选中特征集的全部特征列，末尾是特征集标识列。
+
+    仅语义特征集不输出 14 维列，只用 `s0…sN` 命名语义向量列。
+    """
+    atoms = atomic_feature_sets(feature_set.value)
+    header = [*META_COLUMNS]
+    if KAMEI14 in atoms:
+        header.extend(FEATURE_NAMES)
+    if SEMANTIC in atoms:
+        header.extend(f"s{index}" for index in range(semantic_dim or 768))
+    header.append(FEATURE_SET_COLUMN)
     return header
-
-
-def _format_datetime(value: datetime | None) -> str:
-    """提交时间统一为 ISO 8601（秒级），跨库读回来的值口径一致。"""
-    if value is None:
-        return ""
-    return value.replace(microsecond=0).isoformat()
 
 
 def _format_label(value: bool | None) -> str:
@@ -129,59 +129,39 @@ def export_samples(
                 f"仓库 {repository.id} 在特征集 {feature_set.value} 下尚无特征，特征尚未计算完成"
             )
         return SampleExport(
-            content=_render(build_header(feature_set), []),
-            filename=_filename(repository, feature_set),
+            content=render_csv(build_header(feature_set), []),
+            filename=export_filename(repository, "samples", feature_set.value.replace("+", "_")),
             row_count=0,
         )
 
-    semantic_dim = _semantic_dim([vector.semantic_vector for vector, _ in rows])
+    semantic_dim = _semantic_dim(
+        [vector.semantic_vector for vector, _ in rows]
+        if SEMANTIC in atomic_feature_sets(feature_set.value)
+        else []
+    )
     header = build_header(feature_set, semantic_dim=semantic_dim)
+    atoms = atomic_feature_sets(feature_set.value)
 
     records: list[list[str]] = []
     for vector, commit in rows:
         record = [
             commit.commit_hash,
             commit.author or "",
-            _format_datetime(commit.committed_at),
+            format_datetime(commit.committed_at),
             _format_label(commit.is_defect_introducing),
             commit.defect_type or "",
-            *(_format_feature(getattr(vector, name)) for name in FEATURE_NAMES),
-            vector.feature_set,
         ]
-        if feature_set is FeatureSet.KAMEI14_SEMANTIC:
+        if KAMEI14 in atoms:
+            record.extend(_format_feature(getattr(vector, name)) for name in FEATURE_NAMES)
+        if SEMANTIC in atoms:
             semantic = list(vector.semantic_vector or [])
             semantic.extend([None] * (semantic_dim - len(semantic)))
             record.extend(_format_feature(value) for value in semantic)
+        record.append(vector.feature_set)
         records.append(record)
 
     return SampleExport(
-        content=_render(header, records),
-        filename=_filename(repository, feature_set),
+        content=render_csv(header, records),
+        filename=export_filename(repository, "samples", feature_set.value.replace("+", "_")),
         row_count=len(records),
     )
-
-
-def _render(header: list[str], records: list[list[str]]) -> str:
-    """把表头与数据行渲染为 CSV 文本（含表头、`\\n` 换行、末尾无多余空行）。"""
-    buffer = io.StringIO(newline="")
-    writer = csv.writer(buffer, lineterminator="\n")
-    writer.writerow(header)
-    writer.writerows(records)
-    return buffer.getvalue()
-
-
-def _repository_slug(repository: Repository) -> str:
-    """从仓库 URL 末段取一个可读标识（`.../apache/activemq.git` -> `activemq`）。"""
-    tail = repository.url.rstrip("/").rsplit("/", 1)[-1]
-    if tail.endswith(".git"):
-        tail = tail[: -len(".git")]
-    return tail
-
-
-def _filename(repository: Repository, feature_set: FeatureSet) -> str:
-    """生成下载文件名；URL 末段里的非字母数字字符替换为下划线。"""
-    stem = "".join(
-        char if char.isalnum() or char in "-_" else "_" for char in _repository_slug(repository)
-    ).strip("_")
-    safe_stem = stem or f"repository_{repository.id}"
-    return f"samples_{safe_stem}_{feature_set.value.replace('+', '_')}.csv"
