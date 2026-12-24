@@ -43,4 +43,4 @@
 ## 8. 验证
 
 - [x] 8.1 相关后端测试通过，ruff 通过（后端全量 pytest 通过、ruff check/format 通过）
-- [ ] 8.2 CI 四项全绿（提交 PR 后等待）
+- [x] 8.2 CI 四项全绿（PR #108 已合入 dev，四项 CI success）

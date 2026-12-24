@@ -15,4 +15,4 @@
 - [x] 3.1 `npx tsc --noEmit` 通过
 - [x] 3.2 `npm run lint` 通过
 - [x] 3.3 `npm test` 全量通过（54 文件 / 408 用例）
-- [ ] 3.4 CI 全绿
+- [x] 3.4 CI 全绿（PR #99 已合入 dev，四项 CI success）

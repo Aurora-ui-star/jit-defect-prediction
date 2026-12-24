@@ -18,4 +18,4 @@
 - [x] 3.1 仅语义训练：模型训练成功且 `feature_set=semantic`（同步批次用例）
 - [x] 3.2 仅语义预测：`POST /predictions/run` 成功落预测
 - [x] 3.3 回归：现有训练/预测/全局模型/对比测试全部通过
-- [ ] 3.4 ruff、OpenSpec 校验通过；CI 四项全绿（ruff 与 OpenSpec 已通过，等 CI）
+- [x] 3.4 ruff、OpenSpec 校验通过；CI 四项全绿（dev 0dbb6e0 四项 CI success）

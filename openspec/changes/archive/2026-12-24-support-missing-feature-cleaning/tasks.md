@@ -18,4 +18,4 @@
 ## 4. 验证
 
 - [x] 4.1 后端全量测试、ruff、OpenSpec 校验通过
-- [ ] 4.2 CI 四项全绿
+- [x] 4.2 CI 四项全绿（PR #108 已合入 dev，四项 CI success）
