@@ -206,6 +206,6 @@ git config --global user.email "你的GitHub注册邮箱"
 | `openspec/changes/<你的 change>/tasks.md` | 你的任务清单（做完勾 `- [x]`） |
 | `README.md` 的「各 Sprint 对应的 OpenSpec change」 | 你该在哪个 Sprint 做哪个 change |
 | `docs/产品需求文档.docx` | 需求背景、竞品、范围、非功能需求 |
-| `docs/产品设计文档.docx` | 架构、13 张表、45 个接口操作（42 条路径，详见 docs/api/openapi.json）、14 维特征定义、8 种模型清单 |
+| `docs/产品设计文档.docx` | 架构、13 张表、46 个接口操作（43 条路径，详见 docs/api/openapi.json）、14 维特征定义、8 种模型清单 |
 | `README.md` | 分支模型、协作规范、目录结构 |
 | `AGENTS.md` | AI 编码助手的项目约定（用 AI 写代码前先让它读这个） |
