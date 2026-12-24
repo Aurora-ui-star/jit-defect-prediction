@@ -193,6 +193,12 @@ def test_commit_detail_returns_features_and_factors(client, session: Session) ->
     assert data["risk_level"] == "HIGH"
     # 14 维特征全量返回
     assert data["features"]["f3_nf"] == 3
+    # 提交元信息：作者、提交时间、改动规模（详情页据此展示，与列表同源）
+    assert data["author"] == "dev0"
+    assert data["committed_at"].startswith("2026-09-18T10:24")
+    assert data["lines_added"] == 10
+    assert data["lines_deleted"] == 2
+    assert data["files_changed"] == 3
     assert data["features"]["f6_ld"] == 46
     assert data["features"]["f4_entropy"] == pytest.approx(0.77)
     assert len(data["features"]) == 14
