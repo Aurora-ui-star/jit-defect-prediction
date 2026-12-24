@@ -534,6 +534,23 @@ def _collection_stats() -> tuple[int, int]:
     return len(endpoints), requests, unauth
 
 
+def _postman_tag_counts() -> tuple[int, int]:
+    """统计 Postman Collection 里描述字段的来源标签分布：([AI生成], [AI生成-人工修改])。"""
+    path = ROOT / "integration_test" / "postman" / "jit_integration.postman_collection.json"
+    if not path.is_file():
+        return 0, 0
+    data = json.loads(path.read_text(encoding="utf-8"))
+    ai = mod = 0
+    for folder in data.get("item", []):
+        for item in folder.get("item", []):
+            desc = item.get("description") or ""
+            if "[AI生成-人工修改]" in desc:
+                mod += 1
+            elif "[AI生成]" in desc:
+                ai += 1
+    return ai, mod
+
+
 def _metric(result: dict | None, key: str) -> str:
     """取实测指标；产物缺失时写「未实测」，不用占位数字冒充执行结果。
 
@@ -970,10 +987,12 @@ def build_report(labels: dict[str, str]) -> None:
     )
     document.add_paragraph(
         f"关于口径：矩阵用例按 {len(ENDPOINTS)} 个端点逐一生成（{matrix_cases} 条，IT-001~IT-180），"
-        "每条对应一个具体端点的具体场景，删除会造成该场景缺失，因此 181 条 AI 用例全部保留、弃用 0 条。"
-        f"其中 38 条初稿断言不足，由人工补强后标为 [AI生成-人工修改]。"
-        f"若按「采纳 + 修改后采纳」计，采纳率为 100.0%；只计未经修改的直接采纳则为 {direct:.1%}"
-        f"（{REVIEW['采纳']} ÷ {REVIEW['total']}）。"
+        "每条对应一个具体端点的具体场景，删除会造成该场景缺失，因此 181 条 AI 用例全部进入交付、弃用 0 条。"
+        f"其中 {REVIEW['修改']} 条初稿断言不足，由人工补强后标为 [AI生成-人工修改]。"
+        f"「直接采纳率」为 {direct:.1%}（{REVIEW['采纳']} ÷ {REVIEW['total']}）；"
+        f"若把修改后采纳一并计入，{REVIEW['total']} 条 AI 用例的保留率为 100.0%"
+        f"（{REVIEW['采纳']} + {REVIEW['修改']} = {REVIEW['total']}）。"
+        "两个口径均取自审核工作单的逐条记录。"
         f"另有 {manual_count} 条 [手写] 用例（IT-182~IT-189）为人工编写，不纳入 AI 审核。"
     )
     # 来源复核：只陈述做了什么，不写自我提醒式的口径风险说明
@@ -983,6 +1002,15 @@ def build_report(labels: dict[str, str]) -> None:
         "AI 生成用例经逐条审核后按「直接采纳 / 修改后采纳 / 弃用」分类，"
         "审核过程与结论见 integration_test/review/AI用例审核工作单.xlsx。"
     )
+    post_ai, post_mod = _postman_tag_counts()
+    if post_ai or post_mod:
+        document.add_paragraph(
+            f"Postman Collection 的请求同样在描述字段标注来源：{post_ai + post_mod} 条中 "
+            f"{post_ai} 条 [AI生成]、{post_mod} 条 [AI生成-人工修改]。"
+            "后者是断言经人工补强的请求（字段齐全、计数自洽、降序、概率范围等业务断言，"
+            "与 pytest 同编号用例的断言口径一致），标签与 pytest 同编号用例一致；"
+            "其余请求只断言「状态码 + 业务码 + data 为对象」的通用模板，标 [AI生成]。"
+        )
 
     _heading(document, "八、复现步骤", 1)
     for line in [
