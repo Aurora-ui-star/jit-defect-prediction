@@ -71,14 +71,21 @@ def defect_introducing_map(
     *,
     progress: Callable[[int, int], None] | None = None,
     max_workers: int = 4,
+    limit: int | None = None,
 ) -> dict[str, set[str]]:
     """返回「引入缺陷的提交 → 回溯到它的修复提交哈希集合」（D19 步骤 4~5）。
 
     同时保留多对多关系：一个引入提交可能被多个修复提交回溯到，溯源接口需要完整链路。
+
+    `limit` 非空时只回溯最近 `limit` 个提交（分析窗口）内的修复型提交：blame 只会指向
+    修复提交父提交及其祖先，窗口外的修复不可能回溯到窗口内的提交，对它们回溯纯属
+    重复劳动（ActiveMQ 全历史 5656 个修复提交 vs 窗口内 280 个）。
     """
     history = repo.timeline()
-    fixes = fix_commits(history)
-    fix_hashes = {commit.hash for commit in fixes}
+    # 候选过滤仍按全历史判断「候选本身是否修复型提交」，保持与不限额时同一口径
+    fix_hashes = {commit.hash for commit in fix_commits(history)}
+    scope = history[-limit:] if limit and limit > 0 else history
+    fixes = fix_commits(scope)
     mapping: dict[str, set[str]] = {}
     total = len(fixes)
     if total == 0:

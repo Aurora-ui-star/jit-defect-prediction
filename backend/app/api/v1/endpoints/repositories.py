@@ -347,6 +347,39 @@ def update_threshold(
     )
 
 
+@router.put("/me/threshold", summary="配置缺陷阈值（无需仓库）")
+def update_account_threshold(
+    payload: ThresholdRequest, db: DbSession, principal: PrincipalDep
+) -> dict:
+    """配置账号级缺陷阈值（U27）：没有仓库也能保存，新建首个仓库时继承。
+
+    阈值写入 `user_setting` 的 `defect_threshold` 键；账号已有仓库时同步写入
+    全部仓库并重算存量预测的风险等级，与 `PUT /repositories/{id}/threshold` 同效。
+    """
+    if not 0 < payload.threshold < 1:
+        raise ApiError(ErrorCode.THRESHOLD_INVALID, "阈值需满足 0 < threshold < 1")
+
+    repositories, regraded = apply_global_threshold(
+        db, payload.threshold, owner_id=principal.user_id
+    )
+    record(
+        db,
+        owner_id=principal.user_id,
+        action="threshold.update",
+        target_type="user",
+        target_id=principal.user_id,
+        detail={"threshold": payload.threshold, "regraded": regraded},
+    )
+    db.commit()
+    return success(
+        {
+            "threshold": payload.threshold,
+            "repositories": repositories,
+            "regraded": regraded,
+        }
+    )
+
+
 __all__ = [
     "CreateRepositoryRequest",
     "TaskStatus",
