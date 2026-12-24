@@ -382,4 +382,52 @@ describe("评估页 —— 指标勾选与模型来源", () => {
     await screen.findByText("逻辑回归 · 11");
     expect(screen.getByRole("slider", { name: "缺陷阈值滑块" })).toBeTruthy();
   });
+
+  it("没有仓库时把阈值保存到账号级设置（U27），不再报无法保存", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      const path = String(url);
+      calls.push(`${init?.method ?? "GET"} ${path}`);
+      let payload: unknown = { code: 0, message: "ok", traceId: "t", data: null };
+      if (path.includes("/me/threshold")) {
+        payload = {
+          code: 0,
+          message: "ok",
+          traceId: "t",
+          data: { threshold: 0.7, repositories: 0, regraded: 0 },
+        };
+      } else if (path.includes("/datasets")) {
+        payload = { code: 0, message: "ok", traceId: "t", data: { total: 0, items: [] } };
+      } else if (path.includes("/models")) {
+        payload = { code: 0, message: "ok", traceId: "t", data: { total: 0, items: [] } };
+      } else if (path.includes("/repositories?")) {
+        payload = {
+          code: 0,
+          message: "ok",
+          traceId: "t",
+          data: { total: 0, page: 1, size: 100, items: [] },
+        };
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: () => Promise.resolve(payload),
+        text: () => Promise.resolve(""),
+      } as unknown as Response);
+    });
+
+    renderWithState(<EvaluationPage />, { repo: null });
+
+    const input = await screen.findByRole("spinbutton", { name: "缺陷阈值" });
+    await userEvent.clear(input);
+    await userEvent.type(input, "0.7");
+    fireEvent.click(screen.getByRole("button", { name: "保存阈值" }));
+
+    await waitFor(() => {
+      expect(calls.some((call) => call.includes("/me/threshold"))).toBe(true);
+    });
+    // 不再出现「无法保存阈值」的错误提示
+    expect(screen.queryByText(/无法保存阈值/)).toBeNull();
+  });
 });

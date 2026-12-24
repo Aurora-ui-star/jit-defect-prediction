@@ -157,3 +157,17 @@ def test_classify_defect_type_known_and_unknown() -> None:
 def test_classify_defect_type_does_not_match_inside_words() -> None:
     # "rapid" 里含 "api"、"closing" 里含 "clos" 之类不应误命中
     assert classify_defect_type("feat: rapid iteration on the parser") != "接口契约"
+
+
+def test_defect_introducing_map_limits_to_recent_window(szz_repo: Path) -> None:
+    """只回溯分析窗口（最近 limit 个提交）内的修复型提交；窗口外的修复不参与。"""
+    from app.offline.szz import defect_introducing_map
+
+    repo = GitRepo(szz_repo)
+    root = _git(szz_repo, "rev-list", "--max-parents=0", "HEAD")
+    fix = _git(szz_repo, "rev-parse", "HEAD^")
+
+    # 窗口覆盖最近 2 条（fix、head）→ 修复提交 fix 回溯出 root
+    assert defect_introducing_map(repo, limit=2) == {root: {fix}}
+    # 窗口只覆盖最近 1 条（head，非修复）→ 不回溯任何修复提交
+    assert defect_introducing_map(repo, limit=1) == {}

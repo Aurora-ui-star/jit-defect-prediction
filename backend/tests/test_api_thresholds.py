@@ -149,3 +149,44 @@ def test_threshold_for_prefers_repository_override(session: Session) -> None:
     session.commit()
 
     assert threshold_for(repository) == pytest.approx(0.6)
+
+
+def test_save_threshold_without_repository_and_inherit(client, session: Session) -> None:
+    """U27：无仓库账号也能保存阈值（落 user_setting），新建首个仓库时继承。"""
+    data = client.put("/api/v1/me/threshold", json={"threshold": 0.7}).json()["data"]
+
+    assert data["threshold"] == pytest.approx(0.7)
+    assert data["repositories"] == 0
+    assert data["regraded"] == 0
+
+    from app.models.user_setting import UserSetting
+
+    row = session.query(UserSetting).filter_by(key="defect_threshold").one()
+    assert row.value == "0.7"
+
+    created = client.post(
+        "/api/v1/repositories", json={"url": "https://github.com/apache/activemq"}
+    )
+    assert created.status_code == 201
+    assert created.json()["data"]["threshold"] == pytest.approx(0.7)
+
+
+@pytest.mark.parametrize("bad_threshold", [0, 1, -0.2, 2])
+def test_account_threshold_rejects_out_of_range(client, bad_threshold: float) -> None:
+    response = client.put("/api/v1/me/threshold", json={"threshold": bad_threshold})
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "THRESHOLD_INVALID"
+
+
+def test_account_threshold_syncs_existing_repositories(client, session: Session) -> None:
+    """账号已有仓库时，账号级入口与仓库入口同效：写入全部仓库并重算存量预测。"""
+    repository, _, prediction = _seed(session)
+
+    data = client.put("/api/v1/me/threshold", json={"threshold": 0.7}).json()["data"]
+
+    assert data["repositories"] == 1
+    assert data["regraded"] == 1
+    session.expire_all()
+    assert session.get(Repository, repository.id).defect_threshold == pytest.approx(0.7)
+    assert session.get(Prediction, prediction.id).risk_level == "LOW"

@@ -225,6 +225,9 @@ def _label(context: PipelineContext) -> None:
     mapping = defect_introducing_map(
         context.git,
         progress=lambda done, total: _report_progress(context, done, total),
+        # 只回溯分析窗口（最近 max_commits 个提交）内的修复提交：窗口外的回溯
+        # 不可能指向窗口内提交，却会把全历史（ActiveMQ 5656 个修复）都算一遍
+        limit=context.repository.max_commits,
     )
     timeline = context.git.timeline()
     by_hash = {info.hash: info for info in timeline}

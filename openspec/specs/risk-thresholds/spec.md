@@ -1,7 +1,7 @@
 # risk-thresholds Specification
 
 ## Purpose
-规定二分类判定、按账号更新阈值和存量预测重分级。源自 switch-to-binary-defect-threshold 与 U27。无仓库持久化要求仍需核验。
+规定二分类判定、按账号更新阈值、阈值持久化与存量预测重分级。源自 switch-to-binary-defect-threshold 与 U27。
 
 ## Requirements
 
@@ -35,3 +35,16 @@
 #### Scenario: 两个账号分别维护仓库
 - **WHEN** 账号 A 从自己的仓库保存 0.7，账号 B 的阈值为 0.5
 - **THEN** A 的各仓库按 0.7 重分级，B 的仓库仍按 0.5 判定
+
+### Requirement: 无仓库时保存阈值与继承
+
+系统 SHALL 把账号的缺陷阈值持久化到该账号的用户设置（`user_setting` 的 `defect_threshold` 键），使尚无任何仓库的账号也能保存阈值且不丢失；该账号之后新建的首个仓库 MUST 继承已保存的阈值。
+系统 SHALL 提供不依赖仓库标识的阈值保存入口 `PUT /api/v1/me/threshold`，其取值校验与重分级口径同 `PUT /api/v1/repositories/{repository_id}/threshold`；账号已有仓库时 MUST 同步到该账号全部仓库并重算存量预测。
+
+#### Scenario: 无仓库账号保存阈值并继承
+- **WHEN** 账号尚无任何仓库，调用 `PUT /api/v1/me/threshold` 保存阈值 0.7
+- **THEN** 系统返回成功并写入该账号的用户设置；该账号随后接入首个仓库时，仓库的 `threshold` 为 0.7
+
+#### Scenario: 无仓库接口的阈值越界
+- **WHEN** 调用 `PUT /api/v1/me/threshold` 且阈值为 0、1 或负数
+- **THEN** 系统返回 THRESHOLD_INVALID，不修改任何数据

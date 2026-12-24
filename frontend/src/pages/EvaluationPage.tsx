@@ -15,6 +15,7 @@ import type { MetricKey, ModelRun } from "../api/models";
 import {
   fetchRepositories,
   fetchRepository,
+  saveAccountThreshold,
   updateThreshold,
 } from "../api/repositories";
 import type { Repository } from "../api/types";
@@ -529,13 +530,15 @@ function EvaluationPageInner() {
       return;
     }
     const target = repo ?? repositories[0]?.id ?? null;
-    if (target === null) {
-      setError("还没有接入任何仓库，无法保存阈值");
-      return;
-    }
     setBusy(true);
     setError(null);
     try {
+      if (target === null) {
+        // 还没有仓库：保存到账号级设置，新建首个仓库时自动继承（U27）
+        await saveAccountThreshold({ threshold });
+        message.success(`已保存阈值 ${threshold.toFixed(2)}，暂无仓库，新建仓库时自动继承`);
+        return;
+      }
       const result = await updateThreshold(target, { threshold });
       // 成功用轻提示：横条会一直占着版面，而这条信息看一眼就够
       message.success(

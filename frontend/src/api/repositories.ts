@@ -53,6 +53,18 @@ export function updateThreshold(
   return apiPut(`/repositories/${repositoryId}/threshold`, payload);
 }
 
+/**
+ * 保存账号级缺陷阈值（U27）：没有仓库时也能保存，新建首个仓库时自动继承。
+ * 账号已有仓库时效果与 `updateThreshold` 相同——写入全部仓库并重算存量预测。
+ */
+export function saveAccountThreshold(payload: { threshold: number }): Promise<{
+  threshold: number;
+  repositories: number;
+  regraded: number;
+}> {
+  return apiPut(`/me/threshold`, payload);
+}
+
 export function deleteRepository(
   repositoryId: number,
 ): Promise<{ deleted: number; deleted_models: number[] }> {
