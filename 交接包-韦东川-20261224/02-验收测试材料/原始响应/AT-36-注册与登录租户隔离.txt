@@ -1,0 +1,26 @@
+请求说明: 验收用例 AT-36（需求 31 注册/登录与租户隔离）实测记录
+账号: 新注册账号 iso_verify_87475（密码 verify2026） 与 原账号 stcheck1224
+
+[POST http://127.0.0.1:8000/api/v1/auth/register  (username=iso_verify_87475)]
+HTTP 201
+{"code":0,"message":"ok","data":{"token":"eyJ1aWQiOiA1MywgImV4cCI6IDE3OTgyNzM4NzV9.kt3alkbaBP7Szjd-24tMvp3OuAGVZYCa8xeMHCoVWGI","user":{"id":53,"username":"iso_verify_87475","display_name":"隔离验证账号","created_at":"2026-12-25T08:31:15"}},"traceId":"dbcd587a003d4bc0aa74ea95985a9b88"}
+
+[GET http://127.0.0.1:8000/api/v1/repositories  (新账号)]
+HTTP 200
+{"code":0,"message":"ok","data":{"total":0,"page":1,"size":20,"items":[]},"traceId":"407c14ac97864d158c5c598f9d349c9b"}
+
+[GET http://127.0.0.1:8000/api/v1/repositories/8  (新账号，跨租户)]
+HTTP 404
+{"code":"REPOSITORY_NOT_FOUND","message":"仓库 8 不存在","data":null,"traceId":"bca92580a309476198a6248efb04b491"}
+
+[GET http://127.0.0.1:8000/api/v1/repositories/8/predictions?size=5  (新账号，跨租户)]
+HTTP 404
+{"code":"REPOSITORY_NOT_FOUND","message":"仓库 8 不存在","data":null,"traceId":"0f463c78b58245c2ad11d46f84cfca84"}
+
+[GET http://127.0.0.1:8000/api/v1/repositories/8/samples?size=5  (新账号，跨租户)]
+HTTP 404
+{"code":"REPOSITORY_NOT_FOUND","message":"仓库 8 不存在","data":null,"traceId":"3be18aa22c744a0b8d98c32d77fb78fa"}
+
+[GET http://127.0.0.1:8000/api/v1/repositories/8  (原账号 stcheck1224)]
+HTTP 200
+{"code":0,"message":"ok","data":{"id":8,"sequence_no":5,"url":"https://github.com/apache/activemq.git","default_branch":null,"max_commits":2000,"feature_sets":["kamei14"],"threshold":0.5,"skip_labeling":false,"status":"DONE","commits":2010,"labeled_commits":2010,"high_risk_commits":0,"created_at":"2026-11-15T07:07:35+00:00","last_analyzed_at":"2026-11-27T15:48:50.463085+00:00","stage":null,"progress_done":10,"progress_total":10,"progress_percent":100.0,"progress_updated_at":"2026-11-27T15:48:47.354537+00:00"},"traceId":"5b6031c5584b4ddbad64388303c3d2e9"}
