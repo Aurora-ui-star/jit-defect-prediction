@@ -83,7 +83,7 @@ uvicorn app.main:app --reload --port 8000
 cd frontend
 npm install
 npm run lint && npm run test -- --run
-npm run dev                 # http://localhost:5173，/api 已代理到 8000
+npm run dev                 # https://localhost:5173，/api 已代理到 8000（本地自签证书）
 
 # 容器化一键启动（需 Docker）
 copy .env.example .env

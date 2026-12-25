@@ -26,6 +26,8 @@ logger = logging.getLogger(__name__)
 CORS_ORIGINS = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
+    "https://localhost:5173",
+    "https://127.0.0.1:5173",
 ]
 
 #: Swagger 分组说明，顺序即页面展示顺序（按使用流程排列）。
