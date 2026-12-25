@@ -1,11 +1,29 @@
 /// <reference types="vitest/config" />
+// @ts-nocheck - Vite 配置在 Node 环境执行，证书读取使用 Node 内置模块
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { readFileSync } from "node:fs";
+
+/**
+ * 开发环境 HTTPS：证书文件由本地生成并已被 .gitignore 的 *.pem 规则忽略。
+ * 证书文件缺失时退回 HTTP，避免其他开发机或 CI 被本地证书绑定。
+ */
+function loadHttps() {
+  try {
+    return {
+      key: readFileSync(new URL("./certs/dev-key.pem", import.meta.url)),
+      cert: readFileSync(new URL("./certs/dev-cert.pem", import.meta.url)),
+    };
+  } catch {
+    return undefined;
+  }
+}
 
 // 开发时把 /api 反向代理到后端，避免跨域；见《产品设计文档》部署图。
 export default defineConfig({
   plugins: [react()],
   server: {
+    https: loadHttps(),
     port: 5173,
     // 纯函数单测放在仓库根的 unit_test/tests/frontend，需要允许读取上一级目录。
     fs: {
