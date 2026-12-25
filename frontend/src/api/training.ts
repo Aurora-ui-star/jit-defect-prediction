@@ -79,6 +79,19 @@ export interface ModelMetrics {
   popt: number | null;
 }
 
+/** 训练集自查指标；训练完成时计算，不代表测试集效果。 */
+export interface TrainMetrics {
+  samples: number;
+  threshold: number;
+  auc: number;
+  f1: number;
+  precision: number;
+  recall: number;
+  mcc: number;
+  recall_at_20pct_loc: number;
+  popt: number;
+}
+
 /** 一轮训练记录；经典模型没有轮次概念，其模型下为空数组。 */
 export interface EpochPoint {
   epoch: number;
@@ -106,6 +119,8 @@ export interface TrainingModelState {
   /** 是否已在评估页确认过（与 `metrics === null` 同义，单独给出便于渲染） */
   evaluated?: boolean;
   evaluated_at?: string | null;
+  /** 训练集自查指标；训练未完成或旧批次没有该字段时为 null */
+  train_metrics?: TrainMetrics | null;
   history: EpochPoint[];
   is_active: boolean;
 }

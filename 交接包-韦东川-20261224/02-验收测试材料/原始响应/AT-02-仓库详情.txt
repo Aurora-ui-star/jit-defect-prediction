@@ -1,0 +1,4 @@
+请求: GET http://127.0.0.1:8000/api/v1/repositories/8
+HTTP 200
+
+{"code":0,"message":"ok","data":{"id":8,"sequence_no":5,"url":"https://github.com/apache/activemq.git","default_branch":null,"max_commits":2000,"feature_sets":["kamei14"],"threshold":0.5,"skip_labeling":false,"status":"DONE","commits":2010,"labeled_commits":2010,"high_risk_commits":0,"created_at":"2026-11-15T07:07:35+00:00","last_analyzed_at":"2026-11-27T15:48:50.463085+00:00","stage":null,"progress_done":10,"progress_total":10,"progress_percent":100.0,"progress_updated_at":"2026-11-27T15:48:47.354537+00:00"},"traceId":"c7776e2f3873403f8468efcdb7ac0944"}

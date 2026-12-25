@@ -93,6 +93,8 @@ export interface PredictionUploadRow {
   commit_hash: string;
   risk_probability: number;
   risk_level: string;
+  /** 该提交在库中对应的仓库；CSV 里的提交不存在时为 null/undefined */
+  repository_id?: number | null;
 }
 
 export interface PredictionUploadResult {

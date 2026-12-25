@@ -346,11 +346,20 @@ def _read_junit(path: Path) -> dict | None:
         skipped += int(suite.get("skipped", 0))
         seconds += float(suite.get("time", 0))
         ts = suite.get("timestamp") or ts
+    skip_details = []
+    for case in root.iter("testcase"):
+        marker = case.find("skipped")
+        if marker is None:
+            continue
+        name = case.get("name", "")
+        reason = marker.get("message") or (marker.text or "").strip()
+        skip_details.append(f"{name}（{reason}）" if reason else name)
     return {
         "total": total,
         "passed": total - failures - errors - skipped,
         "failed": failures + errors,
         "skipped": skipped,
+        "skip_details": skip_details,
         "seconds": round(seconds, 2),
         # 本次 pytest 开跑时间（junit.xml 的 timestamp 属性，形如 2026-12-10T00:59:48+08:00）
         "started_at": ts[:16].replace("T", " ") if ts else "",
@@ -483,12 +492,12 @@ def _test_data_stats() -> str:
 
         repositories = count("select count(*) from repository where owner_id = ?")
         commits = count(
-            "select count(*) from \"commit\" where repository_id in "
+            "select count(*) from `commit` where repository_id in "
             "(select id from repository where owner_id = ?)"
         )
         predictions = count(
             "select count(*) from prediction where commit_id in "
-            "(select id from \"commit\" where repository_id in "
+            "(select id from `commit` where repository_id in "
             "(select id from repository where owner_id = ?))"
         )
         models = count("select count(*) from model_run where owner_id = ?")
@@ -767,11 +776,10 @@ def build_report(labels: dict[str, str]) -> None:
         )
     )
     if skipped:
-        at = (pytest_result or {}).get("started_at") or "本次"
+        skip_details = (pytest_result or {}).get("skip_details") or []
+        skip_text = "；".join(skip_details) if skip_details else "原因见 junit.xml"
         document.add_paragraph(
-            f"其中 {skipped} 条为跳过：IT-189 用来检测「配额被僵尸任务占满」，即报告 BUG-02。"
-            f"本次执行（{at}）时该缺陷尚未修复，它带原因跳过（原因里写明实测数字），不阻断套件；"
-            "BUG-02 已在 PR #104 修复，清掉修复前遗留的 PENDING 后 IT-189 已转为通过。"
+            f"其中 {skipped} 条为跳过：{skip_text}。跳过不阻断套件，原因已记录在 junit.xml。"
         )
 
     _heading(document, "四、场景统计", 1)
@@ -983,7 +991,7 @@ def build_report(labels: dict[str, str]) -> None:
         f"修改后采纳 {REVIEW['修改']} 条、弃用 {REVIEW['弃用']} 条。"
         f"直接采纳率 {direct:.1%}（{REVIEW['采纳']} ÷ {REVIEW['total']}）。"
         "核心业务断言（概率范围、阈值判定、占比自洽、越权拦截）均经本人逐条复核。"
-        f"提示词按模块归档于 integration_test/prompts/（{len(set(m for m, *_ in ENDPOINTS))} 份，每个模块一份）。"
+        f"提示词按模块归档于 integration_test/prompts/（{len(list(OUT_PROMPTS.glob('integration_*_01.docx')))} 份，每个模块一份）。"
     )
     document.add_paragraph(
         f"关于口径：矩阵用例按 {len(ENDPOINTS)} 个端点逐一生成（{matrix_cases} 条，IT-001~IT-180），"
@@ -1361,8 +1369,9 @@ def build_personal_doc(labels: dict[str, str]) -> None:
         f"（四类场景用例 {doc_total * 4} 条 IT-001~IT-180 + 隔离验证 1 条 IT-181 + 人工编写 {MANUAL_CASES} 条 IT-182~IT-189）；"
         f"pytest 因参数化展开执行 {_metric(pytest_result, 'total')} 个测试项。"
         + (
-            f"其中 {personal_skipped} 条为跳过：IT-189 用于检测配额被僵尸任务占满（报告 BUG-02），"
-            "本次执行时该缺陷尚未修复，带原因跳过；PR #104 修复后清除遗留 PENDING 即转为通过。"
+            f"其中 {personal_skipped} 条为跳过："
+            + "；".join((pytest_result or {}).get("skip_details") or [])
+            + "。跳过不阻断套件，原因见 junit.xml。"
             if personal_skipped
             else ""
         )

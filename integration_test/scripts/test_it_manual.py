@@ -59,6 +59,26 @@ def _find_in_list(client, repo_id: int, commit_hash: str, size: int = 100) -> di
         page += 1
 
 
+def _find_fractional_repo(client) -> tuple[int, str, float] | None:
+    """找一个有 (0,1) 区间概率的仓库/提交，阈值相等边界用例需要可写入的阈值。"""
+    repositories = envelope(client.get("/repositories", params={"page": 1, "size": 100}))
+    for repository in repositories.get("items", []):
+        if repository.get("status") != "DONE":
+            continue
+        response = client.get(
+            f"/repositories/{repository['id']}/predictions",
+            params={"page": 1, "size": 100},
+        )
+        if response.status_code != 200:
+            continue
+        data = envelope(response)
+        for item in data.get("items", []):
+            probability = float(item["risk_probability"])
+            if 0 < probability < 1:
+                return repository["id"], item["commit_hash"], probability
+    return None
+
+
 def test_it_182_threshold_equal_probability_counts_as_defect(client, done_repo, sample_commit):
     """IT-182 阈值边界：概率恰好等于阈值时判为有缺陷（≥ 而非 >）。[手写]
 
@@ -66,17 +86,20 @@ def test_it_182_threshold_equal_probability_counts_as_defect(client, done_repo, 
     真正验证这个等号。差一点（> 语义）的实现在日常数据上看不出来，
     只会在边界这一条上错判，而边界恰恰是评审最关心的部分。
     """
-    probability = float(sample_commit["risk_probability"])
-    original = _repo(client, done_repo["id"])["threshold"]
+    found = _find_fractional_repo(client)
+    if found is None:
+        pytest.skip("没有处于 (0, 1) 区间的风险概率，无法验证阈值相等边界")
+    repo_id, commit_hash, probability = found
+    original = _repo(client, repo_id)["threshold"]
     try:
-        _set_threshold(client, done_repo["id"], probability)
-        found = _find_in_list(client, done_repo["id"], sample_commit["commit_hash"])
-        assert found is not None, "概率与阈值相等时该提交仍应出现在列表中"
-        assert found["risk_level"] == "HIGH", (
-            f"概率 {probability} 等于阈值 {probability} 时应判为有缺陷，实际 {found['risk_level']}"
+        _set_threshold(client, repo_id, probability)
+        item = _find_in_list(client, repo_id, commit_hash)
+        assert item is not None, "概率与阈值相等时该提交仍应出现在列表中"
+        assert item["risk_level"] == "HIGH", (
+            f"概率 {probability} 等于阈值 {probability} 时应判为有缺陷，实际 {item['risk_level']}"
         )
     finally:
-        _set_threshold(client, done_repo["id"], original)
+        _set_threshold(client, repo_id, original)
 
 
 def test_it_183_risk_list_is_reproducible(client, done_repo):

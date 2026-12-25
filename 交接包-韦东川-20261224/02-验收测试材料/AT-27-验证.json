@@ -1,0 +1,13 @@
+{
+  "user": "at27v8978",
+  "save": {
+    "threshold": 0.72,
+    "repositories": 0,
+    "regraded": 0
+  },
+  "settings": {
+    "defect_threshold": "0.72"
+  },
+  "repo_threshold": 0.72,
+  "repo_id": 9
+}

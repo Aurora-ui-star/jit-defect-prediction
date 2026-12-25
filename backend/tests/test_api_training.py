@@ -145,6 +145,21 @@ def test_train_single_model_runs_in_background(
     # 训练完还没评估：指标整列为 null，而不是给一串用户没确认过的数
     assert model["evaluated"] is False
     assert model["metrics"] is None
+    # 训练集指标在训练完成时即计算，供训练页自查；不改变「未评估」状态
+    train_metrics = model["train_metrics"]
+    assert train_metrics["samples"] == 120
+    assert train_metrics["threshold"] == pytest.approx(0.5)
+    for key in (
+        "auc",
+        "f1",
+        "precision",
+        "recall",
+        "mcc",
+        "recall_at_20pct_loc",
+        "popt",
+    ):
+        assert train_metrics[key] is not None
+    assert "train_metrics" not in batch["config"]
 
     # 评估要用户显式触发，评估后才算指标
     evaluated = _evaluate(client, model["model_run_id"])

@@ -39,7 +39,7 @@ export function RepositoryForm({
   const [form] = Form.useForm<{
     url: string;
     maxCommits: string;
-    featureSets: FeatureSetChoice[];
+    featureSet: FeatureSetChoice;
     skipLabeling: boolean;
   }>();
 
@@ -52,14 +52,14 @@ export function RepositoryForm({
       initialValues={{
         url: "",
         maxCommits: "",
-        featureSets: ["kamei14"],
+        featureSet: "kamei14",
         skipLabeling: false,
       }}
       onFinish={(values) =>
         onSubmit({
           url: values.url ?? "",
           maxCommits: values.maxCommits ?? "",
-          featureSets: (values.featureSets ?? []) as FeatureSetChoice[],
+          featureSets: [values.featureSet ?? "kamei14"],
           skipLabeling: Boolean(values.skipLabeling),
         })
       }
@@ -97,17 +97,15 @@ export function RepositoryForm({
         />
       </Form.Item>
 
-      {/* 特征集：接入时勾选，之后这个仓库的训练与数据集只用勾过的这几档。
-          放在接入环节而不是训练页，是为了让口径在仓库级别固定下来 —— 
-          同一个仓库先后用不同特征集训练，模型之间就没法比了。
-          多选的意义：同时勾「仅 14 维」和「14 维 + 语义」，就能在同一批样本上
-          做消融对比，比接入两个一模一样的仓库干净得多。 */}
+      {/* 特征集：接入时定一档，之后这个仓库的训练与数据集只用这一档。
+          放在接入环节而不是训练页，是为了让口径在仓库级别固定下来 ——
+          同一个仓库先后用不同特征集训练，模型之间就没法比了。 */}
       <Form.Item
         label={
-          <LabelWithTip label="特征集" title="可以多选，选定后不能改">
+          <LabelWithTip label="特征集" title="只能选一档，选定后不能改">
             <p>
-              决定这个仓库能用哪几套特征训练。<strong>可以多选</strong>，
-              选定后训练页与数据集页只在这几档之间切换，不会再出现别的口径。
+              决定这个仓库用哪套特征训练。<strong>只能选一档</strong>，
+              选定后训练页与数据集页只按这一档执行。
             </p>
             <ul>
               {FEATURE_SET_CHOICES.map((choice) => (
@@ -117,23 +115,19 @@ export function RepositoryForm({
               ))}
             </ul>
             <p>
-              想对比「加了语义特征到底有没有用」，把前两档一起勾上就行：
-              同一批样本、同一个训练集切分，只有特征不同，差异才说明是特征带来的。
+              需要组合特征时直接选「Kamei 14 维 + 代码语义」，不要同时选前两档。
             </p>
             <p>选定后不可更改；要换口径请重新接入一个仓库。</p>
           </LabelWithTip>
         }
-        name="featureSets"
+        name="featureSet"
         className="repo-form-featureset-item"
-        rules={[
-          { required: true, message: "至少选一档特征集", type: "array", min: 1 },
-        ]}
+        rules={[{ required: true, message: "请选择一档特征集" }]}
       >
         <Select
           aria-label="特征集"
-          mode="multiple"
           style={{ width: "100%" }}
-          placeholder="至少选一档"
+          placeholder="请选择一档"
           options={FEATURE_SET_CHOICES}
         />
       </Form.Item>

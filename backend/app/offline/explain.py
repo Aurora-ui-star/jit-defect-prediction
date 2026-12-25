@@ -98,6 +98,7 @@ def attribute_lime(
     top_k: int = TOP_FACTORS,
     num_samples: int = LIME_NUM_SAMPLES,
     seed: int = LIME_SEED,
+    history: Sequence[float] | None = None,
 ) -> list[RiskFactor]:
     """用 LIME（局部加权线性代理）计算单次预测的特征贡献度。
 
@@ -128,7 +129,12 @@ def attribute_lime(
     mask = rng.integers(0, 2, size=(num_samples, row.shape[0])).astype(float)
     synthetic = _lime_split(mask, row, background_array, rng)
 
-    probabilities = numpy.asarray(model.predict_proba(synthetic.tolist()), dtype=float)
+    if history is None:
+        raw_probabilities = model.predict_proba(synthetic.tolist())
+    else:
+        history_rows = [list(history) for _ in range(len(synthetic))]
+        raw_probabilities = model.predict_proba(synthetic.tolist(), history=history_rows)
+    probabilities = numpy.asarray(raw_probabilities, dtype=float)
     # 距离 = 被扰动（换成背景值）的特征数；原论文用二进制掩码的欧氏距离
     distances = numpy.sqrt(((1.0 - mask) ** 2).sum(axis=1))
     weights = numpy.exp(-(distances**2) / (LIME_KERNEL_WIDTH * numpy.sqrt(row.shape[0])) ** 2)
@@ -239,6 +245,7 @@ def attribute(
     feature_names: Sequence[str] = FEATURE_NAMES,
     top_k: int = TOP_FACTORS,
     nsamples: int | str = "auto",
+    history: Sequence[float] | None = None,
 ) -> list[RiskFactor]:
     """用 SHAP 计算单次预测的特征贡献度，返回贡献最大的若干项。
 
@@ -250,8 +257,19 @@ def attribute(
     numpy = require("numpy")
     shap = require("shap")
 
+    if history is None:
+
+        def predict_probabilities(rows):
+            return numpy.asarray(model.predict_proba(rows))
+    else:
+        history_row = list(history)
+
+        def predict_probabilities(rows):
+            rows_history = [history_row for _ in range(len(rows))]
+            return numpy.asarray(model.predict_proba(rows, history=rows_history))
+
     explainer = shap.KernelExplainer(
-        lambda rows: numpy.asarray(model.predict_proba(rows)),
+        predict_probabilities,
         numpy.asarray(background, dtype=float),
     )
     values = explainer.shap_values(
@@ -331,6 +349,7 @@ def explain(
     method: str = AttributionMethod.SHAP,
     nsamples: int | str = "auto",
     num_samples: int = LIME_NUM_SAMPLES,
+    history: Sequence[float] | None = None,
 ) -> list[dict[str, Any]]:
     """归因 + 自然语言化：产出可直接写入 ``prediction.attributions`` 的结构。
 
@@ -347,6 +366,7 @@ def explain(
             feature_names=feature_names,
             top_k=full_k,
             nsamples=nsamples,
+            history=history,
         )
     elif method == AttributionMethod.LIME:
         factors = attribute_lime(
@@ -356,6 +376,7 @@ def explain(
             feature_names=feature_names,
             top_k=full_k,
             num_samples=num_samples,
+            history=history,
         )
     else:
         supported = "、".join(item.value for item in AttributionMethod)

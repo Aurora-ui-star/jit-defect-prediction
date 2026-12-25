@@ -1,6 +1,6 @@
 import type { ColumnsType } from "antd/es/table";
 
-import { FEATURE_META, MISSING_TEXT, formatFeatureValue } from "../utils/features";
+import { FEATURE_META, MISSING_TEXT, formatFeatureValue, readFeatureValue } from "../utils/features";
 import { HelpTip } from "./HelpTip";
 
 /** 一条样本上的特征取值；后端未返回时为 undefined。 */
@@ -43,7 +43,7 @@ export function featureColumns<T extends FeatureRow>(): ColumnsType<T> {
     align: "right" as const,
     className: "num-cell feature-col",
     render: (_: unknown, row: T) => {
-      const value = row.features?.[meta.key];
+      const value = readFeatureValue(row.features, meta);
       return value === undefined || value === null
         ? MISSING_TEXT
         : formatFeatureValue(value, meta.kind);

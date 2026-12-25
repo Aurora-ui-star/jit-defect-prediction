@@ -1,0 +1,16 @@
+请求: GET http://127.0.0.1:8000/api/v1/commits/1e77efd6a7b293e0d6de4aac5659184890b41503
+HTTP 200
+date: Thu, 24 Dec 2026 10:23:26 GMT
+
+{
+  "commit_hash": "1e77efd6a7b293e0d6de4aac5659184890b41503",
+  "author": "Matt Pavlovich",
+  "committed_at": "2025-02-04T00:14:19+00:00",
+  "lines_added": 2560,
+  "lines_deleted": 14,
+  "files_changed": 14,
+  "risk_probability": 0.2972774658668814,
+  "risk_level": "LOW"
+}
+
+校验: author/committed_at/lines_added/lines_deleted/files_changed 五个提交元信息字段均已返回（PR #109 / dev a5115b8）

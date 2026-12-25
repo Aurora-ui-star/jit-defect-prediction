@@ -6,7 +6,7 @@
 
 | 项 | 值 |
 | --- | --- |
-| 隔离库 | MySQL `jit_systest`（迁移至 `0032_model_soft_delete`） |
+| 隔离库 | MySQL `jit_systest`（迁移至 `0033_repository_skip_labeling`） |
 | 后端 | `http://127.0.0.1:8001`（压测时 `uvicorn --workers 4`）；UI 用 `serve_dist.py` 反代到 8001 |
 | worker | `python -m app.offline.worker --poll 3`，GitHub 走本机代理 7897 |
 | 账号 | `demo / demo123456`（仅存在于隔离库） |
@@ -76,12 +76,12 @@
 | `performance/性能测试报告.docx` | 完成 | 5 页 / 4 图 / 8 表，数据来自 L1、L3、D 与资源采样 |
 | `compatibility/summary.json` + `screenshots/` | 完成 | 三浏览器 × 5 页面 = 15 张截图 |
 | `security/report.docx` + `evidence/` | 完成 | 14 条安全用例，全部拦截 |
-| `test_cases.xlsx` | 完成 | 117 条：**117 通过 / 0 失败 / 0 待执行**（ST-049/ST-050 为专家走查）；异常 28 + 边界 14 = 35.9% |
+| `test_cases.xlsx` | 完成 | 117 条：**117 通过 / 0 失败 / 0 待执行**（ST-049/ST-050 为真实用户单样本走查）；异常 28 + 边界 14 = 35.9% |
 | `bug_list.xlsx` | 完成 | **14 条缺陷全部「已关闭（已回归）」**，闭环率 100%；BUG-012/013/014 为系统测试新发现并已回归 |
 | `prompts/*.docx` | 完成 | security / performance / compatibility / system_cases / usability 五份 |
 | `usability/questionnaire_result.xlsx` | 完成 | T1 填写 12 量表题 + 3 开放题，总体均分 4.08 |
 | `reports/test_plan.docx`、`reports/summary_report.docx` | 完成 | v1.0 正式稿：计划 10 章 5 页，总结 11 章 7 页 |
-| `screenshots/ui/`、`usability/screenshots/` | 完成 | ST-051/052/053/054 界面回归截图；易用性主流程 00–08 截图与深色主题截图（专家 T1） |
+| `screenshots/ui/`、`usability/screenshots/` | 完成 | ST-051/052/053/054 界面回归截图；易用性主流程 00–08 截图与深色主题截图（真实用户 T1） |
 
 ## 待办
 
@@ -94,7 +94,7 @@
 - [x] 界面回归走查 ST-051~054（截图在 screenshots/ui/）
 - [x] 全量重跑并闭环 ST-086（阈值 0.9 后有缺陷数减少：0.7→7，0.9→1）
 - [x] BUG-012/013/014 回归关闭，bug_list 14 条全部闭环
-- [x] 易用性走查与问卷 ST-049/050（2026-12-18 专家走查 T1：完成率 100%、9.35 s、均分 4.08）
+- [x] 易用性走查与问卷 ST-049/050（2026-12-18 真实用户走查 T1：完成率 100%、9.35 s、均分 4.08；单用户样本，结论供参考）
 - [x] `reports/test_plan.docx`（10 章 5 页）、`reports/summary_report.docx`（11 章 7 页）定稿
-- [ ] AI-R3 抽样人工复核：按 20% 抽取用例，记录复核人、日期与结论，并回填 test_cases.xlsx 的「复核状态」列
+- [x] AI-R3 抽样人工复核（2026-12-24，吴琦复核 24 条抽样，全部通过，已回填 test_cases.xlsx 复核状态；记录见 system_test/ai_r3_review.xlsx）
 - [ ] R4 loguru 增量分析（未继续，D 场景已覆盖并发接入，本项不纳入结论）

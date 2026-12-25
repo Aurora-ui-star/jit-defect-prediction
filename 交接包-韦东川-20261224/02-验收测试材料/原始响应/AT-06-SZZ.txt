@@ -1,0 +1,4 @@
+请求: GET http://127.0.0.1:8000/api/v1/commits/1e77efd6a7b293e0d6de4aac5659184890b41503/szz
+HTTP 200
+
+{"code":0,"message":"ok","data":{"commit_hash":"1e77efd6a7b293e0d6de4aac5659184890b41503","labeled":true,"is_defect_introducing":false,"defect_type":null,"fix_commits":[]},"traceId":"db68ec073a0c4ad981f4e78be28554f7"}

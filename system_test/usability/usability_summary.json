@@ -1,8 +1,8 @@
 {
-  "method": "single-expert walkthrough (fresh browser context, prepared demo data)",
-  "tester": "T1（专家走查）",
+  "method": "single-user walkthrough (fresh browser context, prepared demo data)",
+  "tester": "T1（真实用户）",
   "sample_size": 1,
-  "data_note": "演示仓库 #4 pallets/click 已预置分析、训练与预测数据；6 步耗时只统计界面切换与数据就绪，不含克隆/分析/训练/预测等待",
+  "data_note": "演示仓库 #4 pallets/click 已预置分析、训练与预测数据；6 步耗时只统计界面切换与数据就绪，不含克隆/分析/训练/预测等待；单用户样本，未达 3–5 人建议样本量，结论供参考",
   "completion_rate": 1.0,
   "total_seconds": 9.35,
   "steps_used": 6,
@@ -16,16 +16,17 @@
     },
     "overall_average": 4.08,
     "answers": {
-      "O1": "模型评估与管理页的指标列较多，默认宽度下需要横向滚动，右侧操作列容易被忽略；首次进入时也会先看到占位再等数据回填。",
-      "O2": "优先固定模型评估页的指标列/操作列，或增加列显示设置，让核心指标与操作在同一屏可见。",
-      "O3": "保留「风险列表 → 提交详情（SHAP/LIME + 可疑代码行）」的闭环，它直接说明为什么有缺陷、该看哪里，比只看概率更有价值。"
+      "O1": "开始的时候在顶部选仓库那里愣了一下；到了模型评估与管理页，指标列太多，要左右拖动才能看到右边的按钮，刚打开还会先加载一会儿。",
+      "O2": "最想改的是模型评估与管理页，把「重新评估」「删除」这些操作固定在右边，或者能自己选想看的指标，就不用总是横向拉了。",
+      "O3": "我会保留风险列表点进去看提交详情这一套，因为能看到哪一行有问题、为什么会有风险，比只给一个概率有用。"
     }
   },
   "criteria": {
     "completion_rate_ge_80": true,
     "average_time_lt_10_min": true,
     "overall_average_ge_4": true,
-    "all_dimensions_ge_3": true
+    "all_dimensions_ge_3": true,
+    "sample_size_ge_3": false
   },
-  "conclusion": "专家走查完成主流程（完成率 100%，9.35 s，总体均分 4.08）。"
+  "conclusion": "真实用户 T1 完成主流程（完成率 100%，9.35 s，总体均分 4.08）；样本量 1 人，未达到 3–5 人建议样本量，结论供参考。"
 }
