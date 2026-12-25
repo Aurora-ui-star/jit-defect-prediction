@@ -38,13 +38,13 @@
   "AT-07": {
     "actual": "模型清单 8 类模型均有评估指标（8 类：['cnn', 'dnn', 'logistic', 'lstm', 'naive_bayes', 'random_forest', 'transformer', 'xgboost']），共 36 条带 auc；示例 global-logistic-4ece24：auc=0.8869 f1=0.0 popt=0.6291699660384666 precision=0.0 mcc=0.0",
     "verdict": "通过",
-    "evidence": "GET /models?size=100",
+    "evidence": "原始响应/AT-07-模型清单.txt",
     "note": ""
   },
   "AT-08": {
     "actual": "模型列表返回 Popt/Recall@20%/AUC 三类对比指标；当前仓库 8 生效模型 lstm-8-a1681914ed07-expert（id=7，scope=repo）",
     "verdict": "通过",
-    "evidence": "GET /models；生效模型唯一",
+    "evidence": "原始响应/AT-07-模型清单.txt（同一次 /models 响应）；生效模型唯一",
     "note": ""
   },
   "AT-09": {
@@ -74,7 +74,7 @@
   "AT-13": {
     "actual": "第 1 页 20 条与第 2 页 20 条概率均降序、跨页衔接单调不增=True（首 0.297 → 第 1 页末 0.153 → 第 2 页首 0.152）；2026-12-25 界面实测：风险提交列表按缺陷概率降序、第 1/101 页共 2010 条，首条 30%、其后 29%、22%",
     "verdict": "通过",
-    "evidence": "GET /predictions?page=1/2&size=20；截图/AT-13-风险列表-降序首页.png",
+    "evidence": "原始响应/AT-13-风险列表分页.txt；截图/AT-13-风险列表-降序首页.png",
     "note": ""
   },
   "AT-14": {
@@ -92,7 +92,7 @@
   "AT-16": {
     "actual": "导出 CSV 表头=commit_hash,author,committed_at,risk_probability,risk_level；共 2010 行，与列表 total=2010 一致；首行哈希=1e77efd6a7b2… 属仓库 8 的提交",
     "verdict": "通过",
-    "evidence": "GET /predictions/export",
+    "evidence": "原始响应/AT-16-导出CSV.txt",
     "note": ""
   },
   "AT-17": {
@@ -104,19 +104,19 @@
   "AT-18": {
     "actual": "样本导出行数 2010（=sample-stats total 2010）；列：commit_hash,author,committed_at,is_defect_introducing,defect_type,f1_ns,f2_nd,f3_nf,f4_entropy,f5_la,f6_ld,f7_lt,f8_fix,f9_ndev,f10_age,f11_sexp,f12_r… 含标签列 is_defect_introducing 与 14 维 f1_ns…f14_nuc",
     "verdict": "通过",
-    "evidence": "GET /samples/export",
+    "evidence": "原始响应/AT-18-样本导出.txt",
     "note": ""
   },
   "AT-19": {
-    "actual": "GET /repositories/8/samples 分页扫 2000 条：7 条样本 defect_type 非空，取值 5 类（并发 / 性能 / 接口契约 / 空指针 / 配置）；其余提交 defect_type 为 null（非缺陷引入或无法判定，按规格保持为空）；样本统计 defects=90，可判定类型 7 条",
+    "actual": "GET /repositories/8/samples 全量分页扫描（size=100，21 页，共 2010 条）：10 条样本 defect_type 非空，取值 5 类（并发 / 性能 / 接口契约 / 空指针 / 配置）；其余提交 defect_type 为 null（非缺陷引入或无法判定，按规格保持为空）；样本统计 defects=90",
     "verdict": "通过",
-    "evidence": "GET /repositories/8/samples?size=200&page=1..10（2026-12-24 实测；之前抽样只看第 1 页前 5 条全部为非缺陷提交所致）",
-    "note": "复核更正：首轮抽样只看了前 5 条（均非缺陷引入提交），误判为未落库；按规格缺陷类型只写缺陷引入且可判定的提交"
+    "evidence": "原始响应/AT-19-样本缺陷类型-分页扫描.txt",
+    "note": "复核更正：首轮抽样只看了前 5 条（均非缺陷引入提交），误判为未落库；按规格缺陷类型只写缺陷引入且可判定的提交。2026-12-25 全量扫描 2010 条为 10 条（5 类）；12-24 按 size=200 请求时后端每页上限 100（实际扫 1000 条）得 7 条"
   },
   "AT-20": {
     "actual": "模型清单含 kamei14+semantic 特征集模型 14 条（如 xgboost-8-5de459）；特征分布接口可按特征与阶段取分布（f5_la 分箱 7 个，计数和等于 total）",
     "verdict": "通过",
-    "evidence": "GET /models、/feature-distribution",
+    "evidence": "原始响应/AT-07-模型清单.txt、AT-20-特征分布.txt",
     "note": ""
   },
   "AT-21": {

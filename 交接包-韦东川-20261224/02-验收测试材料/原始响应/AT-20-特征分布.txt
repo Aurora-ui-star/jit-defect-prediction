@@ -1,0 +1,6 @@
+说明: 语义特征集模型清单见 原始响应/AT-07-模型清单.txt（同一次 /models 响应）。
+
+请求: GET http://127.0.0.1:8000/api/v1/repositories/8/feature-distribution?feature=f5_la&stage=before
+HTTP 200
+
+{"code":0,"message":"ok","data":{"feature":"f5_la","stage":"before","feature_set":"kamei14","available":true,"reason":null,"total":2010,"bins":[{"from":0.0,"to":1.0,"count":70},{"from":1.0,"to":3.0,"count":871},{"from":3.0,"to":9.0,"count":260},{"from":9.0,"to":20.0,"count":204},{"from":20.0,"to":53.0,"count":203},{"from":53.0,"to":165.0,"count":201},{"from":165.0,"to":11788.0,"count":201}]},"traceId":"b019b8edd9454cdb91b3ff034b0699ef"}

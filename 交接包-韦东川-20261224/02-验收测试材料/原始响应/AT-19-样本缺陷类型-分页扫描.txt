@@ -1,0 +1,40 @@
+请求: GET http://127.0.0.1:8000/api/v1/repositories/8/samples?size=100&page=1 .. page=21
+说明: 每页响应约 3.7 MB（含 384 维 semantic_vector），不整页落盘；下方为逐页 HTTP 状态与 defect_type 非空条目。
+HTTP 200 × 21
+
+逐页统计:
+page 1: items=100 total=2010 defect_type非空=0
+page 2: items=100 total=2010 defect_type非空=1 空指针
+page 3: items=100 total=2010 defect_type非空=0
+page 4: items=100 total=2010 defect_type非空=0
+page 5: items=100 total=2010 defect_type非空=1 配置
+page 6: items=100 total=2010 defect_type非空=1 并发
+page 7: items=100 total=2010 defect_type非空=1 配置
+page 8: items=100 total=2010 defect_type非空=1 接口契约
+page 9: items=100 total=2010 defect_type非空=0
+page 10: items=100 total=2010 defect_type非空=2 性能、性能
+page 11: items=100 total=2010 defect_type非空=1 空指针
+page 12: items=100 total=2010 defect_type非空=0
+page 13: items=100 total=2010 defect_type非空=0
+page 14: items=100 total=2010 defect_type非空=0
+page 15: items=100 total=2010 defect_type非空=0
+page 16: items=100 total=2010 defect_type非空=1 并发
+page 17: items=100 total=2010 defect_type非空=1 配置
+page 18: items=100 total=2010 defect_type非空=0
+page 19: items=100 total=2010 defect_type非空=0
+page 20: items=100 total=2010 defect_type非空=0
+page 21: items=10 total=2010 defect_type非空=0
+
+合计: 扫描 2010 条；defect_type 非空 10 条；取值 5 类: ['并发', '性能', '接口契约', '空指针', '配置']
+
+defect_type 非空条目:
+{"commit_hash": "72613aaba6d2641b8635e54e2fb4a28c14da2021", "author": "gtully", "committed_at": "2018-05-18T09:32:00", "label": true, "defect_type": "空指针"}
+{"commit_hash": "6355f507c3b8ad5f38853d11e0ae0da58659d0c6", "author": "jbonofre", "committed_at": "2020-03-10T15:16:01", "label": true, "defect_type": "配置"}
+{"commit_hash": "0c986c33f6f4e6952fdad4ac5a4d040774b71955", "author": "gtully", "committed_at": "2020-09-11T09:39:15", "label": true, "defect_type": "并发"}
+{"commit_hash": "b6ab868f949a688b24a669398f7cdc7be100220b", "author": "kimmking", "committed_at": "2021-03-22T15:22:01", "label": true, "defect_type": "配置"}
+{"commit_hash": "67256c61b1560127e3a56ba9dede61cad3001f4a", "author": "Matt Pavlovich", "committed_at": "2021-11-10T17:56:04", "label": true, "defect_type": "接口契约"}
+{"commit_hash": "d46b74d674c2a67193bb95384290da266adf9a25", "author": "Christopher L. Shannon (cshannon)", "committed_at": "2022-11-01T14:45:24", "label": true, "defect_type": "性能"}
+{"commit_hash": "f473efe163e23bb289c89f12c1f8856e6e8ff83c", "author": "Christopher L. Shannon", "committed_at": "2022-11-11T10:47:07", "label": true, "defect_type": "性能"}
+{"commit_hash": "0a042964c8e0d8c5f694728ded6d278810756bc7", "author": "Matt Pavlovich", "committed_at": "2023-05-17T15:27:31", "label": true, "defect_type": "空指针"}
+{"commit_hash": "f9fb06ff859b8bbc3d305bba5e3b546ad2165a43", "author": "Jean-Louis Monteiro", "committed_at": "2026-02-17T15:04:20", "label": true, "defect_type": "并发"}
+{"commit_hash": "902b85cc5b19e9e295813fc118f04fc239b6ff36", "author": "Jean-Louis Monteiro", "committed_at": "2026-02-19T15:59:34", "label": true, "defect_type": "配置"}
