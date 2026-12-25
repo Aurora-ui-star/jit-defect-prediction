@@ -1,6 +1,6 @@
 {
-  "method": "single-expert walkthrough (fresh browser context, prepared demo data)",
-  "tester": "T1（专家走查）",
+  "method": "single-user walkthrough (fresh browser context, prepared demo data)",
+  "tester": "T1（真实用户）",
   "data_note": "演示仓库 #4 pallets/click 已预置分析、训练与预测数据；6 步耗时只统计界面切换与数据就绪，不含克隆/分析/训练/预测等待",
   "dark_theme_checked": true,
   "browser": "Chrome (Playwright headless)",

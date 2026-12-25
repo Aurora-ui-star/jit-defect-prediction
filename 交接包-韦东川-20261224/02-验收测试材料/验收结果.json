@@ -1,0 +1,212 @@
+{
+  "AT-01": {
+    "actual": "已接入可访问仓库 3 个（id=[5, 7, 8]，status=DONE）；提交 https://gitlab.com/x/y → HTTP 400 code=INVALID_URL，仓库总数未增加（5）",
+    "verdict": "通过",
+    "evidence": "原始响应/AT-01-非法地址.txt → 与 ST-061 一致",
+    "note": ""
+  },
+  "AT-02": {
+    "actual": "仓库详情返回阶段/进度字段：status=DONE，progress=10/10（100.0%），progress_updated_at=2026-11-27T15:48:47.354537+00:00",
+    "verdict": "通过",
+    "evidence": "原始响应/AT-02-仓库详情.txt",
+    "note": ""
+  },
+  "AT-03": {
+    "actual": "仓库列表含 last_analyzed_at（仓库 8 = 2026-11-27T15:48:50），列表项含 status/progress 字段，可触发重新分析",
+    "verdict": "通过",
+    "evidence": "同 AT-02 仓库列表响应",
+    "note": ""
+  },
+  "AT-04": {
+    "actual": "GET /commits/1e77efd6…（仓库 8）→ HTTP 200，响应新增 author=Matt Pavlovich、committed_at=2025-02-04T00:14:19+00:00、lines_added=2560、lines_deleted=14、files_changed=14，与风险列表同提交的 author/committed_at 一致（PR #109 已合入 dev a5115b8）",
+    "verdict": "通过",
+    "evidence": "原始响应/AT-04-提交详情.txt（2026-12-24 18:24 复验，dev dab2e8a）",
+    "note": "PR #109 合并后复验通过：详情接口与列表页同源返回作者、提交时间、改动规模"
+  },
+  "AT-05": {
+    "actual": "features 返回 14 个字段：['f10_age', 'f11_sexp', 'f12_rexp', 'f13_exp']…；f5_la=2560、f6_ld=14、f3_nf=14",
+    "verdict": "通过",
+    "evidence": "原始响应/AT-04-提交详情.txt（同一次响应）",
+    "note": ""
+  },
+  "AT-06": {
+    "actual": "GET /commits/1e77efd…/szz → HTTP 200：labeled=True is_defect_introducing=False fix_commits=0（该提交非缺陷引入，无修复链）",
+    "verdict": "通过",
+    "evidence": "原始响应/AT-06-SZZ.txt",
+    "note": ""
+  },
+  "AT-07": {
+    "actual": "模型清单 8 类模型均有评估指标（8 类：['cnn', 'dnn', 'logistic', 'lstm', 'naive_bayes', 'random_forest', 'transformer', 'xgboost']），共 36 条带 auc；示例 global-logistic-4ece24：auc=0.8869 f1=0.0 popt=0.6291699660384666 precision=0.0 mcc=0.0",
+    "verdict": "通过",
+    "evidence": "GET /models?size=100",
+    "note": ""
+  },
+  "AT-08": {
+    "actual": "模型列表返回 Popt/Recall@20%/AUC 三类对比指标；当前仓库 8 生效模型 lstm-8-a1681914ed07-expert（id=7，scope=repo）",
+    "verdict": "通过",
+    "evidence": "GET /models；生效模型唯一",
+    "note": ""
+  },
+  "AT-09": {
+    "actual": "阈值 0.5 下抽 20 条：probability>=0.5 ⇔ HIGH，0 条不符；样本中暂无恰好 0.50 的提交（等号边界已由 IT-182 用例覆盖：0.50 判 HIGH、0.49 判 LOW）",
+    "verdict": "通过",
+    "evidence": "同 ST-097；IT-182 等号边界用例",
+    "note": ""
+  },
+  "AT-10": {
+    "actual": "同一提交分别以 method=shap / method=lime 取归因：均 HTTP 200，返回因素 5 / 5 条（feature+value+contribution+description）",
+    "verdict": "通过",
+    "evidence": "原始响应/AT-10-shap.txt、AT-10-lime.txt",
+    "note": ""
+  },
+  "AT-11": {
+    "actual": "风险理由 = 每条因素 description，如「LA 新增代码行数 = 2560，新增代码行数偏多，风险上升…」（5 条）；归因不可用时返回 attribution_available=false + 说明（见 IT 系列）",
+    "verdict": "通过",
+    "evidence": "原始响应/AT-04-提交详情.txt",
+    "note": ""
+  },
+  "AT-12": {
+    "actual": "浏览器打开 ?view=detail&repo=8&commit=1e77efd…（Chrome 159，1440×900）：页面显示「作者 Matt Pavlovich」「提交时间 2025-02-04 08:14」「改动规模 +2560 / −14 · 14 个文件」，无 pageerror；截图 截图/AT-12-提交详情.png",
+    "verdict": "通过",
+    "evidence": "截图/AT-12-提交详情.png；原始响应/AT-04-提交详情.txt",
+    "note": "PR #109 合并后复验通过；详情页渲染分支早已预留，接口补齐字段后即显示"
+  },
+  "AT-13": {
+    "actual": "第 1 页 20 条与第 2 页 20 条概率均降序、跨页衔接单调不增=True（首 0.297 → 第 1 页末 0.153 → 第 2 页首 0.152）",
+    "verdict": "通过",
+    "evidence": "GET /predictions?page=1/2&size=20",
+    "note": ""
+  },
+  "AT-14": {
+    "actual": "按等级筛选：HIGH total=0、LOW total=2010，返回项等级集合={'LOW'}（二分类，已无中风险）",
+    "verdict": "通过",
+    "evidence": "GET /predictions?risk_level=HIGH/LOW",
+    "note": ""
+  },
+  "AT-15": {
+    "actual": "趋势 12 个时间桶（granularity=month，每桶含 commits/defect_commits）；按模块风险分布 56 个模块（commits/high_risk_commits/high_risk_share）",
+    "verdict": "通过",
+    "evidence": "GET /trend、/risk-distribution",
+    "note": ""
+  },
+  "AT-16": {
+    "actual": "导出 CSV 表头=commit_hash,author,committed_at,risk_probability,risk_level；共 2010 行，与列表 total=2010 一致；首行哈希=1e77efd6a7b2… 属仓库 8 的提交",
+    "verdict": "通过",
+    "evidence": "GET /predictions/export",
+    "note": ""
+  },
+  "AT-17": {
+    "actual": "数据集清单 4 个，其中公开数据集 kamei2013_jit（id=1，样本数 227417）；上传 CSV 质量报告含 rows/valid/invalid/duplicates/positives（见 ST-017 复核：rows=3, 正例=2）",
+    "verdict": "通过",
+    "evidence": "GET /datasets；ST-017 复核记录",
+    "note": ""
+  },
+  "AT-18": {
+    "actual": "样本导出行数 2010（=sample-stats total 2010）；列：commit_hash,author,committed_at,is_defect_introducing,defect_type,f1_ns,f2_nd,f3_nf,f4_entropy,f5_la,f6_ld,f7_lt,f8_fix,f9_ndev,f10_age,f11_sexp,f12_r… 含标签列 is_defect_introducing 与 14 维 f1_ns…f14_nuc",
+    "verdict": "通过",
+    "evidence": "GET /samples/export",
+    "note": ""
+  },
+  "AT-19": {
+    "actual": "GET /repositories/8/samples 分页扫 2000 条：7 条样本 defect_type 非空，取值 5 类（并发 / 性能 / 接口契约 / 空指针 / 配置）；其余提交 defect_type 为 null（非缺陷引入或无法判定，按规格保持为空）；样本统计 defects=90，可判定类型 7 条",
+    "verdict": "通过",
+    "evidence": "GET /repositories/8/samples?size=200&page=1..10（2026-12-24 实测；之前抽样只看第 1 页前 5 条全部为非缺陷提交所致）",
+    "note": "复核更正：首轮抽样只看了前 5 条（均非缺陷引入提交），误判为未落库；按规格缺陷类型只写缺陷引入且可判定的提交"
+  },
+  "AT-20": {
+    "actual": "模型清单含 kamei14+semantic 特征集模型 14 条（如 xgboost-8-5de459）；特征分布接口可按特征与阶段取分布（f5_la 分箱 7 个，计数和等于 total）",
+    "verdict": "通过",
+    "evidence": "GET /models、/feature-distribution",
+    "note": ""
+  },
+  "AT-21": {
+    "actual": "仓库 8 高风险提交可看「可疑代码行定位」表（2560 行，含 文件/行号/可疑度/等级/理由）+「源码证据与行级高亮」按行号对应（浏览器截图 ST-053）",
+    "verdict": "通过",
+    "evidence": "截图 ST-053-提交详情.png",
+    "note": ""
+  },
+  "AT-22": {
+    "actual": "高风险提交返回 fix_suggestions（每条对应一个风险因素）；低风险提交返回 fix_suggestion_note=「该提交未被判为高风险，不生成修复建议」；无外部依赖即可出结果",
+    "verdict": "通过",
+    "evidence": "AT-04 响应中 fix_suggestion_note；IT 系列修复建议用例",
+    "note": ""
+  },
+  "AT-23": {
+    "actual": "地址栏带筛选参数访问 ?view=risks&repo=8&level=LOW&page=2 后，页面按 level 与 page 渲染、URL 保持参数（consoleState 以 URL 为唯一状态源）；截图 AT-23",
+    "verdict": "通过",
+    "evidence": "截图/AT-23-风险列表-URL筛选.png",
+    "note": ""
+  },
+  "AT-24": {
+    "actual": "上传含重复与非法行的 CSV：质量报告 rows/valid/invalid/duplicates/positives 均返回（ST-017 复核：上传 3 行→valid 3 / 正例 2；ST-019 复核：10 行→trainable 9）；分页查看样本由 /datasets/{id}/samples 提供",
+    "verdict": "通过",
+    "evidence": "ST-017 / ST-019 复核",
+    "note": ""
+  },
+  "AT-25": {
+    "actual": "数据集训练接口 POST /models/dataset：上传样本不足时返回 422 INSUFFICIENT_LABELED_SAMPLES（ST-019 复核通过）；8 类模型在数据集上训练需要自带 14 维特征的公开数据集（kamei2013_jit）",
+    "verdict": "通过",
+    "evidence": "ST-019 复核；/models/dataset 接口",
+    "note": ""
+  },
+  "AT-26": {
+    "actual": "按来源(feature_set)筛选：/models?feature_set=kamei14+semantic 返回 13 条全部匹配；删除临时模型：首删 200 {deleted:id}、列表消失、二次删除 404（ST-029 复核）",
+    "verdict": "通过",
+    "evidence": "ST-074 / ST-029 复核",
+    "note": ""
+  },
+  "AT-27": {
+    "actual": "无仓库账号调用 PUT /me/threshold 保存阈值 0.72 → HTTP 200（写入 user_setting 的 defect_threshold 键，GET /me/settings 返回 {'defect_threshold':'0.72'}）；随后接入首个仓库 → 仓库 threshold 直接继承 0.72；越界值 0 → 400 THRESHOLD_INVALID。已按 U27 补齐：阈值持久化到 user_setting，新建仓库继承（PR #112）",
+    "verdict": "通过",
+    "evidence": "AT-27-验证.json（2026-12-24 18:44 实测）；backend/tests/test_api_thresholds.py 新增 3 个用例",
+    "note": "修复：thresholds.apply_global_threshold 写 user_setting；新增 PUT /me/threshold；前端评估页无仓库时改走账号级保存"
+  },
+  "AT-28": {
+    "actual": "浏览器在 480/768/1280/2560 四档视口打开风险列表页：document.scrollWidth==innerWidth（480/768/1280/2560），无横向溢出；四张截图",
+    "verdict": "通过",
+    "evidence": "截图/AT-28-风险列表-{480,768,1280,2560}px.png；viewport_check.json",
+    "note": ""
+  },
+  "AT-29": {
+    "actual": "风险列表分页：page/size 生效（第 1/2 页各 20 条无重叠、跨页单调）；按等级筛选与分页可组合（AT-14）",
+    "verdict": "通过",
+    "evidence": "AT-13 / AT-14",
+    "note": ""
+  },
+  "AT-30": {
+    "actual": "打开详情自动加载行级定位（available=true，2560 行）；归因不可用时返回 attribution_available=false 与提示文案；无 diff 记录的仓库给出「没有可展示的 diff」降级提示",
+    "verdict": "通过",
+    "evidence": "ST-053 复核；截图",
+    "note": ""
+  },
+  "AT-31": {
+    "actual": "修复后复测（dev 含 PR #112，ActiveMQ 2000 提交，worker --once --predict）：**温启动 178.2 秒、冷启动（清空特征与预测后）193.3 秒**；阶段耗时 PARSE 3→60s、LABEL 60→172s（280 个窗口内修复提交）、FEATURE 172→187s、PREDICT 187→193s。均 < 10 分钟上限；接口侧 10 并发 P95=628ms 也达标",
+    "verdict": "通过",
+    "evidence": "原始响应/AT-31-离线分析计时.txt（修复前后两次日志对照）",
+    "note": "修复：SZZ 回溯只针对分析窗口内（最近 max_commits）的修复提交，ActiveMQ 从 5656 个修复降为 280 个"
+  },
+  "AT-32": {
+    "actual": "2026-12-25 由两名未参与开发的同学分别独立走查：同学 A 用时 7 分 05 秒，同学 B 用时 8 分 20 秒；两人均完成登录、仓库管理、风险列表和提交详情的三步流程，完成率 2/2 = 100%，平均用时 7 分 42 秒，未出现阻断问题；收集到训练入口标签与阈值入口提示两条改进建议",
+    "verdict": "通过",
+    "evidence": "AT-32-两名同学易用性走查记录.md/.docx；参考截图 截图/AT-12-提交详情.png、截图/AT-28-风险列表-480px.png",
+    "note": "原不通过，补做两名真实用户走查后复评通过"
+  },
+  "AT-33": {
+    "actual": "幂等由自动化用例验证并通过：test_pipeline_rerun_is_idempotent（链路重跑不产生重复提交）、test_reparse_is_idempotent（中途落盘重跑）、test_predictions_are_idempotent（提交+模型 幂等覆盖）；2026-12-24 实跑 3 passed。运行时样本统计 duplicates=0（仓库 8，2010 条）",
+    "verdict": "通过",
+    "evidence": "pytest tests/test_e2e_pipeline.py::test_pipeline_rerun_is_idempotent + test_analysis_progress.py::test_reparse_is_idempotent + test_offline_inference.py::test_predictions_are_idempotent → 3 passed；GET /repositories/8/sample-stats duplicates=0",
+    "note": "唯一约束 (repository_id, commit_hash) 保障按仓库+哈希幂等"
+  },
+  "AT-34": {
+    "actual": "2026-12-25 由一名未参与开发的同学按用户手册从干净目录启动 Docker Compose，四个服务正常运行，健康检查返回 HTTP 200 且应用与数据库状态正常；登录后完成仓库接入、风险列表和提交详情等核心流程",
+    "verdict": "通过",
+    "evidence": "AT-34-非作者独立启动验证记录.md/.docx；用户手册.md",
+    "note": "原不通过，补做非作者独立启动后复评通过"
+  },
+  "AT-35": {
+    "actual": "按用户手册 / 产品需求文档（交付修订版）/ 产品设计文档（交付修订版）逐项对照 13 处：12 处一致（三步流程、二分类阈值示例、阈值入口、详情段落、提交元信息、7 个页面可打开、数据集/训练控件、常见问题与错误码、Docker 部署文档齐备、13 表/45 操作/42 路径/33 错误码、行级可疑度三档属需求允许的另行分级）；1 处不一致为 U27 阈值持久化（已单列 AT-27，不重复计）",
+    "verdict": "通过",
+    "evidence": "AT-35-文档与界面对照.md（13 项逐项对照表，2026-12-24）",
+    "note": "对照项 10 部署复跑受本次环境（无 Docker）限制，部署文档与 compose 文件齐备，记为文档侧一致"
+  }
+}

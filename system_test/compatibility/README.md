@@ -2,7 +2,7 @@
 
 ## 范围与方法
 
-- 浏览器：Chrome 159.0.8154.59、Edge 158.0.0.0、Firefox 159.0（版本取自 `summary.json`）。
+- 浏览器：Chrome 159.0.8154.59、Edge 158.0.4370.61、Firefox 159.0（版本取自 `summary.json`）。
 - 被测页面 5 个：仓库管理、数据集、模型训练、风险提交、趋势概览。
 - 运行形态：`npm run build` 产物由 `serve_dist.py` 托管在 `http://127.0.0.1:4180`，`/api` 反向代理到后端 `http://127.0.0.1:8001`，与生产部署形态一致（同一份静态产物 + 同源 API）。
 - 执行脚本：`run_compatibility.py`（Playwright，逐浏览器截图并记录页面标题与控制台错误），产物在 `screenshots/<browser>/`，汇总在 `summary.json`。
@@ -26,7 +26,7 @@ GET /api/v1/repositories/2/predictions          -> 409 PREDICTION_NOT_READY
 GET /api/v1/repositories/2/risk-distribution    -> 409 PREDICTION_NOT_READY
 ```
 
-这是**业务预期行为**，不是兼容性缺陷：用例选的仓库 #2（`pallets/click`）尚未产出预测，后端按设计返回 409 + `PREDICTION_NOT_READY`，前端在该状态下展示「预测结果尚未生成」的空态提示而不是崩溃。
+这是**业务预期行为**，不是兼容性缺陷：用例选的隔离测试库 `jit_systest` 中的仓库 #2（`pallets/click`）尚未产出预测，后端按设计返回 409 + `PREDICTION_NOT_READY`，前端在该状态下展示「预测结果尚未生成」的空态提示而不是崩溃。
 
 判定依据：
 

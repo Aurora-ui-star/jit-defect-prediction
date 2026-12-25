@@ -408,7 +408,28 @@ function PredictPageInner() {
     {
       title: "提交",
       dataIndex: "commit_hash",
-      render: (value: string) => <code className="mono">{value.slice(0, 10)}</code>,
+      render: (value: string, row: PredictionUploadRow) => {
+        const repositoryId = row.repository_id;
+        return repositoryId != null ? (
+          <Button
+            type="link"
+            size="small"
+            className="csv-commit-link"
+            style={{ padding: 0, height: "auto" }}
+            onClick={() =>
+              goTo({
+                view: "detail",
+                repo: repositoryId,
+                commit: row.commit_hash,
+              })
+            }
+          >
+            <code className="mono">{value.slice(0, 10)}</code>
+          </Button>
+        ) : (
+          <code className="mono">{value.slice(0, 10)}</code>
+        );
+      },
     },
     {
       title: "缺陷概率",
@@ -427,6 +448,24 @@ function PredictPageInner() {
           {value === "HIGH" ? RISK_LABELS.HIGH : RISK_LABELS.LOW}
         </Tag>
       ),
+    },
+    {
+      title: "操作",
+      key: "actions",
+      width: 110,
+      align: "center",
+      render: (_, row) => {
+        const repositoryId = row.repository_id;
+        return repositoryId != null ? (
+          <Button
+            type="link"
+            size="small"
+            onClick={() => goTo({ view: "risks", repo: repositoryId })}
+          >
+            风险列表
+          </Button>
+        ) : null;
+      },
     },
   ];
 

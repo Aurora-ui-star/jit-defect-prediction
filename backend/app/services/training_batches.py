@@ -43,8 +43,9 @@ from app.offline.training import TrainingData, train_all, training_data_from_sam
 from app.repositories import FeatureVectorRepo
 from app.services.model_cleanup import prune_models
 from app.services.model_management import models_dir
-from app.services.model_metrics import metrics_for_run
+from app.services.model_metrics import metrics_for_run, threshold_for_run
 from app.services.model_runs import register_default_model
+from app.services.train_metrics import build_train_metrics
 
 VALID_FEATURE_SETS = {item.value for item in FeatureSet}
 
@@ -218,7 +219,9 @@ def public_config(config: dict | None) -> dict:
     """
     if not config:
         return {}
-    return dict(config)
+    result = dict(config)
+    result.pop("train_metrics", None)
+    return result
 
 
 def _batch_payload(session: Session, runs: list[ModelRun]) -> dict:
@@ -266,6 +269,7 @@ def _batch_payload(session: Session, runs: list[ModelRun]) -> dict:
                     else None
                 ),
                 "history": history,
+                "train_metrics": (run.config or {}).get("train_metrics"),
                 "is_active": run.is_active,
             }
         )
@@ -292,6 +296,7 @@ class _TrainingPrep:
     data_test: TrainingData
     history_train: list[list[float]]
     history_test: list[list[float]]
+    effort_train: list[float]
     effort: list[float]
 
 
@@ -391,6 +396,10 @@ def _prepare(
         data_test=data_test,
         history_train=[windows[sample.commit_hash] for sample in train],
         history_test=[windows[sample.commit_hash] for sample in test],
+        effort_train=[
+            float(sample.features.get("LA", 0.0)) + float(sample.features.get("LD", 0.0))
+            for sample in train
+        ],
         effort=[
             float(sample.features.get("LA", 0.0)) + float(sample.features.get("LD", 0.0))
             for sample in test
@@ -452,6 +461,16 @@ def _execute(
                 # effort 也要留：effort-aware 指标（Recall@20%LOC / Popt）依赖它，
                 # 而它由测试集里每个提交的改动行数算出，评估时无法从别处恢复
                 "effort": [int(value) for value in prep.effort],
+            }
+            train_scores = model.predict_proba(prep.data_train.features, history=prep.history_train)
+            run.config = {
+                **(run.config or {}),
+                "train_metrics": build_train_metrics(
+                    prep.data_train.labels,
+                    train_scores,
+                    prep.effort_train,
+                    threshold_for_run(session, run),
+                ),
             }
             run.trained_at = datetime.now(UTC).replace(tzinfo=None)
             run.status = "DONE"

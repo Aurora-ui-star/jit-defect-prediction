@@ -628,9 +628,31 @@ export function TrainingPage() {
           ),
       },
       {
-        // 指标不放这里：训练只产出模型，评估是评估页上的一次显式动作。
-        // 这一列只说明「评没评过」，把指标数搬到本页会让用户误以为
-        // 训练完就已经有结论了。
+        title: "训练集指标",
+        key: "train_metrics",
+        width: 480,
+        render: (_: unknown, row: TrainingModelState) => {
+          const metrics = row.train_metrics;
+          if (row.status !== "DONE" || !metrics) return <span className="muted">—</span>;
+          const value = (metric: number) => metric.toFixed(3);
+          return (
+            <div
+              className="train-metrics"
+              title={`训练集 ${metrics.samples} 条样本，判定阈值 ${metrics.threshold.toFixed(2)}`}
+            >
+              <span>AUC {value(metrics.auc)}</span>
+              <span>F1 {value(metrics.f1)}</span>
+              <span>P {value(metrics.precision)}</span>
+              <span>R {value(metrics.recall)}</span>
+              <span>MCC {value(metrics.mcc)}</span>
+              <span>Popt {value(metrics.popt)}</span>
+              <span>R@20%LOC {value(metrics.recall_at_20pct_loc)}</span>
+            </div>
+          );
+        },
+      },
+      {
+        // 训练集指标是训练结果自查；这里的「评估」只表示评估页上的显式动作是否完成。
         title: "评估",
         key: "evaluated",
         width: 120,
@@ -642,9 +664,9 @@ export function TrainingPage() {
         },
       },
       {
-        // 空列吸收剩余宽度。三列都定宽后总宽小于容器，剩余空间会被平均分给
+        // 空列吸收剩余宽度。前几列都定宽后总宽小于容器，剩余空间会被平均分给
         // 各列，模型列又被撑开；留一列没有宽度的占位列，余量全落在它身上，
-        // 前三列就能保持固定宽度。
+        // 前面的列就能保持固定宽度。
         title: "",
         key: "spacer",
         render: () => null,

@@ -29,8 +29,14 @@ from app.offline.explain import (
     explain,
     has_raw_semantic_dimensions,
 )
-from app.offline.features import FEATURE_TO_COLUMN
-from app.offline.pipeline import DEFAULT_MODELS_DIR, input_feature_names
+from app.offline.features import ALL_FEATURES, FEATURE_TO_COLUMN
+from app.offline.pipeline import (
+    DEFAULT_MODELS_DIR,
+    HISTORY_STEPS,
+    history_windows,
+    input_feature_names,
+)
+from app.offline.samples import Sample
 from app.repositories import CommitRepo, PredictionRepo
 from app.repositories.feature_vector import FeatureVectorRepo
 from app.services.fix_suggestions import DISCLAIMER as FIX_SUGGESTION_DISCLAIMER
@@ -48,7 +54,7 @@ from app.services.prediction import (
 from app.services.prediction_run import run_prediction
 from app.services.prediction_upload import predict_from_csv
 from app.services.risk_export import export_risk_list
-from app.tenancy import owned_model, owned_repository
+from app.tenancy import owned_model, owned_repository, scope_owner
 
 router = APIRouter(tags=["predictions"])
 
@@ -252,6 +258,40 @@ def _attribution_row(names: list[str], vector) -> list[float]:
     return row
 
 
+def _history_window_for_commit(
+    db: Session,
+    run: ModelRun,
+    commit: Commit,
+) -> list[float] | None:
+    """按模型特征集取当前提交之前的历史窗口（与训练和批量预测口径一致）。"""
+    repo = FeatureVectorRepo(db)
+    samples: list[Sample] = []
+    include_superset = run.feature_set == FeatureSet.KAMEI14.value
+    for vector, item in repo.list_by_repository(
+        commit.repository_id,
+        feature_set=run.feature_set,
+        include_superset=include_superset,
+    ):
+        values: dict[str, float] = {}
+        for name, column in FEATURE_TO_COLUMN.items():
+            value = getattr(vector, column)
+            if value is None:
+                break
+            values[name] = float(value)
+        else:
+            samples.append(
+                Sample(
+                    commit_hash=item.commit_hash,
+                    committed_at=item.committed_at,
+                    features=values,
+                    label=bool(item.is_defect_introducing),
+                )
+            )
+        if item.id == commit.id:
+            return history_windows(samples).get(commit.commit_hash)
+    return None
+
+
 def _compute_attribution(
     db: Session,
     prediction: Prediction,
@@ -262,11 +302,6 @@ def _compute_attribution(
     run = db.get(ModelRun, prediction.model_run_id)
     if run is None:
         raise ValueError(f"预测结果引用的模型 {prediction.model_run_id} 不存在")
-    # 序列模型 predict_proba 需要 history；SHAP 的合成样本没有历史，直接跳过并说明原因
-    if run.model_type in _SEQUENCE_MODEL_TYPES:
-        raise AttributionUnsupported(
-            "该模型类型（LSTM/CNN/Transformer）需要提交历史序列，暂不支持特征归因"
-        )
     artifact = DEFAULT_MODELS_DIR / f"{run.id}.pkl"
     if not artifact.exists():
         raise FileNotFoundError(f"模型产物缺失：{artifact}")
@@ -300,6 +335,12 @@ def _compute_attribution(
     if not background:
         raise ValueError("背景样本为空：该仓库除本条提交外没有其它特征向量")
 
+    history: list[float] | None = None
+    if run.model_type in _SEQUENCE_MODEL_TYPES:
+        history = _history_window_for_commit(db, run, commit)
+        if history is None:
+            history = [0.0] * (HISTORY_STEPS * len(ALL_FEATURES))
+
     model = load_model(artifact)
     return explain(
         model,
@@ -308,6 +349,7 @@ def _compute_attribution(
         feature_names=names,
         method=method,
         nsamples=256,
+        history=history,
     )
 
 
@@ -512,7 +554,14 @@ async def predict_upload_endpoint(
     """
     owned_model(db, principal, model_run_id)
     content = await file.read()
-    return success(predict_from_csv(db, model_run_id=model_run_id, content=content))
+    return success(
+        predict_from_csv(
+            db,
+            model_run_id=model_run_id,
+            content=content,
+            owner_id=scope_owner(principal),
+        )
+    )
 
 
 __all__ = ["AttributionMethodLiteral", "RiskLevelLiteral", "SortLiteral", "router"]

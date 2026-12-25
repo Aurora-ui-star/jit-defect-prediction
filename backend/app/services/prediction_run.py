@@ -35,12 +35,18 @@ from app.services.thresholds import threshold_for
 _PREDICTION_WRITE_LOCK = threading.Lock()
 
 
-def _sample_for_history(commit) -> Sample:
-    """历史窗口只需要提交哈希与时间，特征与标签无关紧要。"""
+def _sample_for_history(commit, vector) -> Sample | None:
+    """构造序列模型历史窗口所需的样本；14 维特征不完整时跳过，避免用零值污染历史。"""
+    values: dict[str, float] = {}
+    for name, column in FEATURE_TO_COLUMN.items():
+        value = getattr(vector, column)
+        if value is None:
+            return None
+        values[name] = float(value)
     return Sample(
         commit_hash=commit.commit_hash,
         committed_at=commit.committed_at,
-        features={},
+        features=values,
         label=bool(commit.is_defect_introducing),
     )
 
@@ -91,7 +97,12 @@ def _run_prediction_locked(session: Session, *, model_run_id: int, repository_id
         )
 
     names = input_feature_names(model.feature_set, semantic_dim)
-    windows = history_windows([_sample_for_history(commit) for _, commit in vectors])
+    history_samples = [
+        sample
+        for vector, commit in vectors
+        if (sample := _sample_for_history(commit, vector)) is not None
+    ]
+    windows = history_windows(history_samples)
     pad = [0.0] * (HISTORY_STEPS * len(ALL_FEATURES))
 
     commit_ids: list[int] = []

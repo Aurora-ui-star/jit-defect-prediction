@@ -1,0 +1,4 @@
+请求: POST http://127.0.0.1:8000/api/v1/repositories
+HTTP 400
+
+{"code":"INVALID_URL","message":"仓库地址仅支持 GitHub（https://github.com/owner/repo）","data":null,"traceId":"f3b0879cb32e46ec9b86a45a35806c15"}

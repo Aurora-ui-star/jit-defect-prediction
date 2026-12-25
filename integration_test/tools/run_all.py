@@ -35,16 +35,16 @@ def _python() -> str:
 
 
 def _python_with_docx() -> str:
-    """找一个能 import docx 的解释器来生成 Word。
+    """找一个能 import docx、openpyxl、pymysql 的解释器来生成报告。
 
-    后端 venv 只装了测试依赖，没有 python-docx；系统 Python 通常有。
+    后端 venv 装了测试与报告依赖（含 MySQL 驱动），系统 Python 可能缺 pymysql。
     这里逐个探测而不是写死，避免换机器后又跑不通。
     """
-    candidates = [sys.executable, str(PYTHON), "python", "python3"]
+    candidates = [str(PYTHON), sys.executable, "python", "python3"]
     for exe in candidates:
         try:
             probe = subprocess.run(
-                [exe, "-c", "import docx"],
+                [exe, "-c", "import docx, openpyxl, pymysql"],
                 capture_output=True,
                 timeout=60,
             )

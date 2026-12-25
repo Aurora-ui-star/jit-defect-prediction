@@ -41,6 +41,32 @@ export const FEATURE_META: readonly FeatureMeta[] = [
   { key: "f14_nuc", short: "NUC", name: "修改文件的唯一变更次数", desc: "被修改文件历史上的唯一变更次数", kind: "count" },
 ];
 
+/**
+ * 读取一个特征取值。
+ *
+ * 仓库样本的 `features` 用后端字段名（`f1_ns`…），公开数据集和上传 CSV 的
+ * `features` 用 CSV 的短名（`NS`、`LA`…）；两种来源都要能显示同一列。
+ */
+export function readFeatureValue(
+  features: Record<string, string | number | boolean | null | undefined> | null | undefined,
+  meta: FeatureMeta,
+): string | number | boolean | null | undefined {
+  const direct = features?.[meta.key];
+  if (direct !== undefined && direct !== null) return direct;
+  const short = features?.[meta.short];
+  if (short !== undefined && short !== null) return short;
+  if (!features) return undefined;
+  const lowerKey = meta.key.toLowerCase();
+  const lowerShort = meta.short.toLowerCase();
+  for (const [key, value] of Object.entries(features)) {
+    const normalized = key.toLowerCase();
+    if ((normalized === lowerKey || normalized === lowerShort) && value !== undefined) {
+      return value;
+    }
+  }
+  return undefined;
+}
+
 /** 去掉定点小数的尾随零：0.770 → 0.77，12.0 → 12。 */
 function trimFixed(value: number, digits: number): string {
   const text = value.toFixed(digits);
@@ -97,6 +123,6 @@ export function toFeatureRows(
 ): Array<{ meta: FeatureMeta; text: string }> {
   return FEATURE_META.map((meta) => ({
     meta,
-    text: formatFeatureValue(features?.[meta.key], meta.kind),
+    text: formatFeatureValue(readFeatureValue(features, meta), meta.kind),
   }));
 }

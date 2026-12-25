@@ -27,7 +27,9 @@ from app.offline.training import TrainingData, train_all, training_data_from_sam
 from app.repositories import FeatureVectorRepo
 from app.services.model_cleanup import prune_models
 from app.services.model_management import models_dir
+from app.services.model_metrics import threshold_for_run
 from app.services.model_runs import register_default_model
+from app.services.train_metrics import build_train_metrics
 from app.services.training_batches import (
     _feature_names,
     _models_map,
@@ -153,6 +155,10 @@ def train_global_model(session: Session, payload: dict, *, owner_id: int | None 
         float(sample.features.get("LA", 0.0)) + float(sample.features.get("LD", 0.0))
         for sample in test
     ]
+    effort_train = [
+        float(sample.features.get("LA", 0.0)) + float(sample.features.get("LD", 0.0))
+        for sample in train
+    ]
 
     batch_id = uuid.uuid4().hex
     config["split"] = {"train_samples": len(train), "test_samples": len(test)}
@@ -201,8 +207,18 @@ def train_global_model(session: Session, payload: dict, *, owner_id: int | None 
             "scores": [float(score) for score in scores],
             "effort": [float(value) for value in effort],
         }
+        train_scores = model.predict_proba(data_train.features, history=history_train)
         # 每个模型独立 config：同一批 run 共享对象，归一化区间按模型各存一份
-        run.config = {**config, "normalization": normalization}
+        run.config = {
+            **config,
+            "normalization": normalization,
+            "train_metrics": build_train_metrics(
+                data_train.labels,
+                train_scores,
+                effort_train,
+                threshold_for_run(session, run),
+            ),
+        }
         run.trained_at = datetime.now(UTC).replace(tzinfo=None)
         run.status = "DONE"
         session.flush()

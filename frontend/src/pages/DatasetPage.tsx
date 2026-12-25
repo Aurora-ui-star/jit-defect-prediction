@@ -45,7 +45,7 @@ import { useRepositories } from "../state/repositories";
 import { StateHint } from "../components/StateHint";
 import { TablePagination } from "../components/TablePagination";
 import { FEATURE_META } from "../utils/features";
-import { featureSetChoicesFor } from "../utils/featureSet";
+import { FEATURE_SET_CHOICES, featureSetChoicesFor } from "../utils/featureSet";
 import { FEATURE_SCROLL_WIDTH, featureColumns } from "../components/FeatureColumns";
 import { HelpTip, LabelWithTip } from "../components/HelpTip";
 import { formatAuthor, formatDateTime } from "../utils/format";
@@ -140,6 +140,8 @@ export function DatasetPage() {
   const [samples, setSamples] = useState<SamplePage | null>(null);
   const [stats, setStats] = useState<SampleStats | null>(null);
   const [labelStats, setLabelStats] = useState<LabelStats | null>(null);
+  const [availableFeatureSets, setAvailableFeatureSets] = useState<FeatureSet[] | null>(null);
+  const [selectedFeatureSet, setSelectedFeatureSet] = useState<FeatureSet | null>(null);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -161,10 +163,10 @@ export function DatasetPage() {
   const [exporting, setExporting] = useState(false);
 
   /**
-   * 当前仓库，以及它接入时定下的特征集。
+   * 当前仓库，以及它的特征集选项。
    *
-   * 特征集只读：仓库在接入时就选定了，数据集页再让用户切换，会出现「这个仓库的
-   * 样本到底按哪套口径算的」说不清的问题，也会和训练页的口径对不上。
+   * 默认沿用接入仓库时选的特征集；仓储实际提取了哪些特征集由样本统计探测，
+   * 没有提取到的选项才置灰，不再因为只有一档就把整个下拉禁用。
    *
    * 这两个值要定义在 loadSamples 之前——它依赖 featureSet 去拉数据。
    */
@@ -173,13 +175,63 @@ export function DatasetPage() {
     [repositories, repositoryId],
   );
   const featureSetChoices = featureSetChoicesFor(currentRepository?.feature_sets);
+  const configuredFeatureSet = (
+    featureSetChoices.find((choice) => choice.value === consoleState.featureSet)?.value ??
+    featureSetChoices[0]?.value ??
+    "kamei14"
+  ) as FeatureSet;
   const featureSet = (
-    featureSetChoices.some((choice) => choice.value === consoleState.featureSet)
+    selectedFeatureSet ??
+    ((consoleState.featureSet !== "kamei14" &&
+      FEATURE_SET_CHOICES.some((choice) => choice.value === consoleState.featureSet) &&
+      (availableFeatureSets === null || availableFeatureSets.includes(consoleState.featureSet as FeatureSet)))
       ? consoleState.featureSet
-      : (featureSetChoices[0]?.value ?? "kamei14")
+      : availableFeatureSets !== null && !availableFeatureSets.includes(configuredFeatureSet)
+        ? (availableFeatureSets[0] ?? configuredFeatureSet)
+        : configuredFeatureSet)
   ) as FeatureSet;
   const usesExpert = featureSet !== "semantic";
   const usesSemantic = featureSet !== "kamei14";
+
+  useEffect(() => {
+    setSelectedFeatureSet(null);
+    if (repositoryId === null) {
+      setAvailableFeatureSets(null);
+      return;
+    }
+    let cancelled = false;
+    setAvailableFeatureSets(null);
+    Promise.all(
+      FEATURE_SET_CHOICES.map(async (choice) => {
+        try {
+          const result = await fetchSampleStats(repositoryId, choice.value);
+          return result.total > 0 ? choice.value : null;
+        } catch {
+          return null;
+        }
+      }),
+    ).then((values) => {
+      if (cancelled) return;
+      const available = values.filter((value): value is FeatureSet => value !== null);
+      if (available.length > 0) {
+        setAvailableFeatureSets(available);
+        return;
+      }
+      const configured = featureSetChoicesFor(currentRepository?.feature_sets).map(
+        (choice) => choice.value,
+      ) as FeatureSet[];
+      setAvailableFeatureSets(configured.length > 0 ? configured : ["kamei14"]);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [repositoryId, currentRepository?.feature_sets]);
+
+  const featureSetOptions = FEATURE_SET_CHOICES.map((choice) => ({
+    ...choice,
+    disabled:
+      availableFeatureSets !== null && !availableFeatureSets.includes(choice.value),
+  }));
 
   /** 统计与样本一起刷新，保证「四个数字」与「表格总数」不矛盾。 */
   const loadSamples = useCallback(
@@ -319,6 +371,7 @@ export function DatasetPage() {
   };
 
   const handleFeatureSetChange = (value: FeatureSet) => {
+    setSelectedFeatureSet(value);
     setConsoleState({ featureSet: value });
     setCleaning(null);
     setSamples(null);
@@ -506,24 +559,19 @@ export function DatasetPage() {
           <div className="filter-block">
             <span className="filter-label">
               <LabelWithTip label="特征集" title="这个仓库用什么特征">
+                <p>下拉始终可选，只有这个仓库尚未提取出来的特征集才会置灰。</p>
                 <p>
-                  可选范围由接入这个仓库时勾选的特征集决定，只能在勾过的几档之间切换。
+                  同一批提交在不同口径下算出的分布不一样。切换后，样本列表、统计、
+                  特征分布与清洗都按当前特征集重新查询。
                 </p>
-                <p>
-                  同一批提交在不同口径下算出的分布不一样。勾了多档时在这里切换，
-                  就能在一样本上对比两套特征——这正是判断「加语义特征有没有用」的依据。
-                </p>
-                <p>想用勾选范围外的口径，请接入一个新仓库并在接入时勾上它。</p>
               </LabelWithTip>
             </span>
             <Select
               aria-label="特征集"
               style={{ width: "100%" }}
-              // 只有一档时禁用；多档时可选，但选项已限定在勾选范围内
-              disabled={featureSetChoices.length <= 1}
               value={featureSet}
               onChange={(value) => handleFeatureSetChange(value as FeatureSet)}
-              options={featureSetChoices}
+              options={featureSetOptions}
             />
           </div>
         </FilterBar>

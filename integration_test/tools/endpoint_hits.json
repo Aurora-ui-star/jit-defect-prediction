@@ -1,7 +1,7 @@
 {
-  "generated_at": "2026-12-18T15:42:51",
+  "generated_at": "2026-12-24T17:13:52",
   "base_url": "http://127.0.0.1:8000",
-  "requests": 354,
+  "requests": 370,
   "endpoints": {
     "DELETE /api/v1/datasets/abc": 1,
     "DELETE /api/v1/datasets/{param}": 5,
@@ -21,18 +21,18 @@
     "GET /api/v1/debug/overview": 4,
     "GET /api/v1/health": 4,
     "GET /api/v1/me/settings": 5,
-    "GET /api/v1/models": 7,
-    "GET /api/v1/repositories": 9,
+    "GET /api/v1/models": 15,
+    "GET /api/v1/repositories": 10,
     "GET /api/v1/repositories/-1": 1,
     "GET /api/v1/repositories/abc": 1,
     "GET /api/v1/repositories/abc/samples/export": 1,
     "GET /api/v1/repositories/{param}": 13,
     "GET /api/v1/repositories/{param}/feature-distribution": 6,
     "GET /api/v1/repositories/{param}/label-stats": 4,
-    "GET /api/v1/repositories/{param}/predictions": 63,
+    "GET /api/v1/repositories/{param}/predictions": 64,
     "GET /api/v1/repositories/{param}/predictions/export": 5,
     "GET /api/v1/repositories/{param}/risk-distribution": 4,
-    "GET /api/v1/repositories/{param}/sample-stats": 6,
+    "GET /api/v1/repositories/{param}/sample-stats": 13,
     "GET /api/v1/repositories/{param}/samples": 8,
     "GET /api/v1/repositories/{param}/samples/export": 3,
     "GET /api/v1/repositories/{param}/trend": 5,
@@ -50,7 +50,7 @@
     "POST /api/v1/models/abc/evaluate": 1,
     "POST /api/v1/models/dataset": 4,
     "POST /api/v1/models/global": 5,
-    "POST /api/v1/models/{param}/evaluate": 3,
+    "POST /api/v1/models/{param}/evaluate": 4,
     "POST /api/v1/predictions/run": 6,
     "POST /api/v1/predictions/upload": 5,
     "POST /api/v1/repositories": 9,
@@ -60,6 +60,6 @@
     "POST /api/v1/repositories/{param}/train": 8,
     "POST /api/v1/repositories/{param}/train-comparison": 4,
     "PUT /api/v1/me/settings": 6,
-    "PUT /api/v1/repositories/{param}/threshold": 17
+    "PUT /api/v1/repositories/{param}/threshold": 15
   }
 }

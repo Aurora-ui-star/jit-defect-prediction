@@ -115,4 +115,13 @@ describe("toFeatureRows", () => {
     expect(toFeatureRows({})).toHaveLength(14);
     toFeatureRows({}).forEach((row) => expect(row.text).toBe(MISSING_TEXT));
   });
+
+  it("兼容公开数据集样本的短名特征键", () => {
+    const rows = toFeatureRows({ NS: 2, ND: 3, Entropy: 0.494, LA: 12.5 });
+    const byKey = Object.fromEntries(rows.map((r) => [r.meta.key, r.text]));
+    expect(byKey.f1_ns).toBe("2");
+    expect(byKey.f2_nd).toBe("3");
+    expect(byKey.f4_entropy).toBe("0.494");
+    expect(byKey.f5_la).toBe("12.5");
+  });
 });

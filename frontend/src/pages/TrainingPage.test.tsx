@@ -138,6 +138,17 @@ const BATCH_DONE = {
           recall_at_20pct_loc: 0.42,
           popt: 0.63,
         },
+        train_metrics: {
+          samples: 40,
+          threshold: 0.5,
+          auc: 0.88,
+          f1: 0.62,
+          precision: 0.58,
+          recall: 0.66,
+          mcc: 0.42,
+          recall_at_20pct_loc: 0.5,
+          popt: 0.71,
+        },
         history: [],
         is_active: true,
       },
@@ -422,7 +433,7 @@ describe("训练页", () => {
     expect(body.models).toEqual(["random_forest"]);
   });
 
-  it("训练完成后展示切分结果，但不给指标——评估是评估页的单独动作", async () => {
+  it("训练完成后展示训练集指标，评估页指标仍待确认", async () => {
     stubApi();
     renderWithState(<TrainingPage />, { view: "training", repo: 7 });
 
@@ -433,10 +444,11 @@ describe("训练页", () => {
     expect(
       await screen.findByText(/共 51 条 · 训练 40 · 测试 11/, {}, { timeout: 8000 }),
     ).toBeTruthy();
-    // 这一页不再出现任何指标数值：训练只产出模型，指标要用户到评估页确认
+    // 训练集指标在训练完成后即可查看，评估页指标仍要用户显式评估后再确认
+    expect(await screen.findByText(/AUC 0\.880/)).toBeTruthy();
+    expect(screen.getByTitle(/训练集 40 条样本，判定阈值 0\.50/)).toBeTruthy();
     expect(screen.queryByText("0.812")).toBeNull();
-    expect(screen.queryByText("AUC")).toBeNull();
-    // 取而代之的是评估状态
+    // 评估状态仍然保留
     expect(screen.getAllByText("未评估").length).toBeGreaterThan(0);
   });
 
