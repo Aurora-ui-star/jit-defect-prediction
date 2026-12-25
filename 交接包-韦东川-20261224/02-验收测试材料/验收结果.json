@@ -78,15 +78,15 @@
     "note": ""
   },
   "AT-14": {
-    "actual": "按等级筛选：HIGH total=0、LOW total=2010，返回项等级集合={'LOW'}（二分类，已无中风险）",
+    "actual": "按等级筛选：HIGH total=0、LOW total=2010，返回项等级集合={'LOW'}（二分类，已无中风险）；2026-12-25 界面实测：阈值 0.50 下筛选「有缺陷」为 0 条，临时调到 0.20 出现 4 条、首条 1e77efd 约 30%，验证后已恢复 0.50",
     "verdict": "通过",
-    "evidence": "GET /predictions?risk_level=HIGH/LOW",
+    "evidence": "GET /predictions?risk_level=HIGH/LOW；截图/AT-14-阈值050-空结果.png、AT-14-阈值020-四条.png",
     "note": ""
   },
   "AT-15": {
-    "actual": "趋势 12 个时间桶（granularity=month，每桶含 commits/defect_commits）；按模块风险分布 56 个模块（commits/high_risk_commits/high_risk_share）",
+    "actual": "趋势 12 个时间桶（granularity=month，每桶含 commits/defect_commits）；按模块风险分布 56 个模块（commits/high_risk_commits/high_risk_share）；2026-12-25 界面实测：按月 12 个月、观察窗口 528 次，趋势与提交活跃度柱图正常，模块图列出 activemq-broker 等",
     "verdict": "通过",
-    "evidence": "GET /trend、/risk-distribution",
+    "evidence": "GET /trend、/risk-distribution；截图/AT-15-趋势与时间桶.png",
     "note": ""
   },
   "AT-16": {
@@ -120,21 +120,21 @@
     "note": ""
   },
   "AT-21": {
-    "actual": "仓库 8 高风险提交可看「可疑代码行定位」表（2560 行，含 文件/行号/可疑度/等级/理由）+「源码证据与行级高亮」按行号对应（浏览器截图 ST-053）",
+    "actual": "仓库 8 高风险提交可看「可疑代码行定位」表（2560 行，含 文件/行号/可疑度/等级/理由）+「源码证据与行级高亮」按行号对应；2026-12-25 界面实测：定位列表从第 98 行起、可疑度 1.00，源码 PartialCommandMarshaller.java 自第 98 行起高亮",
     "verdict": "通过",
-    "evidence": "截图 ST-053-提交详情.png",
+    "evidence": "截图/AT-21-定位-第98行.png、AT-21-源码高亮-第98行.png",
     "note": ""
   },
   "AT-22": {
-    "actual": "高风险提交返回 fix_suggestions（每条对应一个风险因素）；低风险提交返回 fix_suggestion_note=「该提交未被判为高风险，不生成修复建议」；无外部依赖即可出结果",
+    "actual": "高风险提交返回 fix_suggestions（每条对应一个风险因素）；低风险提交返回 fix_suggestion_note=「该提交未被判为高风险，不生成修复建议」；无外部依赖即可出结果；2026-12-25 界面实测：高风险详情显示 5 项修复建议及依据",
     "verdict": "通过",
-    "evidence": "AT-04 响应中 fix_suggestion_note；IT 系列修复建议用例",
+    "evidence": "AT-04 响应中 fix_suggestion_note；截图/AT-22-修复建议与依据.png；IT 系列修复建议用例",
     "note": ""
   },
   "AT-23": {
-    "actual": "地址栏带筛选参数访问 ?view=risks&repo=8&level=LOW&page=2 后，页面按 level 与 page 渲染、URL 保持参数（consoleState 以 URL 为唯一状态源）；截图 AT-23",
+    "actual": "地址栏带筛选参数访问 ?view=risks&repo=8&level=LOW&page=2 后，页面按 level 与 page 渲染、URL 保持参数（consoleState 以 URL 为唯一状态源）；2026-12-25 整页刷新实测：仍为「无缺陷、第 2/101 页、共 2010 条、显示 21–40」；模块分布图可见，下钻未提供",
     "verdict": "通过",
-    "evidence": "截图/AT-23-风险列表-URL筛选.png",
+    "evidence": "截图/AT-23-风险列表-URL筛选.png、AT-23-刷新保留第2页.png、AT-23-模块分布.png",
     "note": ""
   },
   "AT-24": {
@@ -168,15 +168,15 @@
     "note": ""
   },
   "AT-29": {
-    "actual": "风险列表分页：page/size 生效（第 1/2 页各 20 条无重叠、跨页单调）；按等级筛选与分页可组合（AT-14）",
+    "actual": "风险列表分页：page/size 生效（第 1/2 页各 20 条无重叠、跨页单调）；按等级筛选与分页可组合（AT-14）；整页刷新后页码保留（第 2/101 页、21–40 条）",
     "verdict": "通过",
-    "evidence": "AT-13 / AT-14",
+    "evidence": "AT-13 / AT-14；截图/AT-23-刷新保留第2页.png",
     "note": ""
   },
   "AT-30": {
     "actual": "打开详情自动加载行级定位（available=true，2560 行）；归因不可用时返回 attribution_available=false 与提示文案；无 diff 记录的仓库给出「没有可展示的 diff」降级提示",
     "verdict": "通过",
-    "evidence": "ST-053 复核；截图",
+    "evidence": "正常路径：截图/AT-21-定位-第98行.png、AT-21-源码高亮-第98行.png；降级路径为接口返回（attribution_available=false）",
     "note": ""
   },
   "AT-31": {
