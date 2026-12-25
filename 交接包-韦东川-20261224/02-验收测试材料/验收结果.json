@@ -60,9 +60,9 @@
     "note": ""
   },
   "AT-11": {
-    "actual": "风险理由 = 每条因素 description，如「LA 新增代码行数 = 2560，新增代码行数偏多，风险上升…」（5 条）；归因不可用时返回 attribution_available=false + 说明（见 IT 系列）",
+    "actual": "风险理由 = 每条因素 description，如「LA 新增代码行数 = 2560，新增代码行数偏多，风险上升…」（5 条）；归因不可用时返回 attribution_available=false + 说明（见 IT 系列）；2026-12-25 界面实测：提交详情页「风险因素归因」显示 5 项因素及文字理由，支持 SHAP/LIME 切换",
     "verdict": "通过",
-    "evidence": "原始响应/AT-04-提交详情.txt",
+    "evidence": "原始响应/AT-04-提交详情.txt；截图/AT-11-提交详情-风险理由.png",
     "note": ""
   },
   "AT-12": {
@@ -72,9 +72,9 @@
     "note": "PR #109 合并后复验通过；详情页渲染分支早已预留，接口补齐字段后即显示"
   },
   "AT-13": {
-    "actual": "第 1 页 20 条与第 2 页 20 条概率均降序、跨页衔接单调不增=True（首 0.297 → 第 1 页末 0.153 → 第 2 页首 0.152）",
+    "actual": "第 1 页 20 条与第 2 页 20 条概率均降序、跨页衔接单调不增=True（首 0.297 → 第 1 页末 0.153 → 第 2 页首 0.152）；2026-12-25 界面实测：风险提交列表按缺陷概率降序、第 1/101 页共 2010 条，首条 30%、其后 29%、22%",
     "verdict": "通过",
-    "evidence": "GET /predictions?page=1/2&size=20",
+    "evidence": "GET /predictions?page=1/2&size=20；截图/AT-13-风险列表-降序首页.png",
     "note": ""
   },
   "AT-14": {
@@ -176,7 +176,7 @@
   "AT-30": {
     "actual": "打开详情自动加载行级定位（available=true，2560 行）；归因不可用时返回 attribution_available=false 与提示文案；无 diff 记录的仓库给出「没有可展示的 diff」降级提示",
     "verdict": "通过",
-    "evidence": "正常路径：截图/AT-21-定位-第98行.png、AT-21-源码高亮-第98行.png；降级路径为接口返回（attribution_available=false）",
+    "evidence": "正常路径：截图/AT-21-定位-第98行.png、AT-21-源码高亮-第98行.png；降级路径：截图/AT-30-归因不可用-降级提示.png",
     "note": ""
   },
   "AT-31": {
