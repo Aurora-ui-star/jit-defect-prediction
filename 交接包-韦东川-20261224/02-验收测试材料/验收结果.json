@@ -8,13 +8,13 @@
   "AT-02": {
     "actual": "仓库详情返回阶段/进度字段：status=DONE，progress=10/10（100.0%），progress_updated_at=2026-11-27T15:48:47.354537+00:00",
     "verdict": "通过",
-    "evidence": "原始响应/AT-02-仓库详情.txt",
+    "evidence": "原始响应/AT-02-仓库详情.txt；截图/AT-02-AT-03-仓库管理-进度与列表.png",
     "note": ""
   },
   "AT-03": {
     "actual": "仓库列表含 last_analyzed_at（仓库 8 = 2026-11-27T15:48:50），列表项含 status/progress 字段，可触发重新分析",
     "verdict": "通过",
-    "evidence": "同 AT-02 仓库列表响应",
+    "evidence": "同 AT-02 仓库列表响应；截图/AT-02-AT-03-仓库管理-进度与列表.png",
     "note": ""
   },
   "AT-04": {
